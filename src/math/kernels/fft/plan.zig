@@ -8,7 +8,9 @@
 //! 2.4 times rstd's own for `f64`; on aarch64 pffft's from 3840 too (past
 //! 65536 powers of 2 only, #870), 1.1 to 1.8 times pffft's, but `f64` at
 //! powers of 2 only. A batch runs through `io` (`batch.zig`), its mixed
-//! radix transforms a SIMD lane each, `vlen` at a time, as `general_nd`.
+//! radix transforms a SIMD lane each, `vlen` at a time, as `general_nd`. A
+//! large `n` with a prime factor past 11 takes a four-step split instead
+//! (`split.zig`, #156), its columns and rows through `io`.
 
 const std = @import("std");
 const fft = @import("__root__.zig");
@@ -19,6 +21,7 @@ const bluestein = @import("bluestein.zig");
 const pffft = @import("pffft/__root__.zig");
 const vdsp = @import("vdsp.zig");
 const batch_ = @import("batch.zig");
+const split_ = @import("split.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -37,7 +40,7 @@ pub fn Plan(comptime T: type) type {
         kind: Kind,
 
         const Self = @This();
-        const Kind = union(enum) { pack: cfftp.Cfftp(T), blue: bluestein.Bluestein(T), simd: pffft.Simd(T), vdsp: Vdsp(T, false) };
+        const Kind = union(enum) { pack: cfftp.Cfftp(T), blue: bluestein.Bluestein(T), simd: pffft.Simd(T), vdsp: Vdsp(T, false), split: *split_.Split(T, Self) };
 
         /// Transforms one SIMD pass runs, a lane each: PocketFFT's `VLEN`
         /// (`std.simd.suggestVectorLength`) for f32 and f64, else 1.
@@ -50,11 +53,22 @@ pub fn Plan(comptime T: type) type {
                 // one gathered transform and the split input and output
                 return .{ .n = n, .scratch_len = 3 * n, .kind = .{ .vdsp = v } };
             }
+            if (split_.factor(n)) |n1| return initSplit(allocator, n, n1);
             return initOwn(allocator, n);
         }
 
-        /// `init` without vDSP, `n > 0`: rstd's own transforms, chosen by `n`
-        /// alone. `allocator` is an `Allocator`, or a `ComptimeAllocator`
+        /// The four-step split of `n = n1 (n / n1)`, `n1` dividing `n`, its
+        /// columns and rows `initOwn`'s plans (`split.zig`).
+        pub fn initSplit(allocator: Allocator, n: usize, n1: usize) fft.InitError!Self {
+            const s = try allocator.create(split_.Split(T, Self));
+            errdefer allocator.destroy(s);
+            s.* = try .init(allocator, n, n1);
+            // one gathered transform and the split's work
+            return .{ .n = n, .scratch_len = n + s.workLen(), .kind = .{ .split = s } };
+        }
+
+        /// `init` without vDSP or the split, `n > 0`: rstd's own transforms,
+        /// chosen by `n` alone. `allocator` is an `Allocator`, or a `ComptimeAllocator`
         /// for `StaticPlan`.
         pub fn initOwn(allocator: anytype, n: usize) fft.InitError!Self {
             if (comptime pffft.takes(T)) {
@@ -91,6 +105,10 @@ pub fn Plan(comptime T: type) type {
 
         pub fn deinit(self: *Self, allocator: Allocator) void {
             switch (self.kind) {
+                .split => |s| {
+                    s.deinit(allocator);
+                    allocator.destroy(s);
+                },
                 inline else => |*k| k.deinit(allocator),
             }
             self.* = undefined;
@@ -194,10 +212,24 @@ pub fn Plan(comptime T: type) type {
                 .dout = lout.distance orelse (n * lout.stride),
                 .normalization = normalization,
             };
+            if (self.kind == .split) return self.splitBatch(io, out, in, scratch, ctx.din, ctx.dout, direction, lin, lout, normalization);
             const slots = scratch.len / self.scratch_len;
             if (comptime vlen == 1) {
                 try batch_.run(io, lin.count, slots, &ctx, Ctx.one);
             } else try batch_.runLanes(io, lin.count, slots, self.lanes(), &ctx, Ctx.group, Ctx.one);
+        }
+
+        /// A split plan's batch: a transform at a time, each through `io`.
+        fn splitBatch(self: *const Self, io: Io, out: []C(T), in: []const C(T), scratch: []C(T), din: usize, dout: usize, direction: Direction, lin: BatchLayout, lout: BatchLayout, normalization: Normalization) Io.Cancelable!void {
+            const n = self.n;
+            const fwd = direction == .forward;
+            const f = factor(T, n, fwd, normalization);
+            const buf = scratch[0..n];
+            for (0..lin.count) |k| {
+                for (buf, 0..) |*b, i| b.* = in[k * din + i * lin.stride];
+                try self.kind.split.exec(io, buf, scratch[n..self.scratch_len], f, fwd);
+                for (buf, 0..) |b, i| out[k * dout + i * lout.stride] = b;
+            }
         }
 
         /// `vlen` transforms as the lanes of one mixed radix pass, `s`
@@ -206,6 +238,10 @@ pub fn Plan(comptime T: type) type {
         /// `general_nd`'s `copy_input` and `copy_output`; `fixed` as
         /// `transformFixed`'s.
         pub fn execGroup(self: *const Self, comptime fixed: ?Self, s: []C(T), lines: anytype, f: T, fwd: bool) void {
+            if (comptime vlen > 1) self.lanePass(fixed, s, lines, f, fwd) else unreachable;
+        }
+
+        fn lanePass(self: *const Self, comptime fixed: ?Self, s: []C(T), lines: anytype, f: T, fwd: bool) void {
             const n = self.n;
             const v: cmplx.Ptr(Lane) = @ptrCast(s.ptr);
             const buf = v[0..n];
@@ -221,7 +257,7 @@ pub fn Plan(comptime T: type) type {
             }
             if (fixed) |p| switch (p.kind) {
                 .pack => |q| q.execUnrolledLanes(Lane, buf, v[n .. 2 * n], f, fwd),
-                .blue, .simd, .vdsp => unreachable,
+                .blue, .simd, .vdsp, .split => unreachable,
             } else self.kind.pack.execLanes(Lane, buf, v[n .. 2 * n], f, fwd);
             for (buf, 0..) |b, i| {
                 const re: [vlen]T = b.re;
@@ -241,14 +277,14 @@ pub fn Plan(comptime T: type) type {
         fn execFixed(comptime self: Self, c: []C(T), rest: []C(T), f: T, fwd: bool) void {
             switch (self.kind) {
                 .pack => |p| p.execUnrolled(c, rest, f, fwd),
-                .blue, .simd, .vdsp => self.exec(c, rest, f, fwd),
+                .blue, .simd, .vdsp, .split => self.exec(c, rest, f, fwd),
             }
         }
 
         /// A comptime-built plan's tables as constants, so a global can hold it.
         pub fn freeze(comptime self: *Self) void {
             switch (self.kind) {
-                .vdsp => unreachable,
+                .vdsp, .split => unreachable,
                 inline else => |*k| k.freeze(),
             }
         }
@@ -268,6 +304,8 @@ pub fn Plan(comptime T: type) type {
                     };
                 } else unreachable,
                 .vdsp => |*v| v.run(c, rest, fwd, f),
+                // no `io`, so never `Canceled`
+                .split => |s| s.exec(null, c, rest, f, fwd) catch unreachable,
             }
         }
     };

@@ -184,7 +184,7 @@ pub fn realForwardAxes(allocator, io, out: ArrayView(Complex(T)), in: ConstArray
 - **Layouts:** transform `k`'s element `i` is at `k * distance + i * stride`. A side's `distance`
   defaults to its elements per transform times its stride, so `.{}` is contiguous on both sides
   even where `n` reals become `n / 2 + 1` complex values. Transforms must not overlap.
-- **`io`** runs a batch's transforms concurrently, as many at once as the scratch holds (`scratch.len / scratchLen()`). They are independent, so the bits depend on neither. The mixed radix runs `lanes()` of them as one pass, a SIMD lane each, when the scratch holds that many (PocketFFT's `general_nd`, #152); a lane keeps its transform's bits. Planned: a single huge transform's threads, by a fixed split.
+- **`io`** runs a batch's transforms concurrently, as many at once as the scratch holds (`scratch.len / scratchLen()`). They are independent, so the bits depend on neither. The mixed radix runs `lanes()` of them as one pass, a SIMD lane each, when the scratch holds that many (PocketFFT's `general_nd`, #152); a lane keeps its transform's bits. One large transform with a prime factor past 11 (from `2^15`) takes a four-step split, `n1` columns and `n2` rows, the factors fixed by `n` (`split.zig`, #156): each step's transforms run through `io`, so it takes the threads with the same bits. Sizes on 2, 3, 5 and 7 alone keep the plain plans: on one thread pffft's ran 2 to 5 times the split's, the mixed radix about as fast.
 - **Frames:** the unordered forms and the `ModifiedCosineTransform` take no `io` or layout, one frame at a time. It
   leaves windowing to the caller; its scaling makes windowed overlap-add with a
   Princen-Bradley window (sine, KBD) reconstruct the input (TDAC).
