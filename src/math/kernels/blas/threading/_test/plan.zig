@@ -157,6 +157,12 @@ test "rules: vortexm4's own level-2 thresholds (issue #853), the other cores kee
     try zigstd.testExpectEqual(@as(u32, std.math.maxInt(u32)), rule(.tpmv, C(f64), A).sizeMax(500));
     try zigstd.testExpectEqual(@as(u32, 1), rule(.tbmv, f32, A).sizeMax(2047));
     try zigstd.testExpectEqual(@as(u32, 1), rule(.tbmv, C(f64), A).sizeMax(1535));
+    // `sbmv` and `hbmv` (issue #881) on `n * n`, `gbmv`'s on other cores
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.sbmv, f64, A).sizeMax(3071 * 3071));
+    try zigstd.testExpectEqual(@as(usize, 38), rule(.sbmv, f32, A).chunkCount(3072 * 3072));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.sbmv, C(f32), A).sizeMax(1023 * 1023));
+    try zigstd.testExpectEqual(@as(usize, 3), rule(.sbmv, C(f64), A).chunkCount(512 * 512));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.sbmv, f64, Arm64.vortex).chunkCount(500 * 500));
     // `symv` (the fused tridiagonalization's too, #885), the complex symmetric
     // `syr` and other arm64 cores keep OpenBLAS's
     try zigstd.testExpectEqual(@as(usize, 2), rule(.symv, f64, A).chunkCount(200));

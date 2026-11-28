@@ -32,6 +32,8 @@ pub const Family = enum {
     gemv,
     /// `gbmv`: `m * n`.
     gbmv,
+    /// `sbmv`, `hbmv`: `n * n`, as `gbmv` for `kl = ku = k`.
+    sbmv,
     /// `ger`: `m * n`.
     ger,
     /// `symv`, `spmv`, `hpmv`: `n`.
@@ -129,6 +131,9 @@ fn haswellLevel2(comptime family: Family, comptime T: type, core: anytype) ?Rule
 /// `symv` keeps OpenBLAS's, as the fused tridiagonalization plans by it too
 /// (#885), and so does the complex symmetric `syr`.
 /// `tbmv` paid only from 1536 (`z`); `s`, `d` and `c` lost to 2048.
+/// `sbmv` and `hbmv` at `k = 32` paid from 1024 `c` and 512 `z`; real lost
+/// to n = 2560 and paid at 3072, so serial below that (issue #881); past
+/// those chunked as `gbmv`.
 fn vortexm4Level2(comptime family: Family, comptime T: type, core: anytype) ?Rule {
     if (!is(core, .vortexm4)) return null;
     const complex = comptime types.isComplex(T);
@@ -140,6 +145,7 @@ fn vortexm4Level2(comptime family: Family, comptime T: type, core: anytype) ?Rul
         .trmv => .{ .serial_max = if (complex) (if (F == f32) 383 else 255) else if (F == f32) 1023 else 511 },
         .tpmv => if (complex) .{ .serial_max = 383, .tiers = two } else .{ .serial_max = if (F == f32) 1023 else 767 },
         .tbmv => .{ .serial_max = if (complex and F == f64) 1535 else 2047 },
+        .sbmv => .{ .serial_max = if (!complex) 3071 * 3071 else if (F == f32) 1023 * 1023 else 511 * 511, .chunk = if (complex) 124999 else 249999 },
         else => null,
     };
 }
@@ -182,7 +188,8 @@ pub fn rule(comptime family: Family, comptime T: type, core: anytype) Rule {
         .index => .{ .serial_max = 10000 },
         .gemv => if (complex) .{ .serial_max = 1024 * mt - 1 } else gemvCore(F, core) orelse .{ .serial_max = 115200 * mt - 1 },
         // `gbmv.c`, `zgbmv.c`: `m * n < 250000` (125000 complex); their `kl + ku < 15` is the interface's
-        .gbmv => .{ .serial_max = if (complex) 124999 else 249999 },
+        // (`sbmv.c`, `zsbmv.c`, `zhbmv.c` thread every call)
+        .gbmv, .sbmv => .{ .serial_max = if (complex) 124999 else 249999 },
         .ger => if (complex) .{ .serial_max = 36 * s * s * mt } else .{ .serial_max = 2048 * mt, .tiers = comptime &.{upTo(20480 * mt, 3)} },
         // `ztrmv`'s `n*n > 36*s*s*4` and `n*n < 64*s*s*4`, as bounds on `n`
         .trmv => if (complex) .{ .serial_max = 12 * s, .tiers = comptime &.{.{ .below = 16 * s, .max = 2 }} } else .{ .serial_max = 49, .tiers = comptime &.{.{ .below = 500, .max = 2 }} },

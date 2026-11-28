@@ -317,7 +317,7 @@ What is left to upstream's rate past n = 128 is the drivers' own scaling at thes
 | `ger` | `m*n > 2048*4`: up to 3; `> 20480*4`: all | column chunks |
 | `symv`, `spmv` | `n >= 200` (rstd from [#710](https://github.com/randyos-org/rstd/issues/710); real `n >= 512` before, [#561](https://github.com/randyos-org/rstd/issues/561)); complex (`zsymv.c`, `zhpmv.c` for `hpmv`): `n < 50`: 1, `< 500`: 2 | column chunks, partials |
 | `hemv` | `zhemv.c`: `n >= 362` (rstd: 50-column chunks, [#706](https://github.com/randyos-org/rstd/issues/706)) | same |
-| `sbmv`, `hbmv` | none upstream; `gbmv`'s for `kl = ku = k` | same |
+| `sbmv`, `hbmv` | none upstream; `gbmv`'s for `kl = ku = k`, in a family of their own (`vortexm4`: rstd's own at `k = 32`, real serial below n = 3072, `c` below 1024, `z` below 512, [#881](https://github.com/randyos-org/rstd/issues/881)) | same |
 | `trmv` | `n < 50`: 1, `< 500`: 2; complex `n*n > 36*s*s*4`, `< 64*s*s*4`: 2 | same |
 | `tbmv`, `tpmv` | `n < 50`: 1, `< 500`: 2 | same |
 | `syr`, `spr`, `syr2`, `spr2` (real and complex symmetric) | `n < 50`: 1, `< 500`: 2 | sqrt-balanced column chunks |

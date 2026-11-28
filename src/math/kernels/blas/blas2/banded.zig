@@ -190,11 +190,12 @@ fn mvDriver(comptime T: type, comptime kind: Kind, comptime lower: bool, comptim
     const g: Mv(T, kind, lower, packed_) = .{ .n = n, .k = k, .alpha = alpha, .a = a, .lda = lda, .X = X };
     // `spmv.c`, `zspmv.c` and `zhpmv.c` as their full siblings `symv.c` and
     // `zsymv.c`; `sbmv.c`, `zsbmv.c` and `zhbmv.c` thread every call, here
-    // `gbmv.c`'s rule for the band matrix `S` is (`kl = ku = k`)
+    // `gbmv.c`'s rule for the band matrix `S` is (`kl = ku = k`), in a family
+    // of its own
     const p = if (packed_)
         threading.plan(.symv, T, nu, nu, if (lower) .falling else .rising, 8)
     else
-        threading.plan(.gbmv, T, threading.product(&.{ nu, nu }), nu, .even, 8);
+        threading.plan(.sbmv, T, threading.product(&.{ nu, nu }), nu, .even, 8);
     if (p.chunks.count > 1 and (packed_ or 2 * k >= 15)) {
         const parts: threading.Partials(T) = try .init(allocator, &p, &g, @TypeOf(g).rows);
         defer parts.deinit(allocator);
