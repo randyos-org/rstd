@@ -2,8 +2,9 @@
 //! `hessenberg_to_qz_unblocked` with its `double_shift_sweep`,
 //! `single_shift_sweep`, `svd_triu_2x2` (`xLASV2`) and
 //! `generalized_eigval_2x2` (`xLAG2`) (`faer/src/linalg/gevd/qz_real/mod.rs`,
-//! MIT), at every size; its multishift sweeps and aggressive early deflation
-//! are issue #765. The block standardization and sweeps are in
+//! MIT), at every size; its multishift sweep is `qz_real_sweep.zig` (#940),
+//! its aggressive early deflation and blocked driver not ported yet (#941,
+//! #942). The block standardization and sweeps are in
 //! `qz_real_steps.zig`, the 2 x 2 kernels in `qz_2x2.zig`. One place follows
 //! Reference-LAPACK's `dhgeqz.f` (OpenBLAS v0.3.34-317) instead (issue
 //! #764): a standardized complex pair's second `beta` is `B2A` (`dhgeqz.f`

@@ -115,13 +115,7 @@ pub fn sweep(al: Allocator, io: Io, comptime T: type, eigvals_only: bool, ilo: u
             cols(T, qc, g.c, conj(T, g.s), 0, 1, 0, ns + 1);
             for (0..ns - i - 1) |j| chase(T, j, 0, ns - 1, ihi - ilo, a2, b2, qc, zc, 0, 0);
         }
-        // `QCᴴ` on the rows right of the window, `Q QC`; `ZC` above it, `Z ZC`
-        const width = (istopm + 1) -| (ilo + ns);
-        if (width > 0) for ([_]Mat(T){ a, b }) |m| try apply(al, io, T, m.sub(ilo, ilo + ns, ns + 1, width), qc, true);
-        if (q) |qm| try apply(al, io, T, qm.sub(0, ilo, n, ns + 1), qc, false);
-        const height = ilo -| istartm;
-        if (height > 0) for ([_]Mat(T){ a, b }) |m| try apply(al, io, T, m.sub(istartm, ilo, height, ns), zc, false);
-        if (z) |zm| try apply(al, io, T, zm.sub(0, ilo, n, ns), zc, false);
+        try window(al, io, T, a, b, q, z, qc, zc, ilo, ilo + ns, ilo, ilo, istartm, istopm);
     }
     // the chain down a window at a time
     var k = ilo;
@@ -139,12 +133,7 @@ pub fn sweep(al: Allocator, io: Io, comptime T: type, eigvals_only: bool, ilo: u
             i -= 1;
             for (0..np) |j| chase(T, k + i + j, istartb, istopb, ihi, a, b, qc, zc, k + 1, k);
         }
-        const width = (istopm + 1) -| (k + ns + np);
-        if (width > 0) for ([_]Mat(T){ a, b }) |m| try apply(al, io, T, m.sub(k + 1, k + ns + np, ns + np, width), qc, true);
-        if (q) |qm| try apply(al, io, T, qm.sub(0, k + 1, n, ns + np), qc, false);
-        const height = (k + 1) -| istartm;
-        if (height > 0) for ([_]Mat(T){ a, b }) |m| try apply(al, io, T, m.sub(istartm, k, height, nblock), zc, false);
-        if (z) |zm| try apply(al, io, T, zm.sub(0, k, n, nblock), zc, false);
+        try window(al, io, T, a, b, q, z, qc, zc, k + 1, k + ns + np, k, k + 1, istartm, istopm);
         k += np;
     }
     // the shifts out through the bottom
@@ -158,11 +147,20 @@ pub fn sweep(al: Allocator, io: Io, comptime T: type, eigvals_only: bool, ilo: u
         for (1..ns + 1) |i| {
             for (ihi - i..ihi) |ishift| chase(T, ishift, istartb, istopb, ihi, a, b, qc, zc, ihi - ns + 1, ihi - ns);
         }
-        const width = istopm -| ihi;
-        if (width > 0) for ([_]Mat(T){ a, b }) |m| try apply(al, io, T, m.sub(ihi + 1 - ns, ihi + 1, ns, width), qc, true);
-        if (q) |qm| try apply(al, io, T, qm.sub(0, ihi - ns + 1, n, ns), qc, false);
-        const height = (ihi + 1) -| (ns + istartm);
-        if (height > 0) for ([_]Mat(T){ a, b }) |m| try apply(al, io, T, m.sub(istartm, ihi - ns, height, ns + 1), zc, false);
-        if (z) |zm| try apply(al, io, T, zm.sub(0, ihi - ns, n, ns + 1), zc, false);
+        try window(al, io, T, a, b, q, z, qc, zc, ihi + 1 - ns, ihi + 1, ihi - ns, ihi + 1 - ns, istartm, istopm);
     }
+}
+
+/// A window's `QC` (square, its rows from `qr0`) and `ZC` (its columns
+/// from `zc0`) applied to the rest of the pencil and to `Q`, `Z`: `QCᴴ` on
+/// the columns from `right0` to `istopm`, `ZC` on the rows from `istartm`
+/// to `zrows_end`. The real QZ's sweep shares it (`qz_real_sweep.zig`).
+pub fn window(al: Allocator, io: Io, comptime T: type, a: Mat(T), b: Mat(T), q: ?Mat(T), z: ?Mat(T), qc: Mat(T), zc: Mat(T), qr0: usize, right0: usize, zc0: usize, zrows_end: usize, istartm: usize, istopm: usize) Error!void {
+    const n = a.rows;
+    const width = (istopm + 1) -| right0;
+    if (width > 0) for ([_]Mat(T){ a, b }) |m| try apply(al, io, T, m.sub(qr0, right0, qc.rows, width), qc, true);
+    if (q) |qm| try apply(al, io, T, qm.sub(0, qr0, n, qc.rows), qc, false);
+    const height = zrows_end -| istartm;
+    if (height > 0) for ([_]Mat(T){ a, b }) |m| try apply(al, io, T, m.sub(istartm, zc0, height, zc.rows), zc, false);
+    if (z) |zm| try apply(al, io, T, zm.sub(0, zc0, n, zc.rows), zc, false);
 }

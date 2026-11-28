@@ -87,10 +87,7 @@ pub fn deflate(al: Allocator, io: Io, comptime T: type, eigvals_only: bool, ilo:
     // the rest of the pencil: `QCᴴ` right of the window, `ZC` above it
     const istartm = if (eigvals_only) ilo else 0;
     const istopm = if (eigvals_only) ihi else n - 1;
-    if (istopm > ihi) for ([_]Mat(T){ a, b }) |m| try qz_complex_sweep.apply(al, io, T, m.sub(kwtop, ihi + 1, jw, istopm - ihi), qc, true);
-    if (q) |qm| try qz_complex_sweep.apply(al, io, T, qm.sub(0, kwtop, n, jw), qc, false);
-    if (kwtop > istartm) for ([_]Mat(T){ a, b }) |m| try qz_complex_sweep.apply(al, io, T, m.sub(istartm, kwtop, kwtop - istartm, jw), zc, false);
-    if (z) |zm| try qz_complex_sweep.apply(al, io, T, zm.sub(0, kwtop, n, jw), zc, false);
+    try qz_complex_sweep.window(al, io, T, a, b, q, z, qc, zc, kwtop, ihi + 1, kwtop, kwtop, istartm, istopm);
     return .{ .ns = ns, .nd = nd };
 }
 
