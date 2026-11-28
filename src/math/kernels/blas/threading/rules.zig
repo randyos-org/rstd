@@ -150,6 +150,30 @@ fn vortexm4Level2(comptime family: Family, comptime T: type, core: anytype) ?Rul
     };
 }
 
+/// rstd's own level-2 thresholds on `zen` (Zen 3, 16 threads), as
+/// `haswellLevel2`: where 16 workers paid over one in the bench's `l2thread`
+/// runs on mains (issue #853), against OpenBLAS's 50 to 200, from which they
+/// ran down to 0.05 times one. Each family takes its members' worst. `symv`
+/// and `hemv` keep OpenBLAS's, as the fused tridiagonalization plans by them
+/// too (#885), and so does the complex symmetric `syr`. `tbmv` lost to 2048
+/// (0.42 to 0.62 there), complex double `trmv` too (1.00), real `f64` `sbmv`
+/// too; the bench stops at 2048.
+fn zenLevel2(comptime family: Family, comptime T: type, core: anytype) ?Rule {
+    if (!isX86(core, .zen)) return null;
+    const complex = comptime types.isComplex(T);
+    const F = types.Float(T);
+    const single = F == f32;
+    return switch (family) {
+        .syr => if (complex) null else .{ .serial_max = if (single) 1535 else 1023 },
+        .her => .{ .serial_max = if (single) 767 else 511 },
+        .trmv => .{ .serial_max = if (complex) (if (single) 1535 else 2047) else if (single) 1535 else 1023 },
+        .tpmv => .{ .serial_max = if (complex) (if (single) 1023 else 767) else if (single) 1535 else 1023 },
+        .tbmv => .{ .serial_max = 2047 },
+        .sbmv => .{ .serial_max = if (!complex and single) 1535 * 1535 else 2047 * 2047, .chunk = if (complex) 124999 else 249999 },
+        else => null,
+    };
+}
+
 /// rstd's own `axpy` and `dot` split on `vortexm4` (the M6: 6 fast cores, 6
 /// efficiency ones): 5000-element chunks, at most 2 workers to 20000, 4 to
 /// 40000 and 6 to 70000, so a slow core never holds a large share. At 12
@@ -171,6 +195,7 @@ fn vortexm4Level1(comptime family: Family, core: anytype) ?Rule {
 pub fn rule(comptime family: Family, comptime T: type, core: anytype) Rule {
     if (haswellLevel2(family, T, core)) |r| return r;
     if (vortexm4Level2(family, T, core)) |r| return r;
+    if (zenLevel2(family, T, core)) |r| return r;
     if (vortexm4Level1(family, core)) |r| return r;
     const complex = comptime types.isComplex(T);
     const F = types.Float(T);
