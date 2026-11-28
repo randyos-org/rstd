@@ -172,9 +172,9 @@ pub const TrigTransformKind = enum { dct1, dct2, dct3, dct4, dst1, dst2, dst3, d
 pub fn TrigTransformPlan(comptime T: type) type; // init(allocator, n, kind)
 pub fn ModifiedCosineTransform(comptime T: type) type; // init(allocator, n), forward, backward
 
-// planned, with N-d arrays: several axes of a view; plans per axis, scratch allocated
-pub fn transformAxes(allocator, io, v: ArrayView(Complex(T)), axes: []const u8, dir, normalization) !void
-pub fn realForwardAxes(allocator, io, out, in: ConstArrayView(T), axes, normalization) !void
+// several axes of an N-d view (NumPy's fftn, rfftn): a plan per axis, scratch allocated
+pub fn transformAxes(allocator, io, v: ArrayView(Complex(T)), axes: []const u8, dir, normalization) AxesError!void
+pub fn realForwardAxes(allocator, io, out: ArrayView(Complex(T)), in: ConstArrayView(T), axes, normalization) RealAxesError!void
 ```
 
 - **Real time:** a transform allocates nothing; the plan and the scratch are made up front.
@@ -197,7 +197,7 @@ pub fn realForwardAxes(allocator, io, out, in: ConstArrayView(T), axes, normaliz
   `StaticPlan` and `StaticRealPlan` choose by size alone and never take vDSP, so they give `Plan`'s and `RealPlan`'s bits wherever those do not route to vDSP.
 - **Tests:** a direct DFT in a wider type (as the BLAS's `Wide` reference), round trips,
   Parseval's identity, and every size from 1 to a few hundred (primes take Bluestein's path).
-- **Status:** `Plan` is PocketFFT's `cfftp` and `fftblue` (`plan.zig`, `cfftp/`, `bluestein.zig`), `RealPlan` its `rfftp` and `fftblue`'s real path (`real_plan.zig`, `rfftp/`); a batch runs through `io`, as many transforms at once as the scratch holds (`batch.zig`, on the BLAS's `threading.forEach`). f32 at pffft's sizes takes pffft's kernels (`pffft/`, N10), with the unordered forms. `StaticPlan` and `StaticRealPlan` (`static_plan.zig`, #154) run each plan's own `initOwn` at comptime with a `ComptimeAllocator` (`ComptimeAllocator.zig`), whose `alloc` is a comptime array, then freeze its tables into constants; the mixed radix passes unroll (`execUnrolled`), Bluestein's and pffft's run as in the run-time plans. Zig's comptime `@sin` and `@cos` gave the run-time bits on x86_64 Windows and macOS, and the tests compare the plans bit for bit. A large `n` costs compile time.
+- **Status:** `Plan` is PocketFFT's `cfftp` and `fftblue` (`plan.zig`, `cfftp/`, `bluestein.zig`), `RealPlan` its `rfftp` and `fftblue`'s real path (`real_plan.zig`, `rfftp/`); a batch runs through `io`, as many transforms at once as the scratch holds (`batch.zig`, on the BLAS's `threading.forEach`). f32 at pffft's sizes takes pffft's kernels (`pffft/`, N10), with the unordered forms. `StaticPlan` and `StaticRealPlan` (`static_plan.zig`, #154) run each plan's own `initOwn` at comptime with a `ComptimeAllocator` (`ComptimeAllocator.zig`), whose `alloc` is a comptime array, then freeze its tables into constants; the mixed radix passes unroll (`execUnrolled`), Bluestein's and pffft's run as in the run-time plans. `transformAxes` and `realForwardAxes` (`axes.zig`, #158) are PocketFFT's `c2c` and `r2c`: each line along an axis gathered, transformed by that axis's `Plan` (`RealPlan` for `r2c`'s last axis, the others complex after it) and written back, the lines through `io`; the scale for every axis goes in the first pass, and any view works, permuted or with negative strides. Errors: `AxisOutOfRange`, `RepeatedAxis`, and for `realForwardAxes` `NoAxes`, `RankMismatch` and `DimensionMismatch` (`out` must be `in`'s shape with the real axis's `n` as `n / 2 + 1`). Zig's comptime `@sin` and `@cos` gave the run-time bits on x86_64 Windows and macOS, and the tests compare the plans bit for bit. A large `n` costs compile time.
 
 ### Signal processing: `rstd.math.signal`
 
