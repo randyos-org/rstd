@@ -2,8 +2,8 @@
 //! (<https://codeberg.org/sarah-quinones/faer>, tag `faer-v0.24.4`, MIT):
 //! `faer/src/linalg/evd/schur/complex_schur.rs`'s `lahqr` (`xLAHQR`'s
 //! single-shift QR, with faer's exceptional shift); `multishift_qr`'s sweep
-//! is `schur_sweep.zig` (#928), its deflation and driver not ported yet
-//! (#929, #930).
+//! is `schur_sweep.zig` (#928), its deflation `schur_deflate.zig` (#929),
+//! its driver not ported yet (#930).
 
 const std = @import("std");
 const ops = @import("ops.zig");
