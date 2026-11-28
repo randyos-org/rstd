@@ -381,3 +381,45 @@ test "a batch runs as many at once as the scratch holds, with one slot's bits" {
     try r.forward(testing.io, &h2, &re, rscratch, lay, .backward);
     try testing.expectEqualSlices(Complex(f64), &h1, &h2);
 }
+
+/// A batch of `2 lanes + 1` interleaved transforms, as an image's columns,
+/// with the scratch for all and for one: the same bits.
+fn checkLanes(comptime T: type, plan: anytype, n: usize, lanes: usize) !void {
+    const al = testing.allocator;
+    const count = 2 * lanes + 1;
+    const sl = plan.scratchLen();
+    const scratch = try al.alloc(Complex(T), count * sl);
+    defer al.free(scratch);
+    const x = try al.alloc(Complex(T), n * count);
+    defer al.free(x);
+    const one = try al.alloc(Complex(T), n * count);
+    defer al.free(one);
+    signal(T, x);
+    @memcpy(one, x);
+    const layout: fft.BatchLayout = .{ .count = count, .stride = count, .distance = 1 };
+    for ([_]fft.Direction{ .forward, .backward }) |dir| {
+        try plan.transform(testing.io, one, scratch[0..sl], dir, layout, .ortho);
+        try plan.transform(testing.io, x, scratch, dir, layout, .ortho);
+        try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(one), std.mem.sliceAsBytes(x));
+    }
+}
+
+test "a batch's SIMD lanes keep each transform's bits: mixed radix, the generic pass, StaticPlan" {
+    // rstd's own, not vDSP's
+    _ = fft.useAccelerate(false);
+    defer _ = fft.useAccelerate(true);
+    inline for (.{ f32, f64 }) |T| {
+        for ([_]usize{ 1, 2, 7, 12, 13, 26, 100, 360, 1009 }) |n| {
+            var plan = try Plan(T).init(testing.allocator, n);
+            defer plan.deinit(testing.allocator);
+            try checkLanes(T, &plan, n, @max(plan.lanes(), 2));
+        }
+        var p12 = try Plan(T).init(testing.allocator, 12);
+        defer p12.deinit(testing.allocator);
+        try testing.expectEqual(Plan(T).vlen, p12.lanes());
+        inline for (.{ 12, 13 }) |n| {
+            const s: fft.StaticPlan(n, T) = .{};
+            try checkLanes(T, s, n, Plan(T).vlen);
+        }
+    }
+}

@@ -1,7 +1,8 @@
 //! PocketFFT's `cfftp` (`pocketfft_hdronly.h`, cpp branch, commit 4d865cba,
 //! BSD-3, LICENSE): the complex mixed-radix FFT (FFTPACK's): the length's
 //! factors, their twiddles, and a pass per factor. `exec` takes its
-//! ping-pong buffer from the caller, where PocketFFT allocates one.
+//! ping-pong buffer from the caller, where PocketFFT allocates one;
+//! `execLanes` runs a transform per lane of a vector, as `general_nd`.
 
 const std = @import("std");
 const mem = @import("../../../../mem.zig");
@@ -23,7 +24,6 @@ pub fn Cfftp(comptime T: type) type {
         mem: []const C(T) = &.{},
 
         const Self = @This();
-        const P = passes.Passes(T);
         /// A length's factors past the first are at least 2.
         const max_factors = @bitSizeOf(usize);
         const Factor = struct { fct: usize, tw: usize = 0, tws: usize = 0 };
@@ -52,40 +52,52 @@ pub fn Cfftp(comptime T: type) type {
 
         /// `c := fct * FFT(c)`, `ch` (at least `length`) the ping-pong buffer.
         pub fn exec(self: *const Self, c: []C(T), ch: []C(T), fct: T, fwd: bool) void {
-            if (fwd) self.passAll(true, c, ch, fct) else self.passAll(false, c, ch, fct);
+            self.execLanes(T, c, ch, fct, fwd);
+        }
+
+        /// `exec` on each lane of `D`, `T` or a vector of it (PocketFFT's
+        /// `pass_all` on `cmplx<vtype_t<T>>`); a lane's bits are `exec`'s.
+        pub fn execLanes(self: *const Self, comptime D: type, c: cmplx.Slice(D), ch: cmplx.Slice(D), fct: T, fwd: bool) void {
+            if (fwd) self.passAll(D, true, c, ch, fct) else self.passAll(D, false, c, ch, fct);
         }
 
         /// `exec` for a comptime plan: a pass per factor, unrolled.
         pub fn execUnrolled(comptime self: Self, c: []C(T), ch: []C(T), fct: T, fwd: bool) void {
-            if (fwd) passUnrolled(self, true, c, ch, fct) else passUnrolled(self, false, c, ch, fct);
+            execUnrolledLanes(self, T, c, ch, fct, fwd);
         }
 
-        fn passAll(self: *const Self, comptime fwd: bool, c: []C(T), ch: []C(T), fct: T) void {
-            if (self.length == 1) return self.finishOne(c, fct);
+        /// `execUnrolled` on each lane of `D`, as `execLanes`.
+        pub fn execUnrolledLanes(comptime self: Self, comptime D: type, c: cmplx.Slice(D), ch: cmplx.Slice(D), fct: T, fwd: bool) void {
+            if (fwd) passUnrolled(self, D, true, c, ch, fct) else passUnrolled(self, D, false, c, ch, fct);
+        }
+
+        fn passAll(self: *const Self, comptime D: type, comptime fwd: bool, c: cmplx.Slice(D), ch: cmplx.Slice(D), fct: T) void {
+            if (self.length == 1) return finishOne(D, c, fct);
             var l1: usize = 1;
-            var p1: [*]C(T) = c.ptr;
-            var p2: [*]C(T) = ch.ptr;
+            var p1: cmplx.Ptr(D) = c.ptr;
+            var p2: cmplx.Ptr(D) = ch.ptr;
             for (self.fact[0..self.nfact]) |f| {
-                self.pass(fwd, f, l1, &p1, &p2);
+                self.pass(D, fwd, f, l1, &p1, &p2);
                 l1 *= f.fct;
             }
-            self.finish(c, ch, p1, fct);
+            self.finish(D, c, ch, p1, fct);
         }
 
-        fn passUnrolled(comptime self: Self, comptime fwd: bool, c: []C(T), ch: []C(T), fct: T) void {
-            if (self.length == 1) return self.finishOne(c, fct);
-            var p1: [*]C(T) = c.ptr;
-            var p2: [*]C(T) = ch.ptr;
+        fn passUnrolled(comptime self: Self, comptime D: type, comptime fwd: bool, c: cmplx.Slice(D), ch: cmplx.Slice(D), fct: T) void {
+            if (self.length == 1) return finishOne(D, c, fct);
+            var p1: cmplx.Ptr(D) = c.ptr;
+            var p2: cmplx.Ptr(D) = ch.ptr;
             comptime var l1: usize = 1;
             inline for (self.fact[0..self.nfact]) |f| {
-                self.pass(fwd, f, l1, &p1, &p2);
+                self.pass(D, fwd, f, l1, &p1, &p2);
                 l1 *= f.fct;
             }
-            self.finish(c, ch, p1, fct);
+            self.finish(D, c, ch, p1, fct);
         }
 
         /// Factor `f`'s pass from `p1` to `p2`, which then swap.
-        inline fn pass(self: *const Self, comptime fwd: bool, f: Factor, l1: usize, p1: *[*]C(T), p2: *[*]C(T)) void {
+        inline fn pass(self: *const Self, comptime D: type, comptime fwd: bool, f: Factor, l1: usize, p1: *cmplx.Ptr(D), p2: *cmplx.Ptr(D)) void {
+            const P = passes.Passes(D);
             const ip = f.fct;
             const ido = self.length / (ip * l1);
             const tw = self.mem.ptr + f.tw;
@@ -98,27 +110,27 @@ pub fn Cfftp(comptime T: type) type {
                 7 => P.passOdd(7, fwd, ido, l1, p1.*, p2.*, tw),
                 11 => P.passOdd(11, fwd, ido, l1, p1.*, p2.*, tw),
                 else => {
-                    passg_.passg(T, fwd, ido, ip, l1, p1.*, p2.*, tw, self.mem.ptr + f.tws);
-                    mem.swap([*]C(T), p1, p2);
+                    passg_.passg(D, fwd, ido, ip, l1, p1.*, p2.*, tw, self.mem.ptr + f.tws);
+                    mem.swap(cmplx.Ptr(D), p1, p2);
                 },
             }
-            mem.swap([*]C(T), p1, p2);
+            mem.swap(cmplx.Ptr(D), p1, p2);
         }
 
         /// A length of 1: only the scale.
-        fn finishOne(_: *const Self, c: []C(T), fct: T) void {
-            c[0] = cmplx.scale(T, c[0], fct);
+        fn finishOne(comptime D: type, c: cmplx.Slice(D), fct: T) void {
+            c[0] = cmplx.scale(D, c[0], fct);
         }
 
         /// The result to `c` if the passes left it in `ch`, times `fct`.
-        fn finish(self: *const Self, c: []C(T), ch: []C(T), p1: [*]C(T), fct: T) void {
+        fn finish(self: *const Self, comptime D: type, c: cmplx.Slice(D), ch: cmplx.Slice(D), p1: cmplx.Ptr(D), fct: T) void {
             const len = self.length;
             if (p1 != c.ptr) {
                 if (fct != 1) {
-                    for (c, ch[0..len]) |*x, y| x.* = cmplx.scale(T, y, fct);
+                    for (c, ch[0..len]) |*x, y| x.* = cmplx.scale(D, y, fct);
                 } else @memcpy(c, p1[0..len]);
             } else if (fct != 1) {
-                for (c) |*x| x.* = cmplx.scale(T, x.*, fct);
+                for (c) |*x| x.* = cmplx.scale(D, x.*, fct);
             }
         }
 
