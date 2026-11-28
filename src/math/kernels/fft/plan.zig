@@ -7,7 +7,8 @@
 //! (`vdsp.faster`, issues #155, #856): on x86_64 all but pffft's, 1.3 to
 //! 2.4 times rstd's own for `f64`; on aarch64 pffft's from 3840 too (past
 //! 65536 powers of 2 only, #870), 1.1 to 1.8 times pffft's, but `f64` at
-//! powers of 2 only. A batch runs through `io` (`batch.zig`).
+//! powers of 2 only. A batch runs through `io` (`batch.zig`), its mixed
+//! radix transforms a SIMD lane each, `vlen` at a time, as `general_nd`.
 
 const std = @import("std");
 const fft = @import("__root__.zig");
@@ -37,6 +38,11 @@ pub fn Plan(comptime T: type) type {
 
         const Self = @This();
         const Kind = union(enum) { pack: cfftp.Cfftp(T), blue: bluestein.Bluestein(T), simd: pffft.Simd(T), vdsp: Vdsp(T, false) };
+
+        /// Transforms one SIMD pass runs, a lane each: PocketFFT's `VLEN`
+        /// (`std.simd.suggestVectorLength`) for f32 and f64, else 1.
+        pub const vlen: usize = if (T == f32 or T == f64) std.simd.suggestVectorLength(T) orelse 1 else 1;
+        const Lane = if (vlen > 1) @Vector(vlen, T) else T;
 
         pub fn init(allocator: Allocator, n: usize) fft.InitError!Self {
             if (n == 0) return error.ZeroLength;
@@ -91,9 +97,16 @@ pub fn Plan(comptime T: type) type {
         }
 
         /// Scratch per transform, any layout. A batch runs as many transforms
-        /// at once as the scratch holds, so the bits never depend on it.
+        /// at once as the scratch holds, `lanes()` of them in one pass when it
+        /// holds that many; the bits never depend on it.
         pub fn scratchLen(self: Self) usize {
             return self.scratch_len;
+        }
+
+        /// Transforms a batch runs together, a SIMD lane each, as
+        /// PocketFFT's `general_nd`: `vlen` for the mixed radix, else 1.
+        pub fn lanes(self: Self) usize {
+            return if (self.kind == .pack) vlen else 1;
         }
 
         pub fn transform(self: *const Self, io: Io, data: []C(T), scratch: []C(T), direction: Direction, layout: BatchLayout, normalization: Normalization) fft.TransformError!void {
@@ -146,6 +159,28 @@ pub fn Plan(comptime T: type) type {
                     c.plan.run(fixed, buf, s[c.plan.n..], c.direction, c.normalization);
                     for (buf, 0..) |b, i| c.out[k * c.dout + i * c.lout.stride] = b;
                 }
+
+                /// Transforms `k0 ..` as the lanes of one pass, on slots
+                /// `slot * vlen ..`.
+                fn group(c: *const @This(), k0: usize, slot: usize) void {
+                    const sl = c.plan.scratch_len * vlen;
+                    const fwd = c.direction == .forward;
+                    const lines: Lines = .{ .c = c, .k0 = k0 };
+                    c.plan.execGroup(fixed, c.scratch[slot * sl ..][0..sl], lines, factor(T, c.plan.n, fwd, c.normalization), fwd);
+                }
+
+                const Me = @This();
+                const Lines = struct {
+                    c: *const Me,
+                    k0: usize,
+
+                    pub inline fn load(s: @This(), l: usize, i: usize) C(T) {
+                        return s.c.in[(s.k0 + l) * s.c.din + i * s.c.lin.stride];
+                    }
+                    pub inline fn store(s: @This(), l: usize, i: usize, x: C(T)) void {
+                        s.c.out[(s.k0 + l) * s.c.dout + i * s.c.lout.stride] = x;
+                    }
+                };
             };
             const ctx: Ctx = .{
                 .plan = self,
@@ -159,7 +194,40 @@ pub fn Plan(comptime T: type) type {
                 .dout = lout.distance orelse (n * lout.stride),
                 .normalization = normalization,
             };
-            try batch_.run(io, lin.count, scratch.len / self.scratch_len, &ctx, Ctx.one);
+            const slots = scratch.len / self.scratch_len;
+            if (comptime vlen == 1) {
+                try batch_.run(io, lin.count, slots, &ctx, Ctx.one);
+            } else try batch_.runLanes(io, lin.count, slots, self.lanes(), &ctx, Ctx.group, Ctx.one);
+        }
+
+        /// `vlen` transforms as the lanes of one mixed radix pass, `s`
+        /// (`vlen * scratchLen()`) their scratch: lane `l`'s element `i` from
+        /// `lines.load(l, i)`, back through `lines.store(l, i, x)`, as
+        /// `general_nd`'s `copy_input` and `copy_output`; `fixed` as
+        /// `transformFixed`'s.
+        pub fn execGroup(self: *const Self, comptime fixed: ?Self, s: []C(T), lines: anytype, f: T, fwd: bool) void {
+            const n = self.n;
+            const v: cmplx.Ptr(Lane) = @ptrCast(s.ptr);
+            const buf = v[0..n];
+            for (buf, 0..) |*b, i| {
+                var re: [vlen]T = undefined;
+                var im: [vlen]T = undefined;
+                inline for (0..vlen) |l| {
+                    const x = lines.load(l, i);
+                    re[l] = x.re;
+                    im[l] = x.im;
+                }
+                b.* = .{ .re = re, .im = im };
+            }
+            if (fixed) |p| switch (p.kind) {
+                .pack => |q| q.execUnrolledLanes(Lane, buf, v[n .. 2 * n], f, fwd),
+                .blue, .simd, .vdsp => unreachable,
+            } else self.kind.pack.execLanes(Lane, buf, v[n .. 2 * n], f, fwd);
+            for (buf, 0..) |b, i| {
+                const re: [vlen]T = b.re;
+                const im: [vlen]T = b.im;
+                inline for (0..vlen) |l| lines.store(l, i, .{ .re = re[l], .im = im[l] });
+            }
         }
 
         /// One contiguous transform in place, `rest` its working space.

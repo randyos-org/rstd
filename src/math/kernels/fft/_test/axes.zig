@@ -171,3 +171,28 @@ test "transformAxes and realForwardAxes: bad axes and shapes" {
     try fft.realForwardAxes(al, testing.io, a.view(), x.view(), &.{ 1, 0 }, .backward);
     for (a.data) |c| try testing.expectEqual(@as(f64, 0), c.re);
 }
+
+test "transformAxes: SIMD lanes keep each line's bits" {
+    const al = testing.allocator;
+    _ = fft.useAccelerate(false);
+    defer _ = fft.useAccelerate(true);
+    inline for (.{ f32, f64 }) |T| {
+        const dims = [_]usize{ 20, 18 };
+        var a = try array.Array(Complex(T)).init(al, &dims);
+        defer a.deinit(al);
+        signal(T, floats(T, a.data), 9);
+        const want = try al.dupe(Complex(T), a.data);
+        defer al.free(want);
+        try fft.transformAxes(al, testing.io, a.view(), &.{ 1, 0 }, .forward, .backward);
+        // one line at a time: axis 1's lines, then axis 0's
+        var p1 = try fft.Plan(T).init(al, 18);
+        defer p1.deinit(al);
+        var p0 = try fft.Plan(T).init(al, 20);
+        defer p0.deinit(al);
+        const scratch = try al.alloc(Complex(T), @max(p0.scratchLen(), p1.scratchLen()));
+        defer al.free(scratch);
+        try p1.transform(testing.io, want, scratch[0..p1.scratchLen()], .forward, .{ .count = 20, .stride = 20, .distance = 1 }, .backward);
+        try p0.transform(testing.io, want, scratch[0..p0.scratchLen()], .forward, .{ .count = 18, .stride = 1, .distance = 20 }, .backward);
+        try expectBits(T, floats(T, want), floats(T, a.data));
+    }
+}

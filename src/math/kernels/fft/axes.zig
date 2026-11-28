@@ -130,19 +130,26 @@ fn complexAxes(allocator: Allocator, io: Io, comptime T: type, v: anytype, axes:
 }
 
 fn complexPass(allocator: Allocator, io: Io, comptime T: type, plan: *const complex_plan.Plan(T), data: []Complex(T), lines: Lines, fwd: bool, f: T) AxesError!void {
+    const P = complex_plan.Plan(T);
     const count = lines.count();
     const sl = plan.scratchLen();
-    const scratch = try allocator.alloc(Complex(T), slots(count) * sl);
+    // a slot group of `lanes` per worker while whole groups are left
+    const lanes = plan.lanes();
+    const groups = if (lanes > 1) count / lanes else 0;
+    const nslots = if (groups > 0) slots(groups) * lanes else slots(count);
+    const scratch = try allocator.alloc(Complex(T), nslots * sl);
     defer allocator.free(scratch);
     const Ctx = struct {
-        plan: *const complex_plan.Plan(T),
+        plan: *const P,
         data: []Complex(T),
         lines: Lines,
         scratch: []Complex(T),
         fwd: bool,
         f: T,
 
-        fn one(c: *const @This(), k: usize, slot: usize) void {
+        const Me = @This();
+
+        fn one(c: *const Me, k: usize, slot: usize) void {
             const n = c.plan.n;
             const sl_ = c.plan.scratchLen();
             const s = c.scratch[slot * sl_ ..][0..sl_];
@@ -153,9 +160,35 @@ fn complexPass(allocator: Allocator, io: Io, comptime T: type, plan: *const comp
             c.plan.exec(buf, s[n..], c.f, c.fwd);
             for (buf, 0..) |b, i| c.data[@intCast(p0 + @as(isize, @intCast(i)) * st)] = b;
         }
+
+        /// Lines `k0 ..` as the lanes of one pass, on slots `slot * vlen ..`.
+        fn group(c: *const Me, k0: usize, slot: usize) void {
+            const sl_ = c.plan.scratchLen() * P.vlen;
+            var g: Group = .{ .c = c, .st = c.lines.stride() };
+            for (&g.p0, 0..) |*p, l| p.* = c.lines.start(k0 + l);
+            c.plan.execGroup(null, c.scratch[slot * sl_ ..][0..sl_], &g, c.f, c.fwd);
+        }
+
+        const Group = struct {
+            c: *const Me,
+            st: isize,
+            p0: [P.vlen]isize = undefined,
+
+            inline fn at(g: *const Group, l: usize, i: usize) usize {
+                return @intCast(g.p0[l] + @as(isize, @intCast(i)) * g.st);
+            }
+            pub inline fn load(g: *const Group, l: usize, i: usize) Complex(T) {
+                return g.c.data[g.at(l, i)];
+            }
+            pub inline fn store(g: *const Group, l: usize, i: usize, x: Complex(T)) void {
+                g.c.data[g.at(l, i)] = x;
+            }
+        };
     };
     const ctx: Ctx = .{ .plan = plan, .data = data, .lines = lines, .scratch = scratch, .fwd = fwd, .f = f };
-    try batch.run(io, count, slots(count), &ctx, Ctx.one);
+    if (comptime P.vlen == 1) {
+        try batch.run(io, count, nslots, &ctx, Ctx.one);
+    } else try batch.runLanes(io, count, nslots, lanes, &ctx, Ctx.group, Ctx.one);
 }
 
 /// `RealPlan`'s forward along `axis`, from `in` to `out`'s half spectra.

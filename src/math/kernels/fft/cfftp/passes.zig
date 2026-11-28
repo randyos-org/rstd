@@ -2,7 +2,8 @@
 //! branch, commit 4d865cba, BSD-3, LICENSE): `pass2`, `pass4`, `pass8`, and
 //! `pass3`, `pass5`, `pass7`, `pass11` as one comptime-generic odd pass
 //! (their macros' sums in the same order). `cc` in, `ch` out, `wa` the
-//! twiddles; column `i = 0` takes none.
+//! twiddles; column `i = 0` takes none. `T` is a float, or a vector of
+//! them, a transform per lane (`../cmplx.zig`).
 
 const std = @import("std");
 const cmplx = @import("../cmplx.zig");
@@ -29,10 +30,11 @@ pub const Ix = struct {
 pub fn Passes(comptime T: type) type {
     return struct {
         const Cx = C(T);
+        const Cw = C(cmplx.Scalar(T));
         const add = cmplx.add;
         const sub = cmplx.sub;
 
-        pub fn pass2(comptime fwd: bool, ido: usize, l1: usize, cc: [*]const Cx, ch: [*]Cx, wa: [*]const Cx) void {
+        pub fn pass2(comptime fwd: bool, ido: usize, l1: usize, cc: cmplx.ConstPtr(T), ch: cmplx.Ptr(T), wa: [*]const Cw) void {
             const x: Ix = .{ .ido = ido, .l1 = l1, .cdim = 2 };
             for (0..l1) |k| for (0..ido) |i| {
                 const a = cc[x.cc(i, 0, k)];
@@ -42,7 +44,7 @@ pub fn Passes(comptime T: type) type {
             };
         }
 
-        pub fn pass4(comptime fwd: bool, ido: usize, l1: usize, cc: [*]const Cx, ch: [*]Cx, wa: [*]const Cx) void {
+        pub fn pass4(comptime fwd: bool, ido: usize, l1: usize, cc: cmplx.ConstPtr(T), ch: cmplx.Ptr(T), wa: [*]const Cw) void {
             const x: Ix = .{ .ido = ido, .l1 = l1, .cdim = 4 };
             for (0..l1) |k| for (0..ido) |i| {
                 const c0 = cc[x.cc(i, 0, k)];
@@ -67,7 +69,7 @@ pub fn Passes(comptime T: type) type {
             };
         }
 
-        pub fn pass8(comptime fwd: bool, ido: usize, l1: usize, cc: [*]const Cx, ch: [*]Cx, wa: [*]const Cx) void {
+        pub fn pass8(comptime fwd: bool, ido: usize, l1: usize, cc: cmplx.ConstPtr(T), ch: cmplx.Ptr(T), wa: [*]const Cw) void {
             const x: Ix = .{ .ido = ido, .l1 = l1, .cdim = 8 };
             for (0..l1) |k| for (0..ido) |i| {
                 var a1 = add(T, cc[x.cc(i, 1, k)], cc[x.cc(i, 5, k)]);
@@ -121,7 +123,7 @@ pub fn Passes(comptime T: type) type {
         /// `pass3`, `pass5`, `pass7` and `pass11`: with `s_m = cc_m + cc_(p-m)`
         /// and `d_m = cc_m - cc_(p-m)`, output pair `u, p - u` is `ca ± cb`,
         /// `ca = cc_0 + Σ cos(2π um/p) s_m`, `cb = i Σ ±sin(2π um/p) d_m`.
-        pub fn passOdd(comptime p: usize, comptime fwd: bool, ido: usize, l1: usize, cc: [*]const Cx, ch: [*]Cx, wa: [*]const Cx) void {
+        pub fn passOdd(comptime p: usize, comptime fwd: bool, ido: usize, l1: usize, cc: cmplx.ConstPtr(T), ch: cmplx.Ptr(T), wa: [*]const Cw) void {
             const h = (p - 1) / 2;
             const co = comptime coefficients(p, fwd);
             const x: Ix = .{ .ido = ido, .l1 = l1, .cdim = p };
@@ -138,11 +140,11 @@ pub fn Passes(comptime T: type) type {
                 ch[x.ch(i, k, 0)] = c0;
                 inline for (1..h + 1) |u| {
                     var ca = t0;
-                    var cbi: T = 0;
-                    var cbr: T = 0;
+                    var cbi = cmplx.splat(T, 0);
+                    var cbr = cmplx.splat(T, 0);
                     inline for (0..h) |m| {
-                        const xr: T = co.x[u - 1][m];
-                        const yi: T = co.y[u - 1][m];
+                        const xr = cmplx.splat(T, co.x[u - 1][m]);
+                        const yi = cmplx.splat(T, co.y[u - 1][m]);
                         ca.re = ca.re + xr * s[m].re;
                         ca.im = ca.im + xr * s[m].im;
                         cbi = if (m == 0) yi * d[m].re else cbi + yi * d[m].re;
