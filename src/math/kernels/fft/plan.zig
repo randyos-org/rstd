@@ -227,7 +227,7 @@ pub fn Plan(comptime T: type) type {
             const buf = scratch[0..n];
             for (0..lin.count) |k| {
                 for (buf, 0..) |*b, i| b.* = in[k * din + i * lin.stride];
-                try self.kind.split.exec(io, buf, scratch[n..self.scratch_len], f, fwd);
+                try self.execThrough(io, buf, scratch[n..self.scratch_len], f, fwd);
                 for (buf, 0..) |b, i| out[k * dout + i * lout.stride] = b;
             }
         }
@@ -286,6 +286,14 @@ pub fn Plan(comptime T: type) type {
             switch (self.kind) {
                 .vdsp, .split => unreachable,
                 inline else => |*k| k.freeze(),
+            }
+        }
+
+        /// `exec` through `io`: a split plan's steps take its threads.
+        pub fn execThrough(self: *const Self, io: Io, c: []C(T), rest: []C(T), f: T, fwd: bool) Io.Cancelable!void {
+            switch (self.kind) {
+                .split => |s| try s.exec(io, c, rest, f, fwd),
+                .pack, .blue, .simd, .vdsp => self.exec(c, rest, f, fwd),
             }
         }
 

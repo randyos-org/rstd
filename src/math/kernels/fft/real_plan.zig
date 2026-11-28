@@ -7,7 +7,8 @@
 //! instead (`pffft/`; f64 as `pffft_double.c`, #151), which alone has the
 //! unordered forms. On macOS, the other
 //! `f32` and `f64` lengths of vDSP's go to vDSP where it ran faster
-//! (`vdsp.faster`, issues #155, #856).
+//! (`vdsp.faster`, issues #155, #856). An even `n` whose half has a prime
+//! factor past 11 runs on `Plan`'s split of `n / 2` (`half.zig`, #911).
 
 const std = @import("std");
 const fft = @import("__root__.zig");
@@ -19,6 +20,7 @@ const bluestein = @import("bluestein.zig");
 const pffft = @import("pffft/__root__.zig");
 const vdsp = @import("vdsp.zig");
 const batch = @import("batch.zig");
+const half_ = @import("half.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -36,7 +38,7 @@ pub fn RealPlan(comptime T: type) type {
         kind: Kind,
 
         const Self = @This();
-        const Kind = union(enum) { pack: rfftp.Rfftp(T), blue: bluestein.Bluestein(T), simd: pffft.Simd(T), vdsp: Vdsp(T, true) };
+        const Kind = union(enum) { pack: rfftp.Rfftp(T), blue: bluestein.Bluestein(T), simd: pffft.Simd(T), vdsp: Vdsp(T, true), half: *half_.Half(T) };
 
         pub fn init(allocator: Allocator, n: usize) fft.InitError!Self {
             if (n == 0) return error.ZeroLength;
@@ -47,11 +49,21 @@ pub fn RealPlan(comptime T: type) type {
                     return .{ .n = n, .scratch_len = 3 * n, .kind = .{ .vdsp = v } };
                 }
             }
+            if (half_.takes(n)) return initHalf(allocator, n);
             return initOwn(allocator, n);
         }
 
-        /// `init` without vDSP, `n > 0`: rstd's own transforms, chosen by `n`
-        /// alone. `allocator` is an `Allocator`, or a `ComptimeAllocator`
+        /// `n` on `Plan`'s split of `n / 2`, `half.takes(n)` (`half.zig`).
+        pub fn initHalf(allocator: Allocator, n: usize) fft.InitError!Self {
+            const h = try allocator.create(half_.Half(T));
+            errdefer allocator.destroy(h);
+            h.* = try .init(allocator, n);
+            // the gathered reals and the half's work
+            return .{ .n = n, .scratch_len = n + h.restLen(), .kind = .{ .half = h } };
+        }
+
+        /// `init` without vDSP or the split, `n > 0`: rstd's own transforms,
+        /// chosen by `n` alone. `allocator` is an `Allocator`, or a `ComptimeAllocator`
         /// for `StaticRealPlan`.
         pub fn initOwn(allocator: anytype, n: usize) fft.InitError!Self {
             if (comptime pffft.takes(T)) {
@@ -88,6 +100,10 @@ pub fn RealPlan(comptime T: type) type {
 
         pub fn deinit(self: *Self, allocator: Allocator) void {
             switch (self.kind) {
+                .half => |h| {
+                    h.deinit(allocator);
+                    allocator.destroy(h);
+                },
                 inline else => |*k| k.deinit(allocator),
             }
             self.* = undefined;
@@ -133,12 +149,20 @@ pub fn RealPlan(comptime T: type) type {
                     const sl = p.scratch_len;
                     const s = c.scratch[slot * sl ..][0..sl];
                     const buf = s[0..p.n];
-                    for (buf, 0..) |*b, i| b.* = c.in[k * c.din + i * c.lin.stride];
+                    c.load(k, buf);
                     p.step(fixed, buf, s[p.n..], c.f, true);
-                    // the halfcomplex order to the half spectrum
+                    c.store(k, buf);
+                }
+
+                pub fn load(c: *const @This(), k: usize, buf: []T) void {
+                    for (buf, 0..) |*b, i| b.* = c.in[k * c.din + i * c.lin.stride];
+                }
+
+                /// The halfcomplex order to the half spectrum.
+                pub fn store(c: *const @This(), k: usize, buf: []const T) void {
                     const o = c.out[k * c.dout ..];
                     const st = c.lout.stride;
-                    for (0..p.n / 2 + 1) |j| o[j * st] = halfValue(T, buf, j);
+                    for (0..buf.len / 2 + 1) |j| o[j * st] = halfValue(T, buf, j);
                 }
             };
             const ctx: Ctx = .{
@@ -152,6 +176,7 @@ pub fn RealPlan(comptime T: type) type {
                 .dout = layouts.out.distance orelse (m * layouts.out.stride),
                 .f = complex_plan.factor(T, n, true, normalization),
             };
+            if (self.kind == .half) return self.halfBatch(io, &ctx, true);
             try batch.run(io, layouts.in.count, scratch.len / self.scratch_len, &ctx, Ctx.one);
         }
 
@@ -179,14 +204,23 @@ pub fn RealPlan(comptime T: type) type {
                     const sl = p.scratch_len;
                     const s = c.scratch[slot * sl ..][0..sl];
                     const buf = s[0..p.n];
+                    c.load(k, buf);
+                    p.step(fixed, buf, s[p.n..], c.f, false);
+                    c.store(k, buf);
+                }
+
+                /// The half spectrum to the halfcomplex order.
+                pub fn load(c: *const @This(), k: usize, buf: []T) void {
                     const h = c.in[k * c.din ..];
                     const st = c.lin.stride;
                     buf[0] = h[0].re;
-                    for (1..p.n / 2 + 1) |j| {
+                    for (1..buf.len / 2 + 1) |j| {
                         buf[2 * j - 1] = h[j * st].re;
-                        if (2 * j < p.n) buf[2 * j] = h[j * st].im;
+                        if (2 * j < buf.len) buf[2 * j] = h[j * st].im;
                     }
-                    p.step(fixed, buf, s[p.n..], c.f, false);
+                }
+
+                pub fn store(c: *const @This(), k: usize, buf: []const T) void {
                     for (buf, 0..) |b, i| c.out[k * c.dout + i * c.lout.stride] = b;
                 }
             };
@@ -201,21 +235,32 @@ pub fn RealPlan(comptime T: type) type {
                 .dout = layouts.out.distance orelse (n * layouts.out.stride),
                 .f = complex_plan.factor(T, n, false, normalization),
             };
+            if (self.kind == .half) return self.halfBatch(io, &ctx, false);
             try batch.run(io, layouts.in.count, scratch.len / self.scratch_len, &ctx, Ctx.one);
+        }
+
+        /// A half plan's batch: a transform at a time, each through `io`.
+        fn halfBatch(self: *const Self, io: Io, ctx: anytype, fwd: bool) Io.Cancelable!void {
+            const buf = ctx.scratch[0..self.n];
+            for (0..ctx.lin.count) |k| {
+                ctx.load(k, buf);
+                try self.kind.half.exec(io, buf, ctx.scratch[self.n..self.scratch_len], ctx.f, fwd);
+                ctx.store(k, buf);
+            }
         }
 
         /// `run`, or for a comptime plan with the mixed radix passes unrolled.
         fn step(self: *const Self, comptime fixed: ?Self, buf: []T, rest: []T, f: T, fwd: bool) void {
             if (fixed) |q| switch (q.kind) {
                 .pack => |p| p.execUnrolled(buf, rest[0..q.n], f, fwd),
-                .blue, .simd, .vdsp => self.run(buf, rest, f, fwd),
+                .blue, .simd, .vdsp, .half => self.run(buf, rest, f, fwd),
             } else self.run(buf, rest, f, fwd);
         }
 
         /// A comptime-built plan's tables as constants, so a global can hold it.
         pub fn freeze(comptime self: *Self) void {
             switch (self.kind) {
-                .vdsp => unreachable,
+                .vdsp, .half => unreachable,
                 inline else => |*k| k.freeze(),
             }
         }
@@ -251,6 +296,8 @@ pub fn RealPlan(comptime T: type) type {
                     };
                 } else unreachable,
                 .vdsp => |*v| v.runReal(buf, rest, fwd, f),
+                // no `io`, so never `Canceled`
+                .half => |h| h.exec(null, buf, rest, f, fwd) catch unreachable,
             }
         }
 
@@ -258,7 +305,7 @@ pub fn RealPlan(comptime T: type) type {
         fn unordered(self: *const Self) error{UnsupportedSize}!*const pffft.Simd(T) {
             return switch (self.kind) {
                 .simd => |*s| s,
-                .pack, .blue, .vdsp => error.UnsupportedSize,
+                .pack, .blue, .vdsp, .half => error.UnsupportedSize,
             };
         }
 
