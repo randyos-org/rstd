@@ -44,6 +44,13 @@ pub fn Plan(comptime T: type) type {
                 // one gathered transform and the split input and output
                 return .{ .n = n, .scratch_len = 3 * n, .kind = .{ .vdsp = v } };
             }
+            return initOwn(allocator, n);
+        }
+
+        /// `init` without vDSP, `n > 0`: rstd's own transforms, chosen by `n`
+        /// alone. `allocator` is an `Allocator`, or a `ComptimeAllocator`
+        /// for `StaticPlan`.
+        pub fn initOwn(allocator: anytype, n: usize) fft.InitError!Self {
             if (T == f32 and pffft.validSize(n, .complex)) {
                 const s = try pffft.Setup.init(allocator, n, .complex);
                 // one gathered transform and pffft's work buffer
@@ -88,23 +95,34 @@ pub fn Plan(comptime T: type) type {
         }
 
         pub fn transform(self: *const Self, io: Io, data: []C(T), scratch: []C(T), direction: Direction, layout: BatchLayout, normalization: Normalization) fft.TransformError!void {
-            if (scratch.len < self.scratch_len) return error.SliceTooShort;
-            try covers(data.len, self.n, layout);
-            // each transform is gathered whole before it is written back
-            try self.batch(io, data, data, scratch, direction, layout, layout, normalization);
+            return self.transformFixed(null, io, data, scratch, direction, layout, normalization);
         }
 
         /// `out` and `in` must not overlap.
         pub fn transformInto(self: *const Self, io: Io, out: []C(T), in: []const C(T), scratch: []C(T), direction: Direction, layouts: BatchLayouts, normalization: Normalization) fft.TransformIntoError!void {
+            return self.transformIntoFixed(null, io, out, in, scratch, direction, layouts, normalization);
+        }
+
+        /// `transform`; `fixed`, if not null, is `self` at comptime
+        /// (`StaticPlan`'s), whose passes unroll.
+        pub fn transformFixed(self: *const Self, comptime fixed: ?Self, io: Io, data: []C(T), scratch: []C(T), direction: Direction, layout: BatchLayout, normalization: Normalization) fft.TransformError!void {
+            if (scratch.len < self.scratch_len) return error.SliceTooShort;
+            try covers(data.len, self.n, layout);
+            // each transform is gathered whole before it is written back
+            try self.batch(fixed, io, data, data, scratch, direction, layout, layout, normalization);
+        }
+
+        /// `transformInto`, `fixed` as `transformFixed`'s.
+        pub fn transformIntoFixed(self: *const Self, comptime fixed: ?Self, io: Io, out: []C(T), in: []const C(T), scratch: []C(T), direction: Direction, layouts: BatchLayouts, normalization: Normalization) fft.TransformIntoError!void {
             if (layouts.in.count != layouts.out.count) return error.CountMismatch;
             if (scratch.len < self.scratch_len) return error.SliceTooShort;
             try covers(in.len, self.n, layouts.in);
             try covers(out.len, self.n, layouts.out);
-            try self.batch(io, out, in, scratch, direction, layouts.in, layouts.out, normalization);
+            try self.batch(fixed, io, out, in, scratch, direction, layouts.in, layouts.out, normalization);
         }
 
         /// The checked batch, through `io` (`batch.zig`).
-        fn batch(self: *const Self, io: Io, out: []C(T), in: []const C(T), scratch: []C(T), direction: Direction, lin: BatchLayout, lout: BatchLayout, normalization: Normalization) Io.Cancelable!void {
+        fn batch(self: *const Self, comptime fixed: ?Self, io: Io, out: []C(T), in: []const C(T), scratch: []C(T), direction: Direction, lin: BatchLayout, lout: BatchLayout, normalization: Normalization) Io.Cancelable!void {
             const n = self.n;
             const Ctx = struct {
                 plan: *const Self,
@@ -123,7 +141,7 @@ pub fn Plan(comptime T: type) type {
                     const s = c.scratch[slot * sl ..][0..sl];
                     const buf = s[0..c.plan.n];
                     for (buf, 0..) |*b, i| b.* = c.in[k * c.din + i * c.lin.stride];
-                    c.plan.run(buf, s[c.plan.n..], c.direction, c.normalization);
+                    c.plan.run(fixed, buf, s[c.plan.n..], c.direction, c.normalization);
                     for (buf, 0..) |b, i| c.out[k * c.dout + i * c.lout.stride] = b;
                 }
             };
@@ -143,9 +161,26 @@ pub fn Plan(comptime T: type) type {
         }
 
         /// One contiguous transform in place, `rest` its working space.
-        fn run(self: *const Self, c: []C(T), rest: []C(T), direction: Direction, normalization: Normalization) void {
+        fn run(self: *const Self, comptime fixed: ?Self, c: []C(T), rest: []C(T), direction: Direction, normalization: Normalization) void {
             const fwd = direction == .forward;
-            self.exec(c, rest, factor(T, self.n, fwd, normalization), fwd);
+            const f = factor(T, self.n, fwd, normalization);
+            if (fixed) |p| p.execFixed(c, rest, f, fwd) else self.exec(c, rest, f, fwd);
+        }
+
+        /// `exec` for a comptime plan, the mixed radix passes unrolled.
+        fn execFixed(comptime self: Self, c: []C(T), rest: []C(T), f: T, fwd: bool) void {
+            switch (self.kind) {
+                .pack => |p| p.execUnrolled(c, rest, f, fwd),
+                .blue, .simd, .vdsp => self.exec(c, rest, f, fwd),
+            }
+        }
+
+        /// A comptime-built plan's tables as constants, so a global can hold it.
+        pub fn freeze(comptime self: *Self) void {
+            switch (self.kind) {
+                .vdsp => unreachable,
+                inline else => |*k| k.freeze(),
+            }
         }
 
         /// `c := f * FFT(c)`, one contiguous transform in place, `rest` (at

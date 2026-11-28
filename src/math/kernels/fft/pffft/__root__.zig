@@ -15,6 +15,7 @@ const rfftf = @import("rfftf.zig");
 const rfftb = @import("rfftb.zig");
 const finalize = @import("finalize.zig");
 const finalize8 = @import("finalize8.zig");
+const ComptimeAllocator = @import("../ComptimeAllocator.zig");
 
 const Allocator = std.mem.Allocator;
 
@@ -77,16 +78,17 @@ pub const Setup = struct {
     ifac: [ifac_max]usize,
     kind: Kind,
     /// `e` (`2 (lanes - 1) ncvec` floats), then the passes' twiddles (`2 ncvec`)
-    data: []align(32) f32,
+    data: []align(32) const f32,
 
-    /// `pffft_new_setup`; `n` must pass `validSize`.
-    pub fn init(allocator: Allocator, n: usize, kind: Kind) Allocator.Error!Setup {
+    /// `pffft_new_setup`; `n` must pass `validSize`. `allocator` is an
+    /// `Allocator`, or a `ComptimeAllocator` for the static plans.
+    pub fn init(allocator: anytype, n: usize, kind: Kind) Allocator.Error!Setup {
         std.debug.assert(validSize(n, kind));
         return initLanes(allocator, n, kind, if (simd.wide and validFor(n, kind, 8)) 8 else 4);
     }
 
     /// `init` at a given width, 4 or 8 (which every target runs, if slowly), for tests.
-    pub fn initLanes(allocator: Allocator, n: usize, kind: Kind, lanes: usize) Allocator.Error!Setup {
+    pub fn initLanes(allocator: anytype, n: usize, kind: Kind, lanes: usize) Allocator.Error!Setup {
         std.debug.assert(validFor(n, kind, lanes));
         const ncvec = (if (kind == .real) n / 2 else n) / lanes;
         const data = try allocator.alignedAlloc(f32, .@"32", 2 * lanes * ncvec);
@@ -122,6 +124,11 @@ pub const Setup = struct {
     pub fn deinit(self: *Setup, allocator: Allocator) void {
         allocator.free(self.data);
         self.* = undefined;
+    }
+
+    /// A comptime-built setup's tables as a constant.
+    pub fn freeze(comptime self: *Setup) void {
+        self.data = ComptimeAllocator.freeze(f32, .@"32", self.data);
     }
 
     fn e(self: *const Setup, comptime lanes: usize) simd.For(lanes).ConstPtr {
