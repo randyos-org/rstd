@@ -1,7 +1,8 @@
 //! The complex QZ algorithm, `?HGEQZ` for complex pencils: faer v0.24.4's
 //! `hessenberg_to_qz_unblocked` (`faer/src/linalg/gevd/qz_cplx/mod.rs`,
-//! MIT), single-shift, at every size; its multishift sweeps and aggressive
-//! early deflation are issue #762. Three places follow Reference-LAPACK's
+//! MIT), single-shift, at every size; its multishift sweep is
+//! `qz_complex_sweep.zig` (#937), its aggressive early deflation and blocked
+//! driver not ported yet (#938, #939). Three places follow Reference-LAPACK's
 //! `zhgeqz.f` (OpenBLAS v0.3.34-317) instead, where faer departs from it
 //! (issue #763): the chase of a zero `T(j, j)` rotates `Q`'s columns, not
 //! its rows (`zhgeqz.f` line 582), and the columns outside `lo..hi` scale
