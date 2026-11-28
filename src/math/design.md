@@ -582,7 +582,7 @@ MATLAB's names and argument order where MATLAB has the routine; NumPy's where it
 | `Mat(T)` | an owned column-major matrix: `init`, `zeros`, `deinit`, `at`, `col`, `sub`, `view`, `constView` | yes |
 | `View(T)`, `ConstView(T)` | a strided window on a matrix, writable or not | yes |
 | `StaticMat(R, C, T)`, `Vec(N, T)` | compile-time shapes, on Zig's `@Matrix` where the compiler has it (`_matrix/`) | yes |
-| `Array(T)`, `StaticArray(dims, T)`, `ArrayView(T)`, `ConstArrayView(T)` | N-d arrays, column-major: `init`, `deinit`, `view`, `slice`, `reshape`, `permute`, `squeeze`, `broadcastTo`, `asMatrix`, `at`, `count` | views (#157); copies and element-wise to come |
+| `Array(T)`, `StaticArray(dims, T)`, `ArrayView(T)`, `ConstArrayView(T)` | N-d arrays, column-major: `init`, `deinit`, `view`, `slice`, `reshape`, `permute`, `squeeze`, `broadcastTo`, `asMatrix`, `at`, `count`; `Iterator`, `copy`, `map`, `zip`, `cat`, `repmat`, `sumDim`, `meanDim`, `prodDim`, `maxDim`, `minDim` | yes (#157, #897) |
 | `Lu(T)`, `Qr(T)`, `Svd(T)`, `Eig(T)`, `Hess(T)`, `Schur(T)`, `Rref(T)` | factorizations' results, each with `deinit` (`Lu` with `l` and `u`) | yes |
 | `QrMode`, `SvdMode`, `MatrixNorm`, `VectorNorm` | economy or full factors; which norm | yes |
 | `Options` | build-time `rstd_linalg_options` (`inline_limit`: up to which size the inline kernels run) | yes |

@@ -1,11 +1,15 @@
 //! N-d arrays beside `Mat(T)` (src/math/linalg/design.md, "Planned: N-d
 //! arrays"): `StaticArray` (comptime shape) and `Array` with its views,
 //! column-major (the first index varies fastest), up to `max_rank`: the
-//! types, `Array`'s storage and the views (no copies). The copies and
-//! element-wise operations are still to come.
+//! types, `Array`'s storage, the views (no copies) and, in `array/`, the
+//! iterator, the copies, element-wise operations and reductions along a
+//! dimension.
 
 const std = @import("std");
 const matrix = @import("matrix.zig");
+const iterator = @import("array/iterator.zig");
+const aops = @import("array/ops.zig");
+const reduce = @import("array/reduce.zig");
 
 const Allocator = std.mem.Allocator;
 
@@ -255,6 +259,27 @@ pub fn broadcastShape(a: Shape, b: Shape) BroadcastError!Shape {
     return s;
 }
 
+/// The element type of a view or array: its `data`'s.
+pub fn Elem(comptime V: type) type {
+    return @typeInfo(@FieldType(V, "data")).pointer.child;
+}
+
+pub const Layout = iterator.Layout;
+pub const Iterator = iterator.Iterator;
+pub const copy = aops.copy;
+pub const map = aops.map;
+pub const zip = aops.zip;
+pub const cat = aops.cat;
+pub const CatError = aops.CatError;
+pub const repmat = aops.repmat;
+pub const ReduceError = reduce.ReduceError;
+pub const sumDim = reduce.sumDim;
+pub const meanDim = reduce.meanDim;
+pub const prodDim = reduce.prodDim;
+pub const maxDim = reduce.maxDim;
+pub const minDim = reduce.minDim;
+
 test {
     _ = @import("_test/array.zig");
+    _ = @import("_test/array_ops.zig");
 }
