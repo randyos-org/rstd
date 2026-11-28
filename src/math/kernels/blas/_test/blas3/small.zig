@@ -9,6 +9,7 @@ const portable = @import("../../portable.zig");
 const gk = @import("../../blas3/gemm/kernel.zig");
 const params = @import("../../blas3/gemm/params.zig");
 const small_kernel = @import("../../blas3/gemm/small_kernel.zig");
+const small_arm64 = @import("../../blas3/gemm/small_arm64.zig");
 const sroot = @import("../../blas3/gemm/small.zig");
 
 const BlasLong = types.BlasLong;
@@ -30,7 +31,11 @@ const fillSeq = check.fillSeq;
 /// Every kernel against plain arithmetic, around every vector and column
 /// group edge; exact on small integers. `C` padding must survive.
 fn checkKernels(comptime T: type, comptime geo: gk.Geometry) !void {
-    const K = small_kernel.Kernels(T, geo);
+    return checkSet(T, geo, small_kernel.Kernels(T, geo));
+}
+
+/// `checkKernels` on the kernels `K`, with `geo`'s edges.
+fn checkSet(comptime T: type, comptime geo: gk.Geometry, comptime K: type) !void {
     const complex = comptime isComplex(T);
     const F = types.Float(T);
     const cs: usize = if (complex) 2 else 1;
@@ -102,6 +107,11 @@ test "small kernels match plain arithmetic around every vector and column edge" 
     inline for (.{ types.Complex32, types.Complex64 }) |T| try checkKernels(T, gk.geometry(T));
 }
 
+test "vortexm4's NEON small kernels match plain arithmetic around every block edge, on any target" {
+    // `SK_NV` lanes, blocks of two vectors by four columns
+    inline for (.{ f32, f64 }) |T| try checkSet(T, .{ .vl = 16 / @sizeOf(T), .mv = 2, .nr = 4 }, small_arm64.Neon(T));
+}
+
 test "small permits: the reference's thresholds" {
     // Skylake-X: past 100^3 never; `TN` not for a big `C` or a short depth
     try std.testing.expect(allows(.skylakex, true, false, false, 100, 100, 100));
@@ -112,6 +122,12 @@ test "small permits: the reference's thresholds" {
     try std.testing.expect(allows(.skylakex, true, true, true, 4, 4, 3));
     try std.testing.expect(allows(.sve, false, true, true, 64, 64, 64));
     try std.testing.expect(!allows(.sve, true, false, false, 64, 64, 65));
+    // `M * N * K` under 16000 (`d` 12000), never a vector shape
+    try std.testing.expect(allows(.vortexm4, false, false, true, 25, 25, 25));
+    try std.testing.expect(!allows(.vortexm4, true, false, true, 25, 25, 25));
+    try std.testing.expect(allows(.vortexm4, true, true, false, 22, 22, 24));
+    try std.testing.expect(!allows(.vortexm4, false, false, false, 1, 8, 8));
+    try std.testing.expect(!allows(.vortexm4, false, false, false, 8, 1, 8));
     try std.testing.expect(!allows(.power10, true, false, false, 55, 54, 54));
     try std.testing.expect(allows(.power10, false, false, false, 64, 64, 64));
     try std.testing.expect(!allows(.la464, false, true, false, 15, 14, 14));
@@ -121,6 +137,8 @@ test "small permits: the reference's thresholds" {
     try std.testing.expectEqual(Permit.generic, permitFor(.x86, .skylakex));
     try std.testing.expectEqual(Permit.sve, permitFor(.arm64, .neoversev1));
     try std.testing.expectEqual(Permit.generic, permitFor(.arm64, .neoversev2));
+    try std.testing.expectEqual(Permit.vortexm4, permitFor(.arm64, .vortexm4));
+    try std.testing.expectEqual(Permit.generic, permitFor(.arm64, .vortex));
     // Cooper Lake's `sbgemm`: 8, 16 or 32 columns, up to 256^3
     try std.testing.expect(allowsHalf(.cooperlake, 256, 32, 2048));
     try std.testing.expect(!allowsHalf(.cooperlake, 256, 32, 2049));

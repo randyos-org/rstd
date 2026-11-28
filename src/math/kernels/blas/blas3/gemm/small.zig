@@ -22,6 +22,8 @@ pub const Permit = enum {
     skylakex,
     /// `kernel/arm64/gemm_small_kernel_permit_sve.c`
     sve,
+    /// `kernel/arm64/gemm_small_kernel_permit_vortexm4.c`
+    vortexm4,
     /// `kernel/power/gemm_small_kernel_permit_power10.c`
     power10,
     /// `kernel/loongarch64/[sd]gemm_small_matrix_permit.c` under `LA264`
@@ -42,6 +44,7 @@ pub fn permitFor(comptime family: params.Family, core: params.CoreOf(family)) Pe
         },
         .arm64 => switch (core) {
             .armv8sve, .a64fx, .armv9sme, .cortexa510, .cortexa710, .cortexx2, .neoversev1 => .sve,
+            .vortexm4 => .vortexm4,
             else => .generic,
         },
         .power64, .power64be => switch (core) {
@@ -115,6 +118,9 @@ pub fn allows(rule: Permit, double: bool, ta: bool, tb: bool, m: BlasLong, n: Bl
         .skylakex => mnk <= cube(100) and if (!ta) true else if (tb) double or k >= 4 else !(mn > 1200 or k < 32),
         // `BLASLONG MNK = M * N * K`, an integer product
         .sve => mn * k <= 64 * 64 * 64,
+        // "below the multiply-adds where the SME2 kernels become faster";
+        // vector shapes stay on them
+        .vortexm4 => m != 1 and n != 1 and mnk < @as(f64, if (double) 12000 else 16000),
         // `d` past gcc 11.2's `assemble_pairs` issue; `s` as gcc builds it,
         // where more than one thread caps it at 64^3 and one thread at
         // 100^3: always 64^3, so the path, and the bits, never follow the
