@@ -120,7 +120,8 @@ fn swapBack(comptime T: type, mn: usize, blocking: usize, a: [*]T, lda: usize, i
 /// `getrf_parallel.c` over `factor`'s blocks: the first block recursively,
 /// then for each block its interchanges, `trsm` and `gemm` on the columns
 /// right of it, which the caller does for the next block's columns and then
-/// factors that block (`GETRF_SINGLE`), while the other workers do the rest
+/// factors that block (`GETRF_SINGLE`), on its share of the workers
+/// (`panelCrew`, issue #888), while the others do the rest
 /// (`inner_basic_thread`); with no columns past the next block, all update
 /// and the next block recurses (`Step`). Every column gets `factor`'s kernel
 /// calls, cut at whole `unroll_n` panels, so the bits are `factor`'s.
@@ -169,6 +170,9 @@ fn Step(comptime T: type) type {
         allocator: Allocator,
         /// Whether part 0 is the caller's lookahead.
         ahead: bool = true,
+        /// Workers on the next block ahead, the caller's among them; the
+        /// team's other workers take the chunks.
+        panel_crew: u32 = 1,
         /// Part 0's width, the chunks of the rest, and where each part's
         /// packing space starts in `buf` (part `i + 1` is chunk `i`).
         w0: usize = 0,
@@ -186,9 +190,11 @@ fn Step(comptime T: type) type {
             const panel = (s.next + un - 1) / un * un;
             s.ahead = rest > panel;
             s.w0 = if (s.ahead) panel else 0;
+            // ahead, the next block's share of the workers by its multiply-adds
+            if (s.ahead and s.next > 0) s.panel_crew = panelCrew(want, s.m - s.j - s.jb, s.next, s.jb, rest - s.w0);
             // without the lookahead, one worker per `team_grain` of the update
-            const crew = if (s.ahead) want else threading.crew(T, want, threading.team_grain, threading.product(&.{ s.m - s.j, rest, s.jb }));
-            s.chunks = .init(rest - s.w0, if (s.ahead) want - 1 else crew, .even, un);
+            const crew = if (s.ahead) want - (s.panel_crew - 1) else threading.crew(T, want, threading.team_grain, threading.product(&.{ s.m - s.j, rest, s.jb }));
+            s.chunks = .init(rest - s.w0, if (s.ahead) crew - 1 else crew, .even, un);
             const parts = 1 + if (rest > s.w0) s.chunks.count else 0;
             var total: usize = 0;
             for (0..parts) |i| {
@@ -249,7 +255,11 @@ fn Step(comptime T: type) type {
                 if (s.ahead and s.next > 0) {
                     const off = s.j + s.jb;
                     const d = s.a + off * (s.lda + 1);
-                    s.info = factor(s.allocator, io, T, s.vt, s.blk.un, s.blk.q, s.m - off, s.next, d, s.lda, s.ipiv + off) catch |e| switch (e) {
+                    const k = if (s.panel_crew > 1)
+                        factorAhead(s.allocator, io, T, s.vt, s.blk, s.m - off, s.next, d, s.lda, s.ipiv + off, s.panel_crew)
+                    else
+                        factor(s.allocator, io, T, s.vt, s.blk.un, s.blk.q, s.m - off, s.next, d, s.lda, s.ipiv + off);
+                    s.info = k catch |e| switch (e) {
                         error.Canceled => return error.Canceled,
                         error.OutOfMemory => {
                             s.failed = true;
@@ -288,6 +298,23 @@ fn Step(comptime T: type) type {
             driver.drive(T, s.vt, .{ .rows = .n, .cols = .n }, s.blk, rows, cols, jb, scalar(T, -1), .{ .p = d + jb, .ld = lda }, .{ .p = b + j, .ld = lda }, null, b + j + jb, lda, work_g);
         }
     };
+}
+
+/// Workers of `want` for the next block ahead (`rows x next`, LU's
+/// `rows next² - next³ / 3` multiply-adds, its columns' update by the block
+/// `jb` wide before) against the other columns' update (`rows jb cols`): by
+/// their shares of the multiply-adds, at least 1, leaving 1 for the update.
+/// Any split gives `factor`'s bits.
+fn panelCrew(want: u32, rows: usize, next: usize, jb: usize, cols: usize) u32 {
+    if (want <= 2 or cols == 0) return 1;
+    const r: f64 = @floatFromInt(rows);
+    const nx: f64 = @floatFromInt(next);
+    const b: f64 = @floatFromInt(jb);
+    const panel = r * nx * b + r * nx * nx - nx * nx * nx / 3;
+    const update = r * b * @as(f64, @floatFromInt(cols));
+    const w: f64 = @floatFromInt(want);
+    const k: u32 = @intFromFloat(@round(w * panel / (panel + update)));
+    return std.math.clamp(k, 1, want - 1);
 }
 
 /// What `getrs` returns: a `trans` it does not take, a pivot that is not a
