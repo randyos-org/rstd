@@ -27,12 +27,12 @@ pub const Values = schur_deflate.Values;
 pub const blocking_threshold = 75;
 
 /// Where `geev` and `gees` take it, where it passed `lahqr` on the Intel Mac
-/// (faer's 75 is `blocking_threshold`): real from 250 (f64 0.62 times
-/// `lahqr`'s speed at 200, 1.13 at 250, 2.1 at 400; f32 0.88, 1.58, 2.75;
-/// #927), complex from 200 (Complex64 0.73 at 150, 1.21 at 200, 2.08 at 400;
-/// Complex32 1.60, 3.48, 10.7; #930).
+/// (faer's 75 is `blocking_threshold`; #927, #930, #934, with the arena):
+/// real from 150 (f64 0.85 times `lahqr`'s speed at 125, 1.07 at 150, 1.36
+/// at 200; f32 0.85, 0.99, 1.44), complex from 100 (Complex64 0.79 at 75,
+/// 1.03 at 100, 1.28 at 150; Complex32 1.55, 1.79, 2.65).
 pub fn routeFrom(comptime T: type) usize {
-    return if (isComplex(T)) 200 else 250;
+    return if (isComplex(T)) 100 else 150;
 }
 
 /// `nibble_threshold`: the percent of the deflation window that, deflated,
@@ -85,6 +85,12 @@ pub fn multishift(al: Allocator, io: Io, comptime T: type, want_t: bool, a: Mat(
     const nmin = @max(15, blocking_threshold);
     if (n < nmin) return lahqr(io, T, want_t, a, z, w, ilo, ihi);
     if (nh == 0) return 0;
+    // the sweeps' and AED's temporaries, `gemm`'s packing among them, from one
+    // arena: freed last first, they reuse its memory, where an allocation per
+    // call cost more than the products at small n (#934)
+    var arena: std.heap.ArenaAllocator = .init(al);
+    defer arena.deinit();
+    const scratch = arena.allocator();
     const nsr = @max(@min(shiftCount(n), (n -| 3) / 6, nh - 1) / 2 * 2, 2);
     const nwr = @min(@max(deflationWindow(n), 2), (n -| 1) / 3, nh);
     const nw_max = (n - 3) / 3;
@@ -116,7 +122,7 @@ pub fn multishift(al: Allocator, io: Io, comptime T: type, want_t: bool, a: Mat(
             const kwtop = istop - nw;
             if (kwtop > istart + 2 and ops.abs1(T, a.get(kwtop, kwtop - 1)) > ops.abs1(T, a.get(kwtop - 1, kwtop - 2))) nw += 1;
         }
-        const d = try schur_deflate.deflate(al, io, T, want_t, a, z, w, istart, istop, nw);
+        const d = try schur_deflate.deflate(scratch, io, T, want_t, a, z, w, istart, istop, nw);
         istop -= d.nd;
         if (d.nd > 0) k_defl = 0;
         if (d.nd > 0 and (100 * d.nd > nwr * nibble_threshold or istop - istart <= @min(nmin, nw_max))) continue;
@@ -171,7 +177,7 @@ pub fn multishift(al: Allocator, io: Io, comptime T: type, want_t: bool, a: Mat(
         }
         const sh = part(T, w, i_shifts, i_shifts + ns);
         const shifts: schur_sweep.Shifts(T) = if (comptime isComplex(T)) sh else .{ .re = sh.re, .im = sh.im };
-        try schur_sweep.sweep(al, io, T, want_t, a, z, shifts, istart, istop);
+        try schur_sweep.sweep(scratch, io, T, want_t, a, z, shifts, istart, istop);
     }
     return 0;
 }

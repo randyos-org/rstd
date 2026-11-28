@@ -1040,7 +1040,7 @@ allows.
   and `schur_deflate.zig`, one generic form for real and complex,
   [T284](https://github.com/randyos-org/rstd/issues/927) to
   [T287](https://github.com/randyos-org/rstd/issues/930)) runs `geev` and `gees` from
-  n = 250 (200 complex), where it passed `lahqr` on the Intel Mac (faer's 75 is the driver's
+  n = 150 (100 complex), where it passed `lahqr` on the Intel Mac (faer's 75 is the driver's
   own `lahqr` cutoff); `hseqr`, which takes no allocator for the sweeps' `gemm`s, keeps `lahqr`.
 - **Reference-LAPACK's own** (T115; 3.12.0 as OpenBLAS ships it in `lapack-netlib/SRC/`, the
   fallback where neither faer nor libflame has a method of its own): `lange` with Blue's `xLASSQ`

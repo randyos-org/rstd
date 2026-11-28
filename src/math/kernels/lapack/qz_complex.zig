@@ -1,7 +1,7 @@
 //! The complex QZ algorithm, `?HGEQZ` for complex pencils: faer v0.24.4's
 //! `hessenberg_to_qz_unblocked` (`faer/src/linalg/gevd/qz_cplx/mod.rs`,
 //! MIT), single-shift; its blocked driver `qz_complex_blocked.zig` (#939),
-//! which `ggev` and `gges` take from n = 250, runs multishift sweeps
+//! which `ggev` and `gges` take from n = 150, runs multishift sweeps
 //! (`qz_complex_sweep.zig`, #937) with aggressive early deflation
 //! (`qz_complex_deflate.zig`, #938). Three places follow Reference-LAPACK's
 //! `zhgeqz.f` (OpenBLAS v0.3.34-317) instead, where faer departs from it
