@@ -3,9 +3,10 @@
 //! `aggressive_early_deflation` of `faer/src/linalg/evd/schur/`'s
 //! `real_schur.rs` and `complex_schur.rs` (LAPACK's `xLAQR3`), one generic
 //! form. The trailing `nw` window of the active block goes to its Schur form
-//! by `lahqr`; eigenvalues whose spike entry is negligible deflate, the rest
-//! are sorted (largest first, as `dlaqr3.f` and `zlaqr3.f`) to serve as the
-//! next sweep's shifts, and the window is reduced to Hessenberg form again.
+//! (`lahqr`, or for complex windows from 75 the multishift QR, as faer's);
+//! eigenvalues whose spike entry is negligible deflate, the rest are sorted
+//! (largest first, as `dlaqr3.f` and `zlaqr3.f`) to serve as the next
+//! sweep's shifts, and the window is reduced to Hessenberg form again.
 //! Its `V`, `T`, `WH` and `WV` live in `A`'s strictly lower part, as the
 //! sweep's (`schur_sweep.zig`). Faer's `schur_move` is `dtrexc.f` and
 //! `ztrexc.f`, here `trexc.moveReal` and `moveComplex`.
@@ -18,6 +19,7 @@ const hessenberg = @import("hessenberg.zig");
 const real_schur = @import("real_schur.zig");
 const complex_schur = @import("complex_schur.zig");
 const schur_sweep = @import("schur_sweep.zig");
+const schur_multishift = @import("schur_multishift.zig");
 const trexc_move = @import("trexc.zig");
 
 const Allocator = std.mem.Allocator;
@@ -69,10 +71,17 @@ pub fn deflate(al: Allocator, io: Io, comptime T: type, want_t: bool, a: Mat(T),
         tw.at(i, j).* = a.get(kwtop + i, kwtop + j);
     };
     v.identity();
-    const infqr = if (comptime isComplex(T))
-        complex_schur.lahqr(T, true, tw, v, s[kwtop..ihi], 0, jw)
-    else
-        real_schur.lahqr(io, T, true, tw, v, s.re[kwtop..ihi], s.im[kwtop..ihi], 0, jw);
+    // complex windows from `blocking_threshold` by the multishift QR, as faer's
+    // (its real AED keeps `lahqr`: `if true || jw < blocking_threshold`)
+    const infqr = if (comptime !isComplex(T))
+        real_schur.lahqr(io, T, true, tw, v, s.re[kwtop..ihi], s.im[kwtop..ihi], 0, jw)
+    else if (jw >= schur_multishift.blocking_threshold) cw: {
+        const k = try schur_multishift.multishift(al, io, T, true, tw, v, s[kwtop..ihi], 0, jw);
+        for (0..jw) |j| for (@min(j + 2, jw)..jw) |r| {
+            tw.at(r, j).* = ops.zero(T);
+        };
+        break :cw k;
+    } else complex_schur.lahqr(T, true, tw, v, s[kwtop..ihi], 0, jw);
     // the deflation test, bottom up, each undeflatable block moved up
     var ns = jw;
     var ilst = infqr;
