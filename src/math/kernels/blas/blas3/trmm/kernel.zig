@@ -6,6 +6,7 @@ const std = @import("std");
 const types = @import("../../types.zig");
 const util = @import("../../util.zig");
 const gk = @import("../gemm/kernel.zig");
+const complex_diagonal = @import("complex_diagonal.zig");
 
 const BlasLong = types.BlasLong;
 
@@ -110,6 +111,8 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                     if (rest[1] > rest[0]) gk.sideKernel(G, F, complex, left, conj, w, wn, rest[1] - rest[0], alpha, pa + rest[0] * w, pb + rest[0] * wn, pc, ld);
                     if (vector_diag and w == mr) {
                         diagonal(left, from, wn, d0, d1, off, @ptrCast(pa), @ptrCast(pb), @ptrCast(pc), ld, alpha[0]);
+                    } else if (vector_complex_diag and w == mr) {
+                        ComplexDiagonal.diagonal(left, from, conj, wn, d0, d1, off, @ptrCast(pa), @ptrCast(pb), @ptrCast(pc), ld, alpha);
                     } else diagonalScalar(left, from, conj, w, wn, d0, d1, off, pa, pb, pc, ld, alpha);
                     r0 += w;
                 }
@@ -151,6 +154,9 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// Whether a whole tile's diagonal block runs `mr` lanes at a time:
         /// real, on vectors that keep denormals (`geo.vl`), summed in `F`.
         pub const vector_diag = !complex and geo.vl > 1 and A == F;
+        /// The complex form of `vector_diag`, in `complex_diagonal.zig`.
+        pub const vector_complex_diag = complex and geo.vl > 1 and A == F;
+        pub const ComplexDiagonal = complex_diagonal.ComplexDiagonal(F, geo);
         pub const tile_rows = mr;
 
         /// The diagonal block of a whole tile, `mr` rows by `wn` columns, as
