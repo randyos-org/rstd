@@ -37,10 +37,10 @@ pub fn routeFrom(comptime T: type) usize {
 
 /// `nibble_threshold`: the percent of the deflation window that, deflated,
 /// skips the sweep.
-const nibble_threshold = 50;
+pub const nibble_threshold = 50;
 
 /// `default_recommended_shift_count`.
-fn shiftCount(n: usize) usize {
+pub fn shiftCount(n: usize) usize {
     if (n < 30) return 2;
     if (n < 60) return 4;
     if (n < 150) return 12;
@@ -51,7 +51,7 @@ fn shiftCount(n: usize) usize {
 }
 
 /// `default_recommended_deflation_window`.
-fn deflationWindow(n: usize) usize {
+pub fn deflationWindow(n: usize) usize {
     if (n < 30) return 2;
     if (n < 60) return 4;
     if (n < 150) return 10;

@@ -8,6 +8,7 @@ const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
 const ggev_complex = @import("ggev_complex.zig");
 const qz_complex = @import("qz_complex.zig");
+const qz_complex_blocked = @import("qz_complex_blocked.zig");
 const qz_real = @import("qz_real.zig");
 
 const Allocator = std.mem.Allocator;
@@ -28,7 +29,7 @@ pub fn ggesComplex(allocator: Allocator, io: Io, comptime T: type, jobvsl: Vecto
     try check(T, n, a, lda, b, ldb, left, vsl, ldvsl, right, vsr, ldvsr);
     if (n == 0) return;
     try ggev_complex.reduce(allocator, io, T, left, right, n, a, lda, b, ldb, vsl, ldvsl, vsr, ldvsr);
-    qz_complex.hgeqzComplex(T, .schur_form, if (left) .accumulate else .none, if (right) .accumulate else .none, n, 0, n, a, lda, b, ldb, alpha, beta, vsl, ldvsl, vsr, ldvsr) catch |e| return ops.narrow(GgevError, e);
+    qz_complex_blocked.hgeqzRouted(allocator, io, T, .schur_form, if (left) .accumulate else .none, if (right) .accumulate else .none, n, 0, n, a, lda, b, ldb, alpha, beta, vsl, ldvsl, vsr, ldvsr) catch |e| return ops.narrow(GgevError, e);
 }
 
 /// `?GGES`, real: as `ggesComplex` with the real generalized Schur form, `S`
