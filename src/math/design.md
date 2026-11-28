@@ -443,7 +443,7 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 
 | Signature | Computes | Accelerate | MKL | Source | v0.1.0 |
 | --- | --- | --- | --- | --- | --- |
-| `Plan(T)`: `init(allocator, n: usize) InitError!Self`, `deinit(self: *Self, allocator) void`, `scratchLen(self: Self) usize` | plans a complex transform of length `n` | `vDSP_DFT_zop_CreateSetup` (routed, #155) | `DftiCreateDescriptor`, `DftiCommitDescriptor` | PocketFFT `cfftp`, Bluestein; pffft for `f32` | yes |
+| `Plan(T)`: `init(allocator, n: usize) InitError!Self`, `deinit(self: *Self, allocator) void`, `scratchLen(self: Self) usize` | plans a complex transform of length `n` | `vDSP_DFT_zop_CreateSetup` (routed, #155) | `DftiCreateDescriptor`, `DftiCommitDescriptor` | PocketFFT `cfftp`, Bluestein; pffft for `f32` and `f64` | yes |
 | `Plan(T)`: `transform(self: *const Self, io, data: []Complex(T), scratch: []Complex(T), direction: Direction, layout: BatchLayout, normalization: Normalization) TransformError!void` | in place, a batch by `layout` | `vDSP_DFT_Execute` (routed), `vDSP_fft_zip` | `DftiComputeForward`, `DftiComputeBackward` | as above | yes (#611) |
 | `Plan(T)`: `transformInto(self: *const Self, io, out: []Complex(T), in: []const Complex(T), scratch: []Complex(T), direction: Direction, layouts: BatchLayouts, normalization: Normalization) TransformIntoError!void` | out of place | `vDSP_DFT_Execute` | `DftiComputeForward` | as above | yes (#611) |
 | `RealPlan(T)`: `init(allocator, n: usize) InitError!Self`, `deinit(self: *Self, allocator) void`, `scratchLen(self: Self) usize` | plans a real transform | `vDSP_DFT_zrop_CreateSetup` (routed, #155) | `DftiCreateDescriptor` (real) | PocketFFT `rfftp`; pffft | yes |

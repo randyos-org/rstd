@@ -126,7 +126,7 @@ test "StaticRealPlan has RealPlan's bits: every path, strided channels, both way
     }
 }
 
-test "StaticRealPlan: the unordered forms as RealPlan's, f32 at pffft's sizes only" {
+test "StaticRealPlan: the unordered forms as RealPlan's, at pffft's sizes and types only" {
     const al = testing.allocator;
     const n = 96;
     const static: fft.StaticRealPlan(n, f32) = .{};
@@ -156,9 +156,9 @@ test "StaticRealPlan: the unordered forms as RealPlan's, f32 at pffft's sizes on
 
     const other: fft.StaticRealPlan(30, f32) = .{};
     try testing.expectError(error.UnsupportedSize, other.forwardUnordered(&got, &a, scratch));
-    const wide: fft.StaticRealPlan(n, f64) = .{};
-    var d: [n]f64 = undefined;
-    try testing.expectError(error.UnsupportedType, wide.forwardUnordered(&d, &d, &d));
+    const half: fft.StaticRealPlan(n, f16) = .{};
+    var d: [n]f16 = undefined;
+    try testing.expectError(error.UnsupportedType, half.forwardUnordered(&d, &d, &d));
 }
 
 test "StaticPlan and StaticRealPlan: short scratch or data, and a count mismatch" {

@@ -87,8 +87,8 @@ test "RealPlan on vDSP matches rstd's own: every type and normalization, both wa
     inline for (.{ f32, f64 }) |T| for ([_]usize{ 16, 48, 80, 240, 1024, 3 << 10, 15 << 6 }) |n| {
         var ps = try both(fft.RealPlan(T), n);
         defer for (&ps) |*p| p.deinit(al);
-        // `f32` at pffft's sizes keeps pffft, which alone has the unordered forms
-        const pffft_size = T == f32 and pffft.validSize(n, .real);
+        // pffft's sizes keep pffft, which alone has the unordered forms
+        const pffft_size = pffft.takes(T) and pffft.validSize(n, .real);
         try testing.expectEqual(vdsp.available and !pffft_size, ps[0].routed());
         const m = n / 2 + 1;
         const x = try al.alloc(T, n);
@@ -209,8 +209,10 @@ test "plans take vDSP where it ran faster: per architecture" {
         .{ .real = false, .double = false, .n = 120, .arm = true, .x86 = true },
         .{ .real = false, .double = false, .n = 3 << 15, .arm = false, .x86 = false },
         .{ .real = false, .double = false, .n = 1 << 17, .arm = true, .x86 = false },
-        .{ .real = false, .double = true, .n = 4096, .arm = true, .x86 = true },
-        .{ .real = false, .double = true, .n = 3 << 10, .arm = false, .x86 = true },
+        .{ .real = false, .double = true, .n = 4096, .arm = true, .x86 = false },
+        .{ .real = false, .double = true, .n = 1 << 17, .arm = true, .x86 = true },
+        .{ .real = false, .double = true, .n = 3 << 10, .arm = false, .x86 = false },
+        .{ .real = false, .double = true, .n = 120, .arm = false, .x86 = true },
         .{ .real = true, .double = false, .n = 16, .arm = false, .x86 = true },
         .{ .real = true, .double = false, .n = 240, .arm = true, .x86 = true },
         .{ .real = true, .double = true, .n = 1024, .arm = true, .x86 = true },
@@ -224,7 +226,9 @@ test "plans take vDSP where it ran faster: per architecture" {
         try testing.expectEqual(want, vdsp.faster(T, real, c.n));
         var p = try (if (real) fft.RealPlan(T) else fft.Plan(T)).init(al, c.n);
         defer p.deinit(al);
-        try testing.expectEqual(vdsp.available and want, p.routed());
+        // pffft's real sizes keep pffft whatever vDSP's speed
+        const pffft_size = real and pffft.validSize(c.n, .real);
+        try testing.expectEqual(vdsp.available and want and !pffft_size, p.routed());
     };
 }
 
