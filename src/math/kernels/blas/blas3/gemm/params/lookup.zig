@@ -6,10 +6,12 @@ const Vtable = @import("../../../Vtable.zig");
 const data = @import("../params_data/__root__.zig");
 const coretypes = @import("../../../cpu/coretypes.zig");
 const small = @import("../small.zig");
+const slots = @import("../../../slots.zig");
 const proot = @import("../params.zig");
 
 const Env = proot.Env;
 const Table = proot.Table;
+const Gemm = slots.Gemm;
 const install = proot.install;
 const installRule = proot.installRule;
 const ruleFor = proot.ruleFor;
@@ -191,6 +193,26 @@ pub fn installCore(vt: *Vtable, comptime family: Family, core: CoreOf(family), e
             } else {
                 installGeneric(vt, comptime familyBranch(family), comptime familyBufferSize(family), env);
             }
+        },
+    }
+}
+
+/// Puts the `s` and `d` blocking of `core`'s small-order level-3 set
+/// (`blas3/crossover.zig`) over `installCore`'s; false where it has none.
+/// Only the real precisions have such a set.
+pub fn installSmallOrder(vt: *Vtable, comptime family: Family, core: CoreOf(family), env: Env) bool {
+    if (comptime family != .arm64) return false;
+    switch (core) {
+        inline else => |c| {
+            const found = comptime data.arm64_small_order(c);
+            const table = found orelse return false;
+            @setEvalBranchQuota(20_000);
+            var full = vt.*;
+            install(&full, family, c, table, env);
+            inline for (.{ Gemm.s, Gemm.d }) |g| {
+                inline for (.{ .p, .q, .r, .unroll_m, .unroll_n, .unroll_mn }) |w| slots.paramPtr(vt, g, w).* = slots.paramPtr(&full, g, w).*;
+            }
+            return true;
         },
     }
 }

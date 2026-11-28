@@ -39,6 +39,7 @@ pub const ArgError = error{
 pub const Error = ArgError || Allocator.Error || Io.Cancelable;
 
 const table = blas.tableOf;
+const tableFor = blas.tableFor;
 
 /// `?GEMM`: `C := alpha*op(A)*op(B) + beta*C`, `op(A)` being `m x k`,
 /// `op(B)` `k x n`. `C` is scaled by `beta` first (a zero `beta` never reads
@@ -111,7 +112,7 @@ pub fn gemmt(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, transa:
     try gemmtFits(transa, transb, m, k, lda, ldb, ldc, @sizeOf(T), @sizeOf(T));
     const conj: driver.Conj = .of(conjugated(T, transa), conjugated(T, transb));
     const w = threaded.gemmtWorkers(T, @intCast(m), @intCast(k));
-    try driver.gemmt(allocator, io, T, table(T), uplo == .u, ta, tb, conj, @intCast(m), @intCast(k), alpha, a, @intCast(lda), b, @intCast(ldb), beta, c, @intCast(ldc), w);
+    try driver.gemmt(allocator, io, T, tableFor(T, .syrk, @intCast(m), @intCast(m), @intCast(k)), uplo == .u, ta, tb, conj, @intCast(m), @intCast(k), alpha, a, @intCast(lda), b, @intCast(ldb), beta, c, @intCast(ldc), w);
 }
 
 /// `gemmt`'s argument checks, in `xerbla`'s order.
@@ -183,7 +184,7 @@ fn symmImpl(allocator: Allocator, io: Io, comptime T: type, comptime herm: bool,
     if (!three and try accel.symm(io, T, herm, side, uplo, m, n, alpha, a, lda, b, ldb, beta, c, ldc)) return;
     const w = threaded.symmWorkers(T, @intCast(m), @intCast(n), @intCast(ka));
     const f = if (three) driver3m.symm3m else driver.symm;
-    try f(allocator, io, T, table(T), herm, side == .l, uplo == .u, @intCast(m), @intCast(n), alpha, a, @intCast(lda), b, @intCast(ldb), beta, c, @intCast(ldc), w);
+    try f(allocator, io, T, tableFor(T, .symm, @intCast(m), @intCast(n), @intCast(ka)), herm, side == .l, uplo == .u, @intCast(m), @intCast(n), alpha, a, @intCast(lda), b, @intCast(ldb), beta, c, @intCast(ldc), w);
 }
 
 /// `?SYRK` (`interface/syrk.c`): `C := alpha*op(A)*op(A)^T + beta*C` on the
@@ -244,7 +245,7 @@ fn rankImpl(allocator: Allocator, io: Io, comptime T: type, comptime herm: bool,
     if (!util.fitsMatrix(n, n, ldc, @sizeOf(T))) return error.InvalidLdc;
     if (accel.syrk(T, herm, uplo, t, n, k, alpha, a, lda, b, ldb, beta, c, ldc)) return;
     const w = threaded.syrkWorkers(T, b != null, @intCast(n), @intCast(k));
-    try driver.syrk(allocator, io, T, table(T), herm, uplo == .u, t, @intCast(n), @intCast(k), alpha, a, @intCast(lda), b, @intCast(ldb), beta, c, @intCast(ldc), w);
+    try driver.syrk(allocator, io, T, tableFor(T, .syrk, @intCast(n), @intCast(n), @intCast(k)), herm, uplo == .u, t, @intCast(n), @intCast(k), alpha, a, @intCast(lda), b, @intCast(ldb), beta, c, @intCast(ldc), w);
 }
 
 /// `?TRMM` (`interface/trsm.c` as `TRMM`): `B := alpha*op(A)*B` (`side`
@@ -281,5 +282,6 @@ fn triImpl(allocator: Allocator, io: Io, comptime T: type, comptime solve: bool,
     if (try accel.trmm(io, T, solve, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)) return;
     const f = if (solve) driver.trsm else driver.trmm;
     const w = threaded.triWorkers(T, @intCast(m), @intCast(n), @intCast(ka));
-    try f(allocator, io, T, table(T), side == .l, uplo == .u, transa.transposed(), conjugated(T, transa), diag == .u, @intCast(m), @intCast(n), alpha, a, @intCast(lda), b, @intCast(ldb), w);
+    const vt = tableFor(T, if (solve) .trsm else .trmm, @intCast(m), @intCast(n), @intCast(ka));
+    try f(allocator, io, T, vt, side == .l, uplo == .u, transa.transposed(), conjugated(T, transa), diag == .u, @intCast(m), @intCast(n), alpha, a, @intCast(lda), b, @intCast(ldb), w);
 }

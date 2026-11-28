@@ -11,6 +11,7 @@ const portable = @import("../portable.zig");
 const types = @import("../types.zig");
 const util = @import("../util.zig");
 const vector = @import("../vector.zig");
+const crossover = @import("../blas3/crossover.zig");
 const extremum = @import("../blas1/extremum.zig");
 const root = @import("root");
 const bitwise = @import("bitwise.zig");
@@ -373,6 +374,10 @@ pub fn eachCore(comptime check: fn (*const Vtable) anyerror!void) !void {
                 say("core {s}: {t}\n", .{ name, e });
                 failed = e;
             };
+            withSmallOrder(c, check) catch |e| {
+                say("core {s}, small orders: {t}\n", .{ name, e });
+                failed = e;
+            };
         }
     }
     if (!rig()) withVector(check) catch |e| {
@@ -423,6 +428,20 @@ fn withCore(comptime c: cpu.CoreType, comptime check: fn (*const Vtable) anyerro
     var vt: Vtable = .{};
     portable.install(&vt);
     cpu.kernel.install(&vt, c);
+    portable.finish(&vt);
+    return check(&vt);
+}
+
+/// `withCore` on `c`'s small-order kernels (`blas3/crossover.zig`), where it
+/// has them.
+fn withSmallOrder(comptime c: cpu.CoreType, comptime check: fn (*const Vtable) anyerror!void) anyerror!void {
+    if (comptime !crossover.possible(f32)) return;
+    core = c;
+    defer core = null;
+    var vt: Vtable = .{};
+    portable.install(&vt);
+    cpu.kernel.install(&vt, c);
+    if (!cpu.kernel.installSmallOrder(&vt, c)) return;
     portable.finish(&vt);
     return check(&vt);
 }

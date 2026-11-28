@@ -93,6 +93,7 @@ pub fn firstOf(first: ?usize, later: ?usize, offset: usize) ?usize {
 pub const default_dtb = 64;
 
 pub const table = blas.tableOf;
+pub const tableFor = blas.tableFor;
 
 /// `dtb_entries` of `vt`, or `default_dtb`.
 pub fn dtbOf(vt: *const Vtable) usize {

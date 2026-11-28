@@ -66,7 +66,7 @@ fn getrfAccel(comptime T: type, m: usize, n: usize, a: []T, lda: usize, ipiv: []
 
 /// The factorization on up to `want` workers: the first zero pivot, or null.
 fn factorWith(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize, want: u32) driver.Error!?usize {
-    const vt = interface.table(T);
+    const vt = interface.tableFor(T, .getrf, m, n, @min(m, n));
     const blk = driver.Blocking.of(T, vt);
     if (want > 1) return factorAhead(allocator, io, T, vt, blk, m, n, a, lda, ipiv, want);
     return factor(allocator, io, T, vt, blk.un, blk.q, m, n, a, lda, ipiv);
@@ -343,7 +343,7 @@ pub fn getrs(allocator: Allocator, io: Io, comptime T: type, trans: Trans, n: us
 /// `getrs_single.c`, `zgetrs_single.c`, the `trsm`s on up to `want` workers
 /// (`getrs_parallel.c`).
 pub fn solve(allocator: Allocator, io: Io, comptime T: type, trans: Trans, m: usize, r: usize, a: [*]const T, la: usize, ipiv: [*]const usize, b: [*]T, lb: usize, want: u32) driver.Error!void {
-    const vt = interface.table(T);
+    const vt = interface.tableFor(T, .trsm, m, r, m);
     const t = trans.transposed();
     // `L Y = P B`, then `U X = Y`; transposed `op(U) Y = B`, then
     // `op(L) Z = Y` and `X = Pᵀ Z`: the first solve is upper when transposed,
@@ -418,7 +418,7 @@ pub fn getri(allocator: Allocator, io: Io, comptime T: type, n: usize, a: []T, l
     for (0..m) |j| for (0..m) |i| {
         w[i + j * m] = if (i > j) a[i + j * la] else scalar(T, if (i == j) 1 else 0);
     };
-    const vt = interface.table(T);
+    const vt = interface.tableFor(T, .trmm, m, m, m);
     const want = interface.threads(.trtri, T, m) orelse 1;
     try driver.trmm(allocator, io, T, vt, true, true, false, false, false, m, m, scalar(T, 1), a.ptr, la, w.ptr, m, want);
     for (0..m) |j| @memcpy(a[j * la ..][0..m], w[j * m ..][0..m]);

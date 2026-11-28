@@ -55,6 +55,17 @@ pub fn Arch(comptime family: coretypes.Family) type {
             portable.finish(&vt);
             return vt;
         }
+
+        /// `core_type`'s small-order table over its table `main`
+        /// (`blas3/crossover.zig`): the real level-3 blocking and kernels of
+        /// its type's own tile; null where it has none.
+        pub fn smallOrderVtable(core_type: Self.CoreType, main: *const Vtable) ?Vtable {
+            var vt = main.*;
+            if (!gemm_params.installSmallOrder(&vt, blockingOf(family), core_type, .fromConfig(blas.config))) return null;
+            if (!Self.kernel.installSmallOrder(&vt, core_type)) return null;
+            portable.finish(&vt);
+            return vt;
+        }
     };
 }
 
@@ -96,6 +107,7 @@ pub const arch = GetCpuArch(sysinfo.target.cpu.arch);
 pub const CoreType = arch.CoreType;
 
 pub const vtableFromCoreType = arch.vtableFromCoreType;
+pub const smallOrderVtable = arch.smallOrderVtable;
 pub const kernel = arch.kernel;
 
 /// Detects the running CPU, under the configured `LD_HWCAP_MASK` (s390x).

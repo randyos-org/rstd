@@ -69,6 +69,22 @@ pub fn install(vt: *Vtable, comptime modules: anytype, core: anytype) void {
     }
 }
 
+/// Points the vtable at the small-order kernels of `core`, or of the core
+/// that serves it, from those of `modules` that have them
+/// (`blas3/kernels.zig`'s `hasSmallOrder`); false where none do.
+pub fn installSmallOrder(vt: *Vtable, comptime modules: anytype, core: anytype) bool {
+    switch (served(core) orelse return false) {
+        inline else => |c| {
+            if (comptime !isLinked(c)) return false;
+            var any = false;
+            inline for (modules) |m| {
+                if (comptime @hasDecl(m, "installSmallOrder")) any = m.installSmallOrder(vt, c) or any;
+            }
+            return any;
+        },
+    }
+}
+
 /// An architecture's kernel registry over `modules` (each with `has`,
 /// `exportCore` and `install`), for the targets in `serves`. With
 /// `by_object`, a core another's object serves has no kernels of its own
@@ -101,6 +117,13 @@ pub fn Arch(comptime C: type, comptime serves: []const std.Target.Cpu.Arch, comp
         pub fn install(vt: *Vtable, core: C) void {
             if (comptime modules.len == 0) return;
             registry.install(vt, modules, core);
+        }
+
+        /// Points the vtable at `core`'s small-order kernels
+        /// (`registry.installSmallOrder`); false where it has none.
+        pub fn installSmallOrder(vt: *Vtable, core: C) bool {
+            if (comptime modules.len == 0) return false;
+            return registry.installSmallOrder(vt, modules, core);
         }
     };
 }

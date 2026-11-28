@@ -159,6 +159,7 @@ pub const Slot = select.Slot;
 pub const vtable = select.vtable;
 pub const table = select.table;
 pub const tableOf = select.tableOf;
+pub const tableFor = select.tableFor;
 pub const kernel = select.kernel;
 pub const init = select.init;
 pub const shutdown = select.shutdown;

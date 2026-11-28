@@ -16,6 +16,7 @@ const Vtable = @import("../../../Vtable.zig");
 const threading = @import("../../../threading.zig");
 const osinfo = @import("../../../cpu/osinfo.zig");
 const job = @import("job.zig");
+const detect = @import("detect.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -38,7 +39,7 @@ const fits = 1 << 30;
 pub fn gemm(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, ta: bool, tb: bool, m: usize, n: usize, k: usize, alpha: T, a: [*]const T, lda: usize, b: [*]const T, ldb: usize, beta: T, c: [*]T, ldc: usize, want: u32) Error!bool {
     if (comptime T != f32 and T != f64) return false;
     const kernel = (if (T == f32) vt.sme_sgemm_kernel else vt.sme_dgemm_kernel) orelse return false;
-    if (m >= fits or n >= fits or k >= fits or !usable()) return false;
+    if (m >= fits or n >= fits or k >= fits or !detect.usable()) return false;
     const work = @as(f64, @floatFromInt(m)) * @as(f64, @floatFromInt(n)) * @as(f64, @floatFromInt(k));
     if (work < small_work) {
         small(T, ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
@@ -182,38 +183,6 @@ fn small(comptime T: type, ta: bool, tb: bool, m: usize, n: usize, k: usize, alp
             for (0..m) |i| cj[i] = @mulAdd(T, t, al[i], cj[i]);
         }
     }
-}
-
-/// 0 unknown, 1 no, 2 yes.
-var usable_state: std.atomic.Value(u8) = .init(0);
-
-/// Whether this CPU runs the kernels: FEAT_SME2 and a 512-bit streaming
-/// vector (`s2_usable`), asked of the OS once.
-pub fn usable() bool {
-    return switch (usable_state.load(.monotonic)) {
-        1 => false,
-        2 => true,
-        else => blk: {
-            const ok = detect();
-            usable_state.store(if (ok) 2 else 1, .monotonic);
-            break :blk ok;
-        },
-    };
-}
-
-fn detect() bool {
-    if (comptime sysinfo.target.cpu.arch != .aarch64) return false;
-    if (comptime sysinfo.target.os.tag.isDarwin()) {
-        return (osinfo.sysctlInt("hw.optional.arm.FEAT_SME2") orelse 0) != 0 and osinfo.sysctlInt("hw.optional.arm.sme_max_svl_b") == job.svl_bytes;
-    }
-    if (comptime sysinfo.target.os.tag == .linux) {
-        const hwcap2_sme2: usize = 1 << 37;
-        if (osinfo.hwcap2() & hwcap2_sme2 == 0) return false;
-        // `PR_SME_GET_VL`: the streaming vector length in its low 16 bits
-        const r = std.os.linux.prctl(64, 0, 0, 0, 0);
-        return r < 1 << 32 and r & 0xffff == job.svl_bytes;
-    }
-    return false;
 }
 
 /// Tests set this to stand in for `units`.
