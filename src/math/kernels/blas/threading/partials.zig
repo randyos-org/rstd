@@ -36,6 +36,27 @@ pub fn Partials(comptime T: type) type {
 
         /// Room for `p`'s chunks, chunk `c` over `rows(ctx, c)`.
         pub fn init(allocator: Allocator, p: *const Plan, ctx: anytype, comptime rows: fn (@TypeOf(ctx), Chunk) Rows) Allocator.Error!Self {
+            var s = layout(p, ctx, rows);
+            s.buf = try allocator.alignedAlloc(T, .@"64", s.space());
+            return s;
+        }
+
+        /// `init` on space of the caller's, at least `need(p, ctx, rows)`
+        /// long (asserted), kept from call to call; `deinit` must not free it.
+        pub fn initIn(buf: []align(64) T, p: *const Plan, ctx: anytype, comptime rows: fn (@TypeOf(ctx), Chunk) Rows) Self {
+            var s = layout(p, ctx, rows);
+            std.debug.assert(buf.len >= s.space());
+            s.buf = buf;
+            return s;
+        }
+
+        /// The elements `initIn` takes for `p`'s chunks.
+        pub fn need(p: *const Plan, ctx: anytype, comptime rows: fn (@TypeOf(ctx), Chunk) Rows) usize {
+            return layout(p, ctx, rows).space();
+        }
+
+        /// Each chunk's rows and offset, no space yet.
+        fn layout(p: *const Plan, ctx: anytype, comptime rows: fn (@TypeOf(ctx), Chunk) Rows) Self {
             var s: Self = .{ .buf = &.{}, .rows = undefined, .at = undefined, .count = p.chunks.count, .len = 0 };
             var total: usize = 0;
             for (0..s.count) |i| {
@@ -45,8 +66,14 @@ pub fn Partials(comptime T: type) type {
                 s.len = @max(s.len, r.hi);
                 total += std.mem.alignForward(usize, r.hi - r.lo, line);
             }
-            s.buf = try allocator.alignedAlloc(T, .@"64", total);
             return s;
+        }
+
+        /// The elements the layout spans.
+        fn space(s: *const Self) usize {
+            if (s.count == 0) return 0;
+            const last = s.rows[s.count - 1];
+            return s.at[s.count - 1] + std.mem.alignForward(usize, last.hi - last.lo, line);
         }
 
         pub fn deinit(s: *const Self, allocator: Allocator) void {

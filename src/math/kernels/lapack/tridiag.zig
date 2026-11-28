@@ -27,6 +27,9 @@ pub fn tridiagonalize(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat
     const y = buf[0..n];
     const w = buf[n .. 2 * n];
     const z = buf[2 * n ..];
+    // the partials' space, kept across the steps (issue #880)
+    var keep: []align(64) T = &.{};
+    defer al.free(keep);
     for (0..n) |k| {
         const a11 = a.at(k, k);
         const a21 = a.col(k) + k + 1;
@@ -58,9 +61,9 @@ pub fn tridiagonalize(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat
             ap11.* = ops.sub(T, ap11.*, ops.add(T, ops.mul(T, up1, ops.conj(T, y1.*)), ops.mul(T, y1.*, ops.conj(T, up1))));
             for (0..m) |i| ap21[i] = ops.sub(T, ap21[i], ops.add(T, ops.mul(T, up[i], ops.conj(T, y1.*)), ops.mul(T, y2[i], ops.conj(T, up1))));
             @memcpy(w2[0..m], y2[0..m]);
-            try fused(al, io, T, a22, y2, z2, w2, up, x2, tau_inv);
+            try fused(al, io, T, &keep, a22, y2, z2, w2, up, x2, tau_inv);
         } else {
-            try fused(al, io, T, a22, y2, z2, null, null, x2, tau_inv);
+            try fused(al, io, T, &keep, a22, y2, z2, null, null, x2, tau_inv);
         }
         for (0..m) |i| y2[i] = ops.add(T, ops.add(T, y2[i], z2[i]), ops.mulReal(T, ap21[i], tau_inv));
         // y1 := (a11 + A21ᴴ x2) / tau; b := (y1 + x2ᴴ y2) / (2 tau)
@@ -84,8 +87,9 @@ pub fn tridiagonalize(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat
 /// counterpart in the BLAS: each chunk's `z` rows into a partial vector,
 /// folded in chunk order (`threading.Partials`). The chunks come from the
 /// rule alone, never `threading.test_serial_max`, which would change how the
-/// partials round between a test's runs.
-fn fused(al: Allocator, io: Io, comptime T: type, a: Mat(T), y: [*]T, z: [*]T, w: ?[*]const T, u: ?[*]const T, x: [*]const T, f: Float(T)) Error!void {
+/// partials round between a test's runs. The partials go in `keep`, grown
+/// when a step needs more.
+fn fused(al: Allocator, io: Io, comptime T: type, keep: *[]align(64) T, a: Mat(T), y: [*]T, z: [*]T, w: ?[*]const T, u: ?[*]const T, x: [*]const T, f: Float(T)) Error!void {
     const m = a.rows;
     @memset(z[0..m], ops.zero(T));
     if (m <= comptime threading.serialFloor(.symv, T)) return columns(T, a, y, z, 0, w, u, x, f, 0, m);
@@ -109,8 +113,14 @@ fn fused(al: Allocator, io: Io, comptime T: type, a: Mat(T), y: [*]T, z: [*]T, w
         }
     };
     var ctx: Ctx = .{ .a = a, .y = y, .w = w, .u = u, .x = x, .f = f, .parts = undefined };
-    const parts: threading.Partials(T) = try .init(al, &p, @as(*const Ctx, &ctx), Ctx.rows);
-    defer parts.deinit(al);
+    const P = threading.Partials(T);
+    const need = P.need(&p, @as(*const Ctx, &ctx), Ctx.rows);
+    if (keep.len < need) {
+        al.free(keep.*);
+        keep.* = &.{};
+        keep.* = try al.alignedAlloc(T, .@"64", need);
+    }
+    const parts: P = .initIn(keep.*, &p, @as(*const Ctx, &ctx), Ctx.rows);
     ctx.parts = &parts;
     try threading.forEach(io, &p, @as(*const Ctx, &ctx), Ctx.one);
     try parts.fold(io, z, 1);
