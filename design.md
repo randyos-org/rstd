@@ -231,14 +231,14 @@ pub const max_rank = 8;
 pub fn StaticArray(comptime dims: anytype, comptime T: type) type; // .{ 4, 4, 3 }; data: [n]T
 pub const Shape = struct { dims: [max_rank]usize, rank: u8 };
 pub fn Array(comptime T: type) type; // data: []T, shape; init(allocator, dims), deinit(allocator)
-pub fn ArrayView(comptime T: type) type; // data, shape, strides: [max_rank]isize; also Const
+pub fn ArrayView(comptime T: type) type; // data, shape, strides: [max_rank]isize, offset; also Const
 pub const Range = struct { start: usize, end: usize, step: isize = 1 };
 pub const Index = union(enum) { all, at: usize, range: Range };
 
 // views, no copy
 fn slice(v, indices: []const Index) error{ IndexOutOfRange, RankMismatch }!ArrayView(T)
 fn permute(v, order: []const u8) error{InvalidPermutation}!ArrayView(T) // MATLAB's permute
-fn reshape(v, dims: []const usize) error{ CountMismatch, NotContiguous }!ArrayView(T)
+fn reshape(v, dims: []const usize) error{ CountMismatch, NotContiguous, RankTooHigh }!ArrayView(T)
 fn squeeze(v) ArrayView(T)
 fn broadcastTo(v, shape: Shape) error{ RankMismatch, DimensionMismatch }!ArrayView(T) // stride 0
 fn asMatrix(v) error{ RankMismatch, NotColumnMajor }!View(T) // rank 2, first stride 1
