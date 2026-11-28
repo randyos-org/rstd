@@ -3,7 +3,8 @@
 //! branch, commit 4d865cba, BSD-3, LICENSE) over `RealPlan`'s halfcomplex
 //! transform, an even DCT-IV over `Plan`'s; PocketFFT's odd DCT-IV is FFTW3's
 //! `apply_re11`, BSD-3 by its authors' leave. Scaled as SciPy's `dct` and
-//! `dst` (`pypocketfft.cxx`'s `norm_fct`).
+//! `dst` (`pypocketfft.cxx`'s `norm_fct`). On macOS, `f32` DCTs of types 2
+//! to 4 at vDSP's lengths go to vDSP where it ran faster (`vdsp.Dct`, #894).
 
 const std = @import("std");
 const fft = @import("__root__.zig");
@@ -12,6 +13,7 @@ const complex_plan = @import("plan.zig");
 const real_plan = @import("real_plan.zig");
 const twiddle = @import("twiddle.zig");
 const batch = @import("batch.zig");
+const vdsp = @import("vdsp.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -41,10 +43,16 @@ pub fn TrigTransformPlan(comptime T: type) type {
         c2: []C(T),
 
         const Self = @This();
-        const Inner = union(enum) { real: real_plan.RealPlan(T), complex: complex_plan.Plan(T) };
+        const Inner = union(enum) { real: real_plan.RealPlan(T), complex: complex_plan.Plan(T), vdsp: vdsp.Dct(T) };
 
         pub fn init(allocator: Allocator, n: usize, kind: Kind) InitError!Self {
             if (n == 0) return error.ZeroLength;
+            if (dctType(kind)) |t| {
+                if (vdsp.Dct(T).init(n, t)) |d| {
+                    // the gathered data and vDSP's input
+                    return .{ .n = n, .kind = kind, .scratch_len = 2 * n, .inner = .{ .vdsp = d }, .twiddle = &.{}, .c2 = &.{} };
+                }
+            }
             var s: Self = .{ .n = n, .kind = kind, .scratch_len = 0, .inner = undefined, .twiddle = &.{}, .c2 = &.{} };
             switch (kind) {
                 .dct1 => {
@@ -78,6 +86,7 @@ pub fn TrigTransformPlan(comptime T: type) type {
             s.scratch_len = n + switch (s.inner) {
                 .real => |*r| r.scratchLen(),
                 .complex => |*c| 2 * c.scratchLen(),
+                .vdsp => unreachable,
             };
             return s;
         }
@@ -89,6 +98,11 @@ pub fn TrigTransformPlan(comptime T: type) type {
             allocator.free(self.twiddle);
             allocator.free(self.c2);
             self.* = undefined;
+        }
+
+        /// Whether vDSP runs this plan's transforms (`vdsp.Dct`).
+        pub fn routed(self: Self) bool {
+            return self.inner == .vdsp;
         }
 
         /// Scratch per transform, as `Plan`'s.
@@ -153,6 +167,7 @@ pub fn TrigTransformPlan(comptime T: type) type {
         /// One transform of the contiguous `c` (`n`), scaled by `f`, `rest`
         /// (at least `scratchLen() - n`) its space: PocketFFT's `exec`.
         pub fn exec(self: *const Self, c: []T, rest: []T, f: T, ortho: bool) void {
+            if (self.inner == .vdsp) return self.vdspDct(c, rest, f, ortho);
             switch (self.kind) {
                 .dct1 => self.dct1(c, rest, f, ortho),
                 .dst1 => self.dst1(c, rest, f),
@@ -163,6 +178,19 @@ pub fn TrigTransformPlan(comptime T: type) type {
                 .dct4 => self.dcst4(c, rest, f, true),
                 .dst4 => self.dcst4(c, rest, f, false),
             }
+        }
+
+        /// vDSP's DCT, doubled to SciPy's scale, the ortho ends weighted as
+        /// `dcst23`'s.
+        fn vdspDct(self: *const Self, c: []T, rest: []T, f: T, ortho: bool) void {
+            const s2: T = sqrt2;
+            const x = rest[0..self.n];
+            @memcpy(x, c);
+            if (ortho and self.kind == .dct3) x[0] *= s2;
+            self.inner.vdsp.run(c, x);
+            const g = 2 * f;
+            for (c) |*y| y.* *= g;
+            if (ortho and self.kind == .dct2) c[0] *= s2 * 0.5;
         }
 
         /// The halfcomplex transform of `tmp` (the plan's length) by the
@@ -349,6 +377,16 @@ pub fn TrigTransformPlan(comptime T: type) type {
                 c[2 * i + 1] = -2 * (y[ic].im * c2[ic].re + y[ic].re * c2[ic].im);
             }
         }
+    };
+}
+
+/// vDSP's type for `kind`: its DCTs of types 2, 3 and 4.
+fn dctType(kind: Kind) ?vdsp.DctType {
+    return switch (kind) {
+        .dct2 => .ii,
+        .dct3 => .iii,
+        .dct4 => .iv,
+        .dct1, .dst1, .dst2, .dst3, .dst4 => null,
     };
 }
 
