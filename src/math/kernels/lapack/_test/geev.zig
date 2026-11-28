@@ -130,10 +130,12 @@ fn geevCase(comptime T: type, al: Allocator, io: Io, a0: Mat(T)) !void {
     }
 }
 
-test "faer evd: geev, A v = λ v and uᴴ A = λ uᴴ, unit vectors, faer's sizes" {
+test "faer evd: geev, A v = λ v and uᴴ A = λ uᴴ, unit vectors, faer's sizes and the multishift QR's" {
     const al = testing.allocator;
     inline for (test_types) |T| {
-        for ([_]usize{ 1, 2, 3, 4, 10, 15, 20, 50, 100 }) |n| {
+        for ([_]usize{ 1, 2, 3, 4, 10, 15, 20, 50, 100, 260 }) |n| {
+            // the multishift QR's size: f32 and f64 only (real; the others are slow here)
+            if (n > 100 and T != f32 and T != f64) continue;
             const a0 = try ops.alloc(T, al, n, n);
             defer ops.free(T, al, a0);
             check.fill(T, a0.ptr[0 .. n * n], 3 * n + 2);
@@ -358,7 +360,8 @@ test "faer evd: geev gives one worker's bits at any worker count" {
     var runs: test_io.WorkerRuns = .init(al);
     defer runs.deinit();
     inline for (.{ f64, types.Complex32 }) |T| {
-        const n = 150;
+        // past `real_multishift.route_from`: the multishift QR's `gemm`s too
+        const n = 260;
         const a0 = try ops.alloc(T, al, n, n);
         defer ops.free(T, al, a0);
         check.fill(T, a0.ptr[0 .. n * n], 11);

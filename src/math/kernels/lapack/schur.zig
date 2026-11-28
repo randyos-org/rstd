@@ -13,6 +13,7 @@ const auxiliary = @import("auxiliary.zig");
 const hessenberg = @import("hessenberg.zig");
 const real_schur = @import("real_schur.zig");
 const complex_schur = @import("complex_schur.zig");
+const real_multishift = @import("real_multishift.zig");
 const balance = @import("balance.zig");
 const strided = @import("../blas/strided.zig");
 const laexc_swap = @import("laexc.zig");
@@ -64,8 +65,10 @@ pub const HseqrError = interface.BlockError || interface.ShapeError || error{NoC
 
 /// `?HSEQR` (`dhseqr.f`, `zhseqr.f`): the eigenvalues of the upper
 /// Hessenberg `n x n` `H` into `w`, as `geev`'s, by faer's `lahqr`
-/// (`real_schur.zig`, `complex_schur.zig`; faer's multishift QR for large
-/// sizes is not ported yet) on rows and columns `lo..hi` (0-based, `hi`
+/// (`real_schur.zig`, `complex_schur.zig`; `gees` takes faer's multishift
+/// QR for real `T` from `n = 250`, `real_multishift.zig`, through
+/// `hseqrWith`: its `gemm`s need an allocator, which `hseqr` lacks) on
+/// rows and columns `lo..hi` (0-based, `hi`
 /// past the block's end, as `gebal` returns them; the rest triangular
 /// already, its eigenvalues read off the diagonal). With
 /// `job` `.schur_form`, `H` becomes the Schur form `T` (real: quasi-triangular, its
@@ -76,6 +79,16 @@ pub const HseqrError = interface.BlockError || interface.ShapeError || error{NoC
 /// reference's `INFO` to `unconverged`: `w[0..lo]` and `w[INFO..n]`
 /// converged.
 pub fn hseqr(io: Io, comptime T: type, job: SchurJob, compz: SchurVectors, n: usize, lo: usize, hi: usize, h: []T, ldh: usize, w: Eigenvalues(T), z: []T, ldz: usize, unconverged: ?*usize) HseqrError!void {
+    hseqrWith(null, io, T, job, compz, n, lo, hi, h, ldh, w, z, ldz, unconverged) catch |e| switch (e) {
+        // no allocator: `lahqr`, which neither allocates nor cancels
+        error.OutOfMemory, error.Canceled => unreachable,
+        else => |x| return x,
+    };
+}
+
+/// `hseqr`, with `allocator` the multishift QR for real `T` from
+/// `real_multishift.route_from`.
+fn hseqrWith(allocator: ?Allocator, io: Io, comptime T: type, job: SchurJob, compz: SchurVectors, n: usize, lo: usize, hi: usize, h: []T, ldh: usize, w: Eigenvalues(T), z: []T, ldz: usize, unconverged: ?*usize) (HseqrError || ops.Error)!void {
     comptime ops.requireFloat(T, "hseqr");
     try interface.blockIn(lo, hi, n);
     try util.holds(h.len, n, n, ldh);
@@ -99,8 +112,14 @@ pub fn hseqr(io: Io, comptime T: type, job: SchurJob, compz: SchurVectors, n: us
     const want = job == .schur_form;
     const info = if (comptime isComplex(T))
         complex_schur.lahqr(T, want, hm, zm, w[0..un], lo, hi)
-    else
-        real_schur.lahqr(io, T, want, hm, zm, w.re[0..un], w.im[0..un], lo, hi);
+    else if (allocator != null and un >= real_multishift.route_from) ms: {
+        const k = try real_multishift.multishift(allocator.?, io, T, want, hm, zm, w.re[0..un], w.im[0..un], lo, hi);
+        // the sweeps' workspace below the subdiagonal, cleared as `dhseqr.f` does
+        for (0..un) |j| for (@min(j + 2, un)..un) |i| {
+            hm.at(i, j).* = ops.zero(T);
+        };
+        break :ms k;
+    } else real_schur.lahqr(io, T, want, hm, zm, w.re[0..un], w.im[0..un], lo, hi);
     if (info != 0) {
         if (unconverged) |u| u.* = info;
         return error.NoConvergence;
@@ -165,8 +184,8 @@ pub fn gees(allocator: Allocator, io: Io, comptime T: type, jobvs: VectorJob, se
         hessenberg.orghr(allocator, io, T, n, bal.lo, bal.hi, vs, ldvs, tau) catch |e| return ops.narrow(ops.Error, e);
     }
     const compz: SchurVectors = if (jobvs == .compute) .accumulate else .none;
-    hseqr(io, T, .schur_form, compz, n, bal.lo, bal.hi, a, lda, w, vs, ldvs, unconverged) catch |e| switch (e) {
-        error.NoConvergence => |x| return x,
+    hseqrWith(allocator, io, T, .schur_form, compz, n, bal.lo, bal.hi, a, lda, w, vs, ldvs, unconverged) catch |e| switch (e) {
+        error.NoConvergence, error.OutOfMemory, error.Canceled => |x| return x,
         else => unreachable,
     };
     var sdim: usize = 0;

@@ -17,6 +17,7 @@ const stebr_dc = @import("stebr.zig");
 const sytrd = @import("sytrd.zig");
 const hessenberg = @import("hessenberg.zig");
 const real_schur = @import("real_schur.zig");
+const real_multishift = @import("real_multishift.zig");
 const complex_schur = @import("complex_schur.zig");
 const balance = @import("balance.zig");
 const schur = @import("schur.zig");
@@ -264,7 +265,18 @@ pub fn general(al: Allocator, io: Io, comptime T: type, a: Mat(T), s: []T, s_im:
     for (0..n) |j| for (@min(j + 2, n)..n) |i| {
         a.at(i, j).* = ops.zero(T);
     };
-    info.* = if (comptime isComplex(T)) complex_schur.lahqr(T, want, a, z, s, 0, n) else real_schur.lahqr(io, T, want, a, z, s, s_im.?, 0, n);
+    // real: faer's multishift QR from `real_multishift.route_from`, its
+    // workspace below the subdiagonal cleared after, as `dhseqr.f` does
+    const multi = !isComplex(T) and n >= real_multishift.route_from;
+    info.* = if (comptime isComplex(T))
+        complex_schur.lahqr(T, want, a, z, s, 0, n)
+    else if (multi)
+        try real_multishift.multishift(al, io, T, want, a, z, s, s_im.?, 0, n)
+    else
+        real_schur.lahqr(io, T, want, a, z, s, s_im.?, 0, n);
+    if (multi) for (0..n) |j| for (@min(j + 2, n)..n) |i| {
+        a.at(i, j).* = ops.zero(T);
+    };
     if (info.* != 0) return error.NoConvergence;
     const zm = z orelse return;
     // `xTREVC3`'s vectors of the Schur form, then `Z X` (its blocked
