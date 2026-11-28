@@ -283,7 +283,7 @@ fn Sweep(comptime T: type) type {
 /// of `a` and to `z`: `Uᴴ A` right of the window, `A U` above it, `Z U`,
 /// through `wh` and `wv` a workspace's width at a time; the whole of `T`
 /// with `want_t`, else the block `ilo..ihi`. For the sweep and the
-/// deflation (`real_deflate.zig`).
+/// deflation (`schur_deflate.zig`).
 pub fn applyWindow(al: Allocator, io: Io, comptime T: type, want_t: bool, a: Mat(T), z: ?Mat(T), ilo: usize, ihi: usize, uw: Mat(T), off: usize, wh: Mat(T), wv: Mat(T)) Error!void {
     const n = a.rows;
     const n_block = uw.rows;

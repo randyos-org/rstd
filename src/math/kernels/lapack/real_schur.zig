@@ -3,7 +3,7 @@
 //! `faer/src/linalg/evd/schur/real_schur.rs`'s `lahqr` (`xLAHQR`'s
 //! double-shift QR); `multishift_qr` is `real_multishift.zig` (#927), over
 //! its sweep (`schur_sweep.zig`) and aggressive early deflation
-//! (`real_deflate.zig`).
+//! (`schur_deflate.zig`).
 
 const std = @import("std");
 const mem = @import("../../../mem.zig");

@@ -3,7 +3,7 @@
 //! `faer/src/linalg/evd/schur/real_schur.rs`'s `multishift_qr` (LAPACK's
 //! `xLAQR0`) with `schur/mod.rs`'s `SchurParams` defaults: each pass an
 //! aggressive early deflation of the active block's trailing window
-//! (`real_deflate.zig`), then, unless it deflated enough, a sweep of the
+//! (`schur_deflate.zig`), then, unless it deflated enough, a sweep of the
 //! undeflated eigenvalues as shifts (`schur_sweep.zig`); `lahqr` below
 //! `blocking_threshold`.
 
@@ -11,7 +11,7 @@ const std = @import("std");
 const ops = @import("ops.zig");
 const real_schur = @import("real_schur.zig");
 const schur_sweep = @import("schur_sweep.zig");
-const real_deflate = @import("real_deflate.zig");
+const schur_deflate = @import("schur_deflate.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -103,7 +103,7 @@ pub fn multishift(al: Allocator, io: Io, comptime F: type, want_t: bool, a: Mat(
             const kwtop = istop - nw;
             if (kwtop > istart + 2 and @abs(a.get(kwtop, kwtop - 1)) > @abs(a.get(kwtop - 1, kwtop - 2))) nw += 1;
         }
-        const d = try real_deflate.deflate(al, io, F, want_t, a, z, w_re, w_im, istart, istop, nw);
+        const d = try schur_deflate.deflate(al, io, F, want_t, a, z, .{ .re = w_re, .im = w_im }, istart, istop, nw);
         istop -= d.nd;
         if (d.nd > 0) k_defl = 0;
         if (d.nd > 0 and (100 * d.nd > nwr * nibble_threshold or istop - istart <= @min(nmin, nw_max))) continue;
