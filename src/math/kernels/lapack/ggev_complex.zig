@@ -12,6 +12,7 @@ const interface = @import("interface.zig");
 const qr = @import("qr.zig");
 const gghrd_reduce = @import("gghrd.zig");
 const qz_complex = @import("qz_complex.zig");
+const qz_complex_blocked = @import("qz_complex_blocked.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -47,7 +48,7 @@ pub fn ggevComplex(allocator: Allocator, io: Io, comptime T: type, jobvl: Vector
     if (n == 0) return;
     try reduce(allocator, io, T, left, right, n, a, lda, b, ldb, vl, ldvl, vr, ldvr);
     const job: qz_complex.SchurJob = if (left or right) .schur_form else .eigenvalues;
-    qz_complex.hgeqzComplex(T, job, if (left) .accumulate else .none, if (right) .accumulate else .none, n, 0, n, a, lda, b, ldb, alpha, beta, vl, ldvl, vr, ldvr) catch |e| return ops.narrow(GgevError, e);
+    qz_complex_blocked.hgeqzRouted(allocator, io, T, job, if (left) .accumulate else .none, if (right) .accumulate else .none, n, 0, n, a, lda, b, ldb, alpha, beta, vl, ldvl, vr, ldvr) catch |e| return ops.narrow(GgevError, e);
     if (left or right) try eigenvectors(allocator, T, n, a, lda, b, ldb, if (left) vl else null, ldvl, if (right) vr else null, ldvr);
 }
 

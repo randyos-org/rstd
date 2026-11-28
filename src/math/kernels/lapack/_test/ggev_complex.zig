@@ -74,7 +74,7 @@ fn ggevCase(comptime T: type, n: usize, a0: []const T, b0: []const T, tol_scale:
 
 test "ggevComplex: right and left eigenvectors of random pencils, unit 2-norm" {
     const al = testing.allocator;
-    inline for (.{ types.Complex32, types.Complex64 }) |T| for ([_]usize{ 1, 2, 5, 12 }) |n| {
+    inline for (.{ types.Complex32, types.Complex64 }) |T| for ([_]usize{ 1, 2, 5, 12, 260 }) |n| {
         const a = try al.alloc(T, n * n);
         defer al.free(a);
         const b = try al.alloc(T, n * n);
