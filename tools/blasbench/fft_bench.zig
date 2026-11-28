@@ -4,6 +4,8 @@
 //! in turn, at every length vDSP takes up to 2^20 (`f 2^k`, `f` in 1, 3, 5,
 //! 15), `f32` and `f64`. `vdsp/own` is vDSP's rate over rstd's own; plans take
 //! vDSP where two runs had it at 0.97 or more (`taken`; `vdsp.faster`, #856).
+//! Then `f32` `TrigTransformPlan` DCTs of types 2 to 4 against vDSP's
+//! (`vdsp.dctFaster`, #894), their `kind` rstd's inner plan.
 
 const std = @import("std");
 const rstd = @import("rstd");
@@ -45,6 +47,8 @@ pub fn run(io: Io, gpa: std.mem.Allocator) !void {
         for (sizes) |n| try raceComplex(T, gpa, n);
         for (sizes) |n| try raceReal(T, gpa, n);
     }
+    // vDSP's DCTs: `f32`, types 2 to 4 (#894)
+    for ([_]fft.TrigTransformKind{ .dct2, .dct3, .dct4 }) |kind| for (sizes) |n| try raceTrig(gpa, kind, n);
     _ = fft.useAccelerate(true);
 }
 
@@ -154,6 +158,58 @@ fn raceReal(comptime T: type, gpa: std.mem.Allocator, n: usize) !void {
     try bench.race(libs.rstd_io, timing, &.{ .of(&calls[0]), .of(&calls[1]) }, &secs);
     if (libs.lib_err) |e| return e;
     std.debug.print("| real | {s} | {d} | {s} | {s} | {d:.0} | {d:.0} | {d:.2} | {d:.1} |\n", .{ @typeName(T), n, @tagName(ps[1].kind), try taken(fft.RealPlan(T), gpa, n), secs[0] * 1e9, secs[1] * 1e9, secs[1] / secs[0], diff });
+}
+
+fn CallT(comptime T: type) type {
+    return struct {
+        plan: *const fft.TrigTransformPlan(T),
+        data: []T,
+        scratch: []T,
+        pub fn run(o: *anyopaque) void {
+            const s: *@This() = @ptrCast(@alignCast(o));
+            s.plan.transform(.failing, s.data, s.scratch, .{}, .ortho) catch |e| fail(e);
+        }
+    };
+}
+
+/// `f32` `TrigTransformPlan`s of `kind` at `n`, vDSP's DCT against rstd's own.
+fn raceTrig(gpa: std.mem.Allocator, kind: fft.TrigTransformKind, n: usize) !void {
+    const P = fft.TrigTransformPlan(f32);
+    _ = fft.useAccelerate(false);
+    var own = try P.init(gpa, n, kind);
+    defer own.deinit(gpa);
+    if (!fft.useAccelerate(true)) return;
+    fft.useAccelerateEverywhere(true);
+    const routed = P.init(gpa, n, kind);
+    fft.useAccelerateEverywhere(false);
+    var ps: [2]P = .{ try routed, own };
+    defer ps[0].deinit(gpa);
+    if (!ps[0].routed()) return;
+    const x = try gpa.alloc(f32, n);
+    defer gpa.free(x);
+    var rng = std.Random.DefaultPrng.init(n);
+    for (x) |*e| e.* = rng.random().float(f32) - 0.5;
+    var bufs: [2][]f32 = undefined;
+    var scr: [2][]f32 = undefined;
+    for (0..2) |i| {
+        bufs[i] = try gpa.dupe(f32, x);
+        scr[i] = try gpa.alloc(f32, ps[i].scratchLen());
+    }
+    defer for (0..2) |i| {
+        gpa.free(bufs[i]);
+        gpa.free(scr[i]);
+    };
+    var calls: [2]CallT(f32) = undefined;
+    for (0..2) |i| calls[i] = .{ .plan = &ps[i], .data = bufs[i], .scratch = scr[i] };
+    for (&calls) |*c| CallT(f32).run(c);
+    const diff = rc.diffNorm(f32, bufs[1], bufs[0]);
+    // ortho keeps the size, so repeated calls stay finite
+    var secs: [2]f64 = undefined;
+    try bench.race(libs.rstd_io, timing, &.{ .of(&calls[0]), .of(&calls[1]) }, &secs);
+    if (libs.lib_err) |e| return e;
+    var dflt = try P.init(gpa, n, kind);
+    defer dflt.deinit(gpa);
+    std.debug.print("| {t} | f32 | {d} | {s} | {s} | {d:.0} | {d:.0} | {d:.2} | {d:.1} |\n", .{ kind, n, @tagName(own.inner), if (dflt.routed()) "yes" else "no", secs[0] * 1e9, secs[1] * 1e9, secs[1] / secs[0], diff });
 }
 
 /// A complex slice as its floats.

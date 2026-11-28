@@ -1,7 +1,8 @@
 //! Apple Accelerate's vDSP DFTs (`vDSP_DFT_zop`, `vDSP_DFT_zrop`, macOS 10.7+):
 //! `Plan` and `RealPlan` hand vDSP's lengths, `f 2^k` with `f` in 1, 3, 5
 //! and 15, to it on macOS where it ran faster than rstd's own (`faster`), as
-//! the BLAS hands its calls to Accelerate (issues #155, #856).
+//! the BLAS hands its calls to Accelerate (issues #155, #856), and
+//! `TrigTransformPlan` its `f32` DCTs of types 2 to 4 (`Dct`, #894).
 //! `useAccelerate(false)` before planning keeps rstd's own.
 //! vDSP takes split complex data; one call per transform, single-threaded,
 //! so a batch's bits depend on neither the worker count nor the order.
@@ -26,6 +27,11 @@ fn Execute(comptime F: type) type {
 }
 const Destroy = ?*const fn (?*anyopaque) callconv(.c) void;
 
+/// `vDSP_DCT_Type`.
+pub const DctType = enum(c_int) { ii = 2, iii = 3, iv = 4 };
+const DctCreate = ?*const fn (?*anyopaque, usize, DctType) callconv(.c) ?*anyopaque;
+const DctExecute = ?*const fn (*anyopaque, [*]const f32, [*]f32) callconv(.c) void;
+
 /// The vDSP routines used, by their symbols (`vDSP.h`).
 const Table = struct {
     vDSP_DFT_zop_CreateSetup: Create,
@@ -36,6 +42,8 @@ const Table = struct {
     vDSP_DFT_ExecuteD: Execute(f64),
     vDSP_DFT_DestroySetup: Destroy,
     vDSP_DFT_DestroySetupD: Destroy,
+    vDSP_DCT_CreateSetup: DctCreate,
+    vDSP_DCT_Execute: DctExecute,
 };
 
 const State = enum(u8) { unloaded, loading, loaded, failed };
@@ -228,5 +236,61 @@ pub fn Vdsp(comptime T: type, comptime real: bool) type {
                 }
             }
         }
+    };
+}
+
+/// `TrigTransformPlan`'s vDSP DCT of type 2, 3 or 4 (`vDSP_DCT_CreateSetup`,
+/// macOS 10.9+, `f32` only) at vDSP's real lengths where it ran faster
+/// (`dctFaster`). vDSP's transforms are SciPy's halved.
+pub fn Dct(comptime T: type) type {
+    if (T != f32) return struct {
+        const Self = @This();
+        pub fn init(_: usize, _: DctType) ?Self {
+            return null;
+        }
+        pub fn deinit(_: *Self, _: std.mem.Allocator) void {}
+        pub fn run(_: *const Self, _: []T, _: []const T) void {}
+    };
+    return struct {
+        const Self = @This();
+        setup: *anyopaque,
+        exec: *const fn (*anyopaque, [*]const f32, [*]f32) callconv(.c) void,
+        destroy: *const fn (?*anyopaque) callconv(.c) void,
+
+        pub fn init(n: usize, kind: DctType) ?Self {
+            if (!on.load(.acquire) or !validLength(n, true)) return null;
+            if (!every.load(.acquire) and !dctFaster(kind, n)) return null;
+            const t = loaded() orelse return null;
+            const s = t.vDSP_DCT_CreateSetup.?(null, n, kind) orelse return null;
+            return .{ .setup = s, .exec = t.vDSP_DCT_Execute.?, .destroy = t.vDSP_DFT_DestroySetup.? };
+        }
+
+        pub fn deinit(self: *Self, _: std.mem.Allocator) void {
+            self.destroy(self.setup);
+            self.* = undefined;
+        }
+
+        /// vDSP's transform of `in` to `out`, unscaled; they must not overlap.
+        pub fn run(self: *const Self, out: []f32, in: []const f32) void {
+            self.exec(self.setup, in.ptr, out.ptr);
+        }
+    };
+}
+
+/// Whether vDSP's DCT of `kind` ran length `n` (one of `validLength`'s real
+/// ones) at least 0.97 times rstd's own in two runs of the bench's `fft`
+/// section (#894). x86_64 (the Intel Mac): type 2 up to 2^18 and at powers of
+/// 2, 1.2 to 2.1 times; type 3 at powers of 2 up to 2^17 and to 320 (to 960
+/// at `15 2^k`), 1.1 to 1.9 times; type 4 from 48, up to 2^17 at powers of 2
+/// and 12288 else, 1.1 to 2.2 times. aarch64: untimed, rstd's own.
+pub fn dctFaster(kind: DctType, n: usize) bool {
+    if (comptime sysinfo.target.cpu.arch != .x86_64) return false;
+    var f = n;
+    while (f % 2 == 0) f /= 2;
+    const pow2 = f == 1;
+    return switch (kind) {
+        .ii => n <= 1 << 18 or pow2,
+        .iii => (pow2 and n <= 1 << 17) or n <= 320 or (f == 15 and n <= 960),
+        .iv => n >= 48 and n <= @as(usize, if (pow2) 1 << 17 else 12288),
     };
 }

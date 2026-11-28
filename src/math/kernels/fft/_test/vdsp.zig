@@ -116,6 +116,51 @@ test "RealPlan on vDSP matches rstd's own: every type and normalization, both wa
     };
 }
 
+test "TrigTransformPlan on vDSP's DCT matches rstd's own: types 2 to 4, every normalization, a strided batch" {
+    const al = testing.allocator;
+    for ([_]fft.TrigTransformKind{ .dct2, .dct3, .dct4 }) |kind| for ([_]usize{ 16, 48, 80, 240, 1024, 15 << 6 }) |n| {
+        _ = fft.useAccelerate(false);
+        var own = try fft.TrigTransformPlan(f32).init(al, n, kind);
+        defer own.deinit(al);
+        _ = fft.useAccelerate(true);
+        fft.useAccelerateEverywhere(true);
+        var routed = try fft.TrigTransformPlan(f32).init(al, n, kind);
+        fft.useAccelerateEverywhere(false);
+        defer routed.deinit(al);
+        try testing.expect(!own.routed());
+        try testing.expectEqual(vdsp.available, routed.routed());
+        const len = layout.count * n * layout.stride;
+        const x = try al.alloc(f32, len);
+        defer al.free(x);
+        fill(f32, x, n);
+        const a = try al.alloc(f32, len);
+        defer al.free(a);
+        const b = try al.alloc(f32, len);
+        defer al.free(b);
+        const sa = try al.alloc(f32, 2 * own.scratchLen());
+        defer al.free(sa);
+        const sb = try al.alloc(f32, 2 * routed.scratchLen());
+        defer al.free(sb);
+        for ([_]fft.Normalization{ .backward, .ortho, .forward }) |norm| {
+            @memcpy(a, x);
+            @memcpy(b, x);
+            try own.transform(testing.io, a, sa, layout, norm);
+            try routed.transform(testing.io, b, sb, layout, norm);
+            try near(f32, a, b, n);
+        }
+    };
+    // vDSP has no DST, no DCT-I and no f64 DCT
+    fft.useAccelerateEverywhere(true);
+    defer fft.useAccelerateEverywhere(false);
+    var dst = try fft.TrigTransformPlan(f32).init(al, 64, .dst2);
+    defer dst.deinit(al);
+    var dct1 = try fft.TrigTransformPlan(f32).init(al, 65, .dct1);
+    defer dct1.deinit(al);
+    var wide = try fft.TrigTransformPlan(f64).init(al, 64, .dct2);
+    defer wide.deinit(al);
+    try testing.expect(!dst.routed() and !dct1.routed() and !wide.routed());
+}
+
 test "a routed batch: the same bits on Io.failing and on testing.io with many slots" {
     const al = testing.allocator;
     _ = fft.useAccelerate(true);
@@ -181,6 +226,34 @@ test "plans take vDSP where it ran faster: per architecture" {
         defer p.deinit(al);
         try testing.expectEqual(vdsp.available and want, p.routed());
     };
+}
+
+test "TrigTransformPlan takes vDSP's DCT where it ran faster: x86_64 only" {
+    const al = testing.allocator;
+    const Case = struct { kind: fft.TrigTransformKind, n: usize, x86: bool };
+    const cases = [_]Case{
+        .{ .kind = .dct2, .n = 16, .x86 = true },
+        .{ .kind = .dct2, .n = 5 << 16, .x86 = false },
+        .{ .kind = .dct2, .n = 1 << 20, .x86 = true },
+        .{ .kind = .dct3, .n = 1 << 17, .x86 = true },
+        .{ .kind = .dct3, .n = 1 << 18, .x86 = false },
+        .{ .kind = .dct3, .n = 320, .x86 = true },
+        .{ .kind = .dct3, .n = 640, .x86 = false },
+        .{ .kind = .dct3, .n = 960, .x86 = true },
+        .{ .kind = .dct4, .n = 32, .x86 = false },
+        .{ .kind = .dct4, .n = 48, .x86 = true },
+        .{ .kind = .dct4, .n = 12288, .x86 = true },
+        .{ .kind = .dct4, .n = 24576, .x86 = false },
+        .{ .kind = .dct4, .n = 1 << 17, .x86 = true },
+        .{ .kind = .dst2, .n = 64, .x86 = false },
+    };
+    _ = fft.useAccelerate(true);
+    for (cases) |c| {
+        const want = sysinfo.cpu.arch == .x86_64 and c.x86;
+        var p = try fft.TrigTransformPlan(f32).init(al, c.n, c.kind);
+        defer p.deinit(al);
+        try testing.expectEqual(vdsp.available and want, p.routed());
+    }
 }
 
 test "default f32 plans keep pffft's accuracy around 65536: within 8 eps of an f64 transform" {
