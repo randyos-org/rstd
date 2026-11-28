@@ -119,9 +119,9 @@ fn swapBack(comptime T: type, mn: usize, blocking: usize, a: [*]T, lda: usize, i
 
 /// `getrf_parallel.c` over `factor`'s blocks: the first block recursively,
 /// then for each block its interchanges, `trsm` and `gemm` on the columns
-/// right of it, which the caller does for the next block's columns and then
-/// factors that block (`GETRF_SINGLE`), on its share of the workers
-/// (`panelCrew`, issue #888), while the others do the rest
+/// right of it: the whole team the next block's columns first (issue #908),
+/// then the caller factors that block (`GETRF_SINGLE`) on its share of the
+/// workers (`panelCrew`, issue #888), while the others do the rest
 /// (`inner_basic_thread`); with no columns past the next block, all update
 /// and the next block recurses (`Step`). Every column gets `factor`'s kernel
 /// calls, cut at whole `unroll_n` panels, so the bits are `factor`'s.
@@ -148,10 +148,12 @@ pub fn factorAhead(allocator: Allocator, io: Io, comptime T: type, vt: *const Vt
 
 /// One step of `factorAhead`: block `j` (`jb` wide) applied to the columns
 /// right of it, and the next block (`next` wide) factored. With columns past
-/// the next block's, part 0 is the caller's: the next block's columns,
-/// rounded up to whole `unroll_n` panels, which it then factors; the rest is
-/// cut into chunks at panel edges, which the other workers claim, and the
-/// caller too once its block is done. Without, every worker takes chunks
+/// the next block's, part 0 is the next block's columns, rounded up to whole
+/// `unroll_n` panels, updated first by every worker in chunks at panel edges
+/// (a step of its own, `next` 0), so the panel's crew never waits idle on
+/// the caller (issue #908); then the caller factors the block while the
+/// other workers claim the rest, cut the same way, and the caller too once
+/// its block is done. Without, every worker takes chunks
 /// and the next block is factored after, by `factorAhead` (issue #839).
 /// Each part has packing space of its own, allocated before any task starts.
 fn Step(comptime T: type) type {
@@ -184,6 +186,8 @@ fn Step(comptime T: type) type {
         /// allocation failure there.
         info: ?usize = null,
         failed: bool = false,
+        /// Whether the whole team updated part 0 before this team started.
+        pre: bool = false,
 
         pub fn run(s: *Self, io: Io, rest: usize, want: u32) driver.Error!?usize {
             const un = s.blk.un;
@@ -194,6 +198,13 @@ fn Step(comptime T: type) type {
             if (s.ahead and s.next > 0) s.panel_crew = panelCrew(want, s.m - s.j - s.jb, s.next, s.jb, rest - s.w0);
             // without the lookahead, one worker per `team_grain` of the update
             const crew = if (s.ahead) want - (s.panel_crew - 1) else threading.crew(T, want, threading.team_grain, threading.product(&.{ s.m - s.j, rest, s.jb }));
+            if (s.ahead and s.w0 > 0 and want > 1) {
+                // part 0 first on every worker, cut at panel edges, so the
+                // panel's crew does not wait idle while the caller updates it
+                var pre: Self = .{ .vt = s.vt, .blk = s.blk, .m = s.m, .a = s.a, .lda = s.lda, .ipiv = s.ipiv, .j = s.j, .jb = s.jb, .next = 0, .allocator = s.allocator };
+                _ = try pre.run(io, s.w0, want);
+                s.pre = true;
+            }
             s.chunks = .init(rest - s.w0, if (s.ahead) crew - 1 else crew, .even, un);
             const parts = 1 + if (rest > s.w0) s.chunks.count else 0;
             var total: usize = 0;
@@ -251,7 +262,7 @@ fn Step(comptime T: type) type {
         pub fn work(s: *Self, io: Io, i: u32, lent: ?*threading.Lent) Io.Cancelable!void {
             _ = lent;
             if (i == 0) {
-                s.update(0);
+                if (!s.pre) s.update(0);
                 if (s.ahead and s.next > 0) {
                     const off = s.j + s.jb;
                     const d = s.a + off * (s.lda + 1);
@@ -301,8 +312,8 @@ fn Step(comptime T: type) type {
 }
 
 /// Workers of `want` for the next block ahead (`rows x next`, LU's
-/// `rows next² - next³ / 3` multiply-adds, its columns' update by the block
-/// `jb` wide before) against the other columns' update (`rows jb cols`): by
+/// `rows next² - next³ / 3` multiply-adds; the whole team updated its
+/// columns before) against the other columns' update (`rows jb cols`): by
 /// their shares of the multiply-adds, at least 1, leaving 1 for the update.
 /// Any split gives `factor`'s bits.
 fn panelCrew(want: u32, rows: usize, next: usize, jb: usize, cols: usize) u32 {
@@ -310,7 +321,7 @@ fn panelCrew(want: u32, rows: usize, next: usize, jb: usize, cols: usize) u32 {
     const r: f64 = @floatFromInt(rows);
     const nx: f64 = @floatFromInt(next);
     const b: f64 = @floatFromInt(jb);
-    const panel = r * nx * b + r * nx * nx - nx * nx * nx / 3;
+    const panel = r * nx * nx - nx * nx * nx / 3;
     const update = r * b * @as(f64, @floatFromInt(cols));
     const w: f64 = @floatFromInt(want);
     const k: u32 = @intFromFloat(@round(w * panel / (panel + update)));
