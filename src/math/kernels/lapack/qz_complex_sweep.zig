@@ -38,7 +38,7 @@ fn rows(comptime T: type, m: Mat(T), c: Float(T), s: T, x: usize, y: usize, from
 /// `chase_bulge_1x1`: the bulge at `k` one step down, `istartm..istopm`
 /// the rows and columns updated; `Q`'s and `Z`'s columns offset by `qstart`
 /// and `zstart`.
-fn chase(comptime T: type, k: usize, istartm: usize, istopm: usize, ihi: usize, a: Mat(T), b: Mat(T), q: Mat(T), z: Mat(T), qstart: usize, zstart: usize) void {
+pub fn chase(comptime T: type, k: usize, istartm: usize, istopm: usize, ihi: usize, a: Mat(T), b: Mat(T), q: Mat(T), z: Mat(T), qstart: usize, zstart: usize) void {
     if (k + 1 == ihi) {
         const g = givens(T, b.get(ihi, ihi), b.get(ihi, ihi - 1));
         b.at(ihi, ihi).* = g.r;
@@ -63,7 +63,7 @@ fn chase(comptime T: type, k: usize, istartm: usize, istopm: usize, ihi: usize, 
 }
 
 /// `m := u ᴴ m` (`left`) or `m := m u`, through a temporary of `m`'s shape.
-fn apply(al: Allocator, io: Io, comptime T: type, m: Mat(T), u: Mat(T), left: bool) Error!void {
+pub fn apply(al: Allocator, io: Io, comptime T: type, m: Mat(T), u: Mat(T), left: bool) Error!void {
     if (m.rows == 0 or m.cols == 0) return;
     const t = try ops.alloc(T, al, m.rows, m.cols);
     defer ops.free(T, al, t);
