@@ -13,11 +13,15 @@ const isComplex = types.isComplex;
 
 /// The module whose `Kernels` `core`'s object exports: x86_64's for the
 /// cores whose `KERNEL.<core>` names Skylake-X's `[SD]GEMM_SMALL_K_*`
-/// (`KERNEL.SKYLAKEX`, included by `COOPERLAKE` and `SAPPHIRERAPIDS`), this
-/// one's elsewhere.
+/// (`KERNEL.SKYLAKEX`, included by `COOPERLAKE` and `SAPPHIRERAPIDS`),
+/// arm64's NEON ones for `vortexm4` (`KERNEL.VORTEXM4`), this one's elsewhere.
 pub fn forCore(comptime core: anytype) type {
     if (sysinfo.target.cpu.arch == .x86_64 and @TypeOf(core) == coretypes.X86CoreType) switch (core) {
         .skylakex, .cooperlake, .sapphirerapids => return @import("small_x86_64.zig"),
+        else => {},
+    };
+    if (sysinfo.target.cpu.arch == .aarch64 and @TypeOf(core) == coretypes.Arm64CoreType) switch (core) {
+        .vortexm4 => return @import("small_arm64.zig"),
         else => {},
     };
     return @This();

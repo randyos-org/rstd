@@ -2,7 +2,7 @@
 
 Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) by `tools/blas_asm` (retired: [#618](https://github.com/randyos-org/rstd/issues/618)); maintained by hand. How to read it: [`coverage.md`](../../coverage.md).
 
-Only the `S` and `Z` copies are shown; `D` and `C` name the same layouts in nearly every source. The small-matrix kernels' `B0` forms name the same files; rstd ports Skylake-X's and Cooper Lake's (`gemm/small_x86_64.zig`), the latter in the portable half gemm's bits, and runs `kernel/generic`'s elsewhere (`gemm/small_kernel.zig`), where `sbgemm` has none.
+Only the `S` and `Z` copies are shown; `D` and `C` name the same layouts in nearly every source. The small-matrix kernels' `B0` forms name the same files; rstd ports Skylake-X's and Cooper Lake's (`gemm/small_x86_64.zig`), the latter in the portable half gemm's bits, and `VORTEXM4`'s NEON ones (`gemm/small_arm64.zig`, [#589](https://github.com/randyos-org/rstd/issues/589)), and runs `kernel/generic`'s elsewhere (`gemm/small_kernel.zig`), where `sbgemm` has none.
 
 ## x86_64
 
