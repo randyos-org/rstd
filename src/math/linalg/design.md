@@ -1035,7 +1035,7 @@ allows.
   documents. Fixes to faer ([issues labeled `upstream: faer`](https://github.com/randyos-org/rstd/issues?q=is%3Aissue+label%3A%22upstream%3A+faer%22)): the complex `rotg` returns `r = 1` for
   a zero second entry, here `p`; the tridiagonal QR's and `self_adjoint_evd`'s reciprocals of
   denormals overflow, here divided by. Faer's real multishift QR with
-  aggressive early deflation (`multishift_qr`: `real_multishift.zig` over `real_sweep.zig`
+  aggressive early deflation (`multishift_qr`: `real_multishift.zig` over `schur_sweep.zig`
   and `real_deflate.zig`, [T284](https://github.com/randyos-org/rstd/issues/927)) runs
   `geev` and `gees` from n = 250, where it passed `lahqr` on the Intel Mac (faer's 75 is the
   driver's own `lahqr` cutoff); complex types

@@ -6,7 +6,7 @@
 //! rest are sorted (largest first, as `dlaqr3.f`) to serve as the next
 //! sweep's shifts, and the window is reduced to Hessenberg form again. Its
 //! `V`, `T`, `WH` and `WV` live in `A`'s strictly lower part, as the
-//! sweep's (`real_sweep.zig`).
+//! sweep's (`schur_sweep.zig`).
 //! Faer's `schur_move` is `dtrexc.f`, here `trexc.moveReal`.
 
 const std = @import("std");
@@ -14,7 +14,7 @@ const ops = @import("ops.zig");
 const hh = @import("householder.zig");
 const hessenberg = @import("hessenberg.zig");
 const real_schur = @import("real_schur.zig");
-const real_sweep = @import("real_sweep.zig");
+const schur_sweep = @import("schur_sweep.zig");
 const trexc_move = @import("trexc.zig");
 
 const Allocator = std.mem.Allocator;
@@ -105,7 +105,7 @@ pub fn deflate(al: Allocator, io: Io, comptime F: type, want_t: bool, a: Mat(F),
     for (0..jw) |j| for (0..@min(j + 2, jw)) |r| {
         a.at(kwtop + r, kwtop + j).* = tw.get(r, j);
     };
-    try real_sweep.applyWindow(al, io, F, want_t, a, z, ilo, ihi, v, kwtop, wh, wv);
+    try schur_sweep.applyWindow(al, io, F, want_t, a, z, ilo, ihi, v, kwtop, wh, wv);
     return .{ .ns = ns - infqr, .nd = jw - ns };
 }
 
