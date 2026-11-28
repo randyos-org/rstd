@@ -1,9 +1,11 @@
 //! `rstd.math.kernels.fft` (`../../design.md`, #611): PocketFFT's algorithms
 //! in Zig, pffft's SIMD (`pffft/`, f32 at its sizes): `Plan` and `RealPlan`
 //! (`plan.zig`, `real_plan.zig`), their comptime forms (`static_plan.zig`),
+//! transforms along the axes of N-d views (`axes.zig`),
 //! `TrigTransformPlan` and `ModifiedCosineTransform` (`trig_plan.zig`,
 //! `mdct.zig`). A plan depends only on `n`, the element type and the core;
-//! immutable, it serves every thread. Transforms allocate nothing.
+//! immutable, it serves every thread. A plan's transforms allocate nothing;
+//! the axes' plan and allocate their scratch.
 
 const complex_plan = @import("plan.zig");
 const real_plan = @import("real_plan.zig");
@@ -11,6 +13,7 @@ const vdsp = @import("vdsp.zig");
 const trig_plan = @import("trig_plan.zig");
 const mdct = @import("mdct.zig");
 const static_plan = @import("static_plan.zig");
+const axes = @import("axes.zig");
 
 /// `forward` is `exp(-2πi jk/n)`, as NumPy and FFTW.
 pub const Direction = enum { forward, backward };
@@ -67,6 +70,20 @@ pub const StaticPlan = static_plan.StaticPlan;
 /// `RealPlan` for a comptime `n`, as `StaticPlan`, the unordered forms too.
 pub const StaticRealPlan = static_plan.StaticRealPlan;
 
+/// `transformAxes`'s errors.
+pub const AxesError = axes.AxesError;
+
+/// `realForwardAxes`'s errors.
+pub const RealAxesError = axes.RealAxesError;
+
+/// The DFT along several axes of an N-d view in place, a `Plan` per axis
+/// (NumPy's `fftn`; `axes.zig`).
+pub const transformAxes = axes.transformAxes;
+
+/// The real DFT along the last of several axes of an N-d view, then the
+/// complex along the others (NumPy's `rfftn`; `axes.zig`).
+pub const realForwardAxes = axes.realForwardAxes;
+
 /// DCT and DST types 1 to 4, as SciPy's `dct` and `dst`: `.backward` leaves
 /// the forward unscaled, `.ortho` makes the matrix orthogonal. A type 2's
 /// inverse is the type 3, and the reverse.
@@ -93,6 +110,7 @@ test {
     _ = @import("_test/pffft.zig");
     _ = @import("_test/plan.zig");
     _ = @import("_test/static.zig");
+    _ = @import("_test/axes.zig");
     _ = @import("_test/trig.zig");
     _ = @import("_test/vdsp.zig");
 }

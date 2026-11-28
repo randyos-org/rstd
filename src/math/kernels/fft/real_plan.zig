@@ -135,8 +135,7 @@ pub fn RealPlan(comptime T: type) type {
                     // the halfcomplex order to the half spectrum
                     const o = c.out[k * c.dout ..];
                     const st = c.lout.stride;
-                    o[0] = .{ .re = buf[0], .im = 0 };
-                    for (1..p.n / 2 + 1) |j| o[j * st] = .{ .re = buf[2 * j - 1], .im = if (2 * j < p.n) buf[2 * j] else 0 };
+                    for (0..p.n / 2 + 1) |j| o[j * st] = halfValue(T, buf, j);
                 }
             };
             const ctx: Ctx = .{
@@ -288,4 +287,10 @@ pub fn RealPlan(comptime T: type) type {
             s.transform(in.ptr, out.ptr, scratch.ptr, false, false);
         }
     };
+}
+
+/// Value `j` of the half spectrum of `buf`, `n` reals in the halfcomplex order.
+pub fn halfValue(comptime T: type, buf: []const T, j: usize) C(T) {
+    if (j == 0) return .{ .re = buf[0], .im = 0 };
+    return .{ .re = buf[2 * j - 1], .im = if (2 * j < buf.len) buf[2 * j] else 0 };
 }
