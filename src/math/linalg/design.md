@@ -912,7 +912,8 @@ allows.
   reciprocal, as both do. `laswp_ncopy` and `neg_tcopy` stay unused ([Extensions](#extensions)).
 - **`getrf` threaded** (`lu.zig`, `getrf_parallel.c`): the lookahead. The first block is
   factored recursively; then for each block the caller updates the next block's columns
-  (rounded up to whole `unroll_n` panels) and factors that block, while the other workers
+  (rounded up to whole `unroll_n` panels) and factors that block, with its share of the
+  workers by multiply-adds (`panelCrew`, a nested lookahead; [#888](https://github.com/randyos-org/rstd/issues/888)), while the other workers
   update the rest in chunks cut at panel edges (`inner_basic_thread`), each on packing space
   allocated before the tasks start (`threading.team`). With no columns past the next block, as
   at the last block of each level, every worker updates in chunks, one per `team_grain` of

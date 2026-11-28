@@ -291,7 +291,7 @@ The LAPACK routines (`../lapack/`) thread through the level-3 drivers, at upstre
 thresholds (`cholesky.zig`'s `threads`; [`design.md`](../../linalg/design.md#lapack)). Upstream switches to
 its `_parallel.c` algorithms, with other blocks, whenever it has more than one thread; here
 the problem size alone picks the algorithm, so its bits never depend on the worker count.
-`getrf`'s lookahead runs on `team`: the caller factors the next block while the other workers
+`getrf`'s lookahead runs on `team`: the caller factors the next block, with its share of the workers by multiply-adds in a nested lookahead ([#888](https://github.com/randyos-org/rstd/issues/888)), while the other workers
 update the columns past it, every part on packing space allocated before the tasks start, and
 with `getrf_single.c`'s blocks, where upstream's depend on its thread count; with no columns
 past the next block, all update and the next block recurses after them.
