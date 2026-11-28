@@ -1,9 +1,12 @@
-//! `Plan`'s four-step split (`../split.zig`) against the plain plans, and its
-//! bits through `io` against on one thread.
+//! `Plan`'s four-step split (`../split.zig`) and `RealPlan`'s half on it
+//! (`../half.zig`) against the plain plans, and their bits through `io`
+//! against on one thread.
 
 const std = @import("std");
 const fft = @import("../__root__.zig");
 const split = @import("../split.zig");
+const half = @import("../half.zig");
+const fft_real = @import("../real_plan.zig");
 
 const testing = std.testing;
 const Complex = std.math.Complex;
@@ -68,4 +71,52 @@ test "the split matches the plain plans, and its threads keep the bits" {
     var p = try Plan(f64).init(testing.allocator, 64 * 1009);
     defer p.deinit(testing.allocator);
     try testing.expect(p.kind == .split);
+}
+
+/// `RealPlan`'s half at `n` against `initOwn`'s, forward and back; through
+/// `io` against `run` on this thread, bit for bit.
+fn checkReal(comptime T: type, n: usize, tolerance: f64) !void {
+    const al = testing.allocator;
+    const RealPlan = fft.RealPlan;
+    var h = try RealPlan(T).initHalf(al, n);
+    defer h.deinit(al);
+    var p = try RealPlan(T).initOwn(al, n);
+    defer p.deinit(al);
+    const scratch = try al.alloc(T, @max(h.scratchLen(), p.scratchLen()));
+    defer al.free(scratch);
+    const m = n / 2 + 1;
+    const x = try al.alloc(T, 3 * n);
+    defer al.free(x);
+    const spec = try al.alloc(Complex(T), 2 * m);
+    defer al.free(spec);
+    var rng = std.Random.DefaultPrng.init(n);
+    for (x[0..n]) |*v| v.* = @floatCast(rng.random().float(f64) * 2 - 1);
+    try p.forward(testing.io, spec[0..m], x[0..n], scratch[0..p.scratchLen()], .{}, .ortho);
+    try h.forward(testing.io, spec[m..], x[0..n], scratch[0..h.scratchLen()], .{}, .ortho);
+    var err: f64 = 0;
+    for (spec[0..m], spec[m..]) |a, b| err = @max(err, @abs(@as(f64, a.re) - b.re), @abs(@as(f64, a.im) - b.im));
+    try testing.expect(err < tolerance);
+    // on this thread: the halfcomplex order, as `run` gives it
+    const seq = x[n .. 2 * n];
+    @memcpy(seq, x[0..n]);
+    h.run(seq, scratch[n..h.scratchLen()], 1 / @sqrt(@as(T, @floatFromInt(n))), true);
+    for (spec[m..], 0..) |v, j| try testing.expectEqual(fft_real.halfValue(T, seq, j), v);
+    // back: the input again
+    const back = x[2 * n ..];
+    try h.backward(testing.io, back, spec[m..], scratch[0..h.scratchLen()], .{}, .ortho);
+    err = 0;
+    for (x[0..n], back) |a, b| err = @max(err, @abs(@as(f64, a) - b));
+    try testing.expect(err < tolerance);
+}
+
+test "RealPlan's half: even n on the complex split, and its threads keep the bits" {
+    _ = fft.useAccelerate(false);
+    defer _ = fft.useAccelerate(true);
+    try testing.expect(half.takes(2 * 64 * 1009));
+    try testing.expect(!half.takes(64 * 1009));
+    try testing.expect(!half.takes(1 << 20));
+    inline for (.{ .{ f64, 1e-12 }, .{ f32, 1e-4 } }) |c| try checkReal(c[0], 2 * 64 * 1009, c[1]);
+    var p = try fft.RealPlan(f64).init(testing.allocator, 2 * 64 * 1009);
+    defer p.deinit(testing.allocator);
+    try testing.expect(p.kind == .half);
 }
