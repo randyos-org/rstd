@@ -443,7 +443,7 @@ test {
     _ = qz_complex;
     _ = qz_real;
     _ = @import("_test/qz_real.zig");
-    _ = @import("_test/real_sweep.zig");
+    _ = @import("_test/schur_sweep.zig");
     _ = @import("_test/real_deflate.zig");
     _ = @import("_test/real_multishift.zig");
     _ = ggev_complex;

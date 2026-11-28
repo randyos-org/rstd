@@ -4,13 +4,13 @@
 //! `xLAQR0`) with `schur/mod.rs`'s `SchurParams` defaults: each pass an
 //! aggressive early deflation of the active block's trailing window
 //! (`real_deflate.zig`), then, unless it deflated enough, a sweep of the
-//! undeflated eigenvalues as shifts (`real_sweep.zig`); `lahqr` below
+//! undeflated eigenvalues as shifts (`schur_sweep.zig`); `lahqr` below
 //! `blocking_threshold`.
 
 const std = @import("std");
 const ops = @import("ops.zig");
 const real_schur = @import("real_schur.zig");
-const real_sweep = @import("real_sweep.zig");
+const schur_sweep = @import("schur_sweep.zig");
 const real_deflate = @import("real_deflate.zig");
 
 const Allocator = std.mem.Allocator;
@@ -164,7 +164,7 @@ pub fn multishift(al: Allocator, io: Io, comptime F: type, want_t: bool, a: Mat(
                 w_im[i_shifts] = w_im[i_shifts + 1];
             }
         }
-        try real_sweep.sweep(al, io, F, want_t, a, z, w_re[i_shifts .. i_shifts + ns], w_im[i_shifts .. i_shifts + ns], istart, istop);
+        try schur_sweep.sweep(al, io, F, want_t, a, z, .{ .re = w_re[i_shifts .. i_shifts + ns], .im = w_im[i_shifts .. i_shifts + ns] }, istart, istop);
     }
     return 0;
 }

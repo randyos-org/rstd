@@ -2,7 +2,7 @@
 //! (<https://codeberg.org/sarah-quinones/faer>, tag `faer-v0.24.4`, MIT):
 //! `faer/src/linalg/evd/schur/real_schur.rs`'s `lahqr` (`xLAHQR`'s
 //! double-shift QR); `multishift_qr` is `real_multishift.zig` (#927), over
-//! its sweep (`real_sweep.zig`) and aggressive early deflation
+//! its sweep (`schur_sweep.zig`) and aggressive early deflation
 //! (`real_deflate.zig`).
 
 const std = @import("std");
