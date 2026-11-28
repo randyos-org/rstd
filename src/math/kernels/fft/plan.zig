@@ -1,9 +1,9 @@
 //! `fft.Plan`: the complex 1-D FFT of any length, PocketFFT's `pocketfft_c`
 //! (`pocketfft_hdronly.h`, cpp branch, commit 4d865cba, BSD-3, LICENSE):
 //! mixed radix (`cfftp/`) unless its cost model prefers Bluestein's
-//! (`bluestein.zig`) for a large prime factor. For f32 at pffft's sizes
-//! (`n = 16 2^a 3^b 5^c`, at most `2^26`), pffft's SIMD instead
-//! (`pffft/`). On macOS, before either, vDSP's lengths where it ran faster
+//! (`bluestein.zig`) for a large prime factor. For f32 and f64 at pffft's
+//! sizes (`n = 16 2^a 3^b 5^c`, at most `2^26`), pffft's SIMD instead
+//! (`pffft/`; f64 as `pffft_double.c`, #151). On macOS, before either, vDSP's lengths where it ran faster
 //! (`vdsp.faster`, issues #155, #856): on x86_64 all but pffft's, 1.3 to
 //! 2.4 times rstd's own for `f64`; on aarch64 pffft's from 3840 too (past
 //! 65536 powers of 2 only, #870), 1.1 to 1.8 times pffft's, but `f64` at
@@ -51,10 +51,12 @@ pub fn Plan(comptime T: type) type {
         /// alone. `allocator` is an `Allocator`, or a `ComptimeAllocator`
         /// for `StaticPlan`.
         pub fn initOwn(allocator: anytype, n: usize) fft.InitError!Self {
-            if (T == f32 and pffft.validSize(n, .complex)) {
-                const s = try pffft.Setup.init(allocator, n, .complex);
-                // one gathered transform and pffft's work buffer
-                return .{ .n = n, .scratch_len = 2 * n, .kind = .{ .simd = s } };
+            if (comptime pffft.takes(T)) {
+                if (pffft.validSize(n, .complex)) {
+                    const s = try pffft.Simd(T).init(allocator, n, .complex);
+                    // one gathered transform and pffft's work buffer
+                    return .{ .n = n, .scratch_len = 2 * n, .kind = .{ .simd = s } };
+                }
             }
             // `pocketfft_c`'s choice
             const lpf = if (n < 50) 0 else util.largestPrimeFactor(n);
@@ -190,8 +192,8 @@ pub fn Plan(comptime T: type) type {
             switch (self.kind) {
                 .pack => |*p| p.exec(c, rest, f, fwd),
                 .blue => |*b| b.exec(c, rest, f, fwd),
-                .simd => |*s| if (T == f32) {
-                    const fl: [*]f32 = @ptrCast(c.ptr);
+                .simd => |*s| if (comptime pffft.takes(T)) {
+                    const fl: [*]T = @ptrCast(c.ptr);
                     s.transform(fl, fl, @ptrCast(rest.ptr), fwd, true);
                     if (f != 1) for (c) |*x| {
                         x.* = cmplx.scale(T, x.*, f);

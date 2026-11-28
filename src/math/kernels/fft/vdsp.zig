@@ -71,7 +71,10 @@ pub fn useAccelerateEverywhere(enable: bool) void {
 /// Whether vDSP ran length `n` (one of `validLength`'s) of `Plan(T)`, or of
 /// `RealPlan(T)` if `real`, at least 0.97 times rstd's own in two runs of
 /// the bench's `fft` section. x86_64 (the Intel Mac, #155): everywhere but
-/// complex `f32` at pffft's sizes. aarch64 (the M6, #856): complex `f32`
+/// complex `f32` at pffft's sizes, and complex `f64` there only at powers of
+/// 2 from 2^17, 1.02 to 1.4 times pffft's double (#151); below and at its
+/// other sizes vDSP ran 0.72 to 1.12 times it, faster only at scattered
+/// powers of 2. aarch64 (the M6, #856): complex `f32`
 /// from 3840 and where pffft lacks `n`, complex `f64` at powers of 2, real
 /// from 32, `f64` only at powers of 2 up to 16384. Not complex `f32` past
 /// 65536 but at powers of 2 on aarch64, where vDSP's error from an `f64`
@@ -83,6 +86,7 @@ pub fn faster(comptime T: type, comptime real: bool, n: usize) bool {
         f64 => if (real) pow2 and n >= 32 and n <= 16384 else pow2,
         else => false,
     };
+    if (T == f64 and !real and pffft.validSize(n, .complex)) return pow2 and n >= 1 << 17;
     return real or T != f32 or !pffft.validSize(n, .complex);
 }
 

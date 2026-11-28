@@ -10,7 +10,7 @@
 const std = @import("std");
 const simd_file = @import("simd.zig");
 
-const simd = simd_file.For(8);
+const simd = simd_file.For(f32, 8);
 const V = simd.V;
 const Ptr = simd.Ptr;
 const ConstPtr = simd.ConstPtr;

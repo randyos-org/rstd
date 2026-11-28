@@ -5,10 +5,10 @@
 const std = @import("std");
 const simd_file = @import("simd.zig");
 
-/// The steps over `lanes`-wide vectors.
-pub fn For(comptime lanes: comptime_int) type {
+/// The steps over `lanes`-wide vectors of `T`.
+pub fn For(comptime T: type, comptime lanes: comptime_int) type {
     return struct {
-        const simd = simd_file.For(lanes);
+        const simd = simd_file.For(T, lanes);
 
         const V = simd.V;
         const Ptr = simd.Ptr;
@@ -21,7 +21,7 @@ pub fn For(comptime lanes: comptime_int) type {
         const lit = simd.lit;
         const m_sqrt1_2 = simd.m_sqrt1_2;
 
-        noinline fn passf2(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const f32, fsign: f32) void {
+        noinline fn passf2(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const T, fsign: T) void {
             var cc = cc_;
             var ch = ch_;
             const l1ido = l1 * ido;
@@ -59,11 +59,11 @@ pub fn For(comptime lanes: comptime_int) type {
             }
         }
 
-        noinline fn passf3(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const f32, wa2: [*]const f32, fsign: f32) void {
+        noinline fn passf3(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const T, wa2: [*]const T, fsign: T) void {
             var cc = cc_;
             var ch = ch_;
-            const taur: f32 = -0.5; // cos(2 pi / 3)
-            const taui: f32 = lit(0.86602540378443864676) * fsign; // sin(2 pi / 3)
+            const taur: T = -0.5; // cos(2 pi / 3)
+            const taui: T = lit(0.86602540378443864676) * fsign; // sin(2 pi / 3)
             const l1ido = l1 * ido;
             std.debug.assert(ido > 2);
             var k: usize = 0;
@@ -100,7 +100,7 @@ pub fn For(comptime lanes: comptime_int) type {
             }
         }
 
-        noinline fn passf4(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const f32, wa2: [*]const f32, wa3: [*]const f32, fsign: f32) void {
+        noinline fn passf4(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const T, wa2: [*]const T, wa3: [*]const T, fsign: T) void {
             var cc = cc_;
             var ch = ch_;
             const l1ido = l1 * ido;
@@ -177,7 +177,7 @@ pub fn For(comptime lanes: comptime_int) type {
             }
         }
 
-        noinline fn passf5(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const f32, wa2: [*]const f32, wa3: [*]const f32, wa4: [*]const f32, fsign: f32) void {
+        noinline fn passf5(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const T, wa2: [*]const T, wa3: [*]const T, wa4: [*]const T, fsign: T) void {
             var cc = cc_;
             var ch = ch_;
             const tr11 = lit(0.30901699437494742410); // cos(2 pi / 5)
@@ -244,7 +244,7 @@ pub fn For(comptime lanes: comptime_int) type {
         }
 
         /// Only `n == 8` takes radix 8 (`cffti1_ps`), so `ido` is 2 and `l1` 1.
-        noinline fn passf8(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, fsign: f32) void {
+        noinline fn passf8(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, fsign: T) void {
             const k8 = lit(m_sqrt1_2); // cos(pi / 4) = sin(pi / 4)
             const k8s = fsign * k8;
             const nk8 = -k8;
@@ -342,7 +342,7 @@ pub fn For(comptime lanes: comptime_int) type {
 
         /// `cfftf1_ps`: the passes over `n` complex vectors, ping-ponging between
         /// `work1` and `work2`; returns the buffer holding the result.
-        pub fn cfftf1(n: usize, input: ConstPtr, work1: Ptr, work2: Ptr, wa: [*]const f32, ifac: []const usize, isign: f32) ConstPtr {
+        pub fn cfftf1(n: usize, input: ConstPtr, work1: Ptr, work2: Ptr, wa: [*]const T, ifac: []const usize, isign: T) ConstPtr {
             var in: ConstPtr = input;
             var out: Ptr = if (in == work2) work1 else work2;
             const nf = ifac[1];

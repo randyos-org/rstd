@@ -1,5 +1,5 @@
 //! `rstd.math.kernels.fft` (`../../design.md`, #611): PocketFFT's algorithms
-//! in Zig, pffft's SIMD (`pffft/`, f32 at its sizes): `Plan` and `RealPlan`
+//! in Zig, pffft's SIMD (`pffft/`, f32 and f64 at its sizes): `Plan` and `RealPlan`
 //! (`plan.zig`, `real_plan.zig`), their comptime forms (`static_plan.zig`),
 //! transforms along the axes of N-d views (`axes.zig`),
 //! `TrigTransformPlan` and `ModifiedCosineTransform` (`trig_plan.zig`,
@@ -37,19 +37,19 @@ pub const TransformIntoError = TransformError || error{CountMismatch};
 /// One transform at a time, no `io`: audio frames.
 pub const FrameError = error{ SliceTooShort, NotImplemented };
 
-/// `RealPlan`'s unordered forms, pffft's: f32 only (`UnsupportedType`;
-/// f64 SIMD is later), at pffft's real sizes, `n = 32 2^a 3^b 5^c` up to
+/// `RealPlan`'s unordered forms, pffft's: f32 and f64 only
+/// (`UnsupportedType`), at pffft's real sizes, `n = 32 2^a 3^b 5^c` up to
 /// `2^26` (`UnsupportedSize`).
 pub const UnorderedError = error{ SliceTooShort, UnsupportedSize, UnsupportedType };
 
 /// Complex, any `n`: PocketFFT's mixed radix (2, 3, 4, 5, 7, 8, 11 and a
-/// generic pass), Bluestein's for large prime factors; f32 at pffft's
-/// sizes, `16 2^a 3^b 5^c`, pffft's SIMD (`plan.zig`).
+/// generic pass), Bluestein's for large prime factors; f32 and f64 at
+/// pffft's sizes, `16 2^a 3^b 5^c`, pffft's SIMD (`plan.zig`).
 pub const Plan = complex_plan.Plan;
 
 /// Real input: `n` reals to the `n / 2 + 1` values of the half spectrum
-/// (NumPy's `rfft`), and back: PocketFFT's `rfftp`, or Bluestein's; f32 at
-/// pffft's sizes, `32 2^a 3^b 5^c`, pffft's SIMD, with its unordered forms
+/// (NumPy's `rfft`), and back: PocketFFT's `rfftp`, or Bluestein's; f32 and
+/// f64 at pffft's sizes, `32 2^a 3^b 5^c`, pffft's SIMD, with its unordered forms
 /// for fast convolution (`real_plan.zig`).
 pub const RealPlan = real_plan.RealPlan;
 

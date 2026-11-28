@@ -2,9 +2,10 @@
 //! (NumPy's `rfft`) and back, PocketFFT's `pocketfft_r`
 //! (`pocketfft_hdronly.h`, cpp branch, commit 4d865cba, BSD-3, LICENSE):
 //! `rfftp/` unless its cost model prefers Bluestein's on complex values,
-//! through FFTPACK's halfcomplex order either way. For f32 at pffft's sizes
-//! (`n = 32 2^a 3^b 5^c`, at most `2^26`), pffft's SIMD instead
-//! (`pffft/`), which alone has the unordered forms. On macOS, the other
+//! through FFTPACK's halfcomplex order either way. For f32 and f64 at
+//! pffft's sizes (`n = 32 2^a 3^b 5^c`, at most `2^26`), pffft's SIMD
+//! instead (`pffft/`; f64 as `pffft_double.c`, #151), which alone has the
+//! unordered forms. On macOS, the other
 //! `f32` and `f64` lengths of vDSP's go to vDSP where it ran faster
 //! (`vdsp.faster`, issues #155, #856).
 
@@ -40,7 +41,7 @@ pub fn RealPlan(comptime T: type) type {
         pub fn init(allocator: Allocator, n: usize) fft.InitError!Self {
             if (n == 0) return error.ZeroLength;
             // pffft's sizes stay on pffft
-            if (!(T == f32 and pffft.validSize(n, .real))) {
+            if (!(pffft.takes(T) and pffft.validSize(n, .real))) {
                 if (Vdsp(T, true).init(n)) |v| {
                     // the gathered reals and the split input and output
                     return .{ .n = n, .scratch_len = 3 * n, .kind = .{ .vdsp = v } };
@@ -53,10 +54,12 @@ pub fn RealPlan(comptime T: type) type {
         /// alone. `allocator` is an `Allocator`, or a `ComptimeAllocator`
         /// for `StaticRealPlan`.
         pub fn initOwn(allocator: anytype, n: usize) fft.InitError!Self {
-            if (T == f32 and pffft.validSize(n, .real)) {
-                const s = try pffft.Setup.init(allocator, n, .real);
-                // the gathered reals and pffft's work buffer
-                return .{ .n = n, .scratch_len = 2 * n, .kind = .{ .simd = s } };
+            if (comptime pffft.takes(T)) {
+                if (pffft.validSize(n, .real)) {
+                    const s = try pffft.Simd(T).init(allocator, n, .real);
+                    // the gathered reals and pffft's work buffer
+                    return .{ .n = n, .scratch_len = 2 * n, .kind = .{ .simd = s } };
+                }
             }
             // `pocketfft_r`'s choice
             const lpf = if (n < 50) 0 else util.largestPrimeFactor(n);
@@ -229,7 +232,7 @@ pub fn RealPlan(comptime T: type) type {
                     const cs: []C(T) = @alignCast(std.mem.bytesAsSlice(C(T), bytes[0 .. bytes.len / @sizeOf(C(T)) * @sizeOf(C(T))]));
                     b.execReal(buf, cs, f, fwd);
                 },
-                .simd => |*s| if (T == f32) {
+                .simd => |*s| if (comptime pffft.takes(T)) {
                     const n = self.n;
                     if (fwd) {
                         s.transform(buf.ptr, buf.ptr, rest.ptr, true, true);
@@ -252,7 +255,7 @@ pub fn RealPlan(comptime T: type) type {
         }
 
         /// pffft's setup, which alone has the unordered forms.
-        fn unordered(self: *const Self) error{UnsupportedSize}!*const pffft.Setup {
+        fn unordered(self: *const Self) error{UnsupportedSize}!*const pffft.Simd(T) {
             return switch (self.kind) {
                 .simd => |*s| s,
                 .pack, .blue, .vdsp => error.UnsupportedSize,
@@ -263,7 +266,7 @@ pub fn RealPlan(comptime T: type) type {
         /// fast convolution: no reordering either way. Unnormalized. `out`
         /// may be `in`; the scratch overlaps neither.
         pub fn forwardUnordered(self: *const Self, out: []T, in: []const T, scratch: []T) fft.UnorderedError!void {
-            if (T != f32) return error.UnsupportedType;
+            if (comptime !pffft.takes(T)) return error.UnsupportedType;
             const s = try self.unordered();
             if (out.len < self.n or in.len < self.n or scratch.len < self.scratch_len) return error.SliceTooShort;
             s.transform(in.ptr, out.ptr, scratch.ptr, true, false);
@@ -273,7 +276,7 @@ pub fn RealPlan(comptime T: type) type {
         /// `scale` 1 / n makes a round trip a circular convolution. The
         /// three may alias.
         pub fn convolveAccumulate(self: *const Self, acc: []T, a: []const T, b: []const T, scale: T) fft.UnorderedError!void {
-            if (T != f32) return error.UnsupportedType;
+            if (comptime !pffft.takes(T)) return error.UnsupportedType;
             const s = try self.unordered();
             if (acc.len < self.n or a.len < self.n or b.len < self.n) return error.SliceTooShort;
             s.convolveAccumulate(a.ptr, b.ptr, acc.ptr, scale);
@@ -281,7 +284,7 @@ pub fn RealPlan(comptime T: type) type {
 
         /// `forwardUnordered` undone. Unnormalized.
         pub fn backwardUnordered(self: *const Self, out: []T, in: []const T, scratch: []T) fft.UnorderedError!void {
-            if (T != f32) return error.UnsupportedType;
+            if (comptime !pffft.takes(T)) return error.UnsupportedType;
             const s = try self.unordered();
             if (out.len < self.n or in.len < self.n or scratch.len < self.scratch_len) return error.SliceTooShort;
             s.transform(in.ptr, out.ptr, scratch.ptr, false, false);

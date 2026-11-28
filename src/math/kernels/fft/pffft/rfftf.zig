@@ -5,10 +5,10 @@
 const std = @import("std");
 const simd_file = @import("simd.zig");
 
-/// The steps over `lanes`-wide vectors.
-pub fn For(comptime lanes: comptime_int) type {
+/// The steps over `lanes`-wide vectors of `T`.
+pub fn For(comptime T: type, comptime lanes: comptime_int) type {
     return struct {
-        const simd = simd_file.For(lanes);
+        const simd = simd_file.For(T, lanes);
 
         const V = simd.V;
         const Ptr = simd.Ptr;
@@ -20,8 +20,8 @@ pub fn For(comptime lanes: comptime_int) type {
         const smsub = simd.smsub;
         const cplxMulConj = simd.cplxMulConj;
 
-        noinline fn radf2(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const f32) void {
-            const minus_one: f32 = -1;
+        noinline fn radf2(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const T) void {
+            const minus_one: T = -1;
             const l1ido = l1 * ido;
             var k: usize = 0;
             while (k < l1ido) : (k += ido) {
@@ -56,8 +56,8 @@ pub fn For(comptime lanes: comptime_int) type {
             }
         }
 
-        fn radf3(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const f32, wa2: [*]const f32) void {
-            const taur: f32 = -0.5; // cos(2 pi / 3)
+        fn radf3(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const T, wa2: [*]const T) void {
+            const taur: T = -0.5; // cos(2 pi / 3)
             const taui = lit(0.86602540378443864676); // sin(2 pi / 3)
             for (0..l1) |k| {
                 const cr2 = cc[(k + l1) * ido] + cc[(k + 2 * l1) * ido];
@@ -126,7 +126,7 @@ pub fn For(comptime lanes: comptime_int) type {
             }
         }
 
-        noinline fn radf4(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const f32, wa2: [*]const f32, wa3: [*]const f32) void {
+        noinline fn radf4(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const T, wa2: [*]const T, wa3: [*]const T) void {
             const minus_hsqt2 = lit(-simd.m_sqrt1_2); // -sin(pi / 4)
             const l1ido = l1 * ido;
             {
@@ -254,7 +254,7 @@ pub fn For(comptime lanes: comptime_int) type {
             }
         }
 
-        fn radf5(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const f32, wa2: [*]const f32, wa3: [*]const f32, wa4: [*]const f32) void {
+        fn radf5(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const T, wa2: [*]const T, wa3: [*]const T, wa4: [*]const T) void {
             const tr11 = lit(0.30901699437494742410); // cos(2 pi / 5)
             const ti11 = lit(0.95105651629515357212); // sin(2 pi / 5)
             const tr12 = lit(-0.80901699437494742410); // cos(4 pi / 5)
@@ -334,7 +334,7 @@ pub fn For(comptime lanes: comptime_int) type {
 
         /// `rfftf1_ps`: the forward passes over `n` vectors, ping-ponging between
         /// `work1` and `work2`; returns the buffer holding the result.
-        pub noinline fn rfftf1(n: usize, input: ConstPtr, work1: Ptr, work2: Ptr, wa: [*]const f32, ifac: []const usize) ConstPtr {
+        pub noinline fn rfftf1(n: usize, input: ConstPtr, work1: Ptr, work2: Ptr, wa: [*]const T, ifac: []const usize) ConstPtr {
             var in: ConstPtr = input;
             var out: Ptr = if (in == work2) work1 else work2;
             const nf = ifac[1];
