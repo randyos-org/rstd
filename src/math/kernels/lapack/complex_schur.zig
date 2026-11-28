@@ -3,7 +3,7 @@
 //! `faer/src/linalg/evd/schur/complex_schur.rs`'s `lahqr` (`xLAHQR`'s
 //! single-shift QR, with faer's exceptional shift); `multishift_qr`'s sweep
 //! is `schur_sweep.zig` (#928), its deflation `schur_deflate.zig` (#929),
-//! its driver not ported yet (#930).
+//! its driver `schur_multishift.zig` (#930).
 
 const std = @import("std");
 const ops = @import("ops.zig");

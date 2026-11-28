@@ -1,7 +1,7 @@
 //! The real Schur form of a Hessenberg matrix, from faer v0.24.4
 //! (<https://codeberg.org/sarah-quinones/faer>, tag `faer-v0.24.4`, MIT):
 //! `faer/src/linalg/evd/schur/real_schur.rs`'s `lahqr` (`xLAHQR`'s
-//! double-shift QR); `multishift_qr` is `real_multishift.zig` (#927), over
+//! double-shift QR); `multishift_qr` is `schur_multishift.zig` (#927), over
 //! its sweep (`schur_sweep.zig`) and aggressive early deflation
 //! (`schur_deflate.zig`).
 

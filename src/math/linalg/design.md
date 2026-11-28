@@ -1035,13 +1035,13 @@ allows.
   eigenvalues that converged, scaled back, and no vectors are computed, as `dgeev.f`
   documents. Fixes to faer ([issues labeled `upstream: faer`](https://github.com/randyos-org/rstd/issues?q=is%3Aissue+label%3A%22upstream%3A+faer%22)): the complex `rotg` returns `r = 1` for
   a zero second entry, here `p`; the tridiagonal QR's and `self_adjoint_evd`'s reciprocals of
-  denormals overflow, here divided by. Faer's real multishift QR with
-  aggressive early deflation (`multishift_qr`: `real_multishift.zig` over `schur_sweep.zig`
-  and `schur_deflate.zig`, [T284](https://github.com/randyos-org/rstd/issues/927)) runs
-  `geev` and `gees` from n = 250, where it passed `lahqr` on the Intel Mac (faer's 75 is the
-  driver's own `lahqr` cutoff); complex types
-  ([T285 to T287](https://github.com/randyos-org/rstd/issues/928)) and `hseqr`, which takes
-  no allocator for the sweeps' `gemm`s, keep `lahqr`.
+  denormals overflow, here divided by. Faer's multishift QR with
+  aggressive early deflation (`multishift_qr`: `schur_multishift.zig` over `schur_sweep.zig`
+  and `schur_deflate.zig`, one generic form for real and complex,
+  [T284](https://github.com/randyos-org/rstd/issues/927) to
+  [T287](https://github.com/randyos-org/rstd/issues/930)) runs `geev` and `gees` from
+  n = 250 (200 complex), where it passed `lahqr` on the Intel Mac (faer's 75 is the driver's
+  own `lahqr` cutoff); `hseqr`, which takes no allocator for the sweeps' `gemm`s, keeps `lahqr`.
 - **Reference-LAPACK's own** (T115; 3.12.0 as OpenBLAS ships it in `lapack-netlib/SRC/`, the
   fallback where neither faer nor libflame has a method of its own): `lange` with Blue's `xLASSQ`
   and `gecon` with `xLACN2` (its reverse communication a callback) and `xLATRS` (`norm.zig`, `gecon.zig`, `lacn2.zig`, `latrs.zig`);
