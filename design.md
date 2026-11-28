@@ -163,7 +163,7 @@ fn forwardUnordered(plan, out: []T, in: []const T, scratch) !void
 fn convolveAccumulate(plan, acc: []T, a: []const T, b: []const T, scale: T) !void
 fn backwardUnordered(plan, out: []T, in: []const T, scratch) !void
 
-// comptime size: factors and twiddles at comptime, unrolled, no allocator; the same calls
+// comptime size: factors and twiddles at comptime, unrolled, no allocator; the same calls on .{}
 pub fn StaticPlan(comptime n: usize, comptime T: type) type;
 pub fn StaticRealPlan(comptime n: usize, comptime T: type) type;
 
@@ -194,10 +194,10 @@ pub fn realForwardAxes(allocator, io, out, in: ConstArrayView(T), axes, normaliz
 - **pffft (f32):** `Plan(f32)` takes pffft's complex kernels at `n = 16 2^a 3^b 5^c`, `RealPlan(f32)` its real ones at `n = 32 2^a 3^b 5^c`, both up to `2^26`; other sizes and types stay on PocketFFT. Every target runs pffft's 4-lane algorithm: its SSE header on x86, its NEON header on arm and aarch64, its 4xScalar mode elsewhere (the PowerPC 750), so the unordered layout is the same everywhere. Its multiply-adds fuse where pffft's do: SSE with FMA3, aarch64 NEON, arm NEON with VFPv4. The unordered forms exist only there: `UnsupportedType` for any type but f32 (until f64 SIMD), `UnsupportedSize` for other sizes, never a panic. Matched bit-for-bit with pffft's C on x86_64; the port reads callers' slices unaligned, where pffft asserts 16-byte alignment.
 - **Bits:** the plan depends on `n`, the type and the core only, never on timing. The SIMD
   kernels change the operation order, so bits may differ between cores, as with the BLAS.
-  `StaticPlan` dispatches by size alone, so it gives `Plan`'s bits.
+  `StaticPlan` and `StaticRealPlan` choose by size alone and never take vDSP, so they give `Plan`'s and `RealPlan`'s bits wherever those do not route to vDSP.
 - **Tests:** a direct DFT in a wider type (as the BLAS's `Wide` reference), round trips,
   Parseval's identity, and every size from 1 to a few hundred (primes take Bluestein's path).
-- **Status:** `Plan` is PocketFFT's `cfftp` and `fftblue` (`plan.zig`, `cfftp/`, `bluestein.zig`), `RealPlan` its `rfftp` and `fftblue`'s real path (`real_plan.zig`, `rfftp/`); a batch runs through `io`, as many transforms at once as the scratch holds (`batch.zig`, on the BLAS's `threading.forEach`). f32 at pffft's sizes takes pffft's kernels (`pffft/`, N10), with the unordered forms. The rest are stubs, and `init` already rejects `n = 0`.
+- **Status:** `Plan` is PocketFFT's `cfftp` and `fftblue` (`plan.zig`, `cfftp/`, `bluestein.zig`), `RealPlan` its `rfftp` and `fftblue`'s real path (`real_plan.zig`, `rfftp/`); a batch runs through `io`, as many transforms at once as the scratch holds (`batch.zig`, on the BLAS's `threading.forEach`). f32 at pffft's sizes takes pffft's kernels (`pffft/`, N10), with the unordered forms. `StaticPlan` and `StaticRealPlan` (`static_plan.zig`, #154) run each plan's own `initOwn` at comptime with a `ComptimeAllocator` (`ComptimeAllocator.zig`), whose `alloc` is a comptime array, then freeze its tables into constants; the mixed radix passes unroll (`execUnrolled`), Bluestein's and pffft's run as in the run-time plans. Zig's comptime `@sin` and `@cos` gave the run-time bits on x86_64 Windows and macOS, and the tests compare the plans bit for bit. A large `n` costs compile time.
 
 ### Signal processing: `rstd.math.signal`
 

@@ -39,14 +39,24 @@ pub fn RealPlan(comptime T: type) type {
 
         pub fn init(allocator: Allocator, n: usize) fft.InitError!Self {
             if (n == 0) return error.ZeroLength;
+            // pffft's sizes stay on pffft
+            if (!(T == f32 and pffft.validSize(n, .real))) {
+                if (Vdsp(T, true).init(n)) |v| {
+                    // the gathered reals and the split input and output
+                    return .{ .n = n, .scratch_len = 3 * n, .kind = .{ .vdsp = v } };
+                }
+            }
+            return initOwn(allocator, n);
+        }
+
+        /// `init` without vDSP, `n > 0`: rstd's own transforms, chosen by `n`
+        /// alone. `allocator` is an `Allocator`, or a `ComptimeAllocator`
+        /// for `StaticRealPlan`.
+        pub fn initOwn(allocator: anytype, n: usize) fft.InitError!Self {
             if (T == f32 and pffft.validSize(n, .real)) {
                 const s = try pffft.Setup.init(allocator, n, .real);
                 // the gathered reals and pffft's work buffer
                 return .{ .n = n, .scratch_len = 2 * n, .kind = .{ .simd = s } };
-            }
-            if (Vdsp(T, true).init(n)) |v| {
-                // the gathered reals and the split input and output
-                return .{ .n = n, .scratch_len = 3 * n, .kind = .{ .vdsp = v } };
             }
             // `pocketfft_r`'s choice
             const lpf = if (n < 50) 0 else util.largestPrimeFactor(n);
@@ -86,6 +96,18 @@ pub fn RealPlan(comptime T: type) type {
         }
 
         pub fn forward(self: *const Self, io: Io, out: []C(T), in: []const T, scratch: []T, layouts: BatchLayouts, normalization: Normalization) fft.TransformIntoError!void {
+            return self.forwardFixed(null, io, out, in, scratch, layouts, normalization);
+        }
+
+        /// Reads only the half spectrum; the imaginary parts at 0 (and at
+        /// `n / 2` for even `n`) are ignored, as NumPy's `irfft`.
+        pub fn backward(self: *const Self, io: Io, out: []T, in: []const C(T), scratch: []T, layouts: BatchLayouts, normalization: Normalization) fft.TransformIntoError!void {
+            return self.backwardFixed(null, io, out, in, scratch, layouts, normalization);
+        }
+
+        /// `forward`; `fixed`, if not null, is `self` at comptime
+        /// (`StaticRealPlan`'s), whose passes unroll.
+        pub fn forwardFixed(self: *const Self, comptime fixed: ?Self, io: Io, out: []C(T), in: []const T, scratch: []T, layouts: BatchLayouts, normalization: Normalization) fft.TransformIntoError!void {
             if (layouts.in.count != layouts.out.count) return error.CountMismatch;
             const n = self.n;
             const m = n / 2 + 1;
@@ -109,7 +131,7 @@ pub fn RealPlan(comptime T: type) type {
                     const s = c.scratch[slot * sl ..][0..sl];
                     const buf = s[0..p.n];
                     for (buf, 0..) |*b, i| b.* = c.in[k * c.din + i * c.lin.stride];
-                    p.run(buf, s[p.n..], c.f, true);
+                    p.step(fixed, buf, s[p.n..], c.f, true);
                     // the halfcomplex order to the half spectrum
                     const o = c.out[k * c.dout ..];
                     const st = c.lout.stride;
@@ -131,9 +153,8 @@ pub fn RealPlan(comptime T: type) type {
             try batch.run(io, layouts.in.count, scratch.len / self.scratch_len, &ctx, Ctx.one);
         }
 
-        /// Reads only the half spectrum; the imaginary parts at 0 (and at
-        /// `n / 2` for even `n`) are ignored, as NumPy's `irfft`.
-        pub fn backward(self: *const Self, io: Io, out: []T, in: []const C(T), scratch: []T, layouts: BatchLayouts, normalization: Normalization) fft.TransformIntoError!void {
+        /// `backward`, `fixed` as `forwardFixed`'s.
+        pub fn backwardFixed(self: *const Self, comptime fixed: ?Self, io: Io, out: []T, in: []const C(T), scratch: []T, layouts: BatchLayouts, normalization: Normalization) fft.TransformIntoError!void {
             if (layouts.in.count != layouts.out.count) return error.CountMismatch;
             const n = self.n;
             const m = n / 2 + 1;
@@ -163,7 +184,7 @@ pub fn RealPlan(comptime T: type) type {
                         buf[2 * j - 1] = h[j * st].re;
                         if (2 * j < p.n) buf[2 * j] = h[j * st].im;
                     }
-                    p.run(buf, s[p.n..], c.f, false);
+                    p.step(fixed, buf, s[p.n..], c.f, false);
                     for (buf, 0..) |b, i| c.out[k * c.dout + i * c.lout.stride] = b;
                 }
             };
@@ -179,6 +200,22 @@ pub fn RealPlan(comptime T: type) type {
                 .f = complex_plan.factor(T, n, false, normalization),
             };
             try batch.run(io, layouts.in.count, scratch.len / self.scratch_len, &ctx, Ctx.one);
+        }
+
+        /// `run`, or for a comptime plan with the mixed radix passes unrolled.
+        fn step(self: *const Self, comptime fixed: ?Self, buf: []T, rest: []T, f: T, fwd: bool) void {
+            if (fixed) |q| switch (q.kind) {
+                .pack => |p| p.execUnrolled(buf, rest[0..q.n], f, fwd),
+                .blue, .simd, .vdsp => self.run(buf, rest, f, fwd),
+            } else self.run(buf, rest, f, fwd);
+        }
+
+        /// A comptime-built plan's tables as constants, so a global can hold it.
+        pub fn freeze(comptime self: *Self) void {
+            switch (self.kind) {
+                .vdsp => unreachable,
+                inline else => |*k| k.freeze(),
+            }
         }
 
         /// One transform of `buf` (`n` long) in the halfcomplex order, scaled

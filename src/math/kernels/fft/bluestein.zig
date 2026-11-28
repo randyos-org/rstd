@@ -8,6 +8,7 @@ const cmplx = @import("cmplx.zig");
 const twiddle = @import("twiddle.zig");
 const util = @import("util.zig");
 const cfftp = @import("cfftp/__root__.zig");
+const ComptimeAllocator = @import("ComptimeAllocator.zig");
 
 const Allocator = std.mem.Allocator;
 const C = cmplx.C;
@@ -18,13 +19,14 @@ pub fn Bluestein(comptime T: type) type {
         n2: usize,
         plan: cfftp.Cfftp(T),
         /// `bk` (`n`), then `bkf` (`n2 / 2 + 1`).
-        mem: []C(T),
+        mem: []const C(T),
 
         const Self = @This();
 
         pub const InitError = Allocator.Error || error{TooLarge};
 
-        pub fn init(al: Allocator, n: usize) InitError!Self {
+        /// `al` is an `Allocator`, or a `ComptimeAllocator` for the static plans.
+        pub fn init(al: anytype, n: usize) InitError!Self {
             const n2 = util.goodSizeComplex(2 * n - 1) orelse return error.TooLarge;
             var plan = try cfftp.Cfftp(T).init(al, n2);
             errdefer plan.deinit(al);
@@ -57,10 +59,16 @@ pub fn Bluestein(comptime T: type) type {
             return .{ .n = n, .n2 = n2, .plan = plan, .mem = mem };
         }
 
-        pub fn deinit(self: *Self, al: Allocator) void {
+        pub fn deinit(self: *Self, al: anytype) void {
             self.plan.deinit(al);
             al.free(self.mem);
             self.* = undefined;
+        }
+
+        /// A comptime-built plan's tables as constants.
+        pub fn freeze(comptime self: *Self) void {
+            self.plan.freeze();
+            self.mem = ComptimeAllocator.freeze(C(T), .of(C(T)), self.mem);
         }
 
         pub fn scratchLen(self: Self) usize {

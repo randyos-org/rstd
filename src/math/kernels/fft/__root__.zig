@@ -1,21 +1,16 @@
 //! `rstd.math.kernels.fft` (`../../design.md`, #611): PocketFFT's algorithms
-//! in Zig, pffft's SIMD (`pffft/`, f32 at its sizes). `Plan` and `RealPlan`
-//! are done (`plan.zig`, `real_plan.zig`), as are `TrigTransformPlan` and
-//! `ModifiedCosineTransform` (`trig_plan.zig`, `mdct.zig`); the rest are stubs whose
-//! bodies return `error.NotImplemented`, their tests skip. A plan depends only
-//! on `n`, the element type and the core; immutable, it serves every thread.
-//! Transforms allocate nothing.
+//! in Zig, pffft's SIMD (`pffft/`, f32 at its sizes): `Plan` and `RealPlan`
+//! (`plan.zig`, `real_plan.zig`), their comptime forms (`static_plan.zig`),
+//! `TrigTransformPlan` and `ModifiedCosineTransform` (`trig_plan.zig`,
+//! `mdct.zig`). A plan depends only on `n`, the element type and the core;
+//! immutable, it serves every thread. Transforms allocate nothing.
 
-const std = @import("std");
 const complex_plan = @import("plan.zig");
 const real_plan = @import("real_plan.zig");
 const vdsp = @import("vdsp.zig");
 const trig_plan = @import("trig_plan.zig");
 const mdct = @import("mdct.zig");
-
-const Allocator = std.mem.Allocator;
-const Complex = std.math.Complex;
-const Io = std.Io;
+const static_plan = @import("static_plan.zig");
 
 /// `forward` is `exp(-2πi jk/n)`, as NumPy and FFTW.
 pub const Direction = enum { forward, backward };
@@ -64,81 +59,13 @@ pub const useAccelerate = vdsp.useAccelerate;
 /// (off by default): for comparing them (`vdsp.zig`).
 pub const useAccelerateEverywhere = vdsp.useAccelerateEverywhere;
 
-/// `Plan` for a comptime `n`: factors and twiddles at comptime, unrolled, no
-/// allocator; the same calls on a value `.{}`.
-pub fn StaticPlan(comptime n: usize, comptime T: type) type {
-    comptime checkFloat(T);
-    if (n == 0) @compileError("rstd.math.kernels.fft.StaticPlan: n is 0");
-    return struct {
-        const Self = @This();
-        const C = Complex(T);
+/// `Plan` for a comptime `n`: built at comptime, no allocator, the same calls
+/// on a value `.{}`; the mixed radix passes unroll. Never vDSP, so its bits
+/// are `Plan`'s wherever `Plan` does not route to vDSP (`static_plan.zig`).
+pub const StaticPlan = static_plan.StaticPlan;
 
-        /// Stub: PocketFFT's ping-pong buffer; Bluestein's sizes need more.
-        pub fn scratchLen(_: Self) usize {
-            return n;
-        }
-
-        pub fn transform(self: Self, io: Io, data: []C, scratch: []C, direction: Direction, layout: BatchLayout, normalization: Normalization) TransformError!void {
-            _ = self;
-            _ = io;
-            _ = data;
-            _ = scratch;
-            _ = direction;
-            _ = layout;
-            _ = normalization;
-            return error.NotImplemented;
-        }
-
-        pub fn transformInto(self: Self, io: Io, out: []C, in: []const C, scratch: []C, direction: Direction, layouts: BatchLayouts, normalization: Normalization) TransformIntoError!void {
-            _ = self;
-            _ = io;
-            _ = out;
-            _ = in;
-            _ = scratch;
-            _ = direction;
-            _ = normalization;
-            if (layouts.in.count != layouts.out.count) return error.CountMismatch;
-            return error.NotImplemented;
-        }
-    };
-}
-
-/// `RealPlan` for a comptime `n`, as `StaticPlan`.
-pub fn StaticRealPlan(comptime n: usize, comptime T: type) type {
-    comptime checkFloat(T);
-    if (n == 0) @compileError("rstd.math.kernels.fft.StaticRealPlan: n is 0");
-    return struct {
-        const Self = @This();
-        const C = Complex(T);
-
-        /// Stub, as `StaticPlan`'s.
-        pub fn scratchLen(_: Self) usize {
-            return n;
-        }
-
-        pub fn forward(self: Self, io: Io, out: []C, in: []const T, scratch: []T, layouts: BatchLayouts, normalization: Normalization) TransformIntoError!void {
-            _ = self;
-            _ = io;
-            _ = out;
-            _ = in;
-            _ = scratch;
-            _ = normalization;
-            if (layouts.in.count != layouts.out.count) return error.CountMismatch;
-            return error.NotImplemented;
-        }
-
-        pub fn backward(self: Self, io: Io, out: []T, in: []const C, scratch: []T, layouts: BatchLayouts, normalization: Normalization) TransformIntoError!void {
-            _ = self;
-            _ = io;
-            _ = out;
-            _ = in;
-            _ = scratch;
-            _ = normalization;
-            if (layouts.in.count != layouts.out.count) return error.CountMismatch;
-            return error.NotImplemented;
-        }
-    };
-}
+/// `RealPlan` for a comptime `n`, as `StaticPlan`, the unordered forms too.
+pub const StaticRealPlan = static_plan.StaticRealPlan;
 
 /// DCT and DST types 1 to 4, as SciPy's `dct` and `dst`: `.backward` leaves
 /// the forward unscaled, `.ortho` makes the matrix orthogonal. A type 2's
@@ -160,15 +87,12 @@ pub const MdctInitError = mdct.InitError;
 /// `mdct.zig`).
 pub const ModifiedCosineTransform = mdct.ModifiedCosineTransform;
 
-fn checkFloat(comptime T: type) void {
-    if (@typeInfo(T) != .float) @compileError("rstd.math.kernels.fft: " ++ @typeName(T) ++ " is not a float type");
-}
-
 test {
     _ = @import("util.zig");
     _ = @import("pffft/__root__.zig");
     _ = @import("_test/pffft.zig");
     _ = @import("_test/plan.zig");
+    _ = @import("_test/static.zig");
     _ = @import("_test/trig.zig");
     _ = @import("_test/vdsp.zig");
 }

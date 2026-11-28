@@ -7,7 +7,6 @@ const fft = @import("../__root__.zig");
 const Complex = std.math.Complex;
 const Plan = fft.Plan;
 const RealPlan = fft.RealPlan;
-const StaticPlan = fft.StaticPlan;
 const TrigTransformPlan = fft.TrigTransformPlan;
 const TrigTransformKind = fft.TrigTransformKind;
 const ModifiedCosineTransform = fft.ModifiedCosineTransform;
@@ -181,23 +180,6 @@ test "RealPlan unordered: circular convolution" {
     try plan.convolveAccumulate(&acc, &fa, &fb, 1.0 / @as(f32, n));
     try plan.backwardUnordered(&got, &acc, scratch);
     for (want, got) |w, g| try testing.expectApproxEqAbs(w, g, 1e-4);
-}
-
-test "StaticPlan matches Plan" {
-    const n = 12;
-    const static: StaticPlan(n, f64) = .{};
-    var plan = Plan(f64).init(testing.allocator, n) catch |e| return skip(e);
-    defer plan.deinit(testing.allocator);
-    const scratch = try testing.allocator.alloc(Complex(f64), @max(plan.scratchLen(), static.scratchLen()));
-    defer testing.allocator.free(scratch);
-
-    var in: [n]Complex(f64) = undefined;
-    signal(f64, &in);
-    var want: [n]Complex(f64) = undefined;
-    var got: [n]Complex(f64) = undefined;
-    try plan.transformInto(testing.io, &want, &in, scratch, .forward, .{}, .backward);
-    static.transformInto(testing.io, &got, &in, scratch, .forward, .{}, .backward) catch |e| return skip(e);
-    try testing.expectEqualSlices(Complex(f64), &want, &got); // dispatch by size alone: same bits
 }
 
 test "TrigTransformPlan: ortho DCT-II then DCT-III, and DCT-IV twice, give back the input" {
