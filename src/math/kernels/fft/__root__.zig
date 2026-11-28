@@ -44,7 +44,8 @@ pub const UnorderedError = error{ SliceTooShort, UnsupportedSize, UnsupportedTyp
 
 /// Complex, any `n`: PocketFFT's mixed radix (2, 3, 4, 5, 7, 8, 11 and a
 /// generic pass), Bluestein's for large prime factors; f32 and f64 at
-/// pffft's sizes, `16 2^a 3^b 5^c`, pffft's SIMD (`plan.zig`).
+/// pffft's sizes, `16 2^a 3^b 5^c`, pffft's SIMD; a large `n` with a prime
+/// factor past 11 a four-step split through `io` (`plan.zig`, `split.zig`).
 pub const Plan = complex_plan.Plan;
 
 /// Real input: `n` reals to the `n / 2 + 1` values of the half spectrum
@@ -63,8 +64,8 @@ pub const useAccelerate = vdsp.useAccelerate;
 pub const useAccelerateEverywhere = vdsp.useAccelerateEverywhere;
 
 /// `Plan` for a comptime `n`: built at comptime, no allocator, the same calls
-/// on a value `.{}`; the mixed radix passes unroll. Never vDSP, so its bits
-/// are `Plan`'s wherever `Plan` does not route to vDSP (`static_plan.zig`).
+/// on a value `.{}`; the mixed radix passes unroll. Never vDSP or the split,
+/// so its bits are `Plan`'s wherever `Plan` takes neither (`static_plan.zig`).
 pub const StaticPlan = static_plan.StaticPlan;
 
 /// `RealPlan` for a comptime `n`, as `StaticPlan`, the unordered forms too.
@@ -113,4 +114,5 @@ test {
     _ = @import("_test/axes.zig");
     _ = @import("_test/trig.zig");
     _ = @import("_test/vdsp.zig");
+    _ = @import("_test/split.zig");
 }

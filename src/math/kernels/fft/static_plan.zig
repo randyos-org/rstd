@@ -2,7 +2,8 @@
 //! comptime `n`, built at comptime by their own `initOwn` (factors,
 //! twiddles, Bluestein's and pffft's tables) with a `ComptimeAllocator`, so
 //! a value `.{}` needs no allocator; the mixed radix passes unroll. They
-//! choose by `n` alone, never vDSP, so their bits are rstd's own plans'.
+//! choose by `n` alone, never vDSP or `Plan`'s split, so their bits are
+//! rstd's own plain plans'.
 //! A large `n` costs compile time.
 
 const std = @import("std");
