@@ -183,7 +183,7 @@ pub fn Work(comptime p: Prec) type {
                 e.* = k;
             }
             const prep = comptime decl(E, "prep", Prep.none);
-            if (prep != .none) try prepare(gpa, p, w, prep);
+            if (prep == .tgsyl) pencils(p, w) else if (prep != .none) try prepare(gpa, p, w, prep);
         }
     };
 }
@@ -196,7 +196,7 @@ pub fn prepare(gpa: std.mem.Allocator, comptime p: Prec, w: *Work(p), comptime w
     defer gpa.free(m);
     for (m, 0..) |*v, k| v.* = w.at(.orig, k);
     switch (what) {
-        .none => return,
+        .none, .tgsyl => return,
         .potrf => for (0..n) |j| {
             for (0..j + 1) |i| {
                 var s = m[i + j * n];
@@ -216,5 +216,32 @@ pub fn prepare(gpa: std.mem.Allocator, comptime p: Prec, w: *Work(p), comptime w
     for (0..n) |j| for (0..n) |i| {
         if (what == .potrf and i > j) continue;
         Work(p).set(w.a0, i + j * n, m[i + j * n]);
+    };
+}
+
+/// `tgsyl`'s pencils, in generalized Schur form: `A` (`a0`) and `B` (`b0`)
+/// their upper triangles, `D` (`u`) and `E` (`vt`) upper triangular from
+/// the transposes of `orig`'s and `b0`'s strict lower ones, diagonals 2n
+/// but `B`'s, less 2n, so the pencils' eigenvalues, near 1 and -1, stay
+/// apart and the equations well conditioned.
+pub fn pencils(comptime p: Prec, w: *Work(p)) void {
+    const W = Work(p);
+    const n = w.n;
+    const two_n: f64 = @floatFromInt(2 * n);
+    const zero: Pair = .{ 0, 0 };
+    for (0..n) |j| for (0..n) |i| {
+        const k = i + j * n;
+        if (i < j) {
+            W.set(w.u, k, w.at(.orig, j + i * n));
+            W.set(w.vt, k, w.at(.b0, j + i * n));
+        } else if (i == j) {
+            W.set(w.u, k, .{ two_n, 0 });
+            W.set(w.vt, k, .{ two_n, 0 });
+            W.set(w.b0, k, csub(w.at(.b0, k), .{ two_n, 0 }));
+        }
+    };
+    for (0..n) |j| for (j + 1..n) |i| {
+        const k = i + j * n;
+        inline for (.{ "a0", "b0", "u", "vt" }) |f| W.set(@field(w, f), k, zero);
     };
 }

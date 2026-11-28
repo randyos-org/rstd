@@ -563,3 +563,46 @@ pub const Gbtrf = struct {
         _ = try lapack.gbtrf(Num(p), w.n, w.n, band_k, band_k, libs.matrix(Num(p), cast(p, w.a.ptr), band_rows, w.in(), band_rows), band_rows, w.rpiv);
     }
 };
+
+/// ReLAPACK's recursion (T255): `A R - L B = scale C`, `D R - L E = scale F`
+/// for `R` and `L` (`ijob` 0, no transpose) on `pencils`' triangular `(A, D)`
+/// and `(B, E)`; `C` in `c`, `F` copied from `c0` to the front of `work` in
+/// each call (an n² copy, counted); nominal `2mn(m + n)`, m = n. Only the
+/// agreement shows.
+pub const Tgsyl = struct {
+    pub const name = "tgsyl";
+    pub const shape: Shape = .mm;
+    pub const fill: Fill = .dominant;
+    pub const prep: Prep = .tgsyl;
+    pub const restore: Restore = .{ .c = true };
+    pub const out: Buf = .c;
+    pub fn flops(n: f64) f64 {
+        return 4 * n * n * n;
+    }
+    pub fn Sig(comptime p: Prec) type {
+        return fn (Ch, In, In, In, [*]p.F, In, [*]p.F, In, [*]p.F, In, [*]p.F, In, [*]p.F, In, [*]p.F, In, *p.F, *p.F, [*]p.F, In, [*]c_int, *c_int, usize) callconv(.c) void;
+    }
+    /// `F` fresh at the front of `work`.
+    fn fresh(comptime p: Prec, w: *Work(p)) []p.F {
+        const len = w.n * w.n * p.cs();
+        const f = w.work[0..len];
+        @memcpy(f, w.c0[0..len]);
+        return f;
+    }
+    pub fn lib(comptime p: Prec, f: *const Sig(p), w: *Work(p)) void {
+        const n = w.ni();
+        const fm = fresh(p, w);
+        const job: c_int = 0;
+        const lw: c_int = @intCast(Work(p).lwork(w.n) - w.n * w.n);
+        var scale: p.F = 0;
+        var dif: p.F = 0;
+        f(&fc.N, &job, &n, &n, w.a.ptr, &n, w.b.ptr, &n, w.c.ptr, &n, w.u.ptr, &n, w.vt.ptr, &n, fm.ptr, &n, &scale, &dif, w.work[fm.len..].ptr, &lw, w.iwork.ptr, &w.info, 1);
+    }
+    pub const has_rstd = @hasDecl(lapack, "tgsyl");
+    pub fn rstd(comptime p: Prec, w: *Work(p)) !void {
+        const n = w.in();
+        const fm = fresh(p, w);
+        const T = Num(p);
+        _ = try lapack.tgsyl(rstd_alloc, libs.rstd_io, T, .n, 0, w.n, w.n, libs.matrix(T, cast(p, w.a.ptr), n, n, n), w.n, libs.matrix(T, cast(p, w.b.ptr), n, n, n), w.n, libs.matrix(T, cast(p, w.c.ptr), n, n, n), w.n, libs.matrix(T, cast(p, w.u.ptr), n, n, n), w.n, libs.matrix(T, cast(p, w.vt.ptr), n, n, n), w.n, libs.matrix(T, cast(p, fm.ptr), n, n, n), w.n);
+    }
+};
