@@ -447,6 +447,7 @@ test {
     _ = @import("_test/schur_deflate.zig");
     _ = @import("_test/schur_multishift.zig");
     _ = @import("_test/qz_complex_sweep.zig");
+    _ = @import("_test/qz_complex_deflate.zig");
     _ = ggev_complex;
     _ = @import("_test/ggev_complex.zig");
     _ = ggev_real;
