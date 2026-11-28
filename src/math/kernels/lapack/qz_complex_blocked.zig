@@ -37,10 +37,11 @@ const rcost = 10;
 
 pub const Error = qz_complex.HgeqzError || ops.Error;
 
-/// Where `ggev` and `gges` take the blocked driver: from 250, where it passed
-/// the unblocked QZ on the Intel Mac (Complex64 0.95 times its speed at 200,
-/// 1.35 at 300, 1.72 at 400; Complex32 1.42, 2.06, 2.10; #939).
-pub const route_from = 250;
+/// Where `ggev` and `gges` take the blocked driver: from 150, where it passed
+/// the unblocked QZ on the Intel Mac (#939, #934, with the arena: Complex64
+/// 0.98 times its speed at 100, 1.26 at 150, 1.57 at 200; Complex32 1.63,
+/// 0.90, 1.65).
+pub const route_from = 150;
 
 /// The QZ `ggev` and `gges` run: the blocked from `route_from`, else the
 /// unblocked; `hgeqz`'s arguments.
@@ -94,6 +95,11 @@ fn blocked(al: Allocator, io: Io, comptime T: type, eigvals_only: bool, ilo: usi
     defer ops.free(T, al, qc);
     const zc = try ops.alloc(T, al, qc.rows, qc.cols);
     defer ops.free(T, al, zc);
+    // the sweeps' and AED's temporaries from one arena, as the Schur form's
+    // multishift QR does (#934)
+    var arena: std.heap.ArenaAllocator = .init(al);
+    defer arena.deinit();
+    const scratch = arena.allocator();
     for (0..maxit) |_| {
         if (istop == std.math.maxInt(usize) or istart + 1 >= istop) break;
         if (small(T, a, istop, smlnum, ulp)) {
@@ -166,7 +172,7 @@ fn blocked(al: Allocator, io: Io, comptime T: type, eigvals_only: bool, ilo: usi
             } else nw = istop + 1 - istart2;
         }
         nw = @min(nw, nw_max);
-        const d = try qz_complex_deflate.deflate(al, io, T, eigvals_only, istart2, istop, nw, a, b, q, z, alpha, beta, qc.sub(0, 0, nw, nw), zc.sub(0, 0, nw, nw));
+        const d = try qz_complex_deflate.deflate(scratch, io, T, eigvals_only, istart2, istop, nw, a, b, q, z, alpha, beta, qc.sub(0, 0, nw, nw), zc.sub(0, 0, nw, nw));
         if (d.nd > 0) {
             istop -%= d.nd;
             ld = 0;
@@ -188,7 +194,7 @@ fn blocked(al: Allocator, io: Io, comptime T: type, eigvals_only: bool, ilo: usi
         }
         if (ns == 0) continue;
         const w = @min(nbr, qc.rows);
-        try qz_complex_sweep.sweep(al, io, T, eigvals_only, istart2, istop, alpha[shiftpos .. shiftpos + ns], beta[shiftpos .. shiftpos + ns], a, b, q, z, qc.sub(0, 0, w, w), zc.sub(0, 0, w, w));
+        try qz_complex_sweep.sweep(scratch, io, T, eigvals_only, istart2, istop, alpha[shiftpos .. shiftpos + ns], beta[shiftpos .. shiftpos + ns], a, b, q, z, qc.sub(0, 0, w, w), zc.sub(0, 0, w, w));
     }
 }
 

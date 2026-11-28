@@ -66,7 +66,7 @@ pub const HseqrError = interface.BlockError || interface.ShapeError || error{NoC
 /// `?HSEQR` (`dhseqr.f`, `zhseqr.f`): the eigenvalues of the upper
 /// Hessenberg `n x n` `H` into `w`, as `geev`'s, by faer's `lahqr`
 /// (`real_schur.zig`, `complex_schur.zig`; `gees` takes faer's multishift
-/// QR from `n = 250` (200 complex), `schur_multishift.zig`, through
+/// QR from `n = 150` (100 complex), `schur_multishift.zig`, through
 /// `hseqrWith`: its `gemm`s need an allocator, which `hseqr` lacks) on
 /// rows and columns `lo..hi` (0-based, `hi`
 /// past the block's end, as `gebal` returns them; the rest triangular
