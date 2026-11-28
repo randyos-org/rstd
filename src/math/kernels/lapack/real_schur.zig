@@ -1,7 +1,8 @@
 //! The real Schur form of a Hessenberg matrix, from faer v0.24.4
 //! (<https://codeberg.org/sarah-quinones/faer>, tag `faer-v0.24.4`, MIT):
 //! `faer/src/linalg/evd/schur/real_schur.rs`'s `lahqr` (`xLAHQR`'s
-//! double-shift QR); `multishift_qr` is not ported yet.
+//! double-shift QR); `multishift_qr`'s sweep is `real_sweep.zig` (#925),
+//! its deflation and driver not ported yet (#926, #927).
 
 const std = @import("std");
 const mem = @import("../../../mem.zig");
@@ -140,7 +141,7 @@ pub fn schur22(comptime F: type, a_: F, b_: F, c_: F, d_: F) Schur22(F) {
 
 /// `lahqr_shiftcolumn`: the first column of `(H - s1)(H - s2)` for the
 /// leading 2 x 2 or 3 x 3 `h`, scaled.
-fn shiftColumn(comptime F: type, h: Mat(F), nr: usize, v: *[3]F, s1: [2]F, s2: [2]F) void {
+pub fn shiftColumn(comptime F: type, h: Mat(F), nr: usize, v: *[3]F, s1: [2]F, s2: [2]F) void {
     if (nr == 2) {
         const s = @abs(h.get(0, 0) - s2[0]) + @abs(s2[1]) + @abs(h.get(1, 0));
         if (s == 0) {
@@ -167,7 +168,7 @@ fn shiftColumn(comptime F: type, h: Mat(F), nr: usize, v: *[3]F, s1: [2]F, s2: [
 
 /// The reflection taking `v[0..nr]` to `beta e0`: `v[0]` becomes `beta`,
 /// the rest its essential part; returns LAPACK's `tau` (faer's `1 / tau`).
-fn reflect(io: Io, comptime F: type, v: *[3]F, nr: usize) F {
+pub fn reflect(io: Io, comptime F: type, v: *[3]F, nr: usize) F {
     const info = hh.make(io, F, &v[0], nr - 1, v[1..].ptr, 1, null, 0);
     return 1 / info.tau;
 }
