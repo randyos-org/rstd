@@ -104,7 +104,7 @@ fn sytrfBlocked(al: Allocator, io: Io, comptime T: type, comptime herm: bool, co
             var kb = m;
             var iinfo: ?usize = null;
             if (k + nb < n) {
-                const r = panel(T, herm, rook, false, m, nb, d, lda, p, w, ldw);
+                const r = try panel(al, io, T, herm, rook, false, m, nb, d, lda, p, w, ldw);
                 kb = r.kb;
                 iinfo = r.info;
                 // A22 -= L21 W21ᵀ (`xLASYF`), then L21 in LAPACK's form
@@ -122,7 +122,7 @@ fn sytrfBlocked(al: Allocator, io: Io, comptime T: type, comptime herm: bool, co
         var kb = k;
         var iinfo: ?usize = null;
         if (k > nb) {
-            const r = panel(T, herm, rook, true, k, nb, a, lda, ipiv, w, ldw);
+            const r = try panel(al, io, T, herm, rook, true, k, nb, a, lda, ipiv, w, ldw);
             kb = r.kb;
             iinfo = r.info;
             // A11 -= U12 W12ᵀ (`xLASYF`), W's last `kb` columns
