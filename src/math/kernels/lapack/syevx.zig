@@ -170,7 +170,7 @@ pub fn syevx(allocator: Allocator, io: Io, comptime T: type, jobz: VectorJob, ra
 }
 
 /// `Z := Q Z` for `sytrd`'s `Q` and the `n x m` `Z`.
-fn applyQ(al: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, m: usize, a: []const T, lda: usize, tau: []const T, z: []T, ldz: usize) (Allocator.Error || Io.Cancelable)!void {
+pub fn applyQ(al: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, m: usize, a: []const T, lda: usize, tau: []const T, z: []T, ldz: usize) (Allocator.Error || Io.Cancelable)!void {
     if (m == 0) return;
     tridiagonal_q.ormtr(al, io, T, .l, uplo, .n, n, m, a, lda, tau, z, ldz) catch |err| switch (err) {
         // `.n` and the shapes checked above

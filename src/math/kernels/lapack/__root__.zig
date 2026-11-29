@@ -73,6 +73,7 @@ const inverse_iteration = @import("stein.zig");
 const tridiagonal_q = @import("ormtr.zig");
 const selected = @import("syevx.zig");
 const mrrr = @import("stemr.zig");
+const relatively_robust = @import("syevr.zig");
 
 pub const Uplo = types.Uplo;
 pub const Trans = types.Trans;
@@ -433,6 +434,10 @@ pub const heevx = selected.syevx;
 pub const MrrrEigenpairs = mrrr.MrrrEigenpairs;
 pub const StemrError = mrrr.StemrError;
 pub const stemr = mrrr.stemr;
+/// `syevr`, `heevr`: selected eigenvalues and vectors, MRRR for all of them.
+pub const SyevrError = relatively_robust.SyevrError;
+pub const syevr = relatively_robust.syevr;
+pub const heevr = relatively_robust.syevr;
 pub const laset = auxiliary.laset;
 pub const lapy2 = auxiliary.lapy2;
 test {
@@ -516,6 +521,7 @@ test {
     _ = @import("_test/lar1v.zig");
     _ = @import("_test/larrv.zig");
     _ = @import("_test/stemr.zig");
+    _ = @import("_test/syevr.zig");
     _ = @import("_test/bdsvdx.zig");
     _ = @import("_test/laqtr.zig");
     _ = trsna_condition;
