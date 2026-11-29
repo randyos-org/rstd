@@ -77,10 +77,13 @@ fn part(c: *const Chunks, i: usize, len: usize) threading.Chunk {
 }
 
 /// `ic x jc` ways for `w` workers: the most workers that leave each part a
-/// row panel and a column panel, then the least packing (`n * ic + m * jc`,
-/// as BLIS's `bli_thread_partition_2x2` balances `m / ic` against `n / jc`),
-/// more `ic` on a tie. Returns `ic`, `jc`.
-fn ways(m: usize, n: usize, w: usize, um: usize, un: usize) [2]usize {
+/// row panel and a column panel, then the least packing, more `ic` on a tie.
+/// Returns `ic`, `jc`. A group packs its slice of `B` once among its workers
+/// and each group packs all of `A`'s rows, so a `full` region costs
+/// `m * jc`, rows first as `level3_thread.c` splits them; a triangle keeps
+/// BLIS's `bli_thread_partition_2x2` balance (`n * ic + m * jc`), whose
+/// column groups also even out the triangle (#721).
+fn ways(m: usize, n: usize, w: usize, um: usize, un: usize, full: bool) [2]usize {
     const max_ic = ceilDiv(m, um);
     const max_jc = ceilDiv(n, un);
     var best: [2]usize = .{ 1, 1 };
@@ -88,7 +91,7 @@ fn ways(m: usize, n: usize, w: usize, um: usize, un: usize) [2]usize {
     var ic: usize = 1;
     while (ic <= @min(w, max_ic)) : (ic += 1) {
         const jc = @min(w / ic, max_jc);
-        const cost = n * ic + m * jc;
+        const cost = if (full) m * jc else n * ic + m * jc;
         const more = ic * jc > best[0] * best[1];
         if (more or (ic * jc == best[0] * best[1] and cost <= best_cost)) {
             best = .{ ic, jc };
@@ -229,7 +232,7 @@ fn Team(comptime T: type) type {
 
         pub fn plan(j: *Self, started: u32) u32 {
             const blk = j.blk;
-            const w = ways(j.m, j.n, started, blk.um, blk.un);
+            const w = ways(j.m, j.n, started, blk.um, blk.un, j.d.region == .full);
             j.ic = w[0];
             j.jc = w[1];
             j.cols = groups(j.d, blk, j.n, j.jc);
@@ -347,8 +350,9 @@ fn Team(comptime T: type) type {
 const zigstd = @import("../../../../zigstd.zig");
 
 test "ways use what they may and keep a panel per part" {
-    try zigstd.testExpectEqual([2]usize{ 4, 4 }, ways(1000, 1000, 16, 8, 4));
-    try zigstd.testExpectEqual([2]usize{ 1, 7 }, ways(8, 1000, 7, 8, 4));
-    try zigstd.testExpectEqual([2]usize{ 7, 1 }, ways(1000, 4, 7, 8, 4));
-    try zigstd.testExpectEqual([2]usize{ 1, 1 }, ways(1, 1, 9, 8, 4));
+    try zigstd.testExpectEqual([2]usize{ 16, 1 }, ways(1000, 1000, 16, 8, 4, true));
+    try zigstd.testExpectEqual([2]usize{ 4, 4 }, ways(1000, 1000, 16, 8, 4, false));
+    try zigstd.testExpectEqual([2]usize{ 1, 7 }, ways(8, 1000, 7, 8, 4, true));
+    try zigstd.testExpectEqual([2]usize{ 7, 1 }, ways(1000, 4, 7, 8, 4, true));
+    try zigstd.testExpectEqual([2]usize{ 1, 1 }, ways(1, 1, 9, 8, 4, false));
 }
