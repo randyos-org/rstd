@@ -1,10 +1,14 @@
 //! One-sided Jacobi's work on a column pair, shared by `gsvj0`, `gsvj1`
-//! and `gesvj` (#1024): Reference-LAPACK 3.12.0's `dgsvj0.f`, `dgsvj1.f`
-//! and `dgesvj.f` (`lapack-netlib/SRC/`, OpenBLAS v0.3.34-794-gdbf2c24c9;
-//! modified BSD) repeat it inline. `A`'s columns are scaled by `d` (the
-//! matrix is `A diag(d)`), `sva` their norms. Indices are 0-based.
+//! and `gesvj` (#1024, #1027): Reference-LAPACK 3.12.0's `dgsvj0.f`,
+//! `dgsvj1.f`, `dgesvj.f` and their complex forms `zgsvj0.f`, `zgsvj1.f`
+//! (`lapack-netlib/SRC/`, OpenBLAS v0.3.34-794-gdbf2c24c9; modified BSD)
+//! repeat it inline. Real: `A`'s columns are scaled by `d` (the matrix is
+//! `A diag(d)`), the rotations fast and scaled. Complex: plain rotations
+//! with a complex sine, `d` the phases the reference carries. `sva` holds
+//! the columns' norms. Indices are 0-based.
 
 const std = @import("std");
+const types = @import("../blas/types.zig");
 const ops = @import("ops.zig");
 const blas = @import("blas_calls.zig");
 const norm = @import("norm.zig");
@@ -12,6 +16,8 @@ const auxiliary = @import("auxiliary.zig");
 const strided = @import("../blas/strided.zig");
 
 const Io = std.Io;
+const Float = types.Float;
+const isComplex = types.isComplex;
 
 /// One sweep's counters, `dgsvj0.f`'s `MXAAPQ`, `MXSINJ`, `ISWROT`,
 /// `NOTROT` and `PSKIPPED`.
@@ -19,21 +25,24 @@ pub fn Counters(comptime F: type) type {
     return struct { mxaapq: F = 0, mxsinj: F = 0, iswrot: usize = 0, notrot: usize = 0, pskipped: usize = 0 };
 }
 
-/// The sweep's matrices and constants (`dgsvj0.f`'s locals).
-pub fn Pair(comptime F: type) type {
+/// The sweep's matrices and constants (`dgsvj0.f`'s locals), `T` real or
+/// complex.
+pub fn Pair(comptime T: type) type {
+    const F = Float(T);
+    const complex = isComplex(T);
     return struct {
         io: Io,
         m: usize,
-        a: []F,
+        a: []T,
         lda: usize,
-        d: []F,
+        d: []T,
         sva: []F,
         /// `V`'s `mvl` rows (`n` for `JOBV = 'V'`, `mv` for `'A'`), or none.
-        v: ?[]F,
+        v: ?[]T,
         ldv: usize,
         mvl: usize,
-        /// `m` reals.
-        work: []F,
+        /// `m` values.
+        work: []T,
         sfmin: F,
         small: F,
         big: F,
@@ -42,10 +51,13 @@ pub fn Pair(comptime F: type) type {
         rooteps: F,
         bigtheta: F,
         tol: F,
+        /// Complex only: whether a rotation updates `d` (`zgsvj0.f`'s and
+        /// `zgsvj1.f`'s `D(p) = -D(q) OMPQ`; `zgesvj.f` leaves it).
+        phases: bool = true,
 
         const Self = @This();
 
-        pub fn init(io: Io, m: usize, a: []F, lda: usize, d: []F, sva: []F, v: ?[]F, ldv: usize, mvl: usize, work: []F, eps: F, sfmin: F, tol: F) Self {
+        pub fn init(io: Io, m: usize, a: []T, lda: usize, d: []T, sva: []F, v: ?[]T, ldv: usize, mvl: usize, work: []T, eps: F, sfmin: F, tol: F) Self {
             const rootsfmin = @sqrt(sfmin);
             return .{
                 .io = io,
@@ -69,57 +81,98 @@ pub fn Pair(comptime F: type) type {
             };
         }
 
-        pub fn col(s: Self, j: usize) [*]F {
+        pub fn col(s: Self, j: usize) [*]T {
             return s.a[j * s.lda ..].ptr;
         }
 
-        fn vcol(s: Self, j: usize) [*]F {
+        fn vcol(s: Self, j: usize) [*]T {
             return s.v.?[j * s.ldv ..].ptr;
         }
 
-        /// Column `p`'s scaled norm `‖A(:, p)‖ d(p)`: `DNRM2` where `guess`
-        /// is in `(rootsfmin, rootbig)`, else `DLASSQ`.
+        /// `|x|`, the reference's `ABS` of `AAPQ`.
+        pub fn mag(x: T) F {
+            return if (complex) ops.abs(T, x) else @abs(x);
+        }
+
+        /// Column `p`'s norm, times `d(p)` for a real `T`: `?NRM2` where
+        /// `guess` is in `(rootsfmin, rootbig)`, else `?LASSQ`.
         pub fn colNorm(s: Self, p: usize, guess: F) F {
-            if (guess < s.rootbig and guess > s.rootsfmin) return blas.nrm2(s.io, F, s.m, s.col(p), 1) * s.d[p];
+            const scaled: F = if (complex) 1 else s.d[p];
+            if (guess < s.rootbig and guess > s.rootsfmin) return blas.nrm2(s.io, T, s.m, s.col(p), 1) * scaled;
             var scale: F = 0;
             var sumsq: F = 1;
-            norm.lassq(F, strided.ConstStrided(F).of(s.col(p)[0..s.m]), &scale, &sumsq);
-            return scale * @sqrt(sumsq) * s.d[p];
+            norm.lassq(T, strided.ConstStrided(T).of(s.col(p)[0..s.m]), &scale, &sumsq);
+            return scale * @sqrt(sumsq) * scaled;
         }
 
         /// Columns `p` and `q` swapped with their `sva`, `d` and `V` columns.
         pub fn swapCols(s: Self, p: usize, q: usize) ops.Error!void {
-            try blas.swap(s.io, F, s.m, s.col(p), 1, s.col(q), 1);
-            if (s.v != null) try blas.swap(s.io, F, s.mvl, s.vcol(p), 1, s.vcol(q), 1);
+            try blas.swap(s.io, T, s.m, s.col(p), 1, s.col(q), 1);
+            if (s.v != null) try blas.swap(s.io, T, s.mvl, s.vcol(p), 1, s.vcol(q), 1);
             std.mem.swap(F, &s.sva[p], &s.sva[q]);
-            std.mem.swap(F, &s.d[p], &s.d[q]);
+            std.mem.swap(T, &s.d[p], &s.d[q]);
         }
 
         /// The cosine of the angle between columns `p` and `q` (`AAPQ`),
         /// norms `aapp` and `aaqq`, and whether a rotation is safe
         /// (`ROTOK`); `both` takes the off-diagonal blocks' symmetric test.
-        pub fn cosine(s: Self, p: usize, q: usize, aapp: F, aaqq: F, both: bool) ops.Error!struct { aapq: F, rotok: bool } {
+        pub fn cosine(s: Self, p: usize, q: usize, aapp: F, aaqq: F, both: bool) ops.Error!Cosine {
+            return if (complex) s.cosineComplex(p, q, aapp, aaqq, both) else s.cosineReal(p, q, aapp, aaqq, both);
+        }
+
+        pub const Cosine = struct { aapq: T, rotok: bool };
+
+        /// `dgsvj0.f`'s cosine of the scaled columns.
+        fn cosineReal(s: Self, p: usize, q: usize, aapp: F, aaqq: F, both: bool) ops.Error!Cosine {
             const m = s.m;
             if (aaqq >= 1) {
                 const rotok = if (both and aapp < aaqq) s.small * aaqq <= aapp else s.small * aapp <= aaqq;
                 if (aapp < s.big / aaqq) {
-                    const dt = try blas.dot(s.io, F, false, m, s.col(p), 1, s.col(q), 1);
+                    const dt = try blas.dot(s.io, T, false, m, s.col(p), 1, s.col(q), 1);
                     return .{ .aapq = (dt * s.d[p] * s.d[q] / aaqq) / aapp, .rotok = rotok };
                 }
                 @memcpy(s.work[0..m], s.col(p)[0..m]);
-                auxiliary.lascl(F, false, aapp, s.d[p], column(F, s.work[0..m]));
-                const dt = try blas.dot(s.io, F, false, m, s.work.ptr, 1, s.col(q), 1);
+                auxiliary.lascl(T, false, aapp, s.d[p], column(T, s.work[0..m]));
+                const dt = try blas.dot(s.io, T, false, m, s.work.ptr, 1, s.col(q), 1);
                 return .{ .aapq = dt * s.d[q] / aaqq, .rotok = rotok };
             }
             const rotok = if (both and aapp < aaqq) aaqq <= aapp / s.small else aapp <= aaqq / s.small;
             if (aapp > s.small / aaqq) {
-                const dt = try blas.dot(s.io, F, false, m, s.col(p), 1, s.col(q), 1);
+                const dt = try blas.dot(s.io, T, false, m, s.col(p), 1, s.col(q), 1);
                 return .{ .aapq = (dt * s.d[p] * s.d[q] / aaqq) / aapp, .rotok = rotok };
             }
             @memcpy(s.work[0..m], s.col(q)[0..m]);
-            auxiliary.lascl(F, false, aaqq, s.d[q], column(F, s.work[0..m]));
-            const dt = try blas.dot(s.io, F, false, m, s.work.ptr, 1, s.col(p), 1);
+            auxiliary.lascl(T, false, aaqq, s.d[q], column(T, s.work[0..m]));
+            const dt = try blas.dot(s.io, T, false, m, s.work.ptr, 1, s.col(p), 1);
             return .{ .aapq = dt * s.d[p] / aapp, .rotok = rotok };
+        }
+
+        /// `zgsvj0.f`'s cosine: `ZDOTC` of the unscaled columns; below 1
+        /// the diagonal blocks divide by `aapp` first, the off-diagonal ones
+        /// by the larger norm.
+        fn cosineComplex(s: Self, p: usize, q: usize, aapp: F, aaqq: F, both: bool) ops.Error!Cosine {
+            const m = s.m;
+            if (aaqq >= 1) {
+                const rotok = if (both and aapp < aaqq) s.small * aaqq <= aapp else s.small * aapp <= aaqq;
+                if (aapp < s.big / aaqq) {
+                    const dt = try blas.dot(s.io, T, true, m, s.col(p), 1, s.col(q), 1);
+                    return .{ .aapq = ops.divReal(T, ops.divReal(T, dt, aaqq), aapp), .rotok = rotok };
+                }
+                @memcpy(s.work[0..m], s.col(p)[0..m]);
+                auxiliary.lascl(T, false, aapp, 1, column(T, s.work[0..m]));
+                const dt = try blas.dot(s.io, T, true, m, s.work.ptr, 1, s.col(q), 1);
+                return .{ .aapq = ops.divReal(T, dt, aaqq), .rotok = rotok };
+            }
+            const rotok = if (both and aapp < aaqq) aaqq <= aapp / s.small else aapp <= aaqq / s.small;
+            if (aapp > s.small / aaqq) {
+                const dt = try blas.dot(s.io, T, true, m, s.col(p), 1, s.col(q), 1);
+                const first, const second = if (both) .{ @max(aaqq, aapp), @min(aaqq, aapp) } else .{ aapp, aaqq };
+                return .{ .aapq = ops.divReal(T, ops.divReal(T, dt, first), second), .rotok = rotok };
+            }
+            @memcpy(s.work[0..m], s.col(q)[0..m]);
+            auxiliary.lascl(T, false, aaqq, 1, column(T, s.work[0..m]));
+            const dt = try blas.dot(s.io, T, true, m, s.col(p), 1, s.work.ptr, 1);
+            return .{ .aapq = ops.divReal(T, dt, aapp), .rotok = rotok };
         }
 
         /// The rotation of columns `p` and `q` that zeroes `aapq`, their
@@ -127,7 +180,20 @@ pub fn Pair(comptime F: type) type {
         /// where they fell by `rooteps`; `mxsinj` the largest sine. `both`
         /// is the off-diagonal blocks' form: the angle's sign follows which
         /// column is larger, the norm test squares its ratio.
-        pub fn rotate(s: Self, p: usize, q: usize, aapp: *F, aaqq: F, aapq: F, rotok: bool, both: bool, mxsinj: *F) ops.Error!void {
+        pub fn rotate(s: Self, p: usize, q: usize, aapp: *F, aaqq: F, aapq: T, rotok: bool, both: bool, mxsinj: *F) ops.Error!void {
+            const aapp0 = aapp.*;
+            if (complex) try s.rotateComplex(p, q, aapp, aaqq, aapq, rotok, both, mxsinj) else try s.rotateReal(p, q, aapp, aaqq, aapq, rotok, both, mxsinj);
+            // norms recomputed where cancellation took most of them
+            const rq = s.sva[q] / aaqq;
+            if (rq * rq <= s.rooteps) s.sva[q] = s.colNorm(q, aaqq);
+            const rp = aapp.* / aapp0;
+            if ((if (both) rp * rp else rp) <= s.rooteps) {
+                aapp.* = s.colNorm(p, aapp.*);
+                s.sva[p] = aapp.*;
+            }
+        }
+
+        fn rotateReal(s: Self, p: usize, q: usize, aapp: *F, aaqq: F, aapq: F, rotok: bool, both: bool, mxsinj: *F) ops.Error!void {
             const m = s.m;
             const d = s.d;
             const aapp0 = aapp.*;
@@ -173,28 +239,73 @@ pub fn Pair(comptime F: type) type {
             } else if (!both or aapp.* > aaqq) {
                 // too close to rotate: `q` less its projection on `p`
                 @memcpy(s.work[0..m], s.col(p)[0..m]);
-                auxiliary.lascl(F, false, aapp.*, 1, column(F, s.work[0..m]));
-                auxiliary.lascl(F, false, aaqq, 1, column(F, s.col(q)[0..m]));
-                try blas.axpy(s.io, F, m, -aapq * d[p] / d[q], s.work.ptr, 1, s.col(q), 1);
-                auxiliary.lascl(F, false, 1, aaqq, column(F, s.col(q)[0..m]));
+                auxiliary.lascl(T, false, aapp.*, 1, column(T, s.work[0..m]));
+                auxiliary.lascl(T, false, aaqq, 1, column(T, s.col(q)[0..m]));
+                try blas.axpy(s.io, T, m, -aapq * d[p] / d[q], s.work.ptr, 1, s.col(q), 1);
+                auxiliary.lascl(T, false, 1, aaqq, column(T, s.col(q)[0..m]));
                 s.sva[q] = aaqq * @sqrt(@max(0, 1 - aapq * aapq));
                 mxsinj.* = @max(mxsinj.*, s.sfmin);
             } else {
                 @memcpy(s.work[0..m], s.col(q)[0..m]);
-                auxiliary.lascl(F, false, aaqq, 1, column(F, s.work[0..m]));
-                auxiliary.lascl(F, false, aapp.*, 1, column(F, s.col(p)[0..m]));
-                try blas.axpy(s.io, F, m, -aapq * d[q] / d[p], s.work.ptr, 1, s.col(p), 1);
-                auxiliary.lascl(F, false, 1, aapp.*, column(F, s.col(p)[0..m]));
+                auxiliary.lascl(T, false, aaqq, 1, column(T, s.work[0..m]));
+                auxiliary.lascl(T, false, aapp.*, 1, column(T, s.col(p)[0..m]));
+                try blas.axpy(s.io, T, m, -aapq * d[q] / d[p], s.work.ptr, 1, s.col(p), 1);
+                auxiliary.lascl(T, false, 1, aapp.*, column(T, s.col(p)[0..m]));
                 s.sva[p] = aapp.* * @sqrt(@max(0, 1 - aapq * aapq));
                 mxsinj.* = @max(mxsinj.*, s.sfmin);
             }
-            // norms recomputed where cancellation took most of them
-            const rq = s.sva[q] / aaqq;
-            if (rq * rq <= s.rooteps) s.sva[q] = s.colNorm(q, aaqq);
-            const rp = aapp.* / aapp0;
-            if ((if (both) rp * rp else rp) <= s.rooteps) {
-                aapp.* = s.colNorm(p, aapp.*);
-                s.sva[p] = aapp.*;
+        }
+
+        /// `zgsvj0.f`'s rotation: `ZROT` with the sine times `conj(ompq)`,
+        /// `ompq = aapq / |aapq|`, then `d(p) = -d(q) ompq`.
+        fn rotateComplex(s: Self, p: usize, q: usize, aapp: *F, aaqq: F, aapq: T, rotok: bool, both: bool, mxsinj: *F) ops.Error!void {
+            const m = s.m;
+            const aapp0 = aapp.*;
+            const aapq1 = -ops.abs(T, aapq);
+            const ompq = ops.divReal(T, aapq, ops.abs(T, aapq));
+            if (rotok) {
+                const aqoap = aaqq / aapp.*;
+                const apoaq = aapp.* / aaqq;
+                var theta = -0.5 * @abs(aqoap - apoaq) / aapq1;
+                if (both and aaqq > aapp0) theta = -theta;
+                var sine: F = undefined;
+                var cs: F = 1;
+                if (@abs(theta) > s.bigtheta) {
+                    const t = 0.5 / theta;
+                    sine = t;
+                    s.sva[q] = aaqq * @sqrt(@max(0, 1 + t * apoaq * aapq1));
+                    aapp.* *= @sqrt(@max(0, 1 - t * aqoap * aapq1));
+                    mxsinj.* = @max(mxsinj.*, @abs(t));
+                } else {
+                    var thsign = -std.math.copysign(@as(F, 1), aapq1);
+                    if (both and aaqq > aapp0) thsign = -thsign;
+                    const t = 1 / (theta + thsign * @sqrt(1 + theta * theta));
+                    cs = @sqrt(1 / (1 + t * t));
+                    sine = t * cs;
+                    mxsinj.* = @max(mxsinj.*, @abs(sine));
+                    s.sva[q] = aaqq * @sqrt(@max(0, 1 + t * apoaq * aapq1));
+                    aapp.* *= @sqrt(@max(0, 1 - t * aqoap * aapq1));
+                }
+                const sn = ops.mulReal(T, ops.conj(T, ompq), sine);
+                blas.zrot(T, m, s.col(p), 1, s.col(q), 1, cs, sn);
+                if (s.v != null) blas.zrot(T, s.mvl, s.vcol(p), 1, s.vcol(q), 1, cs, sn);
+                if (s.phases) s.d[p] = ops.neg(T, ops.mul(T, s.d[q], ompq));
+            } else if (!both or aapp.* > aaqq) {
+                @memcpy(s.work[0..m], s.col(p)[0..m]);
+                auxiliary.lascl(T, false, aapp.*, 1, column(T, s.work[0..m]));
+                auxiliary.lascl(T, false, aaqq, 1, column(T, s.col(q)[0..m]));
+                try blas.axpy(s.io, T, m, ops.neg(T, aapq), s.work.ptr, 1, s.col(q), 1);
+                auxiliary.lascl(T, false, 1, aaqq, column(T, s.col(q)[0..m]));
+                s.sva[q] = aaqq * @sqrt(@max(0, 1 - aapq1 * aapq1));
+                mxsinj.* = @max(mxsinj.*, s.sfmin);
+            } else {
+                @memcpy(s.work[0..m], s.col(q)[0..m]);
+                auxiliary.lascl(T, false, aaqq, 1, column(T, s.work[0..m]));
+                auxiliary.lascl(T, false, aapp.*, 1, column(T, s.col(p)[0..m]));
+                try blas.axpy(s.io, T, m, ops.neg(T, ops.conj(T, aapq)), s.work.ptr, 1, s.col(p), 1);
+                auxiliary.lascl(T, false, 1, aapp.*, column(T, s.col(p)[0..m]));
+                s.sva[p] = aapp.* * @sqrt(@max(0, 1 - aapq1 * aapq1));
+                mxsinj.* = @max(mxsinj.*, s.sfmin);
             }
         }
 
@@ -212,8 +323,8 @@ pub fn Pair(comptime F: type) type {
                         const aaqq = s.sva[q - 1];
                         if (aaqq > 0) {
                             const cos = try s.cosine(p - 1, q - 1, aapp, aaqq, true);
-                            c.mxaapq = @max(c.mxaapq, @abs(cos.aapq));
-                            if (@abs(cos.aapq) > s.tol) {
+                            c.mxaapq = @max(c.mxaapq, mag(cos.aapq));
+                            if (mag(cos.aapq) > s.tol) {
                                 c.notrot = 0;
                                 c.pskipped = 0;
                                 c.iswrot += 1;
@@ -277,8 +388,8 @@ pub fn Pair(comptime F: type) type {
 
         /// `col(to) += alpha col(from)` in `A` and `V`.
         fn axpy2(s: Self, from: usize, to: usize, alpha: F) ops.Error!void {
-            try blas.axpy(s.io, F, s.m, alpha, s.col(from), 1, s.col(to), 1);
-            if (s.v != null) try blas.axpy(s.io, F, s.mvl, alpha, s.vcol(from), 1, s.vcol(to), 1);
+            try blas.axpy(s.io, T, s.m, alpha, s.col(from), 1, s.col(to), 1);
+            if (s.v != null) try blas.axpy(s.io, T, s.mvl, alpha, s.vcol(from), 1, s.vcol(to), 1);
         }
     };
 }
@@ -294,6 +405,6 @@ fn rotmCols(comptime F: type, x: [*]F, y: [*]F, n: usize, h21: F, h12: F) void {
 }
 
 /// A column as an `m x 1` matrix, for `lascl`.
-pub fn column(comptime F: type, x: []F) ops.Mat(F) {
+pub fn column(comptime T: type, x: []T) ops.Mat(T) {
     return .{ .ptr = x.ptr, .rows = x.len, .cols = 1, .ld = @max(x.len, 1) };
 }
