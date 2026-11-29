@@ -80,9 +80,9 @@ fn part(c: *const Chunks, i: usize, len: usize) threading.Chunk {
 /// row panel and a column panel, then the least packing, more `ic` on a tie.
 /// Returns `ic`, `jc`. A group packs its slice of `B` once among its workers
 /// and each group packs all of `A`'s rows, so a `full` region costs
-/// `m * jc`, rows first as `level3_thread.c` splits them; a triangle keeps
-/// BLIS's `bli_thread_partition_2x2` balance (`n * ic + m * jc`), whose
-/// column groups also even out the triangle (#721).
+/// `m * jc`: rows first, measured ahead of the `n * ic + m * jc` balance
+/// that `level3_thread.c` and BLIS's `bli_thread_partition_2x2` use (#721).
+/// A triangle keeps that balance, whose column groups even out the triangle.
 fn ways(m: usize, n: usize, w: usize, um: usize, un: usize, full: bool) [2]usize {
     const max_ic = ceilDiv(m, um);
     const max_jc = ceilDiv(n, un);
