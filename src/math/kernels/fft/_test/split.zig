@@ -1,4 +1,5 @@
-//! `Plan`'s four-step split (`../split.zig`) and `RealPlan`'s half on it
+//! `Plan`'s four-step split (`../split.zig`) and `RealPlan`'s half on it,
+//! even and odd `n`
 //! (`../half.zig`) against the plain plans, and their bits through `io`
 //! against on one thread.
 
@@ -109,14 +110,25 @@ fn checkReal(comptime T: type, n: usize, tolerance: f64) !void {
     try testing.expect(err < tolerance);
 }
 
-test "RealPlan's half: even n on the complex split, and its threads keep the bits" {
+test "RealPlan's half: even and odd n on the complex split, and its threads keep the bits" {
     _ = fft.useAccelerate(false);
     defer _ = fft.useAccelerate(true);
     try testing.expect(half.takes(2 * 64 * 1009));
     try testing.expect(!half.takes(64 * 1009));
     try testing.expect(!half.takes(1 << 20));
-    inline for (.{ .{ f64, 1e-12 }, .{ f32, 1e-4 } }) |c| try checkReal(c[0], 2 * 64 * 1009, c[1]);
-    var p = try fft.RealPlan(f64).init(testing.allocator, 2 * 64 * 1009);
-    defer p.deinit(testing.allocator);
-    try testing.expect(p.kind == .half);
+    // odd: 3 11 1009 split; 31 1063 has no factor from 32, 3^10 no prime
+    // past 11, 3^3 61^2 none from 127
+    try testing.expect(half.takes(33 * 1009));
+    try testing.expect(!half.takes(31 * 1063));
+    try testing.expect(!half.takes(59049));
+    try testing.expect(!half.takes(27 * 61 * 61));
+    inline for (.{ .{ f64, 1e-12 }, .{ f32, 1e-4 } }) |c| {
+        try checkReal(c[0], 2 * 64 * 1009, c[1]);
+        try checkReal(c[0], 33 * 1009, c[1]);
+    }
+    for ([_]usize{ 2 * 64 * 1009, 33 * 1009 }) |n| {
+        var p = try fft.RealPlan(f64).init(testing.allocator, n);
+        defer p.deinit(testing.allocator);
+        try testing.expect(p.kind == .half);
+    }
 }
