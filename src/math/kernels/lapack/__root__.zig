@@ -53,6 +53,7 @@ const hessenberg = @import("hessenberg.zig");
 const real_schur = @import("real_schur.zig");
 const complex_schur = @import("complex_schur.zig");
 const schur = @import("schur.zig");
+const trsna_condition = @import("trsna.zig");
 const trevc_vectors = @import("trevc.zig");
 const sylvester = @import("sylvester.zig");
 const trsyl_solve = @import("trsyl.zig");
@@ -340,6 +341,10 @@ pub const orghr = hessenberg.orghr;
 pub const unghr = hessenberg.orghr;
 pub const trexc = schur.trexc;
 pub const trsen = schur.trsen;
+/// `trsna`: returns the count, the reference's `M`.
+pub const TrsnaError = trsna_condition.TrsnaError;
+pub const TrsnaJob = trsna_condition.TrsnaJob;
+pub const trsna = trsna_condition.trsna;
 pub const trsyl = trsyl_solve.trsyl;
 pub const tgsyl = tgsyl_solve.tgsyl;
 
@@ -490,6 +495,8 @@ test {
     _ = @import("_test/stein.zig");
     _ = @import("_test/bdsvdx.zig");
     _ = @import("_test/laqtr.zig");
+    _ = trsna_condition;
+    _ = @import("_test/trsna.zig");
     _ = @import("_test/ormtr.zig");
     _ = @import("_test/syevx.zig");
     _ = pbtrs_solve;
