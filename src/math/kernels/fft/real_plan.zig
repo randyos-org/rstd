@@ -10,8 +10,9 @@
 //! `f32` and `f64` lengths of vDSP's go to vDSP where it ran faster
 //! (`vdsp.faster`, issues #155, #856). An even `n` whose half has a prime
 //! factor past 11 runs on `Plan`'s split of `n / 2` (`half.zig`, #911). A
-//! batch runs through `io` (`batch.zig`), its mixed radix transforms a SIMD
-//! lane each, `vlen` at a time, as `general_r2c` (#915).
+//! batch runs through `io` (`batch.zig`), its mixed radix and Bluestein
+//! transforms a SIMD lane each, `vlen` at a time, as `general_r2c` (#915,
+//! #916).
 
 const std = @import("std");
 const fft = @import("__root__.zig");
@@ -122,9 +123,13 @@ pub fn RealPlan(comptime T: type) type {
         }
 
         /// Transforms a batch runs together, a SIMD lane each, as
-        /// PocketFFT's `general_r2c`: `vlen` for the mixed radix, else 1.
+        /// PocketFFT's `general_r2c`: `vlen` for the mixed radix and
+        /// Bluestein's, else 1.
         pub fn lanes(self: Self) usize {
-            return if (self.kind == .pack) vlen else 1;
+            return switch (self.kind) {
+                .pack, .blue => vlen,
+                .simd, .vdsp, .half => 1,
+            };
         }
 
         pub fn forward(self: *const Self, io: Io, out: []C(T), in: []const T, scratch: []T, layouts: BatchLayouts, normalization: Normalization) fft.TransformIntoError!void {
@@ -296,10 +301,10 @@ pub fn RealPlan(comptime T: type) type {
             };
         }
 
-        /// `vlen` transforms as the lanes of one mixed radix pass, `s`
-        /// (`vlen * scratchLen()`) their scratch: lane `l`'s `n` reals (the
-        /// halfcomplex order backward) from `lines.load(l, buf)`, its result
-        /// back through `lines.store(l, buf)`, as `general_r2c`'s
+        /// `vlen` transforms as the lanes of one mixed radix or Bluestein
+        /// pass, `s` (`vlen * scratchLen()`) their scratch: lane `l`'s `n`
+        /// reals (the halfcomplex order backward) from `lines.load(l, buf)`,
+        /// its result back through `lines.store(l, buf)`, as `general_r2c`'s
         /// `copy_input` and `copy_output`; `fixed` as `forwardFixed`'s.
         pub fn execGroup(self: *const Self, comptime fixed: ?Self, s: []T, lines: anytype, f: T, fwd: bool) void {
             if (comptime vlen > 1) self.lanePass(fixed, s, lines, f, fwd) else unreachable;
@@ -318,10 +323,18 @@ pub fn RealPlan(comptime T: type) type {
                 inline for (0..vlen) |l| x[l] = flat[l * n + i];
                 b.* = x;
             }
+            // Bluestein's complex scratch past the lanes' reals
+            const cs: cmplx.Ptr(Lane) = @ptrCast(flat.ptr);
+            const cl = (self.scratch_len - n) / 2;
             if (fixed) |p| switch (p.kind) {
                 .pack => |q| q.execUnrolledLanes(Lane, buf, ch[0..n], f, fwd),
-                .blue, .simd, .vdsp, .half => unreachable,
-            } else self.kind.pack.execLanes(Lane, buf, ch[0..n], f, fwd);
+                .blue => self.kind.blue.execRealLanes(Lane, buf, cs[0..cl], f, fwd),
+                .simd, .vdsp, .half => unreachable,
+            } else switch (self.kind) {
+                .pack => |*q| q.execLanes(Lane, buf, ch[0..n], f, fwd),
+                .blue => |*b| b.execRealLanes(Lane, buf, cs[0..cl], f, fwd),
+                .simd, .vdsp, .half => unreachable,
+            }
             for (buf, 0..) |b, i| {
                 const x: [vlen]T = b;
                 inline for (0..vlen) |l| flat[l * n + i] = x[l];

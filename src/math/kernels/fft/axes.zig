@@ -3,9 +3,9 @@
 //! over `general_nd` and `general_r2c` (`pocketfft_hdronly.h`, cpp branch,
 //! commit 4d865cba, BSD-3, LICENSE): a plan per axis, each line along it
 //! gathered, transformed and written back, the lines through `io`
-//! (`batch.zig`), mixed radix lines a SIMD lane each, so the bits depend on
-//! neither the worker count nor the order. As PocketFFT's, the scale for
-//! every axis goes in the first pass.
+//! (`batch.zig`), mixed radix and Bluestein lines a SIMD lane each, so
+//! the bits depend on neither the worker count nor the order. As
+//! PocketFFT's, the scale for every axis goes in the first pass.
 
 const std = @import("std");
 const fft = @import("__root__.zig");

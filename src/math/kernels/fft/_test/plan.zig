@@ -435,7 +435,7 @@ fn checkRealLanes(comptime T: type, plan: anytype, n: usize, lanes: usize) !void
     try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(r1), std.mem.sliceAsBytes(r2));
 }
 
-test "a real batch's SIMD lanes keep each transform's bits: mixed radix, the general passes, StaticRealPlan" {
+test "a real batch's SIMD lanes keep each transform's bits: mixed radix, the general passes, Bluestein's, StaticRealPlan" {
     // rstd's own, not vDSP's
     _ = fft.useAccelerate(false);
     defer _ = fft.useAccelerate(true);
@@ -449,6 +449,11 @@ test "a real batch's SIMD lanes keep each transform's bits: mixed radix, the gen
         var p12 = try RealPlan(T).init(testing.allocator, 12);
         defer p12.deinit(testing.allocator);
         try testing.expectEqual(RealPlan(T).vlen, p12.lanes());
+        // Bluestein's takes lanes too (#916)
+        var p1009 = try RealPlan(T).init(testing.allocator, 1009);
+        defer p1009.deinit(testing.allocator);
+        try testing.expect(p1009.kind == .blue);
+        try testing.expectEqual(RealPlan(T).vlen, p1009.lanes());
         inline for (.{ 12, 14 }) |n| {
             const s: fft.StaticRealPlan(n, T) = .{};
             try checkRealLanes(T, s, n, RealPlan(T).vlen);
@@ -456,7 +461,7 @@ test "a real batch's SIMD lanes keep each transform's bits: mixed radix, the gen
     }
 }
 
-test "a batch's SIMD lanes keep each transform's bits: mixed radix, the generic pass, StaticPlan" {
+test "a batch's SIMD lanes keep each transform's bits: mixed radix, the generic pass, Bluestein's, StaticPlan" {
     // rstd's own, not vDSP's
     _ = fft.useAccelerate(false);
     defer _ = fft.useAccelerate(true);
@@ -469,6 +474,11 @@ test "a batch's SIMD lanes keep each transform's bits: mixed radix, the generic 
         var p12 = try Plan(T).init(testing.allocator, 12);
         defer p12.deinit(testing.allocator);
         try testing.expectEqual(Plan(T).vlen, p12.lanes());
+        // Bluestein's takes lanes too (#916)
+        var p1009 = try Plan(T).init(testing.allocator, 1009);
+        defer p1009.deinit(testing.allocator);
+        try testing.expect(p1009.kind == .blue);
+        try testing.expectEqual(Plan(T).vlen, p1009.lanes());
         inline for (.{ 12, 13 }) |n| {
             const s: fft.StaticPlan(n, T) = .{};
             try checkLanes(T, s, n, Plan(T).vlen);
