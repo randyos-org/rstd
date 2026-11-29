@@ -55,6 +55,7 @@ const complex_schur = @import("complex_schur.zig");
 const schur = @import("schur.zig");
 const trsna_condition = @import("trsna.zig");
 const geevx_driver = @import("geevx.zig");
+const gsvd = @import("ggsvd3.zig");
 const trevc_vectors = @import("trevc.zig");
 const sylvester = @import("sylvester.zig");
 const trsyl_solve = @import("trsyl.zig");
@@ -287,6 +288,10 @@ pub const GeevError = evd.GeevError;
 pub const GeevxError = geevx_driver.GeevxError;
 pub const BalancedEigenproblem = geevx_driver.Balanced;
 pub const geevx = geevx_driver.geevx;
+/// `ggsvd3` (real): returns `k` and `l`; `error.NoConvergence`.
+pub const Ggsvd3Error = gsvd.Ggsvd3Error;
+pub const GsvdRanks = gsvd.Ranks;
+pub const ggsvd3 = gsvd.ggsvd3;
 /// `geev`'s eigenvalues: `.{ .re = wr, .im = wi }` real, `w` complex.
 pub const Eigenvalues = schur.Eigenvalues;
 /// `hseqr`: its block `lo..hi` 0-based, `hi` past the end, as `gebal`
@@ -507,6 +512,8 @@ test {
     _ = @import("_test/geevx.zig");
     _ = @import("_test/tgsja.zig");
     _ = @import("_test/ggsvp3.zig");
+    _ = gsvd;
+    _ = @import("_test/ggsvd3.zig");
     _ = @import("_test/ormtr.zig");
     _ = @import("_test/syevx.zig");
     _ = pbtrs_solve;
