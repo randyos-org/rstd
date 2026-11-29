@@ -197,6 +197,9 @@ pub fn prepare(gpa: std.mem.Allocator, comptime p: Prec, w: *Work(p), comptime w
     for (m, 0..) |*v, k| v.* = w.at(.orig, k);
     switch (what) {
         .none, .tgsyl => return,
+        .hessenberg => for (0..n) |j| for (@min(j + 2, n)..n) |i| {
+            m[i + j * n] = .{ 0, 0 };
+        },
         .potrf => for (0..n) |j| {
             for (0..j + 1) |i| {
                 var s = m[i + j * n];

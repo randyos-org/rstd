@@ -53,6 +53,7 @@ pub const fc = struct {
     pub const U: u8 = 'U';
     pub const L: u8 = 'L';
     pub const N: u8 = 'N';
+    pub const I: u8 = 'I';
     pub const S: u8 = 'S';
     pub const V: u8 = 'V';
 };
