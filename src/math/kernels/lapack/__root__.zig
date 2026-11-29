@@ -506,6 +506,7 @@ test {
     _ = geevx_driver;
     _ = @import("_test/geevx.zig");
     _ = @import("_test/tgsja.zig");
+    _ = @import("_test/ggsvp3.zig");
     _ = @import("_test/ormtr.zig");
     _ = @import("_test/syevx.zig");
     _ = pbtrs_solve;
