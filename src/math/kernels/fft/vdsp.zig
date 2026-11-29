@@ -74,7 +74,10 @@ pub fn useAccelerateEverywhere(enable: bool) void {
 /// complex `f32` at pffft's sizes, and complex `f64` there only at powers of
 /// 2 from 2^17, 1.02 to 1.4 times pffft's double (#151); below and at its
 /// other sizes vDSP ran 0.72 to 1.12 times it, faster only at scattered
-/// powers of 2; real only where pffft lacks `n` (its sizes unmeasured).
+/// powers of 2; real where pffft lacks `n`, and at its sizes (to 2^20,
+/// #981) `f32` at powers of 2 from 64 but 2048 and 2^19 and at 96, 320,
+/// 480, 960, `f64` at 32, powers of 2 from 4096 but 16384 and at 24576,
+/// 30720, 40960, 655360, 983040, 0.97 to 1.47 times pffft's.
 /// aarch64 (the M6, #856): complex `f32` from 3840 and where pffft lacks
 /// `n`, complex `f64` at 16, 64 to 256 and 8192 only, 0.97 to 1.13 times
 /// pffft's double there and 0.66 to 0.94 at the other powers of 2 (#912);
@@ -94,7 +97,15 @@ pub fn faster(comptime T: type, comptime real: bool, n: usize) bool {
         f64 => !real and (n == 16 or (n >= 64 and n <= 256 and pow2) or n == 8192),
         else => false,
     };
-    if (real) return !pffft.validSize(n, .real);
+    if (real) {
+        if (!pffft.validSize(n, .real)) return true;
+        if (n > 1 << 20) return false;
+        return switch (T) {
+            f32 => (pow2 and n >= 64 and n != 2048 and n != 1 << 19) or n == 96 or n == 320 or n == 480 or n == 960,
+            f64 => n == 32 or (pow2 and n >= 4096 and n != 16384) or n == 24576 or n == 30720 or n == 40960 or n == 655360 or n == 983040,
+            else => false,
+        };
+    }
     if (T == f64 and pffft.validSize(n, .complex)) return pow2 and n >= 1 << 17;
     return T != f32 or !pffft.validSize(n, .complex);
 }
