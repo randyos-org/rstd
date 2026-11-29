@@ -382,6 +382,7 @@ As `src/math/kernels/lapack/` has it today. Accelerate (macOS 13.3's `$NEWLAPACK
 | `gesvd(allocator, io, T, jobu: SingularVectorJob, jobvt: SingularVectorJob, m: usize, n: usize, a: []T, lda: usize, s: []Float(T), u: []T, ldu: usize, vt: []T, ldvt: usize, unconverged: ?*usize) GesvdError!void` | `A = U·Σ·Vᴴ`, by QR iteration's arguments | `?gesvd` | faer v0.24.4's SVD (bidiagonal divide and conquer, Reference-LAPACK's `bdsqr` as its QR iteration), behind `dgesvd.f`'s arguments, jobs and scaling |
 | `gesdd(allocator, io, T, jobz: SingularVectorJob, m: usize, n: usize, a: []T, lda: usize, s: []Float(T), u: []T, ldu: usize, vt: []T, ldvt: usize) GesddError!void` | `gesvd` with the divide-and-conquer driver's arguments | `?gesdd` | faer v0.24.4's SVD, behind `dgesdd.f`'s arguments, jobs and scaling |
 | `gesvdx(allocator, io, T, jobu: VectorJob, jobvt: VectorJob, range: SpectrumRange(Float(T)), m: usize, n: usize, a: []T, lda: usize, s: []Float(T), u: []T, ldu: usize, vt: []T, ldvt: usize) GesvdxError!usize` | selected singular values and vectors; returns the count | `?gesvdx` | Reference-LAPACK `dgesvdx.f`'s arguments and scaling over faer v0.24.4's reduction and `bdsvdx` (v0.2.0) |
+| `ggsvd3(allocator, io, F, jobu: VectorJob, jobv: VectorJob, jobq: VectorJob, m: usize, n: usize, p: usize, a: []F, lda: usize, b: []F, ldb: usize, alpha: []F, beta: []F, u: []F, ldu: usize, v: []F, ldv: usize, q: []F, ldq: usize, order: []usize) Ggsvd3Error!GsvdRanks` | generalized SVD of `(A, B)`, real (complex: #1005); `order` the reference's `IWORK` | `?ggsvd3` | Reference-LAPACK `dggsvd3.f` over `ggsvp3` and `tgsja` (v0.2.0) |
 
 #### Auxiliary
 
@@ -404,7 +405,6 @@ Each in Reference-LAPACK 3.12.0 (`lapack-netlib/SRC/`, as OpenBLAS ships it; mod
 | --- | --- | --- |
 | `syevr(allocator, io, T, jobz: VectorJob, range: SpectrumRange(Float(T)), uplo: Uplo, n: usize, a: []T, lda: usize, abstol: Float(T), w: []Float(T), z: []T, ldz: usize, isuppz: []usize) SyevrError!usize` | selected eigenvalues and vectors, relatively robust representations; returns the count | `?syevr`, `?heevr` |
 | `gejsv(allocator, io, T, jobu: SingularVectorJob, jobv: SingularVectorJob, m: usize, n: usize, a: []T, lda: usize, s: []Float(T), u: []T, ldu: usize, v: []T, ldv: usize) GejsvError!void` | SVD by preconditioned Jacobi, high relative accuracy | `?gejsv` |
-| `ggsvd3(allocator, io, T, jobu: VectorJob, jobv: VectorJob, jobq: VectorJob, m: usize, n: usize, p: usize, a: []T, lda: usize, b: []T, ldb: usize, alpha: []Float(T), beta: []Float(T), u: []T, ldu: usize, v: []T, ldv: usize, q: []T, ldq: usize) Ggsvd3Error!struct { k: usize, l: usize }` | generalized SVD of `(A, B)` | `?ggsvd3` |
 
 ### `kernels.sparse`
 
