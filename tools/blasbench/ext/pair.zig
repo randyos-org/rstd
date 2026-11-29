@@ -114,15 +114,20 @@ pub fn lenA(comptime E: type, n: usize) usize {
 pub fn lenV(comptime E: type, n: usize) usize {
     return switch (E.shape) {
         .mv, .band => n,
-        .mm => n * n,
+        .mm => rowsOf(E, n) * n,
     };
+}
+
+/// Rows of `B` and `C` of an `mm` shape at order n: a panel's `rows`, else n.
+pub fn rowsOf(comptime E: type, n: usize) usize {
+    return if (@hasDecl(E, "rows")) E.rows else n;
 }
 
 /// Rows and columns of `E`'s output at order n.
 pub fn outDims(comptime E: type, n: usize) [2]usize {
     return switch (E.out) {
         .a => .{ if (E.shape == .band) bandRows(E) else n, n },
-        .b, .c => if (E.shape == .mm) .{ n, if (decl(E, "cols", Cols.n) == .one) 1 else n } else .{ n, 1 },
+        .b, .c => if (E.shape == .mm) .{ rowsOf(E, n), if (decl(E, "cols", Cols.n) == .one) 1 else n } else .{ n, 1 },
         .s => .{ n, 1 },
         else => @compileError("an output is a, b, c or s"),
     };
