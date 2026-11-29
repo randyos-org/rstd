@@ -505,6 +505,7 @@ test {
     _ = @import("_test/stebz.zig");
     _ = @import("_test/stein.zig");
     _ = @import("_test/mrrr_helpers.zig");
+    _ = @import("_test/larrd.zig");
     _ = @import("_test/bdsvdx.zig");
     _ = @import("_test/laqtr.zig");
     _ = trsna_condition;
