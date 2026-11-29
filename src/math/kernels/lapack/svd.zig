@@ -41,7 +41,7 @@ pub const GesddError = interface.ShapeError || interface.NanError || error{NoCon
 pub const dc_threshold = 128;
 
 /// `SvdParams::auto`'s `qr_ratio_threshold`.
-const qr_ratio = 11.0 / 6.0;
+pub const qr_ratio = 11.0 / 6.0;
 
 /// `?GESVD`: `A = U Σ Vᴴ` for the `m x n` `A`; the singular values into `s`
 /// (`min(m, n)`, nonincreasing, nonnegative), `U` by `jobu` into `u` (`ldu`)
