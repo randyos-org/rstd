@@ -1,22 +1,28 @@
-//! `gejsv`'s four routes after the pivoted QR (#1026): values only, right
+//! `gejsv`'s routes after the pivoted QR (#1026, #1029): values only, right
 //! vectors only, left only, and both, Reference-LAPACK 3.12.0
-//! (`lapack-netlib/SRC/dgejsv.f`, OpenBLAS v0.3.34-794-gdbf2c24c9; modified
-//! BSD). Indices are the reference's, 1-based, through `View`.
+//! (`lapack-netlib/SRC/dgejsv.f`, `zgejsv.f`, OpenBLAS v0.3.34-794-gdbf2c24c9;
+//! modified BSD). The complex form conjugates what it transposes, takes
+//! `Q`'s conjugate transposes, perturbs by real constants and has
+//! `JOBV = 'J'` without `U`. Indices are the reference's, 1-based, through
+//! `View`.
 
 const std = @import("std");
+const types = @import("../blas/types.zig");
 const ops = @import("ops.zig");
 const blas = @import("blas_calls.zig");
-const auxiliary = @import("auxiliary.zig");
 const qr = @import("qr.zig");
 const lq = @import("lq.zig");
 const qr_pivot = @import("qr_pivot.zig");
 const condition = @import("condition_estimates.zig");
 const jacobi = @import("gesvj.zig");
 const driver = @import("gejsv.zig");
+const helpers = @import("gejsv_helpers.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const Error = ops.Error;
+const Float = types.Float;
+const isComplex = types.isComplex;
 
 /// `gesvj`'s scale and rank, `WORK(1)` and `IDNINT(WORK(2))`.
 pub fn Svj(comptime F: type) type {
@@ -24,7 +30,12 @@ pub fn Svj(comptime F: type) type {
 }
 
 /// The state `dgejsv.f` carries from its pivoted QR into the routes.
-pub fn Context(comptime F: type) type {
+pub fn Context(comptime T: type) type {
+    const F = Float(T);
+    const complex = isComplex(T);
+    const h = helpers.Steps(T);
+    // `Q`'s transpose, conjugated for a complex `T`
+    const qt: ops.Trans = if (complex) .c else .t;
     return struct {
         allocator: Allocator,
         io: Io,
@@ -32,15 +43,15 @@ pub fn Context(comptime F: type) type {
         n: usize,
         n1: usize,
         nr: usize,
-        a: []F,
+        a: []T,
         lda: usize,
         sva: []F,
-        u: []F,
+        u: []T,
         ldu: usize,
-        v: []F,
+        v: []T,
         ldv: usize,
         /// `geqp3`'s `tau` (`WORK(1 .. N)`).
-        tau: []F,
+        tau: []T,
         /// `geqp3`'s pivots, 0-based.
         jpvt: []usize,
         /// The row swaps, 1-based, for `rowpiv`.
@@ -53,73 +64,32 @@ pub fn Context(comptime F: type) type {
         small: F,
 
         const Self = @This();
-        const View = driver.View(F);
+        const View = driver.View(T);
 
-        fn mat(x: []F, ld: usize) View {
+        fn mat(x: []T, ld: usize) View {
             return .{ .a = x, .ld = ld };
         }
 
         /// `gesvj` with the reference's jobs; its errors are the allocator's
         /// and cancellation for the shapes passed here.
-        fn svj(c: Self, shape: jacobi.MatrixShape, jobu: jacobi.LeftJob(F), jobv: jacobi.RotationJob, m: usize, n: usize, a: []F, lda: usize, mv: usize, v: []F, ldv: usize) Error!Svj(F) {
-            const r = jacobi.gesvj(c.allocator, c.io, F, shape, jobu, jobv, m, n, a, lda, c.sva, mv, v, ldv) catch |e| return ops.narrow(Error, e);
+        fn svj(c: Self, shape: jacobi.MatrixShape, jobu: jacobi.LeftJob(F), jobv: jacobi.RotationJob, m: usize, n: usize, a: []T, lda: usize, mv: usize, v: []T, ldv: usize) Error!Svj(F) {
+            const r = jacobi.gesvj(c.allocator, c.io, T, shape, jobu, jobv, m, n, a, lda, c.sva, mv, v, ldv) catch |e| return ops.narrow(Error, e);
             return .{ .scale = r.scale, .rank = r.rank };
         }
 
-        /// `DCOPY(len, X(i, j), LDX, Y(j, i), 1)`: row `i` of `X` from column
-        /// `j` into column `i` of `Y` from row `j`.
-        fn rowToCol(x: View, y: View, i: usize, j: usize, len: usize) void {
-            for (0..len) |k| y.at(j + k, i).* = x.at(i, j + k).*;
-        }
-
-        /// `DLASET(uplo, k, k, 0, 0, X(i, j))`.
-        fn zeroTri(x: View, upper: bool, k: usize, i: usize, j: usize) void {
-            for (0..k) |c| for (0..k) |r| {
-                if ((upper and r <= c) or (!upper and r >= c)) x.at(i + r, j + c).* = 0;
-            };
-        }
-
-        /// `DLASET('A', rows, cols, 0, diag, X(i, j))`.
-        fn fill(x: View, rows: usize, cols: usize, i: usize, j: usize, diag: F) void {
-            for (0..cols) |c| for (0..rows) |r| {
-                x.at(i + r, j + c).* = if (r == c) diag else 0;
-            };
-        }
-
-        /// `X(:, q)`'s rows permuted by `piv` (0-based), `X(piv(p), q) := X(p, q)`.
-        fn permuteRows(x: View, rows: usize, cols: usize, piv: []const usize, tmp: []F) void {
-            for (1..cols + 1) |q| {
-                for (1..rows + 1) |p| tmp[piv[p - 1]] = x.at(p, q).*;
-                for (1..rows + 1) |p| x.at(p, q).* = tmp[p - 1];
-            }
-        }
-
-        /// `x(p, q) := sign(t, x(p, q))` where `dgejsv.f` perturbs (`p > q`
-        /// and `|x| <= t`, or `p < q`), the strictly upper ones negated with `neg`.
-        fn perturbCols(x: View, rows: usize, nr: usize, xsc: F, neg: bool) void {
-            for (1..nr + 1) |q| {
-                const t = xsc * @abs(x.at(q, q).*);
-                for (1..rows + 1) |p| {
-                    const e = x.at(p, q);
-                    if ((p > q and @abs(e.*) <= t) or p < q) e.* = std.math.copysign(t, e.*);
-                    if (neg and p < q) e.* = -e.*;
-                }
-            }
-        }
-
         /// The reflections of `qr` (`tau`) applied from the left, `n` columns.
-        fn ormqrLeft(c: Self, trans: ops.Trans, m: usize, n: usize, k: usize, a: []const F, lda: usize, tau: []const F, x: []F, ldx: usize) Error!void {
-            qr.ormqr(c.allocator, c.io, F, .l, trans, m, n, k, a, lda, tau, x, ldx) catch |e| return ops.narrow(Error, e);
+        fn ormqrLeft(c: Self, trans: ops.Trans, m: usize, n: usize, k: usize, a: []const T, lda: usize, tau: []const T, x: []T, ldx: usize) Error!void {
+            qr.ormqr(c.allocator, c.io, T, .l, trans, m, n, k, a, lda, tau, x, ldx) catch |e| return ops.narrow(Error, e);
         }
 
-        /// `U`'s columns past `nr`: zero, the identity below (`n1` wide).
+        /// `U`'s columns past `k`: zero, the identity below (`n1` wide).
         fn padU(c: Self, k: usize) void {
             const u = mat(c.u, c.ldu);
             if (k < c.m) {
-                fill(u, c.m - k, k, k + 1, 1, 0);
+                h.fill(u, c.m - k, k, k + 1, 1, ops.zero(T));
                 if (k < c.n1) {
-                    fill(u, k, c.n1 - k, 1, k + 1, 0);
-                    fill(u, c.m - k, c.n1 - k, k + 1, k + 1, 1);
+                    h.fill(u, k, c.n1 - k, 1, k + 1, ops.zero(T));
+                    h.fill(u, c.m - k, c.n1 - k, k + 1, k + 1, ops.one(T));
                 }
             }
         }
@@ -130,28 +100,34 @@ pub fn Context(comptime F: type) type {
             const n = c.n;
             const nr = c.nr;
             if (nr < n) {
-                fill(v, n - nr, nr, nr + 1, 1, 0);
-                fill(v, nr, n - nr, 1, nr + 1, 0);
-                fill(v, n - nr, n - nr, nr + 1, nr + 1, 1);
+                h.fill(v, n - nr, nr, nr + 1, 1, ops.zero(T));
+                h.fill(v, nr, n - nr, 1, nr + 1, ops.zero(T));
+                h.fill(v, n - nr, n - nr, nr + 1, nr + 1, ops.one(T));
             }
         }
 
-        /// `U := Q U` by `geqp3`'s `Q`, then the row pivots undone.
+        /// `U := Q U` by `geqp3`'s `Q`.
         fn finishU(c: Self) Error!void {
             try c.ormqrLeft(.n, c.m, c.n1, c.n, c.a, c.lda, c.tau, c.u, c.ldu);
         }
 
+        /// The row pivots undone.
         fn unpivotU(c: Self) void {
-            if (c.rowpiv) driver.laswp(F, c.n1, c.u, c.ldu, c.rowp[0 .. c.m - 1], false);
+            if (c.rowpiv) driver.laswp(T, c.n1, c.u, c.ldu, c.rowp[0 .. c.m - 1], false);
         }
 
         /// Columns renormalized where `1 / ‖x‖` is off 1 by `sqrt(rows) eps`.
         fn renormalize(c: Self, x: View, rows: usize, cols: usize) Error!void {
             const t = @sqrt(@as(F, @floatFromInt(rows))) * c.epsln;
             for (1..cols + 1) |q| {
-                const xsc = 1 / blas.nrm2(c.io, F, rows, x.col(q).ptr, 1);
-                if (xsc < 1 - t or xsc > 1 + t) try blas.scal(c.io, F, rows, xsc, x.col(q).ptr, 1);
+                const xsc = 1 / blas.nrm2(c.io, T, rows, x.col(q).ptr, 1);
+                if (xsc < 1 - t or xsc > 1 + t) try blas.scal(c.io, T, rows, xsc, x.col(q).ptr, 1);
             }
+        }
+
+        /// `X(:, p) *= s(p)` for the first `cols` columns, `rows` long.
+        fn scaleCols(c: Self, x: View, rows: usize, cols: usize) Error!void {
+            for (1..cols + 1) |p| try blas.scal(c.io, T, rows, c.sva[p - 1], x.col(p).ptr, 1);
         }
 
         /// No vectors: `gesvj` on `R` (or on the second QR's `R`).
@@ -159,17 +135,25 @@ pub fn Context(comptime F: type) type {
             const a = mat(c.a, c.lda);
             const n = c.n;
             const nr = c.nr;
-            for (1..@min(n - 1, nr) + 1) |p| rowToCol(a, a, p, p + 1, n - p);
-            if (!c.almort) {
-                if (c.l2pert) perturbCols(a, n, nr, c.epsln / @as(F, @floatFromInt(n)), false) else zeroTri(a, true, nr - 1, 1, 2);
-                qr.geqrf(c.allocator, c.io, F, n, nr, c.a, c.lda, c.tau) catch |e| return ops.narrow(Error, e);
-                for (1..nr) |p| rowToCol(a, a, p, p + 1, nr - p);
+            const xsc = c.epsln / @as(F, @floatFromInt(n));
+            for (1..@min(n - 1, nr) + 1) |p| {
+                h.rowToCol(a, a, p, p + 1, n - p);
+                h.conjCol(a, p, p, n - p + 1);
             }
-            if (c.l2pert) perturbCols(a, nr, nr, c.epsln / @as(F, @floatFromInt(n)), false) else zeroTri(a, true, nr - 1, 1, 2);
+            if (complex and nr == n) h.conjCol(a, n, n, 1);
+            if (!c.almort) {
+                if (c.l2pert) h.perturbCols(a, n, nr, xsc, false) else h.zeroTri(a, true, nr - 1, 1, 2);
+                qr.geqrf(c.allocator, c.io, T, n, nr, c.a, c.lda, c.tau) catch |e| return ops.narrow(Error, e);
+                for (1..nr) |p| {
+                    h.rowToCol(a, a, p, p + 1, nr - p);
+                    h.conjCol(a, p, p, nr - p + 1);
+                }
+            }
+            if (c.l2pert) h.perturbCols(a, nr, nr, xsc, false) else h.zeroTri(a, true, nr - 1, 1, 2);
             return c.svj(.lower, .none, .none, nr, nr, c.a, c.lda, n, c.v, c.ldv);
         }
 
-        /// `V` only: `gesvj` on `Rᵀ`, or on an LQ's `L` then its `Q` back.
+        /// `V` only: `gesvj` on `Rᴴ`, or on an LQ's `L` then its `Q` back.
         pub fn rightOnly(c: Self) Error!Svj(F) {
             const a = mat(c.a, c.lda);
             const v = mat(c.v, c.ldv);
@@ -177,62 +161,86 @@ pub fn Context(comptime F: type) type {
             const nr = c.nr;
             var r: Svj(F) = undefined;
             if (c.almort) {
-                for (1..nr + 1) |p| rowToCol(a, v, p, p, n - p + 1);
-                zeroTri(v, true, nr - 1, 1, 2);
+                for (1..nr + 1) |p| {
+                    h.rowToCol(a, v, p, p, n - p + 1);
+                    h.conjCol(v, p, p, n - p + 1);
+                }
+                h.zeroTri(v, true, nr - 1, 1, 2);
                 r = try c.svj(.lower, .compute, .none, n, nr, c.v, c.ldv, nr, c.a, c.lda);
             } else {
-                zeroTri(a, false, nr - 1, 2, 1);
-                lq.gelqf(c.allocator, c.io, F, nr, n, c.a, c.lda, c.tau) catch |e| return ops.narrow(Error, e);
+                h.zeroTri(a, false, nr - 1, 2, 1);
+                lq.gelqf(c.allocator, c.io, T, nr, n, c.a, c.lda, c.tau) catch |e| return ops.narrow(Error, e);
                 for (1..nr + 1) |q| for (q..nr + 1) |p| {
                     v.at(p, q).* = a.at(p, q).*;
                 };
-                zeroTri(v, true, nr - 1, 1, 2);
-                const tau2 = try c.allocator.alloc(F, nr);
+                h.zeroTri(v, true, nr - 1, 1, 2);
+                const tau2 = try c.allocator.alloc(T, nr);
                 defer c.allocator.free(tau2);
-                qr.geqrf(c.allocator, c.io, F, nr, nr, c.v, c.ldv, tau2) catch |e| return ops.narrow(Error, e);
-                for (1..nr + 1) |p| rowToCol(v, v, p, p, nr - p + 1);
-                zeroTri(v, true, nr - 1, 1, 2);
+                qr.geqrf(c.allocator, c.io, T, nr, nr, c.v, c.ldv, tau2) catch |e| return ops.narrow(Error, e);
+                for (1..nr + 1) |p| {
+                    h.rowToCol(v, v, p, p, nr - p + 1);
+                    h.conjCol(v, p, p, nr - p + 1);
+                }
+                h.zeroTri(v, true, nr - 1, 1, 2);
                 r = try c.svj(.lower, .compute, .none, nr, nr, c.v, c.ldv, nr, c.u, c.ldu);
                 c.padV();
-                lq.ormlq(c.allocator, c.io, F, .l, .t, n, n, nr, c.a, c.lda, c.tau, c.v, c.ldv) catch |e| return ops.narrow(Error, e);
+                lq.ormlq(c.allocator, c.io, T, .l, qt, n, n, nr, c.a, c.lda, c.tau, c.v, c.ldv) catch |e| return ops.narrow(Error, e);
             }
-            // `V`'s rows by `geqp3`'s pivots, through `A`
-            for (1..n + 1) |p| for (1..n + 1) |j| {
-                a.at(c.jpvt[p - 1] + 1, j).* = v.at(p, j).*;
-            };
-            for (1..n + 1) |j| for (1..n + 1) |i| {
-                v.at(i, j).* = a.at(i, j).*;
-            };
-            if (c.transp) for (1..n + 1) |j| for (1..n + 1) |i| {
-                mat(c.u, c.ldu).at(i, j).* = v.at(i, j).*;
-            };
+            // `V`'s rows by `geqp3`'s pivots: through `A` as `dgejsv.f`, by `ZLAPMR` as `zgejsv.f`
+            if (complex) {
+                const tmp = try c.allocator.alloc(T, n);
+                defer c.allocator.free(tmp);
+                h.permuteRows(v, n, n, c.jpvt, tmp);
+            } else {
+                for (1..n + 1) |p| for (1..n + 1) |j| {
+                    a.at(c.jpvt[p - 1] + 1, j).* = v.at(p, j).*;
+                };
+                h.copyAll(a, v, n, n);
+            }
+            if (c.transp) h.copyAll(v, mat(c.u, c.ldu), n, n);
             return r;
         }
 
-        /// `U` only: a QR of `Rᵀ`, `gesvj` on its `R`, then both `Q`s back.
+        /// `zgejsv.f`'s `JOBV = 'J'` without `U` at full rank: `gesvj` on
+        /// `R`, its rotations into `V`, the pivots undone.
+        pub fn accumulatedRight(c: Self) Error!Svj(F) {
+            const n = c.n;
+            h.zeroTri(mat(c.a, c.lda), false, n - 1, 2, 1);
+            const r = try c.svj(.upper, .none, .compute, n, n, c.a, c.lda, n, c.v, c.ldv);
+            const tmp = try c.allocator.alloc(T, n);
+            defer c.allocator.free(tmp);
+            h.permuteRows(mat(c.v, c.ldv), n, n, c.jpvt, tmp);
+            return r;
+        }
+
+        /// `U` only: a QR of `Rᴴ`, `gesvj` on its `R`, then both `Q`s back.
         pub fn leftOnly(c: Self) Error!Svj(F) {
             const a = mat(c.a, c.lda);
             const u = mat(c.u, c.ldu);
             const n = c.n;
             const nr = c.nr;
-            for (1..nr + 1) |p| rowToCol(a, u, p, p, n - p + 1);
-            zeroTri(u, true, nr - 1, 1, 2);
-            const tau2 = try c.allocator.alloc(F, nr);
+            for (1..nr + 1) |p| {
+                h.rowToCol(a, u, p, p, n - p + 1);
+                h.conjCol(u, p, p, n - p + 1);
+            }
+            h.zeroTri(u, true, nr - 1, 1, 2);
+            const tau2 = try c.allocator.alloc(T, nr);
             defer c.allocator.free(tau2);
-            qr.geqrf(c.allocator, c.io, F, n, nr, c.u, c.ldu, tau2) catch |e| return ops.narrow(Error, e);
-            for (1..nr) |p| rowToCol(u, u, p, p + 1, nr - p);
-            zeroTri(u, true, nr - 1, 1, 2);
+            qr.geqrf(c.allocator, c.io, T, n, nr, c.u, c.ldu, tau2) catch |e| return ops.narrow(Error, e);
+            for (1..nr) |p| {
+                h.rowToCol(u, u, p, p + 1, nr - p);
+                h.conjCol(u, p, p, n - p + 1);
+            }
+            h.zeroTri(u, true, nr - 1, 1, 2);
             const r = try c.svj(.lower, .compute, .none, nr, nr, c.u, c.ldu, nr, c.a, c.lda);
             c.padU(nr);
             try c.finishU();
             c.unpivotU();
             for (1..c.n1 + 1) |p| {
-                const xsc = 1 / blas.nrm2(c.io, F, c.m, u.col(p).ptr, 1);
-                try blas.scal(c.io, F, c.m, xsc, u.col(p).ptr, 1);
+                const xsc = 1 / blas.nrm2(c.io, T, c.m, u.col(p).ptr, 1);
+                try blas.scal(c.io, T, c.m, xsc, u.col(p).ptr, 1);
             }
-            if (c.transp) for (1..n + 1) |j| for (1..n + 1) |i| {
-                mat(c.v, c.ldv).at(i, j).* = u.at(i, j).*;
-            };
+            if (c.transp) h.copyAll(u, mat(c.v, c.ldv), n, n);
             return r;
         }
 
@@ -241,7 +249,7 @@ pub fn Context(comptime F: type) type {
         pub fn both(c: Self, jracc: bool, out: anytype) Error!Svj(F) {
             const r = if (jracc) try c.accumulated() else if (c.almort) try c.orthogonal() else try c.estimated(out);
             if (c.transp) for (1..c.n + 1) |p| {
-                try blas.swap(c.io, F, c.n, mat(c.u, c.ldu).col(p).ptr, 1, mat(c.v, c.ldv).col(p).ptr, 1);
+                try blas.swap(c.io, T, c.n, mat(c.u, c.ldu).col(p).ptr, 1, mat(c.v, c.ldv).col(p).ptr, 1);
             };
             return r;
         }
@@ -257,10 +265,13 @@ pub fn Context(comptime F: type) type {
             const n = c.n;
             const nr = c.nr;
             const sq_small = @sqrt(c.small);
-            for (1..nr + 1) |p| rowToCol(a, v, p, p, n - p + 1);
-            if (c.l2pert) perturbCols(v, n, nr, sq_small, true) else zeroTri(v, true, nr - 1, 1, 2);
+            for (1..nr + 1) |p| {
+                h.rowToCol(a, v, p, p, n - p + 1);
+                h.conjCol(v, p, p, n - p + 1);
+            }
+            if (c.l2pert) h.perturbCols(v, n, nr, sq_small, true) else h.zeroTri(v, true, nr - 1, 1, 2);
             // `WORK(2N + 1 ..)`: `L`'s columns normalized for `pocon`; later the second factor
-            const buf = try al.alloc(F, n * nr + 2 * nr * nr + 2 * n);
+            const buf = try al.alloc(T, n * nr + 2 * nr * nr + 2 * n);
             defer al.free(buf);
             const w2 = buf[0 .. n * nr];
             const w3 = buf[n * nr ..][0 .. nr * nr];
@@ -270,94 +281,96 @@ pub fn Context(comptime F: type) type {
             const W2 = mat(w2, n);
             const L = mat(wsq, nr);
             for (1..nr + 1) |q| for (1..nr + 1) |p| {
-                L.at(p, q).* = if (p >= q) v.at(p, q).* else 0;
+                L.at(p, q).* = if (p >= q) v.at(p, q).* else ops.zero(T);
             };
             for (1..nr + 1) |p| {
-                const s = 1 / blas.nrm2(c.io, F, nr - p + 1, L.col(p)[p - 1 ..].ptr, 1);
-                try blas.scal(c.io, F, nr - p + 1, s, L.col(p)[p - 1 ..].ptr, 1);
+                const s = 1 / blas.nrm2(c.io, T, nr - p + 1, L.col(p)[p - 1 ..].ptr, 1);
+                try blas.scal(c.io, T, nr - p + 1, s, L.col(p)[p - 1 ..].ptr, 1);
             }
-            const rc1 = condition.pocon(al, c.io, F, .l, nr, wsq, nr, 1) catch |e| return ops.narrow(Error, e);
+            const rc1 = condition.pocon(al, c.io, T, .l, nr, wsq, nr, 1) catch |e| return ops.narrow(Error, e);
             const condr1 = 1 / @sqrt(rc1);
             var condr2: F = undefined;
-            const cond_ok = @sqrt(@as(F, @floatFromInt(nr)));
+            // `zgejsv.f` takes `sqrt(sqrt(nr))`
+            const nrf: F = @floatFromInt(nr);
+            const cond_ok = if (complex) @sqrt(@sqrt(nrf)) else @sqrt(nrf);
             const jpvt2 = try al.alloc(usize, nr);
             defer al.free(jpvt2);
-            const tau3 = try al.alloc(F, nr);
+            const tau3 = try al.alloc(T, nr);
             defer al.free(tau3);
             if (condr1 < cond_ok) {
-                qr.geqrf(al, c.io, F, n, nr, c.v, c.ldv, tau2) catch |e| return ops.narrow(Error, e);
-                if (c.l2pert) perturbUpper(v, nr, sq_small / c.epsln);
-                if (nr != n) copyAll(v, W2, n, nr);
-                for (1..nr) |p| rowToCol(v, v, p, p + 1, nr - p);
+                qr.geqrf(al, c.io, T, n, nr, c.v, c.ldv, tau2) catch |e| return ops.narrow(Error, e);
+                if (c.l2pert) h.perturbUpper(v, nr, sq_small / c.epsln);
+                if (nr != n) h.copyAll(v, W2, n, nr);
+                for (1..nr) |p| {
+                    h.rowToCol(v, v, p, p + 1, nr - p);
+                    h.conjCol(v, p, p, nr - p + 1);
+                }
+                if (complex) h.conjCol(v, nr, nr, 1);
                 condr2 = condr1;
             } else {
                 @memset(jpvt2, 0);
-                qr_pivot.geqp3(al, c.io, F, n, nr, c.v, c.ldv, jpvt2, tau2) catch |e| return ops.narrow(Error, e);
-                if (c.l2pert) perturbUpper(v, nr, sq_small);
-                copyAll(v, W2, n, nr);
-                if (c.l2pert) {
-                    for (2..nr + 1) |p| for (1..p) |q| {
-                        const t = sq_small * @min(@abs(v.at(p, p).*), @abs(v.at(q, q).*));
-                        v.at(p, q).* = -std.math.copysign(t, v.at(q, p).*);
-                    };
-                } else zeroTri(v, false, nr - 1, 2, 1);
-                lq.gelqf(al, c.io, F, nr, nr, c.v, c.ldv, tau3) catch |e| return ops.narrow(Error, e);
+                qr_pivot.geqp3(al, c.io, T, n, nr, c.v, c.ldv, jpvt2, tau2) catch |e| return ops.narrow(Error, e);
+                if (c.l2pert) h.perturbUpper(v, nr, sq_small);
+                h.copyAll(v, W2, n, nr);
+                if (c.l2pert) h.perturbLower(v, nr, sq_small) else h.zeroTri(v, false, nr - 1, 2, 1);
+                lq.gelqf(al, c.io, T, nr, nr, c.v, c.ldv, tau3) catch |e| return ops.narrow(Error, e);
                 const L3 = mat(w3, nr);
                 for (1..nr + 1) |q| for (1..nr + 1) |p| {
-                    L3.at(p, q).* = if (p >= q) v.at(p, q).* else 0;
+                    L3.at(p, q).* = if (p >= q) v.at(p, q).* else ops.zero(T);
                 };
                 // row `p`'s first `p` entries, normalized
                 for (1..nr + 1) |p| {
                     const row = w3[p - 1 ..].ptr;
-                    try blas.scal(c.io, F, p, 1 / blas.nrm2(c.io, F, p, row, nr), row, nr);
+                    try blas.scal(c.io, T, p, 1 / blas.nrm2(c.io, T, p, row, nr), row, nr);
                 }
-                const rc2 = condition.pocon(al, c.io, F, .l, nr, w3, nr, 1) catch |e| return ops.narrow(Error, e);
+                const rc2 = condition.pocon(al, c.io, T, .l, nr, w3, nr, 1) catch |e| return ops.narrow(Error, e);
                 condr2 = 1 / @sqrt(rc2);
                 if (condr2 >= cond_ok) for (1..nr + 1) |q| for (1..q + 1) |p| {
                     W2.at(p, q).* = v.at(p, q).*;
                 };
             }
             if (c.l2pert) {
+                // `-sign(sqrt(small) V(q, q), V(p, q))`; complex: `-sqrt(small) V(q, q)`
                 for (2..nr + 1) |q| {
-                    const t = sq_small * v.at(q, q).*;
-                    for (1..q) |p| v.at(p, q).* = -std.math.copysign(t, v.at(p, q).*);
+                    const t = ops.mulReal(T, v.at(q, q).*, sq_small);
+                    for (1..q) |p| v.at(p, q).* = ops.neg(T, if (complex) t else std.math.copysign(t, v.at(p, q).*));
                 }
-            } else zeroTri(v, true, nr - 1, 1, 2);
+            } else h.zeroTri(v, true, nr - 1, 1, 2);
             out.condr1 = condr1;
             out.condr2 = condr2;
 
             var r: Svj(F) = undefined;
             if (condr1 < cond_ok) {
                 r = try c.svj(.lower, .compute, .none, nr, nr, c.v, c.ldv, nr, c.u, c.ldu);
-                for (1..nr + 1) |p| {
-                    for (1..nr + 1) |i| u.at(i, p).* = v.at(i, p).*;
-                    try blas.scal(c.io, F, nr, c.sva[p - 1], v.col(p).ptr, 1);
-                }
+                for (1..nr + 1) |p| for (1..nr + 1) |i| {
+                    u.at(i, p).* = v.at(i, p).*;
+                };
+                try c.scaleCols(v, nr, nr);
                 if (nr == n) {
                     try solveUpper(c, a, .n, nr, c.v, c.ldv);
                 } else {
-                    try solveUpper(c, W2, .t, nr, c.v, c.ldv);
+                    try solveUpper(c, W2, if (complex) .c else .t, nr, c.v, c.ldv);
                     c.padV();
                     try c.ormqrLeft(.n, n, n, nr, w2, n, tau2, c.v, c.ldv);
                 }
             } else if (condr2 < cond_ok) {
                 r = try c.svj(.lower, .compute, .none, nr, nr, c.v, c.ldv, nr, c.u, c.ldu);
-                for (1..nr + 1) |p| {
-                    for (1..nr + 1) |i| u.at(i, p).* = v.at(i, p).*;
-                    try blas.scal(c.io, F, nr, c.sva[p - 1], u.col(p).ptr, 1);
-                }
+                for (1..nr + 1) |p| for (1..nr + 1) |i| {
+                    u.at(i, p).* = v.at(i, p).*;
+                };
+                try c.scaleCols(u, nr, nr);
                 try solveUpper(c, W2, .n, nr, c.u, c.ldu);
-                permuteRows(u, nr, nr, jpvt2, tmp);
+                h.permuteRows(u, nr, nr, jpvt2, tmp);
                 c.padV();
                 try c.ormqrLeft(.n, n, n, nr, w2, n, tau2, c.v, c.ldv);
             } else {
                 r = try c.svj(.lower, .compute, .compute, nr, nr, c.v, c.ldv, nr, c.u, c.ldu);
                 c.padV();
                 try c.ormqrLeft(.n, n, n, nr, w2, n, tau2, c.v, c.ldv);
-                lq.ormlq(al, c.io, F, .l, .t, nr, nr, nr, w2, n, tau3, c.u, c.ldu) catch |e| return ops.narrow(Error, e);
-                permuteRows(u, nr, nr, jpvt2, tmp);
+                lq.ormlq(al, c.io, T, .l, qt, nr, nr, nr, w2, n, tau3, c.u, c.ldu) catch |e| return ops.narrow(Error, e);
+                h.permuteRows(u, nr, nr, jpvt2, tmp);
             }
-            permuteRows(v, n, n, c.jpvt, tmp);
+            h.permuteRows(v, n, n, c.jpvt, tmp);
             try c.renormalize(v, n, n);
             c.padU(nr);
             try c.finishU();
@@ -374,24 +387,25 @@ pub fn Context(comptime F: type) type {
             const u = mat(c.u, c.ldu);
             const v = mat(c.v, c.ldv);
             const n = c.n;
-            const w = try al.alloc(F, n * n);
+            const w = try al.alloc(T, n * n);
             defer al.free(w);
             const W = mat(w, n);
             for (1..n + 1) |q| for (1..n + 1) |p| {
-                W.at(p, q).* = if (p <= q) a.at(p, q).* else 0;
+                W.at(p, q).* = if (p <= q) a.at(p, q).* else ops.zero(T);
             };
             if (c.l2pert) {
+                // `-sign(sqrt(small) W(p, p), W(q, p))`; complex: `-sqrt(small) W(p, p)`
                 const xsc = @sqrt(c.small);
                 for (2..n + 1) |p| {
-                    const t = xsc * W.at(p, p).*;
-                    for (1..p) |q| W.at(p, q).* = -std.math.copysign(t, W.at(q, p).*);
+                    const t = ops.mulReal(T, W.at(p, p).*, xsc);
+                    for (1..p) |q| W.at(p, q).* = ops.neg(T, if (complex) t else std.math.copysign(t, W.at(q, p).*));
                 }
             }
             const r = try c.svj(.upper, .compute, .none, n, n, w, n, n, c.u, c.ldu);
-            for (1..n + 1) |p| {
-                for (1..n + 1) |i| u.at(i, p).* = W.at(i, p).*;
-                try blas.scal(c.io, F, n, c.sva[p - 1], W.col(p).ptr, 1);
-            }
+            for (1..n + 1) |p| for (1..n + 1) |i| {
+                u.at(i, p).* = W.at(i, p).*;
+            };
+            try c.scaleCols(W, n, n);
             try solveUpper(c, a, .n, n, w, n);
             for (1..n + 1) |p| for (1..n + 1) |j| {
                 v.at(c.jpvt[p - 1] + 1, j).* = W.at(p, j).*;
@@ -404,7 +418,7 @@ pub fn Context(comptime F: type) type {
             return r;
         }
 
-        /// `JRACC` true: a QR of `Rᵀ`, `gesvj` on its `R` with the rotations
+        /// `JRACC` true: a QR of `Rᴴ`, `gesvj` on its `R` with the rotations
         /// accumulated in `V`, then the `Q`s back.
         fn accumulated(c: Self) Error!Svj(F) {
             const al = c.allocator;
@@ -414,31 +428,36 @@ pub fn Context(comptime F: type) type {
             const n = c.n;
             const nr = c.nr;
             const xsc = @sqrt(c.small / c.epsln);
-            for (1..nr + 1) |p| rowToCol(a, v, p, p, n - p + 1);
-            if (c.l2pert) perturbCols(v, n, nr, xsc, true) else zeroTri(v, true, nr - 1, 1, 2);
-            const buf = try al.alloc(F, n * nr + 2 * n);
+            for (1..nr + 1) |p| {
+                h.rowToCol(a, v, p, p, n - p + 1);
+                h.conjCol(v, p, p, n - p + 1);
+            }
+            if (c.l2pert) h.perturbCols(v, n, nr, xsc, true) else h.zeroTri(v, true, nr - 1, 1, 2);
+            const buf = try al.alloc(T, n * nr + 2 * n);
             defer al.free(buf);
             const w2 = buf[0 .. n * nr];
             const tau2 = buf[n * nr ..][0..n];
             const tmp = buf[n * nr + n ..][0..n];
-            qr.geqrf(al, c.io, F, n, nr, c.v, c.ldv, tau2) catch |e| return ops.narrow(Error, e);
+            qr.geqrf(al, c.io, T, n, nr, c.v, c.ldv, tau2) catch |e| return ops.narrow(Error, e);
             const W2 = mat(w2, n);
             for (1..nr + 1) |q| for (q..n + 1) |p| {
                 W2.at(p, q).* = v.at(p, q).*;
             };
-            for (1..nr + 1) |p| for (p..nr + 1) |q| {
-                u.at(q, p).* = v.at(p, q).*;
-            };
+            for (1..nr + 1) |p| {
+                h.rowToCol(v, u, p, p, nr - p + 1);
+                h.conjCol(u, p, p, nr - p + 1);
+            }
             if (c.l2pert) {
                 for (2..nr + 1) |q| for (1..q) |p| {
-                    const t = xsc * @min(@abs(u.at(p, p).*), @abs(u.at(q, q).*));
-                    u.at(p, q).* = -std.math.copysign(t, u.at(q, p).*);
+                    const t = xsc * @min(ops.abs(T, u.at(p, p).*), ops.abs(T, u.at(q, q).*));
+                    u.at(p, q).* = ops.neg(T, h.signed(t, u.at(q, p).*));
                 };
-            } else zeroTri(u, true, nr - 1, 1, 2);
-            const r = try c.svj(.general, .compute, .compute, nr, nr, c.u, c.ldu, n, c.v, c.ldv);
+            } else h.zeroTri(u, true, nr - 1, 1, 2);
+            // `zgejsv.f` calls it on the lower triangle, `dgejsv.f` on the general matrix
+            const r = try c.svj(if (complex) .lower else .general, .compute, .compute, nr, nr, c.u, c.ldu, n, c.v, c.ldv);
             c.padV();
             try c.ormqrLeft(.n, n, n, nr, w2, n, tau2, c.v, c.ldv);
-            permuteRows(v, n, n, c.jpvt, tmp);
+            h.permuteRows(v, n, n, c.jpvt, tmp);
             try c.renormalize(v, n, n);
             c.padU(nr);
             try c.finishU();
@@ -446,27 +465,11 @@ pub fn Context(comptime F: type) type {
             return r;
         }
 
-        /// `X(q, p) := sign(xsc min(|X(p, p)|, |X(q, q)|), X(q, p))` above the
-        /// diagonal where it is that small.
-        fn perturbUpper(x: View, nr: usize, xsc: F) void {
-            for (2..nr + 1) |p| for (1..p) |q| {
-                const t = xsc * @min(@abs(x.at(p, p).*), @abs(x.at(q, q).*));
-                if (@abs(x.at(q, p).*) <= t) x.at(q, p).* = std.math.copysign(t, x.at(q, p).*);
-            };
-        }
-
-        /// `DLACPY('A', rows, cols, X, Y)`.
-        fn copyAll(x: View, y: View, rows: usize, cols: usize) void {
-            for (1..cols + 1) |j| for (1..rows + 1) |i| {
-                y.at(i, j).* = x.at(i, j).*;
-            };
-        }
-
-        /// `DTRSM('L', 'U', op, 'N', k, k, 1, T, B)`: `B := op(T)⁻¹ B`.
-        fn solveUpper(c: Self, t: View, op: blas.Op, k: usize, b: []F, ldb: usize) Error!void {
-            const tm: ops.Mat(F) = .{ .ptr = t.a.ptr, .rows = k, .cols = k, .ld = t.ld };
-            const bm: ops.Mat(F) = .{ .ptr = b.ptr, .rows = k, .cols = k, .ld = ldb };
-            try blas.tri(c.allocator, c.io, F, true, true, op, false, 1, tm, bm);
+        /// `?TRSM('L', 'U', op, 'N', k, k, 1, T, B)`: `B := op(T)⁻¹ B`.
+        fn solveUpper(c: Self, t: View, op: blas.Op, k: usize, b: []T, ldb: usize) Error!void {
+            const tm: ops.Mat(T) = .{ .ptr = t.a.ptr, .rows = k, .cols = k, .ld = t.ld };
+            const bm: ops.Mat(T) = .{ .ptr = b.ptr, .rows = k, .cols = k, .ld = ldb };
+            try blas.tri(c.allocator, c.io, T, true, true, op, false, ops.one(T), tm, bm);
         }
     };
 }

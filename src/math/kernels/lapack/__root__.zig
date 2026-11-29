@@ -382,7 +382,7 @@ pub const RotationJob = one_sided.RotationJob;
 pub const Jacobi = one_sided.Jacobi;
 pub const GesvjError = one_sided.GesvjError;
 pub const gesvj = one_sided.gesvj;
-/// `gejsv`: the preconditioned Jacobi SVD, real.
+/// `gejsv`: the preconditioned Jacobi SVD, real and complex.
 pub const Accuracy = preconditioned.Accuracy;
 pub const LeftVectors = preconditioned.LeftVectors;
 pub const RightVectors = preconditioned.RightVectors;

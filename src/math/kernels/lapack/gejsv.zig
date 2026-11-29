@@ -2,10 +2,12 @@
 //! Reference-LAPACK 3.12.0 (`lapack-netlib/SRC/dgejsv.f`, OpenBLAS
 //! v0.3.34-794-gdbf2c24c9; modified BSD), over `geqp3`, `gesvj` and the
 //! QR and LQ routines (#1026): this file's scaling, pivoting, rank and
-//! values-only path; `gejsv_vectors.zig`'s singular vectors. Real.
+//! values-only path; `gejsv_vectors.zig`'s singular vectors. Complex as
+//! `zgejsv.f` (#1029).
 //! Indices are 0-based; the loops keep the reference's 1-based ones.
 
 const std = @import("std");
+const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const strided = @import("../blas/strided.zig");
 const interface = @import("interface.zig");
@@ -22,6 +24,8 @@ const jacobi_pair = @import("jacobi_pair.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
+const Float = types.Float;
+const isComplex = types.isComplex;
 const column = jacobi_pair.column;
 
 /// `JOBA`: how the rank is decided and what is estimated. `.c` keeps
@@ -45,12 +49,13 @@ pub const RightVectors = enum { compute, accumulate, workspace, none };
 /// `condr1`, `condr2` the triangular factors' (both vectors); `entra`,
 /// `entrat` the entropies of `A`'s and `Aᵀ`'s column norms (`transpose`);
 /// `rank` (`NR`) the columns kept, `numrank` `gesvj`'s, `warning` set where
-/// `A` was rank deficient below `safmin`.
+/// `A` was rank deficient below `safmin`, `transposed` where `JOBT` took
+/// `Aᴴ` (`zgejsv.f`'s `IWORK(4)`; `U` and `V` are swapped back either way).
 pub fn Preconditioned(comptime F: type) type {
-    return struct { scale_num: F, scale_den: F, sconda: F = -1, condr1: F = -1, condr2: F = -1, entra: F = 0, entrat: F = 0, rank: usize, numrank: usize, warning: bool = false };
+    return struct { scale_num: F, scale_den: F, sconda: F = -1, condr1: F = -1, condr2: F = -1, entra: F = 0, entrat: F = 0, rank: usize, numrank: usize, warning: bool = false, transposed: bool = false };
 }
 
-/// What `gejsv` returns: `n > m` (`TooManyColumns`); `.accumulate` without
+/// What `gejsv` returns: `n > m` (`TooManyColumns`); real `.accumulate` without
 /// `U` (`AccumulateNeedsU`); a column norm past overflow (`ColumnOverflow`,
 /// `INFO = -9`); a slice too short or a leading dimension too small; and
 /// the errors of the routines under it.
@@ -68,8 +73,10 @@ pub const Options = struct { kill: bool = false, transpose: bool = false, pertur
 /// and `gesvj` on the triangular factor; `sva` the singular values (scaled
 /// as the result says), `U` (`m x n`, or `m x m` for `.full`) and `V` (`n x
 /// n`). `A` is overwritten.
-pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, jobu: LeftVectors, jobv: RightVectors, options: Options, m: usize, n: usize, a: []F, lda: usize, sva: []F, u: []F, ldu: usize, v: []F, ldv: usize) GejsvError!Preconditioned(F) {
-    comptime ops.requireReal(F, "gejsv");
+pub fn gejsv(allocator: Allocator, io: Io, comptime T: type, joba: Accuracy, jobu: LeftVectors, jobv: RightVectors, options: Options, m: usize, n: usize, a: []T, lda: usize, sva: []Float(T), u: []T, ldu: usize, v: []T, ldv: usize) GejsvError!Preconditioned(Float(T)) {
+    comptime ops.requireFloat(T, "gejsv");
+    const F = Float(T);
+    const complex = comptime isComplex(T);
     var lsvec = jobu == .thin or jobu == .full;
     var jracc = jobv == .accumulate;
     var rsvec = jobv == .compute or jracc;
@@ -81,7 +88,8 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
     var l2kill = options.kill;
     var l2pert = options.perturb;
     if (n > m) return error.TooManyColumns;
-    if (jracc and !lsvec) return error.AccumulateNeedsU;
+    // `zgejsv.f` takes `JOBV = 'J'` without `U`; `dgejsv.f` does not
+    if (!complex and jracc and !lsvec) return error.AccumulateNeedsU;
     try util.holds(a.len, m, n, lda);
     if (sva.len < n) return error.SliceTooShort;
     var n1: usize = n;
@@ -113,7 +121,7 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
     for (1..n + 1) |p| {
         var aapp: F = 0;
         var aaqq: F = 1;
-        norm.lassq(F, strided.ConstStrided(F).of(A.col(p)[0..m]), &aapp, &aaqq);
+        norm.lassq(T, strided.ConstStrided(T).of(A.col(p)[0..m]), &aapp, &aaqq);
         if (aapp > big) return error.ColumnOverflow;
         aaqq = @sqrt(aaqq);
         const tbig = if (aaqq > 1) big / aaqq else big;
@@ -136,8 +144,8 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
         if (x != 0) aaqq = @min(aaqq, x);
     }
     if (aapp == 0) {
-        if (lsvec) auxiliary.laset(F, null, m, n1, 0, 1, u, ldu) catch unreachable;
-        if (rsvec) auxiliary.laset(F, null, n, n, 0, 1, v, ldv) catch unreachable;
+        if (lsvec) auxiliary.laset(T, null, m, n1, ops.zero(T), ops.one(T), u, ldu) catch unreachable;
+        if (rsvec) auxiliary.laset(T, null, n, n, ops.zero(T), ops.one(T), v, ldv) catch unreachable;
         var out: Preconditioned(F) = .{ .scale_num = 1, .scale_den = 1, .rank = 0, .numrank = 0 };
         if (errest) out.sconda = 1;
         if (lsvec and rsvec) {
@@ -155,18 +163,18 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
 
     if (n == 1) {
         if (lsvec) {
-            auxiliary.lascl(F, false, sva[0], scalem, column(F, a[0..m]));
+            auxiliary.lascl(T, false, sva[0], scalem, column(T, a[0..m]));
             for (0..m) |i| u[i] = a[i];
             if (n1 != n) {
                 // `U`'s other columns: a QR of the one
-                const tau = try allocator.alloc(F, 1);
+                const tau = try allocator.alloc(T, 1);
                 defer allocator.free(tau);
-                qr.geqrf(allocator, io, F, m, n, u, ldu, tau) catch |e| return ops.narrow(ops.Error, e);
-                qr.orgqr(allocator, io, F, m, n1, 1, u, ldu, tau) catch |e| return ops.narrow(ops.Error, e);
+                qr.geqrf(allocator, io, T, m, n, u, ldu, tau) catch |e| return ops.narrow(ops.Error, e);
+                qr.orgqr(allocator, io, T, m, n1, 1, u, ldu, tau) catch |e| return ops.narrow(ops.Error, e);
                 for (0..m) |i| u[i] = a[i];
             }
         }
-        if (rsvec) v[0] = 1;
+        if (rsvec) v[0] = ops.one(T);
         var tbig = big;
         if (scalem == 0) scalem = 1;
         if (scalem < 1) tbig = big * scalem;
@@ -188,12 +196,13 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
     }
 
     // row norms for the pivoting and the transposition test
-    const work = try allocator.alloc(F, 2 * m + 2 * n);
+    const tau = try allocator.alloc(T, n);
+    defer allocator.free(tau);
+    const work = try allocator.alloc(F, 2 * m);
     defer allocator.free(work);
-    const tau = work[0..n];
     // `WORK(N + 1 ..)`: `Aᵀ`'s column norms; `WORK(M + N + 1 ..)` the rows' sizes
-    const rownorm = work[n..][0..m];
-    const rowsize = work[n + m ..][0..m];
+    const rownorm = work[0..m];
+    const rowsize = work[m..][0..m];
     var transp = false;
     l2tran = l2tran and m == n;
     var aatmax: F = -1;
@@ -203,7 +212,7 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
             for (1..m + 1) |p| {
                 var xsc: F = 0;
                 var t: F = 1;
-                norm.lassq(F, strided.ConstStrided(F).init(a[p - 1 ..], n, @intCast(lda)) catch unreachable, &xsc, &t);
+                norm.lassq(T, strided.ConstStrided(T).init(a[p - 1 ..], n, @intCast(lda)) catch unreachable, &xsc, &t);
                 rowsize[p - 1] = xsc * scalem;
                 rownorm[p - 1] = xsc * (scalem * @sqrt(t));
                 aatmax = @max(aatmax, rownorm[p - 1]);
@@ -211,8 +220,8 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
             }
         } else {
             for (1..m + 1) |p| {
-                const j = blas.iamax(F, n, a[p - 1 ..].ptr, lda);
-                rowsize[p - 1] = scalem * @abs(A.at(p, j + 1).*);
+                const j = blas.iamax(T, n, a[p - 1 ..].ptr, lda);
+                rowsize[p - 1] = scalem * ops.abs(T, A.at(p, j + 1).*);
                 aatmax = @max(aatmax, rowsize[p - 1]);
                 aatmin = @min(aatmin, rowsize[p - 1]);
             }
@@ -238,7 +247,16 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
         entrat = -entrat / @log(mf);
         transp = entrat < entra;
         if (transp) {
-            for (1..n) |p| for (p + 1..n + 1) |q| std.mem.swap(F, A.at(q, p), A.at(p, q));
+            // `Aᴴ` for a complex `A`, its diagonal conjugated too
+            for (1..n) |p| {
+                if (complex) A.at(p, p).* = ops.conj(T, A.at(p, p).*);
+                for (p + 1..n + 1) |q| {
+                    const aqp = ops.conj(T, A.at(q, p).*);
+                    A.at(q, p).* = ops.conj(T, A.at(p, q).*);
+                    A.at(p, q).* = aqp;
+                }
+            }
+            if (complex) A.at(n, n).* = ops.conj(T, A.at(n, n).*);
             for (0..n) |p| {
                 rowsize[p] = sva[p];
                 sva[p] = rownorm[p];
@@ -257,7 +275,7 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
     auxiliary.lascl(F, false, aapp, temp1, column(F, sva[0..n]));
     aaqq = if (aaqq > aapp * sfmin) (aaqq / aapp) * temp1 else (aaqq * temp1) / aapp;
     temp1 *= scalem;
-    auxiliary.lascl(F, false, aapp, temp1, .{ .ptr = a.ptr, .rows = m, .cols = n, .ld = lda });
+    auxiliary.lascl(T, false, aapp, temp1, .{ .ptr = a.ptr, .rows = m, .cols = n, .ld = lda });
     var uscal1 = temp1;
     var uscal2 = aapp;
     var xsc: F = undefined;
@@ -268,7 +286,7 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
         if (aaqq < @sqrt(sfmin) and lsvec and rsvec) jracc = true;
     }
     if (aaqq < xsc) for (1..n + 1) |p| if (sva[p - 1] < xsc) {
-        @memset(A.col(p)[0..m], 0);
+        @memset(A.col(p)[0..m], ops.zero(T));
         sva[p - 1] = 0;
     };
 
@@ -283,30 +301,30 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
             rowp[p - 1] = q;
             if (p != q) std.mem.swap(F, &rowsize[p - 1], &rowsize[q - 1]);
         }
-        laswp(F, n, a, lda, rowp[0 .. m - 1], true);
+        laswp(T, n, a, lda, rowp[0 .. m - 1], true);
     }
     @memset(jpvt, 0);
-    qr_pivot.geqp3(allocator, io, F, m, n, a, lda, jpvt, tau) catch |e| return ops.narrow(ops.Error, e);
+    qr_pivot.geqp3(allocator, io, T, m, n, a, lda, jpvt, tau) catch |e| return ops.narrow(ops.Error, e);
 
     // the numerical rank
     var nr: usize = 1;
     if (l2aber) {
         const t = @sqrt(nf) * epsln;
         for (2..n + 1) |p| {
-            if (!(@abs(A.at(p, p).*) >= t * @abs(A.at(1, 1).*))) break;
+            if (!(ops.abs(T, A.at(p, p).*) >= t * ops.abs(T, A.at(1, 1).*))) break;
             nr += 1;
         }
     } else if (l2rank) {
         const t = @sqrt(sfmin);
         for (2..n + 1) |p| {
-            const app = @abs(A.at(p, p).*);
-            if (app < epsln * @abs(A.at(p - 1, p - 1).*) or app < small or (l2kill and app < t)) break;
+            const app = ops.abs(T, A.at(p, p).*);
+            if (app < epsln * ops.abs(T, A.at(p - 1, p - 1).*) or app < small or (l2kill and app < t)) break;
             nr += 1;
         }
     } else {
         const t = @sqrt(sfmin);
         for (2..n + 1) |p| {
-            const app = @abs(A.at(p, p).*);
+            const app = ops.abs(T, A.at(p, p).*);
             if (app < small or (l2kill and app < t)) break;
             nr += 1;
         }
@@ -314,7 +332,7 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
     var almort = false;
     if (nr == n) {
         var maxprj: F = 1;
-        for (2..n + 1) |p| maxprj = @min(maxprj, @abs(A.at(p, p).*) / sva[jpvt[p - 1]]);
+        for (2..n + 1) |p| maxprj = @min(maxprj, ops.abs(T, A.at(p, p).*) / sva[jpvt[p - 1]]);
         if (maxprj * maxprj >= 1 - nf * epsln) almort = true;
     }
 
@@ -323,21 +341,22 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
         out.sconda = -1;
         if (n == nr) {
             // `R`'s columns scaled by `A`'s norms, its condition by `pocon`
-            const r = try allocator.alloc(F, n * n);
+            const r = try allocator.alloc(T, n * n);
             defer allocator.free(r);
             for (0..n) |j| for (0..n) |i| {
-                r[i + j * n] = if (i <= j) A.at(i + 1, j + 1).* else 0;
+                r[i + j * n] = if (i <= j) A.at(i + 1, j + 1).* else ops.zero(T);
             };
             for (1..n + 1) |p| {
                 const s = 1 / sva[jpvt[p - 1]];
-                for (r[(p - 1) * n ..][0..p]) |*x| x.* *= s;
+                for (r[(p - 1) * n ..][0..p]) |*x| x.* = ops.mulReal(T, x.*, s);
             }
-            const rcond = condition.pocon(allocator, io, F, .u, n, r, n, 1) catch |e| return ops.narrow(ops.Error, e);
-            out.sconda = 1 / @sqrt(rcond);
+            const rcond = condition.pocon(allocator, io, T, .u, n, r, n, 1) catch |e| return ops.narrow(ops.Error, e);
+            // `zgejsv.f` leaves `-1` for a zero estimate
+            out.sconda = if (complex and rcond == 0) -1 else 1 / @sqrt(rcond);
         }
     }
-    l2pert = l2pert and @abs(A.at(1, 1).* / A.at(nr, nr).*) > @sqrt(big1);
-    const ctx: vectors.Context(F) = .{
+    l2pert = l2pert and ops.abs(T, ops.div(T, A.at(1, 1).*, A.at(nr, nr).*)) > @sqrt(big1);
+    const ctx: vectors.Context(T) = .{
         .allocator = allocator,
         .io = io,
         .m = m,
@@ -366,8 +385,13 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
         const r = try ctx.valuesOnly();
         scale = r.scale;
         out.numrank = r.rank;
-    } else if (rsvec and !lsvec) {
+    } else if (rsvec and !lsvec and (!jracc or !complex or nr != n)) {
         const r = try ctx.rightOnly();
+        scale = r.scale;
+        out.numrank = r.rank;
+    } else if (complex and jracc and !lsvec) {
+        // `zgejsv.f`'s `JOBV = 'J'` without `U`, full rank: `gesvj` on `R`
+        const r = try ctx.accumulatedRight();
         scale = r.scale;
         out.numrank = r.rank;
     } else if (lsvec and !rsvec) {
@@ -389,6 +413,7 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime F: type, joba: Accuracy, job
     if (nr < n) @memset(sva[nr..n], 0);
     out.scale_num = uscal2 * scale;
     out.scale_den = uscal1;
+    out.transposed = transp;
     return out;
 }
 
