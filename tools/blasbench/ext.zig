@@ -49,6 +49,7 @@ const Potrf = el.Potrf;
 const Potri = el.Potri;
 const Syevd = el.Syevd;
 const SyevdN = el.SyevdN;
+const Sytrd = el.Sytrd;
 const Sytrf = el.Sytrf;
 const Tgsyl = el.Tgsyl;
 const Trtri = el.Trtri;
@@ -143,7 +144,7 @@ pub const ext_l3 = .{ Gemm3, Symm, Syrk, Trmm, Trsm };
 /// rstd's LAPACK. An entry gates rstd's call on `@hasDecl`, so it races
 /// once the routine lands; `Geqrf` races the libraries alone until its rstd
 /// call is added (issue #120).
-pub const lapack_ops = .{ Potrf, Getrf, Getrs, Gesv, Trtri, Potri, Lauum, Gesvd, Gesdd, Geqrf, Gehrd, Geev, GeevN, Gees, Hseqr, Syevd, SyevdN, Sytrf, Gbtrf, Tgsyl };
+pub const lapack_ops = .{ Potrf, Getrf, Getrs, Gesv, Trtri, Potri, Lauum, Gesvd, Gesdd, Geqrf, Gehrd, Geev, GeevN, Gees, Hseqr, Syevd, SyevdN, Sytrd, Sytrf, Gbtrf, Tgsyl };
 
 pub fn libLapack(io: Io, gpa: std.mem.Allocator) !void {
     sectionMark("lapack");
