@@ -201,26 +201,38 @@ pub fn divideAndConquer(al: Allocator, io: Io, comptime F: type, diag: []F, subd
     if (vm) |x| x.fill(0);
     try svdOfM(al, io, F, um, vm, diag, col0, perm);
     @memset(col0, 0);
-    {
+    // The deflation rotations, on the rows of `Um` and `Vm` in faer; a full
+    // `U` and `V` take them on their columns instead (`U (G Um) = (U G) Um`,
+    // the reverse order), so `Um` and `Vm` keep their deflated columns as
+    // unit vectors for `sparseProduct`.
+    const full_u = u == .full;
+    if (full_u) {
+        const ul = u.full;
+        zeroOffBlocks(F, ul, k + 1, &.{ .{ k + 1, n }, .{ 1, k + 1 } });
+        for (0..jacobi_0i) |t| jacobi_coeff[t].right(n + 1, ul.col(jacobi_idx[t]), ul.col(0));
+        for (0..jacobi_ij) |t| {
+            const ii = jacobi_idx[jacobi_0i + t];
+            jacobi_coeff[jacobi_0i + t].right(n + 1, ul.col(perm[ii]), ul.col(perm[ii - 1]));
+        }
+    } else {
         var t = jacobi_ij;
         while (t > 0) {
             t -= 1;
-            const rot = jacobi_coeff[jacobi_0i + t];
             const ii = jacobi_idx[jacobi_0i + t];
-            const ai = perm[ii - 1];
-            const aj = perm[ii];
-            rot.left(n, um.ptr + aj, um.ld, um.ptr + ai, um.ld);
-            if (vm) |x| rot.left(n, x.ptr + aj, x.ld, x.ptr + ai, x.ld);
+            jacobi_coeff[jacobi_0i + t].left(n, um.ptr + perm[ii], um.ld, um.ptr + perm[ii - 1], um.ld);
         }
         t = jacobi_0i;
         while (t > 0) {
             t -= 1;
-            const rot = jacobi_coeff[t];
-            const ii = jacobi_idx[t];
-            rot.left(n, um.ptr + ii, um.ld, um.ptr, um.ld);
+            jacobi_coeff[t].left(n, um.ptr + jacobi_idx[t], um.ld, um.ptr, um.ld);
         }
     }
-    if (v) |vl| try updateV(al, io, F, vl, vm.?, k, rem);
+    if (v) |vl| zeroOffBlocks(F, vl, k, &.{ .{ k + 1, n }, .{ 1, n }, .{ 0, k + 1 } });
+    if (v) |vl| for (0..jacobi_ij) |t| {
+        const ii = jacobi_idx[jacobi_0i + t];
+        jacobi_coeff[jacobi_0i + t].right(n, vl.col(perm[ii]), vl.col(perm[ii - 1]));
+    };
+    if (v) |vl| try updateV(al, io, F, vl, vm.?, k);
     switch (u) {
         .two_rows_storage => {},
         .two_rows => |ul| {
@@ -229,34 +241,117 @@ pub fn divideAndConquer(al: Allocator, io: Io, comptime F: type, diag: []F, subd
             try blas_calls.gemm(al, io, F, .n, .n, 1, ul, um, 0, cu);
             ul.copyFrom(cu);
         },
-        .full => |ul| try updateU(al, io, F, ul, um, k, rem),
+        .full => |ul| try updateU(al, io, F, ul, um, k),
     }
     for (diag) |*x| x.* *= max;
 }
 
-/// `update_v`: `V := V Vm`, by its blocks.
-fn updateV(al: Allocator, io: Io, comptime F: type, v: Mat(F), vm: Mat(F), k: usize, rem: usize) ops.Error!void {
+/// `update_v`: `V := V Vm`, the children's rows `0..k` and `k + 1..` apart.
+fn updateV(al: Allocator, io: Io, comptime F: type, v: Mat(F), vm: Mat(F), k: usize) ops.Error!void {
     const n = v.rows;
     const cv = try ops.alloc(F, al, n, n);
     defer ops.free(F, al, cv);
-    try blas_calls.gemm(al, io, F, .n, .n, 1, v.sub(0, 1, k, k), vm.sub(1, 0, k, n), 0, cv.sub(0, 0, k, n));
-    try blas_calls.gemm(al, io, F, .n, .n, 1, v.sub(k + 1, k + 1, rem, rem), vm.sub(k + 1, 0, rem, n), 0, cv.sub(k + 1, 0, rem, n));
-    try blas_calls.gemm(al, io, F, .n, .n, 1, v.sub(k, 0, 1, 1), vm.sub(0, 0, 1, n), 0, cv.sub(k, 0, 1, n));
+    try sparseProduct(al, io, F, v, vm, k + 1, cv);
     v.copyFrom(cv);
 }
 
-/// `update_u`: `U := U Um`, by its blocks.
-fn updateU(al: Allocator, io: Io, comptime F: type, u: Mat(F), um: Mat(F), k: usize, rem: usize) ops.Error!void {
+/// `update_u`: `U := U Um`, the children's rows `0..k` and `k + 1..` apart.
+fn updateU(al: Allocator, io: Io, comptime F: type, u: Mat(F), um: Mat(F), k: usize) ops.Error!void {
     const n = u.rows - 1;
     const cu = try ops.alloc(F, al, n + 1, n + 1);
     defer ops.free(F, al, cu);
-    const c1 = cu.sub(0, 0, k + 1, n + 1);
-    const c2 = cu.sub(k + 1, 0, rem + 1, n + 1);
-    try blas_calls.gemm(al, io, F, .n, .n, 1, u.sub(0, 0, k + 1, k + 1), um.sub(0, 0, k + 1, n + 1), 0, c1);
-    try blas_calls.gemm(al, io, F, .n, .n, 1, u.sub(0, n, k + 1, 1), um.sub(n, 0, 1, n + 1), 1, c1);
-    try blas_calls.gemm(al, io, F, .n, .n, 1, u.sub(k + 1, k + 1, rem + 1, rem + 1), um.sub(k + 1, 0, rem + 1, n + 1), 0, c2);
-    try blas_calls.gemm(al, io, F, .n, .n, 1, u.sub(k + 1, 0, rem + 1, 1), um.sub(0, 0, 1, n + 1), 1, c2);
+    try sparseProduct(al, io, F, u, um, k + 1, cu);
     u.copyFrom(cu);
+}
+
+/// Zeroes what lies outside the children's blocks of `x` (`U` or `V`),
+/// which faer's updates never read, so the rotations and `sparseProduct`
+/// see only the blocks: rows before `top` lose the columns `cols[0]`, `V`'s
+/// row `top` `cols[1]`, the rest `cols[cols.len - 1]` (each `[from, to)`);
+/// `V`'s rows before `top` lose column 0 too.
+fn zeroOffBlocks(comptime F: type, x: Mat(F), top: usize, cols: []const [2]usize) void {
+    const three = cols.len == 3;
+    for (0..x.cols) |j| {
+        const col = x.col(j);
+        for (0..x.rows) |i| {
+            const r = if (i < top) cols[0] else if (three and i == top) cols[1] else cols[cols.len - 1];
+            const off = (j >= r[0] and j < r[1]) or (three and i < top and j == 0);
+            if (off) col[i] = 0;
+        }
+    }
+}
+
+/// `c := a b`, past `b`'s exact zeros, as `dlasd3.f` multiplies only the
+/// undeflated block (issue #1064): a unit column of `b` (a deflated vector)
+/// copies a column of `a`; the others take one `gemm` for each of `a`'s row
+/// blocks `0..split` and `split..`, over the rows of `b` they use and, of
+/// those, the columns of `a` nonzero in that block.
+fn sparseProduct(al: Allocator, io: Io, comptime F: type, a: Mat(F), b: Mat(F), split: usize, c: Mat(F)) ops.Error!void {
+    const inner = b.rows;
+    const idx = try al.alloc(usize, b.cols + 2 * inner);
+    defer al.free(idx);
+    const dense_buf = idx[0..b.cols];
+    const used_buf = idx[b.cols..][0..inner];
+    const kept_buf = idx[b.cols + inner ..][0..inner];
+    var nd: usize = 0;
+    for (0..b.cols) |j| {
+        const bj = b.col(j)[0..inner];
+        var nnz: usize = 0;
+        var row: usize = 0;
+        for (bj, 0..) |x, i| if (x != 0) {
+            nnz += 1;
+            row = i;
+        };
+        if (nnz == 1 and bj[row] == 1) {
+            @memcpy(c.col(j)[0..a.rows], a.col(row)[0..a.rows]);
+        } else if (nnz == 0) {
+            @memset(c.col(j)[0..a.rows], 0);
+        } else {
+            dense_buf[nd] = j;
+            nd += 1;
+        }
+    }
+    if (nd == 0) return;
+    const dense = dense_buf[0..nd];
+    var nu: usize = 0;
+    for (0..inner) |i| for (dense) |j| {
+        if (b.get(i, j) != 0) {
+            used_buf[nu] = i;
+            nu += 1;
+            break;
+        }
+    };
+    const used = used_buf[0..nu];
+    for ([_][2]usize{ .{ 0, split }, .{ split, a.rows } }) |blk| {
+        const lo = blk[0];
+        const rows = blk[1] - lo;
+        if (rows == 0) continue;
+        var nk: usize = 0;
+        for (used) |i| for (a.col(i)[lo..blk[1]]) |x| {
+            if (x != 0) {
+                kept_buf[nk] = i;
+                nk += 1;
+                break;
+            }
+        };
+        const kept = kept_buf[0..nk];
+        if (nk == 0) {
+            for (dense) |j| @memset(c.col(j)[lo..blk[1]], 0);
+            continue;
+        }
+        const ga = try ops.alloc(F, al, rows, nk);
+        defer ops.free(F, al, ga);
+        const gb = try ops.alloc(F, al, nk, nd);
+        defer ops.free(F, al, gb);
+        const gc = try ops.alloc(F, al, rows, nd);
+        defer ops.free(F, al, gc);
+        for (kept, 0..) |i, q| {
+            @memcpy(ga.col(q)[0..rows], a.col(i)[lo..blk[1]]);
+            for (dense, 0..) |j, r| gb.at(q, r).* = b.get(i, j);
+        }
+        try blas_calls.gemm(al, io, F, .n, .n, 1, ga, gb, 0, gc);
+        for (dense, 0..) |j, r| @memcpy(c.col(j)[lo..blk[1]], gc.col(r)[0..rows]);
+    }
 }
 
 /// `compute_svd_of_m`: the SVD of the deflated `M` (`col0` in its first
