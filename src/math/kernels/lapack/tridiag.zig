@@ -91,6 +91,7 @@ fn fused(al: Allocator, io: Io, comptime T: type, a: Mat(T), y: [*]T, z: [*]T, w
     if (m <= comptime threading.serialFloor(.symv, T)) return columns(T, a, y, z, 0, w, u, x, f, 0, m);
     const p = threading.planWith(&blas.config, threading.rule(.symv, T, blas.coreType()), m, m, .falling, 1);
     if (p.chunks.count <= 1) return columns(T, a, y, z, 0, w, u, x, f, 0, m);
+    if (p.workers <= 1) return inTurn(al, io, T, &p, a, y, z, w, u, x, f);
     const Ctx = struct {
         a: Mat(T),
         y: [*]T,
@@ -114,6 +115,23 @@ fn fused(al: Allocator, io: Io, comptime T: type, a: Mat(T), y: [*]T, z: [*]T, w
     ctx.parts = &parts;
     try threading.forEach(io, &p, @as(*const Ctx, &ctx), Ctx.one);
     try parts.fold(io, z, 1);
+}
+
+/// `fused`'s chunks on one worker, in turn on one part, each folded into
+/// `z` as it ends: `Partials.fold`'s sums in its order, so the same bits
+/// (#880).
+fn inTurn(al: Allocator, io: Io, comptime T: type, p: *const threading.Plan, a: Mat(T), y: [*]T, z: [*]T, w: ?[*]const T, u: ?[*]const T, x: [*]const T, f: Float(T)) Error!void {
+    const m = a.rows;
+    const part = try al.alloc(T, m - p.chunks.get(0).start);
+    defer al.free(part);
+    for (0..p.chunks.count) |i| {
+        try threading.checkCancel(io);
+        const c = p.chunks.get(i);
+        const v = part[0 .. m - c.start];
+        @memset(v, ops.zero(T));
+        columns(T, a, y, v.ptr, c.start, w, u, x, f, c.start, c.end);
+        for (z[c.start..m], v) |*d, s| d.* = threading.Partials(T).add(d.*, s);
+    }
 }
 
 /// `fused`'s columns `j0..j1`, `z[i - lo]` taking row `i`'s part. Partial

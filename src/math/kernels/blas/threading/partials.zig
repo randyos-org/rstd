@@ -89,7 +89,8 @@ pub fn Partials(comptime T: type) type {
             }
         };
 
-        fn add(a: T, b: T) T {
+        /// `fold`'s sum of two entries, rounded to its type.
+        pub fn add(a: T, b: T) T {
             if (comptime types.isComplex(T)) {
                 const F = types.Float(T);
                 return .init(util.rounded(F, a.re + b.re), util.rounded(F, a.im + b.im));
