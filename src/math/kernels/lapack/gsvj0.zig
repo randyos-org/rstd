@@ -1,14 +1,17 @@
 //! `xGSVJ0`: the pivoted one-sided Jacobi sweeps of `gesvj`,
 //! Reference-LAPACK 3.12.0 (`lapack-netlib/SRC/dgsvj0.f`, OpenBLAS
-//! v0.3.34-794-gdbf2c24c9; modified BSD), over `jacobi_pair.zig` (#1024).
-//! Real. Indices are 0-based; the loops keep the reference's 1-based ones.
+//! v0.3.34-794-gdbf2c24c9; modified BSD), over `jacobi_pair.zig` (#1024);
+//! complex as `zgsvj0.f` (#1027). Indices are 0-based; the loops keep the reference's 1-based ones.
 
 const std = @import("std");
 const ops = @import("ops.zig");
 const blas = @import("blas_calls.zig");
 const jacobi = @import("jacobi_pair.zig");
+const types = @import("../blas/types.zig");
 
 const Io = std.Io;
+const Float = types.Float;
+const isComplex = types.isComplex;
 
 /// The block columns' width (`KBL`, at most 8), the rows skipped per
 /// pivot (`ROWSKIP`) and the look-ahead (`LKAHEAD`), as the reference.
@@ -27,7 +30,7 @@ pub const RotationJob = enum { none, compute, apply };
 /// under `tol` (`tol > eps`) or a sweep rotates nothing; then the columns
 /// sorted by `sva`, descending. Returns whether it converged (`INFO = 0`;
 /// else the reference's `NSWEEP - 1`). `work` holds `m`.
-pub fn gsvj0(comptime F: type, io: Io, jobv: RotationJob, m: usize, n: usize, a: []F, lda: usize, d: []F, sva: []F, mv: usize, v: []F, ldv: usize, eps: F, sfmin: F, tol: F, nsweep: usize, work: []F) ops.Error!bool {
+pub fn gsvj0(comptime T: type, io: Io, jobv: RotationJob, m: usize, n: usize, a: []T, lda: usize, d: []T, sva: []Float(T), mv: usize, v: []T, ldv: usize, eps: Float(T), sfmin: Float(T), tol: Float(T), nsweep: usize, work: []T) ops.Error!bool {
     std.debug.assert(n <= m and tol > eps and work.len >= m);
     if (n == 0) return true;
     const mvl: usize = switch (jobv) {
@@ -35,9 +38,11 @@ pub fn gsvj0(comptime F: type, io: Io, jobv: RotationJob, m: usize, n: usize, a:
         .compute => n,
         .apply => mv,
     };
-    const s = jacobi.Pair(F).init(io, m, a, lda, d, sva, if (jobv == .none) null else v, ldv, mvl, work, eps, sfmin, tol);
+    const s = jacobi.Pair(T).init(io, m, a, lda, d, sva, if (jobv == .none) null else v, ldv, mvl, work, eps, sfmin, tol);
     const kbl: usize = @min(kbl_max, n);
-    const out = try sweepAll(F, s, n, nsweep, .{ .swband = 0, .blskip = kbl * kbl + 1, .conv = @floatFromInt(n) });
+    // `zgsvj0.f`'s `BLSKIP` is `KBL**2`, `dgsvj0.f`'s one more
+    const blskip = if (comptime isComplex(T)) kbl * kbl else kbl * kbl + 1;
+    const out = try sweepAll(T, s, n, nsweep, .{ .swband = 0, .blskip = blskip, .conv = @floatFromInt(n) });
     try s.sortColumns(n);
     return out.converged;
 }
@@ -57,7 +62,9 @@ pub fn Outcome(comptime F: type) type {
 
 /// `dgsvj0.f`'s and `dgesvj.f`'s loop over the sweeps: the diagonal blocks
 /// with their look-ahead, then the off-diagonal ones, `kbl` wide.
-pub fn sweepAll(comptime F: type, s: jacobi.Pair(F), n: usize, nsweep: usize, set: Settings(F)) ops.Error!Outcome(F) {
+pub fn sweepAll(comptime T: type, s: jacobi.Pair(T), n: usize, nsweep: usize, set: Settings(Float(T))) ops.Error!Outcome(Float(T)) {
+    const F = Float(T);
+    const S = jacobi.Pair(T);
     const sva = s.sva;
     const tol = s.tol;
     const emptsw = (n / 2) * (n - 1 + n % 2);
@@ -88,8 +95,8 @@ pub fn sweepAll(comptime F: type, s: jacobi.Pair(F), n: usize, nsweep: usize, se
                             const aaqq = sva[q - 1];
                             if (aaqq > 0) {
                                 const cos = try s.cosine(p - 1, q - 1, aapp, aaqq, false);
-                                c.mxaapq = @max(c.mxaapq, @abs(cos.aapq));
-                                if (@abs(cos.aapq) > tol) {
+                                c.mxaapq = @max(c.mxaapq, S.mag(cos.aapq));
+                                if (S.mag(cos.aapq) > tol) {
                                     if (ir1 == 0) {
                                         c.notrot = 0;
                                         c.pskipped = 0;

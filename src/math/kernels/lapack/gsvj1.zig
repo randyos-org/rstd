@@ -1,15 +1,18 @@
 //! `xGSVJ1`: one-sided Jacobi sweeps over the off-diagonal block of a
 //! column split, for `gesvj`, Reference-LAPACK 3.12.0
 //! (`lapack-netlib/SRC/dgsvj1.f`, OpenBLAS v0.3.34-794-gdbf2c24c9;
-//! modified BSD), over `jacobi_pair.zig` (#1024). Real. Indices are
-//! 0-based; the loops keep the reference's 1-based ones.
+//! modified BSD), over `jacobi_pair.zig` (#1024); complex as `zgsvj1.f`
+//! (#1027). Indices are 0-based; the loops keep the reference's 1-based
+//! ones.
 
 const std = @import("std");
 const ops = @import("ops.zig");
 const jacobi = @import("jacobi_pair.zig");
 const sweeps0 = @import("gsvj0.zig");
+const types = @import("../blas/types.zig");
 
 const Io = std.Io;
+const Float = types.Float;
 const RotationJob = sweeps0.RotationJob;
 
 /// `ROWSKIP`'s bound, as `gsvj0`'s.
@@ -20,7 +23,8 @@ const rowskip_max = 5;
 /// assumed orthogonal among themselves, and the rest likewise), until the
 /// cosines across are under `tol` (`tol > eps`); then the columns sorted
 /// by `sva`, descending. Returns whether it converged. `work` holds `m`.
-pub fn gsvj1(comptime F: type, io: Io, jobv: RotationJob, m: usize, n: usize, n1: usize, a: []F, lda: usize, d: []F, sva: []F, mv: usize, v: []F, ldv: usize, eps: F, sfmin: F, tol: F, nsweep: usize, work: []F) ops.Error!bool {
+pub fn gsvj1(comptime T: type, io: Io, jobv: RotationJob, m: usize, n: usize, n1: usize, a: []T, lda: usize, d: []T, sva: []Float(T), mv: usize, v: []T, ldv: usize, eps: Float(T), sfmin: Float(T), tol: Float(T), nsweep: usize, work: []T) ops.Error!bool {
+    const F = Float(T);
     std.debug.assert(n <= m and n1 <= n and tol > eps and work.len >= m);
     if (n == 0) return true;
     const mvl: usize = switch (jobv) {
@@ -28,7 +32,7 @@ pub fn gsvj1(comptime F: type, io: Io, jobv: RotationJob, m: usize, n: usize, n1
         .compute => n,
         .apply => mv,
     };
-    const s = jacobi.Pair(F).init(io, m, a, lda, d, sva, if (jobv == .none) null else v, ldv, mvl, work, eps, sfmin, tol);
+    const s = jacobi.Pair(T).init(io, m, a, lda, d, sva, if (jobv == .none) null else v, ldv, mvl, work, eps, sfmin, tol);
     const emptsw = n1 * (n - n1);
     const kbl: usize = @min(sweeps0.kbl_max, n);
     const nblr = (n1 + kbl - 1) / kbl;
