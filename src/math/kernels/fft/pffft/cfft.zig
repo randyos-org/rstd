@@ -21,13 +21,14 @@ pub fn For(comptime T: type, comptime lanes: comptime_int) type {
         const lit = simd.lit;
         const m_sqrt1_2 = simd.m_sqrt1_2;
 
-        noinline fn passf2(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const T, fsign: T) void {
-            var cc = cc_;
-            var ch = ch_;
+        noinline fn passf2(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const T, fsign: T, r: Range) void {
+            var cc = cc_ + r.k0 * 2 * ido;
+            var ch = ch_ + r.k0 * ido;
             const l1ido = l1 * ido;
-            var k: usize = 0;
+            var k: usize = r.k0 * ido;
+            const k_end = r.k1 * ido;
             if (ido <= 2) {
-                while (k < l1ido) : ({
+                while (k < k_end) : ({
                     k += ido;
                     ch += ido;
                     cc += 2 * ido;
@@ -38,13 +39,13 @@ pub fn For(comptime T: type, comptime lanes: comptime_int) type {
                     ch[l1ido + 1] = cc[1] - cc[ido + 1];
                 }
             } else {
-                while (k < l1ido) : ({
+                while (k < k_end) : ({
                     k += ido;
                     ch += ido;
                     cc += 2 * ido;
                 }) {
-                    var i: usize = 0;
-                    while (i < ido - 1) : (i += 2) {
+                    var i: usize = r.i0;
+                    while (i < r.i1) : (i += 2) {
                         var tr2 = cc[i + 0] - cc[i + ido + 0];
                         var ti2 = cc[i + 1] - cc[i + ido + 1];
                         const wr = ld(wa1[i]);
@@ -59,21 +60,22 @@ pub fn For(comptime T: type, comptime lanes: comptime_int) type {
             }
         }
 
-        noinline fn passf3(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const T, wa2: [*]const T, fsign: T) void {
-            var cc = cc_;
-            var ch = ch_;
+        noinline fn passf3(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const T, wa2: [*]const T, fsign: T, r: Range) void {
+            var cc = cc_ + r.k0 * 3 * ido;
+            var ch = ch_ + r.k0 * ido;
             const taur: T = -0.5; // cos(2 pi / 3)
             const taui: T = lit(0.86602540378443864676) * fsign; // sin(2 pi / 3)
             const l1ido = l1 * ido;
             std.debug.assert(ido > 2);
-            var k: usize = 0;
-            while (k < l1ido) : ({
+            var k: usize = r.k0 * ido;
+            const k_end = r.k1 * ido;
+            while (k < k_end) : ({
                 k += ido;
                 cc += 3 * ido;
                 ch += ido;
             }) {
-                var i: usize = 0;
-                while (i < ido - 1) : (i += 2) {
+                var i: usize = r.i0;
+                while (i < r.i1) : (i += 2) {
                     const tr2 = cc[i + ido] + cc[i + 2 * ido];
                     const cr2 = smadd(taur, tr2, cc[i]);
                     ch[i] = cc[i] + tr2;
@@ -100,13 +102,14 @@ pub fn For(comptime T: type, comptime lanes: comptime_int) type {
             }
         }
 
-        noinline fn passf4(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const T, wa2: [*]const T, wa3: [*]const T, fsign: T) void {
-            var cc = cc_;
-            var ch = ch_;
+        noinline fn passf4(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const T, wa2: [*]const T, wa3: [*]const T, fsign: T, r: Range) void {
+            var cc = cc_ + r.k0 * 4 * ido;
+            var ch = ch_ + r.k0 * ido;
             const l1ido = l1 * ido;
-            var k: usize = 0;
+            var k: usize = r.k0 * ido;
+            const k_end = r.k1 * ido;
             if (ido == 2) {
-                while (k < l1ido) : ({
+                while (k < k_end) : ({
                     k += ido;
                     ch += ido;
                     cc += 4 * ido;
@@ -130,13 +133,13 @@ pub fn For(comptime T: type, comptime lanes: comptime_int) type {
                     ch[3 * l1ido + 1] = ti1 - ti4;
                 }
             } else {
-                while (k < l1ido) : ({
+                while (k < k_end) : ({
                     k += ido;
                     ch += ido;
                     cc += 4 * ido;
                 }) {
-                    var i: usize = 0;
-                    while (i < ido - 1) : (i += 2) {
+                    var i: usize = r.i0;
+                    while (i < r.i1) : (i += 2) {
                         const tr1 = cc[i + 0] - cc[i + 2 * ido + 0];
                         const tr2 = cc[i + 0] + cc[i + 2 * ido + 0];
                         const ti1 = cc[i + 1] - cc[i + 2 * ido + 1];
@@ -177,9 +180,9 @@ pub fn For(comptime T: type, comptime lanes: comptime_int) type {
             }
         }
 
-        noinline fn passf5(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const T, wa2: [*]const T, wa3: [*]const T, wa4: [*]const T, fsign: T) void {
-            var cc = cc_;
-            var ch = ch_;
+        noinline fn passf5(ido: usize, l1: usize, cc_: ConstPtr, ch_: Ptr, wa1: [*]const T, wa2: [*]const T, wa3: [*]const T, wa4: [*]const T, fsign: T, r: Range) void {
+            var cc = cc_ + r.k0 * 5 * ido;
+            var ch = ch_ + r.k0 * ido;
             const tr11 = lit(0.30901699437494742410); // cos(2 pi / 5)
             const ti11 = lit(0.95105651629515357212) * fsign; // sin(2 pi / 5)
             const tr12 = lit(-0.80901699437494742410); // cos(4 pi / 5)
@@ -187,9 +190,9 @@ pub fn For(comptime T: type, comptime lanes: comptime_int) type {
             const l1ido = l1 * ido;
 
             std.debug.assert(ido > 2);
-            for (0..l1) |_| {
-                var i: usize = 0;
-                while (i < ido - 1) : (i += 2) {
+            for (r.k0..r.k1) |_| {
+                var i: usize = r.i0;
+                while (i < r.i1) : (i += 2) {
                     // `cc_ref(i - 1, a)` is `cc[(a - 1) ido + i]`, `cc_ref(i, a)` the next; `ch_ref` too
                     const ti5 = cc[ido + i + 1] - cc[4 * ido + i + 1];
                     const ti2 = cc[ido + i + 1] + cc[4 * ido + i + 1];
@@ -340,9 +343,48 @@ pub fn For(comptime T: type, comptime lanes: comptime_int) type {
             }
         }
 
+        /// The part of a pass a call runs: rows `k0..k1` of its `l1`, and of
+        /// each, the vectors `i0..i1` of its `ido` (even bounds).
+        pub const Range = struct { k0: usize, k1: usize, i0: usize, i1: usize };
+
+        /// One pass's operands; `exec` runs a `Range` of it.
+        const Pass = struct {
+            ip: usize,
+            ido: usize,
+            l1: usize,
+            in: ConstPtr,
+            out: Ptr,
+            wa: [*]const T,
+            fsign: T,
+
+            fn exec(p: Pass, r: Range) void {
+                const w = p.wa;
+                const d = p.ido;
+                switch (p.ip) {
+                    8 => passf8(d, p.l1, p.in, p.out, p.fsign),
+                    5 => passf5(d, p.l1, p.in, p.out, w, w + d, w + 2 * d, w + 3 * d, p.fsign, r),
+                    4 => passf4(d, p.l1, p.in, p.out, w, w + d, w + 2 * d, p.fsign, r),
+                    2 => passf2(d, p.l1, p.in, p.out, w, p.fsign, r),
+                    3 => passf3(d, p.l1, p.in, p.out, w, w + d, p.fsign, r),
+                    else => unreachable,
+                }
+            }
+
+            fn rows(p: Pass, k0: usize, k1: usize) void {
+                p.exec(.{ .k0 = k0, .k1 = k1, .i0 = 0, .i1 = p.ido });
+            }
+
+            /// Complex pairs `j0..j1` of every row.
+            fn pairs(p: Pass, j0: usize, j1: usize) void {
+                p.exec(.{ .k0 = 0, .k1 = p.l1, .i0 = 2 * j0, .i1 = 2 * j1 });
+            }
+        };
+
         /// `cfftf1_ps`: the passes over `n` complex vectors, ping-ponging between
-        /// `work1` and `work2`; returns the buffer holding the result.
-        pub fn cfftf1(n: usize, input: ConstPtr, work1: Ptr, work2: Ptr, wa: [*]const T, ifac: []const usize, isign: T) ConstPtr {
+        /// `work1` and `work2`; returns the buffer holding the result. Each
+        /// pass runs through `runner` (`runner.zig`), split by rows where it
+        /// has as many as `runner.parts`, else by columns.
+        pub fn cfftf1(n: usize, input: ConstPtr, work1: Ptr, work2: Ptr, wa: [*]const T, ifac: []const usize, isign: T, runner: anytype) @TypeOf(runner).Error!ConstPtr {
             var in: ConstPtr = input;
             var out: Ptr = if (in == work2) work1 else work2;
             const nf = ifac[1];
@@ -354,26 +396,10 @@ pub fn For(comptime T: type, comptime lanes: comptime_int) type {
                 const l2 = ip * l1;
                 const ido = n / l2;
                 const idot = ido + ido;
-                switch (ip) {
-                    8 => passf8(idot, l1, in, out, isign),
-                    5 => {
-                        const ix2 = iw + idot;
-                        const ix3 = ix2 + idot;
-                        const ix4 = ix3 + idot;
-                        passf5(idot, l1, in, out, wa + iw, wa + ix2, wa + ix3, wa + ix4, isign);
-                    },
-                    4 => {
-                        const ix2 = iw + idot;
-                        const ix3 = ix2 + idot;
-                        passf4(idot, l1, in, out, wa + iw, wa + ix2, wa + ix3, isign);
-                    },
-                    2 => passf2(idot, l1, in, out, wa + iw, isign),
-                    3 => {
-                        const ix2 = iw + idot;
-                        passf3(idot, l1, in, out, wa + iw, wa + ix2, isign);
-                    },
-                    else => unreachable,
-                }
+                const p: Pass = .{ .ip = ip, .ido = idot, .l1 = l1, .in = in, .out = out, .wa = wa + iw, .fsign = isign };
+                if (ip == 8 or idot <= 2 or l1 >= runner.parts) {
+                    try runner.run(l1, p, Pass.rows);
+                } else try runner.run(ido, p, Pass.pairs);
                 l1 = l2;
                 iw += (ip - 1) * idot;
                 if (out == work2) {

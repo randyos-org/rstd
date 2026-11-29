@@ -21,11 +21,14 @@ pub fn For(comptime T: type) type {
         const transpose4 = simd.transpose4;
         const swapHL = simd.swapHL;
 
-        pub fn cplxFinalize(ncvec: usize, in: ConstPtr, out_: Ptr, e: ConstPtr) void {
-            var out = out_;
-            const dk = ncvec / 4; // 4x4 blocks
-            std.debug.assert(in != out);
-            for (0..dk) |k| {
+        /// The complex steps' unit: a 4x4 block, `block` vectors.
+        pub const block = 4;
+
+        /// `pffft_cplx_finalize` on blocks `k0..k1` of `ncvec / block`.
+        pub fn cplxFinalize(k0: usize, k1: usize, in: ConstPtr, out_: Ptr, e: ConstPtr) void {
+            var out = out_ + 8 * k0;
+            std.debug.assert(in != out_);
+            for (k0..k1) |k| {
                 var r0 = in[8 * k + 0];
                 var im0 = in[8 * k + 1];
                 var r1 = in[8 * k + 2];
@@ -63,11 +66,11 @@ pub fn For(comptime T: type) type {
             }
         }
 
-        pub fn cplxPreprocess(ncvec: usize, in: ConstPtr, out_: Ptr, e: ConstPtr) void {
-            var out = out_;
-            const dk = ncvec / 4;
-            std.debug.assert(in != out);
-            for (0..dk) |k| {
+        /// `pffft_cplx_preprocess` on blocks `k0..k1`.
+        pub fn cplxPreprocess(k0: usize, k1: usize, in: ConstPtr, out_: Ptr, e: ConstPtr) void {
+            var out = out_ + 8 * k0;
+            std.debug.assert(in != out_);
+            for (k0..k1) |k| {
                 var r0 = in[8 * k + 0];
                 var im0 = in[8 * k + 1];
                 var r1 = in[8 * k + 2];
@@ -336,17 +339,23 @@ pub fn For(comptime T: type) type {
                     unreversedCopy(dk, @ptrCast(in + n / 4), @ptrCast(out + n - 6 * 4));
                     unreversedCopy(dk, @ptrCast(in + 3 * n / 4), @ptrCast(out + n - 2 * 4));
                 }
+            } else zreorderComplex(ncvec, 0, ncvec, in, out, forward);
+        }
+
+        /// `zreorder`'s complex case for vectors `k0..k1` of `ncvec`.
+        pub fn zreorderComplex(ncvec: usize, k0: usize, k1: usize, in: [*]const T, out: [*]T, forward: bool) void {
+            const vin: ConstPtr = @ptrCast(in);
+            const vout: Ptr = @ptrCast(out);
+            std.debug.assert(@intFromPtr(in) != @intFromPtr(out));
+            if (forward) {
+                for (k0..k1) |k| {
+                    const kk = (k / 4) + (k % 4) * (ncvec / 4);
+                    vout[kk * 2 ..][0..2].* = simd.interleave2(vin[k * 2], vin[k * 2 + 1]);
+                }
             } else {
-                if (forward) {
-                    for (0..ncvec) |k| {
-                        const kk = (k / 4) + (k % 4) * (ncvec / 4);
-                        vout[kk * 2 ..][0..2].* = simd.interleave2(vin[k * 2], vin[k * 2 + 1]);
-                    }
-                } else {
-                    for (0..ncvec) |k| {
-                        const kk = (k / 4) + (k % 4) * (ncvec / 4);
-                        vout[k * 2 ..][0..2].* = simd.uninterleave2(vin[kk * 2], vin[kk * 2 + 1]);
-                    }
+                for (k0..k1) |k| {
+                    const kk = (k / 4) + (k % 4) * (ncvec / 4);
+                    vout[k * 2 ..][0..2].* = simd.uninterleave2(vin[kk * 2], vin[kk * 2 + 1]);
                 }
             }
         }
