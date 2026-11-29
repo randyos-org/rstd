@@ -12,6 +12,7 @@
 const std = @import("std");
 const auxiliary = @import("auxiliary.zig");
 const ops = @import("ops.zig");
+const scratch_arena = @import("scratch_arena.zig");
 const qz_real = @import("qz_real.zig");
 const qz_real_sweep = @import("qz_real_sweep.zig");
 const qz_real_deflate = @import("qz_real_deflate.zig");
@@ -87,7 +88,7 @@ fn blocked(al: Allocator, io: Io, comptime F: type, eigvals_only: bool, ilo: usi
     const zc = try ops.alloc(F, al, qc.rows, qc.cols);
     defer ops.free(F, al, zc);
     // the sweeps' and AED's temporaries from one arena, as the complex QZ's
-    var arena: std.heap.ArenaAllocator = .init(al);
+    var arena = scratch_arena.init(&al);
     defer arena.deinit();
     const scratch = arena.allocator();
     for (0..maxit) |_| {

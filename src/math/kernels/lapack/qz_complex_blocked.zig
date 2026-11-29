@@ -11,6 +11,7 @@
 const std = @import("std");
 const types = @import("../blas/types.zig");
 const ops = @import("ops.zig");
+const scratch_arena = @import("scratch_arena.zig");
 const auxiliary = @import("auxiliary.zig");
 const qz_complex = @import("qz_complex.zig");
 const qz_complex_sweep = @import("qz_complex_sweep.zig");
@@ -99,7 +100,7 @@ fn blocked(al: Allocator, io: Io, comptime T: type, eigvals_only: bool, ilo: usi
     defer ops.free(T, al, zc);
     // the sweeps' and AED's temporaries from one arena, as the Schur form's
     // multishift QR does (#934)
-    var arena: std.heap.ArenaAllocator = .init(al);
+    var arena = scratch_arena.init(&al);
     defer arena.deinit();
     const scratch = arena.allocator();
     for (0..maxit) |_| {

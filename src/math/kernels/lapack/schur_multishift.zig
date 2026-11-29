@@ -10,6 +10,7 @@
 const std = @import("std");
 const types = @import("../blas/types.zig");
 const ops = @import("ops.zig");
+const scratch_arena = @import("scratch_arena.zig");
 const real_schur = @import("real_schur.zig");
 const complex_schur = @import("complex_schur.zig");
 const schur_sweep = @import("schur_sweep.zig");
@@ -88,7 +89,7 @@ pub fn multishift(al: Allocator, io: Io, comptime T: type, want_t: bool, a: Mat(
     // the sweeps' and AED's temporaries, `gemm`'s packing among them, from one
     // arena: freed last first, they reuse its memory, where an allocation per
     // call cost more than the products at small n (#934)
-    var arena: std.heap.ArenaAllocator = .init(al);
+    var arena = scratch_arena.init(&al);
     defer arena.deinit();
     const scratch = arena.allocator();
     const nsr = @max(@min(shiftCount(n), (n -| 3) / 6, nh - 1) / 2 * 2, 2);
