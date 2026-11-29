@@ -288,7 +288,7 @@ pub const GeevError = evd.GeevError;
 pub const GeevxError = geevx_driver.GeevxError;
 pub const BalancedEigenproblem = geevx_driver.Balanced;
 pub const geevx = geevx_driver.geevx;
-/// `ggsvd3` (real): returns `k` and `l`; `error.NoConvergence`.
+/// `ggsvd3`: returns `k` and `l`; `error.NoConvergence`.
 pub const Ggsvd3Error = gsvd.Ggsvd3Error;
 pub const GsvdRanks = gsvd.Ranks;
 pub const ggsvd3 = gsvd.ggsvd3;

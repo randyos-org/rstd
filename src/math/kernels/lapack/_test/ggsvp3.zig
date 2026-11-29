@@ -87,6 +87,11 @@ fn case(comptime T: type, m: usize, p: usize, n: usize) !void {
         const zero = j < n - k - l or i >= k + l or (i >= k and j < n - l);
         if (zero and !ops.isZero(T, a[i + j * m])) return fail(T, m, p, n, "A's zeros", .{ i, j });
     };
+    // `tgsja`'s diagonals real
+    if (comptime types.isComplex(T)) {
+        for (0..l) |i| if (b[i + (n - l + i) * p].im != 0) return fail(T, m, p, n, "B's diagonal real", i);
+        for (0..@min(l, m -| k)) |i| if (a[k + i + (n - l + i) * m].im != 0) return fail(T, m, p, n, "A's diagonal real", i);
+    }
 }
 
 test "ggsvp3: Uᴴ A Q and Vᴴ B Q in tgsja's form, k + l the rank" {

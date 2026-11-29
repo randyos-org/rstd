@@ -124,7 +124,25 @@ pub fn ggsvp3(allocator: Allocator, io: Io, comptime T: type, wantu: bool, wantv
             if (i >= 1) A.set(i, j, zero);
         };
     }
+    if (comptime isComplex(T)) {
+        // `tgsja` reads these diagonals as real, as the reference's unblocked
+        // `ZGERQ2` and `ZGEQR2` leave them; the blocked steps here need not
+        for (1..l + 1) |i| realDiagonal(T, B, i, nl + i, n, V, i, wantv, p);
+        for (1..@min(l, m -| k) + 1) |i| realDiagonal(T, A, k + i, nl + i, n, U, k + i, wantu, m);
+    }
     return .{ .k = k, .l = l };
+}
+
+/// `M(r, c)` made real and nonnegative: row `r` from column `c` on times
+/// its phase's conjugate, column `wc` of `W` (`rows` long) times the phase.
+fn realDiagonal(comptime T: type, mm: Grid(T), r: usize, c: usize, n: usize, w: Grid(T), wc: usize, want: bool, rows: usize) void {
+    const d = mm.get(r, c);
+    const ad = ops.abs(T, d);
+    if (ad == 0) return;
+    const ph = ops.mulReal(T, d, 1 / ad);
+    for (c..n + 1) |j| mm.set(r, j, ops.mul(T, ops.conj(T, ph), mm.get(r, j)));
+    mm.set(r, c, ops.scalar(T, ad));
+    if (want) for (1..rows + 1) |i| w.set(i, wc, ops.mul(T, w.get(i, wc), ph));
 }
 
 /// The reference's unblocked QR and RQ steps: `qr_small.zig`'s for real,
