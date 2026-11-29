@@ -7,7 +7,8 @@
 //! instead (`pffft/`; f64 as `pffft_double.c`, #151), which alone has the
 //! unordered forms. On macOS, vDSP's `f32` and `f64` lengths go to vDSP
 //! where it ran faster (`vdsp.faster`, issues #155, #856), on the M6 some of
-//! pffft's sizes too (`f32`, #968), the plan keeping pffft's setup there for
+//! pffft's sizes too (`f32`, #968), on the Intel Mac others (`f32`, `f64`,
+//! #981), the plan keeping pffft's setup there for
 //! the unordered forms. An even `n` whose half has a prime
 //! factor past 11 runs on `Plan`'s split of `n / 2` (`half.zig`, #911). A
 //! batch runs through `io` (`batch.zig`), its mixed radix and Bluestein
