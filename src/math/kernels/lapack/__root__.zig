@@ -489,6 +489,7 @@ test {
     _ = @import("_test/stebz.zig");
     _ = @import("_test/stein.zig");
     _ = @import("_test/bdsvdx.zig");
+    _ = @import("_test/laqtr.zig");
     _ = @import("_test/ormtr.zig");
     _ = @import("_test/syevx.zig");
     _ = pbtrs_solve;
