@@ -97,9 +97,20 @@ pub const worker_runs = [_]u32{ 1, 3, 8 };
 pub const WorkerRuns = struct {
     threaded: Io.Threaded,
     cpus: u32,
+    /// One worker on the others' chunks too: for a routine whose bits
+    /// follow its chunks, as a chunked `symv`'s partials do (`sytrd`), which
+    /// follow the size alone outside tests.
+    same_chunks: bool = false,
 
     pub fn init(allocator: std.mem.Allocator) WorkerRuns {
         return .{ .threaded = .init(allocator, .{ .async_limit = .limited(8) }), .cpus = blas.config.cpu_count };
+    }
+
+    /// `init` with `same_chunks`.
+    pub fn initSameChunks(allocator: std.mem.Allocator) WorkerRuns {
+        var r = init(allocator);
+        r.same_chunks = true;
+        return r;
     }
 
     pub fn deinit(r: *WorkerRuns) void {
@@ -112,7 +123,7 @@ pub const WorkerRuns = struct {
     pub fn io(r: *WorkerRuns, c: usize) Io {
         const w = worker_runs[c];
         blas.config.cpu_count = w;
-        threading.test_serial_max = if (w == 1) null else 4096;
+        threading.test_serial_max = if (w == 1 and !r.same_chunks) null else 4096;
         return if (w == 1) Io.failing else r.threaded.io();
     }
 };

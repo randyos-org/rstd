@@ -243,7 +243,9 @@ test "faer evd: syevd gives one worker's bits at any worker count" {
     if (comptime !test_io.hosted) return error.SkipZigTest;
     _ = blas.coreName();
     const al = testing.allocator;
-    var runs: test_io.WorkerRuns = .init(al);
+    // `sytrd`'s chunked `symv` sums its partials in chunk order: its bits
+    // follow the chunks, so every run takes the same ones (#974)
+    var runs: test_io.WorkerRuns = .initSameChunks(al);
     defer runs.deinit();
     inline for (.{ f64, types.Complex32 }) |T| {
         const n = 260;

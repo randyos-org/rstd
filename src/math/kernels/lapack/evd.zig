@@ -11,10 +11,10 @@ const blas_calls = @import("blas_calls.zig");
 const auxiliary = @import("auxiliary.zig");
 const hh = @import("householder.zig");
 const qr = @import("qr.zig");
-const tridiag = @import("tridiag.zig");
 const tevd = @import("tridiag_evd.zig");
 const stebr_dc = @import("stebr.zig");
 const sytrd = @import("sytrd.zig");
+const ormtr = @import("ormtr.zig");
 const hessenberg = @import("hessenberg.zig");
 const real_schur = @import("real_schur.zig");
 const schur_multishift = @import("schur_multishift.zig");
@@ -132,24 +132,26 @@ fn values(al: Allocator, io: Io, comptime T: type, trid: Mat(T), s: []Float(T)) 
 }
 
 /// `self_adjoint_evd`: `trid`'s lower triangle (overwritten) to the
-/// eigenvalues in `s`, nondecreasing, and the vectors in `u` if given.
+/// eigenvalues in `s`, nondecreasing, and the vectors in `u` if given. The
+/// vectors follow `dsyevd.f`'s steps, not faer's: the blocked `?SYTRD`
+/// (`sytrd.zig`), the real tridiagonal's vectors by QR iteration or divide
+/// and conquer, and `?ORMTR`/`?UNMTR`'s blocked back-transform (`ormtr.zig`).
+/// faer's reduction was most of the time on Zen 3, one thread, n = 1024:
+/// 163 of 275 ms for `f32`, 607 of 874 for complex `f32` (issue #974).
 pub fn selfAdjointEvd(al: Allocator, io: Io, comptime T: type, trid: Mat(T), s: []Float(T), u: ?Mat(T), threshold: usize) (ops.Error || error{NoConvergence})!void {
     const F = Float(T);
     const n = trid.rows;
     if (n == 0) return;
     if (u == null) return values(al, io, T, trid, s);
-    const bs = qr.blockSize(n, n);
-    const h = try ops.alloc(T, al, bs, @max(n, 2) - 1);
-    defer ops.free(T, al, h);
-    try tridiag.tridiagonalize(al, io, T, trid, h.sub(0, 0, bs, n - 1));
     const real = try al.alloc(F, 2 * n);
     defer al.free(real);
     const diag = real[0..n];
     const offdiag = real[n..];
-    for (0..n) |i| {
-        diag[i] = ops.re(T, trid.get(i, i));
-        offdiag[i] = if (i + 1 < n) (if (comptime isComplex(T)) ops.abs(T, trid.get(i + 1, i)) else trid.get(i + 1, i)) else 0;
-    }
+    @memset(offdiag, 0);
+    const tau = try al.alloc(T, @max(n, 2) - 1);
+    defer al.free(tau);
+    // the Hermitian tridiagonal's subdiagonal comes out real (`zhetrd.f`)
+    try sytrd.tridiagonalize(al, io, T, false, trid, diag, offdiag[0 .. n - 1], tau);
     const um = u.?;
     const ur: Mat(F) = if (comptime isComplex(T)) try ops.alloc(F, al, n, n) else um;
     defer if (comptime isComplex(T)) ops.free(F, al, ur);
@@ -158,15 +160,14 @@ pub fn selfAdjointEvd(al: Allocator, io: Io, comptime T: type, trid: Mat(T), s: 
     } else {
         try tevd.divideAndConquer(al, io, F, diag, offdiag, ur, threshold);
     }
-    if (comptime isComplex(T)) {
-        // U = diag(phases) Ur, the phases the subdiagonal's
-        var x = ops.one(T);
-        for (0..n) |i| {
-            if (i > 0) x = ops.normalized(T, ops.mul(T, trid.get(i, i - 1), x));
-            for (0..n) |j| um.at(i, j).* = ops.mulReal(T, x, ur.get(i, j));
-        }
+    if (comptime isComplex(T)) for (0..n) |j| for (0..n) |i| {
+        um.at(i, j).* = ops.scalar(T, ur.get(i, j));
+    };
+    if (n > 1) {
+        const a = trid.ptr[0 .. (n - 1) * trid.ld + n];
+        const c = um.ptr[0 .. (n - 1) * um.ld + n];
+        ormtr.ormtr(al, io, T, .l, .l, .n, n, n, a, trid.ld, tau, c, um.ld) catch |e| return ops.narrow(ops.Error, e);
     }
-    if (n > 1) try hh.applySequence(al, io, T, trid.sub(1, 0, n - 1, n - 1), h.sub(0, 0, bs, n - 1), false, um.sub(1, 0, n - 1, n));
     @memcpy(s, diag);
 }
 
