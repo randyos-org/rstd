@@ -1,9 +1,11 @@
 //! `xGESVJ`: the one-sided Jacobi SVD, Reference-LAPACK 3.12.0
 //! (`lapack-netlib/SRC/dgesvj.f`, OpenBLAS v0.3.34-794-gdbf2c24c9; modified
-//! BSD), over `gsvj0`, `gsvj1` and `jacobi_pair.zig` (#1025). Real.
+//! BSD), over `gsvj0`, `gsvj1` and `jacobi_pair.zig` (#1025); complex as
+//! `zgesvj.f` (#1028).
 //! Indices are 0-based; the loops keep the reference's 1-based ones.
 
 const std = @import("std");
+const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
@@ -17,6 +19,8 @@ const sweeps1 = @import("gsvj1.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
+const Float = types.Float;
+const isComplex = types.isComplex;
 pub const RotationJob = sweeps0.RotationJob;
 const column = jacobi.column;
 
@@ -58,8 +62,10 @@ pub const GesvjError = error{ TooManyColumns, ToleranceTooSmall, TooManyRows, Co
 /// `jobv` `V` (`n x n`, `.compute`) or `V`'s `mv` rows times it (`.apply`).
 /// Upper and lower triangular `A` past 64 columns first take `gsvj0` and
 /// `gsvj1` on their blocks, as the reference.
-pub fn gesvj(allocator: Allocator, io: Io, comptime F: type, shape: MatrixShape, jobu: LeftJob(F), jobv: RotationJob, m: usize, n: usize, a: []F, lda: usize, sva: []F, mv: usize, v: []F, ldv: usize) GesvjError!Jacobi(F) {
-    comptime ops.requireReal(F, "gesvj");
+pub fn gesvj(allocator: Allocator, io: Io, comptime T: type, shape: MatrixShape, jobu: LeftJob(Float(T)), jobv: RotationJob, m: usize, n: usize, a: []T, lda: usize, sva: []Float(T), mv: usize, v: []T, ldv: usize) GesvjError!Jacobi(Float(T)) {
+    comptime ops.requireFloat(T, "gesvj");
+    const F = Float(T);
+    const complex = comptime isComplex(T);
     const lsvec = jobu == .compute;
     const uctol = jobu == .compute_tol;
     const rsvec = jobv == .compute;
@@ -88,7 +94,7 @@ pub fn gesvj(allocator: Allocator, io: Io, comptime F: type, shape: MatrixShape,
         .compute => n,
         .apply => mv,
     };
-    if (rsvec) auxiliary.laset(F, null, n, n, 0, 1, v, ldv) catch unreachable;
+    if (rsvec) auxiliary.laset(T, null, n, n, ops.zero(T), ops.one(T), v, ldv) catch unreachable;
 
     // the column norms, scaled by `skl` where they would overflow
     var skl = 1 / @sqrt(mf * nf);
@@ -103,7 +109,7 @@ pub fn gesvj(allocator: Allocator, io: Io, comptime F: type, shape: MatrixShape,
         };
         var aapp: F = 0;
         var aaqq: F = 1;
-        norm.lassq(F, strided.ConstStrided(F).of(seg), &aapp, &aaqq);
+        norm.lassq(T, strided.ConstStrided(T).of(seg), &aapp, &aaqq);
         if (aapp > big) return error.ColumnOverflow;
         aaqq = @sqrt(aaqq);
         const tbig = if (aaqq > 1) big / aaqq else big;
@@ -126,11 +132,11 @@ pub fn gesvj(allocator: Allocator, io: Io, comptime F: type, shape: MatrixShape,
         aapp = @max(aapp, x);
     }
     if (aapp == 0) {
-        if (lsvec) auxiliary.laset(F, null, m, n, 0, 1, a, lda) catch unreachable;
+        if (lsvec) auxiliary.laset(T, null, m, n, ops.zero(T), ops.one(T), a, lda) catch unreachable;
         return none;
     }
     if (n == 1) {
-        if (lsvec) auxiliary.lascl(F, false, sva[0], skl, column(F, a[0..m]));
+        if (lsvec) auxiliary.lascl(T, false, sva[0], skl, column(T, a[0..m]));
         return .{ .scale = 1 / skl, .rank = @intFromBool(sva[0] >= sfmin), .safe = 0, .sweeps = 0, .mxaapq = 0, .mxsinj = 0, .converged = true };
     }
 
@@ -149,15 +155,15 @@ pub fn gesvj(allocator: Allocator, io: Io, comptime F: type, shape: MatrixShape,
     if (temp1 != 1) auxiliary.lascl(F, false, 1, temp1, column(F, sva[0..n]));
     skl *= temp1;
     if (skl != 1) {
-        scaleShape(F, shape, m, n, a, lda, skl);
+        scaleShape(T, shape, m, n, a, lda, skl);
         skl = 1 / skl;
     }
 
-    // `WORK`: the columns' scales `d`, then `gsvj0`'s `m`
-    const work = try allocator.alloc(F, n + m);
+    // `WORK`: the columns' scales `d` (complex: `CWORK`'s phases), then `gsvj0`'s `m`
+    const work = try allocator.alloc(T, n + m);
     defer allocator.free(work);
     const d = work[0..n];
-    @memset(d, 1);
+    @memset(d, ops.one(T));
     const wk = work[n..];
     const kbl: usize = @min(kbl_max, n);
 
@@ -168,15 +174,15 @@ pub fn gesvj(allocator: Allocator, io: Io, comptime F: type, shape: MatrixShape,
         const n34 = 3 * n4;
         const q: usize = if (applv) 0 else 1;
         const Sub = struct {
-            a: []F,
+            a: []T,
             lda: usize,
-            v: []F,
+            v: []T,
             ldv: usize,
             q: usize,
-            fn at(s: @This(), i: usize, j: usize) []F {
+            fn at(s: @This(), i: usize, j: usize) []T {
                 return s.a[i + j * s.lda ..];
             }
-            fn vat(s: @This(), j: usize) []F {
+            fn vat(s: @This(), j: usize) []T {
                 return if (s.v.len == 0) s.v else s.v[j * s.q + j * s.ldv ..];
             }
         };
@@ -184,23 +190,25 @@ pub fn gesvj(allocator: Allocator, io: Io, comptime F: type, shape: MatrixShape,
         const g0 = sweeps0.gsvj0;
         const g1 = sweeps1.gsvj1;
         if (shape == .lower) {
-            _ = try g0(F, io, jobv, m - n34, n - n34, sub.at(n34, n34), lda, d[n34..], sva[n34..], mvl, sub.vat(n34), ldv, epsln, sfmin, tol, 2, wk);
-            _ = try g0(F, io, jobv, m - n2, n34 - n2, sub.at(n2, n2), lda, d[n2..], sva[n2..], mvl, sub.vat(n2), ldv, epsln, sfmin, tol, 2, wk);
-            _ = try g1(F, io, jobv, m - n2, n - n2, n4, sub.at(n2, n2), lda, d[n2..], sva[n2..], mvl, sub.vat(n2), ldv, epsln, sfmin, tol, 1, wk);
-            _ = try g0(F, io, jobv, m - n4, n2 - n4, sub.at(n4, n4), lda, d[n4..], sva[n4..], mvl, sub.vat(n4), ldv, epsln, sfmin, tol, 1, wk);
-            _ = try g0(F, io, jobv, m, n4, a, lda, d, sva, mvl, v, ldv, epsln, sfmin, tol, 1, wk);
-            _ = try g1(F, io, jobv, m, n2, n4, a, lda, d, sva, mvl, v, ldv, epsln, sfmin, tol, 1, wk);
+            _ = try g0(T, io, jobv, m - n34, n - n34, sub.at(n34, n34), lda, d[n34..], sva[n34..], mvl, sub.vat(n34), ldv, epsln, sfmin, tol, 2, wk);
+            _ = try g0(T, io, jobv, m - n2, n34 - n2, sub.at(n2, n2), lda, d[n2..], sva[n2..], mvl, sub.vat(n2), ldv, epsln, sfmin, tol, 2, wk);
+            _ = try g1(T, io, jobv, m - n2, n - n2, n4, sub.at(n2, n2), lda, d[n2..], sva[n2..], mvl, sub.vat(n2), ldv, epsln, sfmin, tol, 1, wk);
+            _ = try g0(T, io, jobv, m - n4, n2 - n4, sub.at(n4, n4), lda, d[n4..], sva[n4..], mvl, sub.vat(n4), ldv, epsln, sfmin, tol, 1, wk);
+            _ = try g0(T, io, jobv, m, n4, a, lda, d, sva, mvl, v, ldv, epsln, sfmin, tol, 1, wk);
+            _ = try g1(T, io, jobv, m, n2, n4, a, lda, d, sva, mvl, v, ldv, epsln, sfmin, tol, 1, wk);
         } else {
-            _ = try g0(F, io, jobv, n4, n4, a, lda, d, sva, mvl, v, ldv, epsln, sfmin, tol, 2, wk);
-            _ = try g0(F, io, jobv, n2, n4, sub.at(0, n4), lda, d[n4..], sva[n4..], mvl, sub.vat(n4), ldv, epsln, sfmin, tol, 1, wk);
-            _ = try g1(F, io, jobv, n2, n2, n4, a, lda, d, sva, mvl, v, ldv, epsln, sfmin, tol, 1, wk);
-            _ = try g0(F, io, jobv, n2 + n4, n4, sub.at(0, n2), lda, d[n2..], sva[n2..], mvl, sub.vat(n2), ldv, epsln, sfmin, tol, 1, wk);
+            _ = try g0(T, io, jobv, n4, n4, a, lda, d, sva, mvl, v, ldv, epsln, sfmin, tol, 2, wk);
+            _ = try g0(T, io, jobv, n2, n4, sub.at(0, n4), lda, d[n4..], sva[n4..], mvl, sub.vat(n4), ldv, epsln, sfmin, tol, 1, wk);
+            _ = try g1(T, io, jobv, n2, n2, n4, a, lda, d, sva, mvl, v, ldv, epsln, sfmin, tol, 1, wk);
+            _ = try g0(T, io, jobv, n2 + n4, n4, sub.at(0, n2), lda, d[n2..], sva[n2..], mvl, sub.vat(n2), ldv, epsln, sfmin, tol, 1, wk);
         }
     }
 
     // the sweeps, then the columns sorted by `sva`
-    const s = jacobi.Pair(F).init(io, m, a, lda, d, sva, if (jobv == .none) null else v, ldv, mvl, wk, epsln, sfmin, tol);
-    const out = try sweeps0.sweepAll(F, s, n, nsweep, .{ .swband = swband0, .blskip = kbl * kbl, .conv = @sqrt(nf) });
+    var s = jacobi.Pair(T).init(io, m, a, lda, d, sva, if (jobv == .none) null else v, ldv, mvl, wk, epsln, sfmin, tol);
+    // `zgesvj.f`'s sweeps leave `CWORK` as `zgsvj0` left it
+    s.phases = !complex;
+    const out = try sweeps0.sweepAll(T, s, n, nsweep, .{ .swband = swband0, .blskip = kbl * kbl, .conv = @sqrt(nf) });
     try s.sortColumns(n);
     var n4: usize = 0;
     var n2: usize = 0;
@@ -210,15 +218,26 @@ pub fn gesvj(allocator: Allocator, io: Io, comptime F: type, shape: MatrixShape,
     };
 
     // `U`'s columns normalized, `V`'s scaled back
-    if (lsvec or uctol) for (0..n2) |p| {
-        const t: F = if (sva[p] > 0) 1 / sva[p] else 1;
-        try blas.scal(io, F, m, d[p] * t, a[p * lda ..].ptr, 1);
-    };
-    if (rsvec or applv) for (0..n) |p| {
-        const col = v[p * ldv ..].ptr;
-        const t = if (applv) d[p] else 1 / blas.nrm2(io, F, mvl, col, 1);
-        try blas.scal(io, F, mvl, t, col, 1);
-    };
+    if (complex) {
+        // `zgesvj.f`: `U`'s first `n4` columns by `ZLASCL`, every `V` column normalized
+        if (lsvec or uctol) for (0..n4) |p| {
+            auxiliary.lascl(T, false, if (sva[p] > 0) sva[p] else 1, 1, column(T, a[p * lda ..][0..m]));
+        };
+        if (rsvec or applv) for (0..n) |p| {
+            const col = v[p * ldv ..].ptr;
+            try blas.scal(io, T, mvl, 1 / blas.nrm2(io, T, mvl, col, 1), col, 1);
+        };
+    } else {
+        if (lsvec or uctol) for (0..n2) |p| {
+            const t: F = if (sva[p] > 0) 1 / sva[p] else 1;
+            try blas.scal(io, T, m, d[p] * t, a[p * lda ..].ptr, 1);
+        };
+        if (rsvec or applv) for (0..n) |p| {
+            const col = v[p * ldv ..].ptr;
+            const t = if (applv) d[p] else 1 / blas.nrm2(io, T, mvl, col, 1);
+            try blas.scal(io, T, mvl, t, col, 1);
+        };
+    }
     // `scale` folded into `sva` where that is safe
     const fold = if (skl > 1) sva[0] < big / skl else if (skl < 1) sva[@max(n2, 1) - 1] > sfmin / skl else false;
     if (fold) {
@@ -230,10 +249,10 @@ pub fn gesvj(allocator: Allocator, io: Io, comptime F: type, shape: MatrixShape,
 
 /// `DLASCL(JOBA, ...)` by `to`: the shape's part of `A` times `to`, in
 /// `lascl`'s safe steps.
-fn scaleShape(comptime F: type, shape: MatrixShape, m: usize, n: usize, a: []F, lda: usize, to: F) void {
+fn scaleShape(comptime T: type, shape: MatrixShape, m: usize, n: usize, a: []T, lda: usize, to: Float(T)) void {
     switch (shape) {
-        .general => auxiliary.lascl(F, false, 1, to, .{ .ptr = a.ptr, .rows = m, .cols = n, .ld = lda }),
-        .upper => auxiliary.lascl(F, true, 1, to, .{ .ptr = a.ptr, .rows = m, .cols = n, .ld = lda }),
-        .lower => for (0..n) |j| auxiliary.lascl(F, false, 1, to, column(F, a[j + j * lda .. m + j * lda])),
+        .general => auxiliary.lascl(T, false, 1, to, .{ .ptr = a.ptr, .rows = m, .cols = n, .ld = lda }),
+        .upper => auxiliary.lascl(T, true, 1, to, .{ .ptr = a.ptr, .rows = m, .cols = n, .ld = lda }),
+        .lower => for (0..n) |j| auxiliary.lascl(T, false, 1, to, column(T, a[j + j * lda .. m + j * lda])),
     }
 }

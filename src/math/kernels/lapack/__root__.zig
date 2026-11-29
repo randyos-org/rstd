@@ -375,7 +375,7 @@ pub const gesdd = svd.gesdd;
 /// `gesvdx`: returns the count found; `error.NanInA`, `error.NoConvergence`.
 pub const GesvdxError = svd_selected.GesvdxError;
 pub const gesvdx = svd_selected.gesvdx;
-/// `gesvj`: the SVD by one-sided Jacobi, real.
+/// `gesvj`: the SVD by one-sided Jacobi, real and complex.
 pub const MatrixShape = one_sided.MatrixShape;
 pub const LeftJob = one_sided.LeftJob;
 pub const RotationJob = one_sided.RotationJob;
