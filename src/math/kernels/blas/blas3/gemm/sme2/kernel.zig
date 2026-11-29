@@ -2,12 +2,12 @@
 //! `sme_dgemm_kernel`): `s2_drive` of OpenBLAS `kernel/arm64/sme2_gemm_impl.h`
 //! and its micro-kernels (`s2_kernel`, `sme2_gemm_tile.h`), `v0.3.34-794-gdbf2c24c9`,
 //! BSD-3-Clause, the OpenBLAS Project, on one job of `job.zig`. The loops and
-//! the packing of `A` and of `B` with contiguous columns are Zig; each run of
-//! micro-kernels is one `asm` block that commits a caller's lazy ZA save,
+//! the packing of `A` with contiguous columns are Zig; each run of
+//! micro-kernels, and each transposing pack (`A`'s rows, `B`'s columns,
+//! through ZA), is one `asm` block that commits a caller's lazy ZA save,
 //! enters streaming mode and leaves it (`smstart`, `smstop`), so no compiled
-//! code runs streaming. Upstream moves `A`'s rows through ZA to transpose
-//! them; the values are the same. `B` with contiguous rows is packed online
-//! by the first row panel's kernels, as upstream. Tests in `_test/sme2.zig`.
+//! code runs streaming. `B` with contiguous rows is packed online by the
+//! first row panel's kernels, as upstream. Tests in `_test/sme2.zig`.
 
 const std = @import("std");
 const util = @import("../../../util.zig");
@@ -179,15 +179,27 @@ fn Kernel(comptime F: type) type {
         /// folded in unless 1 (`s2_pack_a_rows`, `_scaled`); rows past `rows`
         /// are zero.
         fn packARows(rows: usize, kb: usize, a: [*]const F, ld: usize, alpha: F, d: [*]F) void {
-            const args: PackArgs = .{ .rows = rows, .kb = kb, .src = @intFromPtr(a), .ld = ld * @sizeOf(F), .dst = @intFromPtr(d), .alpha = @as(Bits, @bitCast(alpha)), .scale = @intFromBool(alpha != 1) };
+            packT(rows, kb, a, ld, alpha, d, vl);
+        }
+
+        /// `s2_pack_t`: `rows` (at most `vl`) rows of `kb` contiguous
+        /// elements into `d[l * w + r]`, `alpha` folded in unless 1; rows
+        /// past `rows` are zero. Not inlined, as upstream's `S2_NOINL` packs
+        /// (inlined, Zig 0.18's LLVM asserts: issue #1030).
+        noinline fn packT(rows: usize, kb: usize, s: [*]const F, ld: usize, alpha: F, d: [*]F, w: usize) void {
+            if (rows == 0) {
+                for (0..kb) |l| @memset(d[l * w ..][0..vl], 0);
+                return;
+            }
+            const args: PackArgs = .{ .rows = rows, .kb = kb, .src = @intFromPtr(s), .ld = ld * @sizeOf(F), .dst = @intFromPtr(d), .alpha = @as(Bits, @bitCast(alpha)), .scale = @intFromBool(alpha != 1), .dstr = w * @sizeOf(F) };
             asm volatile (pack_text
                 :
                 : [args] "{x0}" (&args),
                 : clobbers);
         }
 
-        /// `packARows`' operands, read by its `asm` from memory.
-        const PackArgs = extern struct { rows: u64, kb: u64, src: u64, ld: u64, dst: u64, alpha: u64, scale: u64 };
+        /// `packT`'s operands, read by its `asm` from memory.
+        const PackArgs = extern struct { rows: u64, kb: u64, src: u64, ld: u64, dst: u64, alpha: u64, scale: u64, dstr: u64 };
 
         /// What the `asm` blocks overwrite: streaming mode's entry and exit
         /// clear every vector and predicate register.
@@ -198,17 +210,17 @@ fn Kernel(comptime F: type) type {
         /// streaming mode.
         const enter = "mrs x13, tpidr2_el0\ncbz x13, 1f\nldr x14, [x13]\nldrh w15, [x13, #8]\ncbz x14, 2f\nmov w12, #0\n3:\ncmp w12, w15\nb.hs 2f\nstr za[w12, 0], [x14]\naddsvl x14, x14, #1\nadd w12, w12, #1\nb 3b\n2:\nmsr tpidr2_el0, xzr\n1:\nsmstart\n";
 
-        /// `packARows`' `asm` (`s2_pack_t`): `nt * vl` columns of the
+        /// `packT`'s `asm` (`s2_pack_t`): `nt * vl` columns of the
         /// panel's rows a pass, in as ZA's horizontal slices, out as its
         /// vertical ones, `alpha` on the way out; rows past `rows` zero.
         /// Registers: `x1` the rows, `x2` the depth, `x3` the source, `x4`
-        /// its row stride, `x5` the panel, `x7` whether to scale, `x8` the
-        /// pass's first column, `x9` its columns.
+        /// its row stride, `x5` the panel, `x16` its row stride, `x7`
+        /// whether to scale, `x8` the pass's first column, `x9` its columns.
         const pack_text = blk: {
             @setEvalBranchQuota(1_000_000);
             const ch = nt * vl;
             var t: []const u8 = ".arch_extension sme2\n.arch_extension sme-f64f64\n" ++ line("ldp x1, x2, [x0, #0]", .{}) ++ line("ldp x3, x4, [x0, #16]", .{}) ++
-                line("ldp x5, x6, [x0, #32]", .{}) ++ line("ldr x7, [x0, #48]", .{}) ++ enter ++
+                line("ldp x5, x6, [x0, #32]", .{}) ++ line("ldp x7, x16, [x0, #48]", .{}) ++ enter ++
                 line("ptrue p0.{s}", .{es}) ++ line("dup z31.{s}, {s}6", .{ es, if (F == f32) "w" else "x" }) ++ "mov x8, #0\n";
             t = t ++ "20:\ncmp x8, x2\nb.ge 29f\n" ++ line("sub x9, x2, x8\nmov x10, #{d}\ncmp x9, x10\ncsel x9, x9, x10, lt", .{ch}) ++ "zero {za}\n";
             // the pass's columns, four vectors a counter predicate
@@ -222,24 +234,19 @@ fn Kernel(comptime F: type) type {
             for (0..nt) |q| {
                 t = t ++ line("subs x13, x9, #{d}\nb.le 28f\nmov x14, #{d}\ncmp x13, x14\ncsel x13, x13, x14, lt\nmov w12, #0", .{ q * vl, vl });
                 t = t ++ line("{d}:\nmova z0.{s}, p0/m, za{d}v.{s}[w12, 0]\ncbz x7, {d}f\nfmul z0.{s}, z0.{s}, z31.{s}", .{ 30 + q, es, q, es, 50 + q, es, es, es });
-                t = t ++ line("{d}:\n{s} {{z0.{s}}}, p0, [x5]\naddvl x5, x5, #1\nadd w12, w12, #1\ncmp x12, x13\nb.lt {d}b", .{ 50 + q, st1, es, 30 + q });
+                t = t ++ line("{d}:\n{s} {{z0.{s}}}, p0, [x5]\nadd x5, x5, x16\nadd w12, w12, #1\ncmp x12, x13\nb.lt {d}b", .{ 50 + q, st1, es, 30 + q });
             }
             t = t ++ line("28:\nadd x8, x8, #{d}\nb 20b\n29:\nsmstop", .{ch});
             break :blk t;
         };
 
         /// A panel of `ncols` (at most `w`) columns of `B` with contiguous
-        /// columns, `kb` rows of `w` (`s2_pack_b_cols`); columns past `ncols`
-        /// are zero.
+        /// columns, `kb` rows of `w`, a group of `vl` columns at a time
+        /// through ZA (`s2_pack_b_cols`, `s2_pack_b_group`); columns past
+        /// `ncols` are zero.
         fn packBCols(kb: usize, ncols: usize, w: usize, b: [*]const F, ld: usize, d: [*]F) void {
-            for (0..w) |cl| {
-                if (cl < ncols) {
-                    const s = b + cl * ld;
-                    for (0..kb) |l| d[l * w + cl] = s[l];
-                } else for (0..kb) |l| {
-                    d[l * w + cl] = 0;
-                }
-            }
+            var g: usize = 0;
+            while (g < w) : (g += vl) packT(if (ncols > g) @min(ncols - g, vl) else 0, kb, b + g * ld, ld, 1, d + g, w);
         }
 
         /// The micro-kernels of `tm x tn` tiles over `args`' run (`s2_kernel`,
