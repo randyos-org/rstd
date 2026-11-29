@@ -123,7 +123,7 @@ fn gemvRun(allocator: Allocator, io: Io, comptime T: type, comptime t: Trans, m:
     const tr = comptime t.transposed();
     const mu: usize = @intCast(m);
     const nu: usize = @intCast(n);
-    const p = threading.plan(.gemv, T, threading.product(&.{ mu, nu }), if (tr) nu else mu, .even, if (tr) quantum else gemv_rows);
+    const p = threading.plan(if (tr) .gemv_t else .gemv, T, threading.product(&.{ mu, nu }), if (tr) nu else mu, .even, if (tr) quantum else gemv_rows);
     if (p.workers > 1) {
         const G = struct {
             m: isize,
@@ -152,7 +152,7 @@ fn gemvRun(allocator: Allocator, io: Io, comptime T: type, comptime t: Trans, m:
                 const s: isize = @intCast(c.start);
                 const pa: [*]T = @ptrCast(util.at(T, g.a, if (tr) s * g.lda else s));
                 const py: [*]T = @ptrCast(util.at(T, g.y, s * g.incy));
-                Ops(T).init().gemvK(op, @intCast(d[0]), @intCast(d[1]), g.alpha, pa, g.lda, g.x, g.incx, py, g.incy, part.ptr);
+                Ops(T).init().gemvKAs(op, 1, @intCast(d[0]), @intCast(d[1]), g.alpha, pa, g.lda, g.x, g.incx, py, g.incy, part.ptr);
             }
         };
         const g: G = .{ .m = m, .n = n, .alpha = alpha, .a = a, .lda = lda, .x = x, .incx = incx, .y = y, .incy = incy };

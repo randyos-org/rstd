@@ -6,7 +6,10 @@
 //! which sums as ZA does: a vector of lanes, row `i` in lane `i mod vl`,
 //! padded to whole groups, then `gvt_reduce`'s tree. Upstream's NEON
 //! (`gvt_neon`) sums eight lanes instead, so the path, and the worker
-//! count, would change the bits (issue #588).
+//! count, would change the bits (issue #588). A chunk of a threaded call
+//! (`dummy1` 1, `blas2/ops.zig`'s `gemvKAs`) takes `column` too: its
+//! workers stream faster on their own cores than through the one SME unit
+//! (issue #1050).
 
 const types = @import("../../../types.zig");
 const util = @import("../../../util.zig");
@@ -28,7 +31,7 @@ pub fn GemvT(comptime F: type) type {
     const gl = 4 * vl;
     const V = @Vector(vl, F);
     return struct {
-        pub fn call(m: BlasLong, n: BlasLong, _: BlasLong, alpha: F, a: [*]F, lda: BlasLong, x: [*]F, incx: BlasLong, y: [*]F, incy: BlasLong, buffer: [*]F) callconv(.c) i32 {
+        pub fn call(m: BlasLong, n: BlasLong, threaded: BlasLong, alpha: F, a: [*]F, lda: BlasLong, x: [*]F, incx: BlasLong, y: [*]F, incy: BlasLong, buffer: [*]F) callconv(.c) i32 {
             if (m < 1 or n < 1 or alpha == 0) return 0;
             const mu: usize = @intCast(m);
             const ld: usize = @intCast(lda);
@@ -43,7 +46,7 @@ pub fn GemvT(comptime F: type) type {
             var aa = a;
             var yy = y;
             const n16 = cols & ~@as(usize, 15);
-            if (n16 > 0 and m >= min_rows and m * n >= min_work and detect.usable()) {
+            if (n16 > 0 and threaded == 0 and m >= min_rows and m * n >= min_work and detect.usable()) {
                 var yc = y;
                 if (incy != 1) {
                     yc = buf;

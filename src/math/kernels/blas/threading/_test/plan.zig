@@ -318,4 +318,14 @@ test "vortexm4's real gemv: one worker to 8 MB of matrix, then at most one per S
     try zigstd.testExpectEqual(@as(u32, 3), capped.sizeMax(500));
     // complex keeps OpenBLAS's
     try zigstd.testExpectEqual(rule(.gemv, std.math.Complex(f32), Arm64.vortex).serial_max, rule(.gemv, std.math.Complex(f32), Arm64.vortexm4).serial_max);
+    // transposed, every worker past 8 MB (issue #1050); elsewhere as `gemv`
+    const t = rule(.gemv_t, f32, Arm64.vortexm4);
+    try zigstd.testExpectEqual(@as(u32, 1), t.sizeMax(2 << 20));
+    try zigstd.testExpectEqual(@as(u32, std.math.maxInt(u32)), t.sizeMax((2 << 20) + 1));
+    // under 6 workers, one: the SME unit; 32 chunks of 2 M elements
+    for ([_][2]u32{ .{ 2, 1 }, .{ 5, 1 }, .{ 6, 6 }, .{ 12, 12 } }) |cw| {
+        const cfg: Config = .{ .cpu_count = cw[0] };
+        try zigstd.testExpectEqual(cw[1], planWith(&cfg, t, 64 << 20, 4096, .even, 64).workers);
+    }
+    try zigstd.testExpectEqual(rule(.gemv, f64, Arm64.vortex).serial_max, rule(.gemv_t, f64, Arm64.vortex).serial_max);
 }

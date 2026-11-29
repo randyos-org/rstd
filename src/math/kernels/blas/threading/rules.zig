@@ -29,8 +29,11 @@ pub const Family = enum {
     asum,
     /// `index`, `extreme`: `n`.
     index,
-    /// `gemv`: `m * n`.
+    /// `gemv` without a transpose: `m * n`.
     gemv,
+    /// `gemv` with `A` transposed: `m * n`; `gemv`'s rule but where a core
+    /// splits them (`vortexm4`).
+    gemv_t,
     /// `gbmv`: `m * n`.
     gbmv,
     /// `sbmv`, `hbmv`: `n * n`, as `gbmv` for `kl = ku = k`.
@@ -87,6 +90,8 @@ pub const Rule = struct {
     chunk: u64 = 0,
     /// The most workers at any size.
     max: u32 = std.math.maxInt(u32),
+    /// Fewer workers than this run the call as one.
+    min: u32 = 0,
 
     /// The most workers `work` justifies.
     pub fn sizeMax(r: Rule, work: u64) u32 {
@@ -152,6 +157,9 @@ fn vortexm4Level2(comptime family: Family, comptime T: type, core: anytype) ?Rul
         // `interface/gemv.c`'s `get_gemv_optimal_nthreads_vortexm4` (clang
         // builds); `serialFloor` reads only `serial_max`, at comptime
         .gemv => if (complex) null else .{ .serial_max = (8 << 20) / @sizeOf(F), .max = if (@inComptime()) std.math.maxInt(u32) else smeUnits() },
+        // past it at least 6 workers, on `t.zig`'s NEON path, which streamed
+        // faster than the one SME unit from 6 and slower at 2 (issue #1050)
+        .gemv_t => if (complex) null else .{ .serial_max = (8 << 20) / @sizeOf(F), .min = 6 },
         else => null,
     };
 }
@@ -235,7 +243,7 @@ pub fn rule(comptime family: Family, comptime T: type, core: anytype) Rule {
         .asum => asumCore(core) orelse .{ .serial_max = if (complex) 10000 else 100000, .per_unit = true },
         // `kernel/arm64/iamax_thunderx2t99.c`, `izamax_thunderx2t99.c`: `n <= 10000`
         .index => .{ .serial_max = 10000 },
-        .gemv => if (complex) .{ .serial_max = 1024 * mt - 1 } else gemvCore(F, core) orelse .{ .serial_max = 115200 * mt - 1 },
+        .gemv, .gemv_t => if (complex) .{ .serial_max = 1024 * mt - 1 } else gemvCore(F, core) orelse .{ .serial_max = 115200 * mt - 1 },
         // `gbmv.c`, `zgbmv.c`: `m * n < 250000` (125000 complex); their `kl + ku < 15` is the interface's
         // (`sbmv.c`, `zsbmv.c`, `zhbmv.c` thread every call)
         .gbmv, .sbmv => .{ .serial_max = if (complex) 124999 else 249999 },
