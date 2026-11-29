@@ -286,15 +286,25 @@ pub fn Dct(comptime T: type) type {
 /// section (#894). x86_64 (the Intel Mac): type 2 up to 2^18 and at powers of
 /// 2, 1.2 to 2.1 times; type 3 at powers of 2 up to 2^17 and to 320 (to 960
 /// at `15 2^k`), 1.1 to 1.9 times; type 4 from 48, up to 2^17 at powers of 2
-/// and 12288 else, 1.1 to 2.2 times. aarch64: untimed, rstd's own.
+/// and 12288 else, 1.1 to 2.2 times. aarch64 (the M6, #904): type 2 below
+/// 2^16, 1.02 to 2.3 times; type 3 to 2560, and from 7680 or at powers of 2
+/// to 2^15, 0.97 to 2.0 times; type 4 at powers of 2 from 32 to 2^15, from
+/// 192 to 2560 but 384, and from 7680 to 24576, 0.97 to 1.6 times.
 pub fn dctFaster(kind: DctType, n: usize) bool {
-    if (comptime sysinfo.target.cpu.arch != .x86_64) return false;
     var f = n;
     while (f % 2 == 0) f /= 2;
     const pow2 = f == 1;
-    return switch (kind) {
-        .ii => n <= 1 << 18 or pow2,
-        .iii => (pow2 and n <= 1 << 17) or n <= 320 or (f == 15 and n <= 960),
-        .iv => n >= 48 and n <= @as(usize, if (pow2) 1 << 17 else 12288),
+    return switch (sysinfo.target.cpu.arch) {
+        .x86_64 => switch (kind) {
+            .ii => n <= 1 << 18 or pow2,
+            .iii => (pow2 and n <= 1 << 17) or n <= 320 or (f == 15 and n <= 960),
+            .iv => n >= 48 and n <= @as(usize, if (pow2) 1 << 17 else 12288),
+        },
+        .aarch64 => switch (kind) {
+            .ii => n < 1 << 16,
+            .iii => n <= 2560 or (n <= 1 << 15 and (pow2 or n >= 7680)),
+            .iv => (pow2 and n >= 32 and n <= 1 << 15) or (n >= 192 and n <= 2560 and n != 384) or (n >= 7680 and n <= 24576),
+        },
+        else => false,
     };
 }

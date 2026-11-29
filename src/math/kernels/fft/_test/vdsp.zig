@@ -232,28 +232,37 @@ test "plans take vDSP where it ran faster: per architecture" {
     };
 }
 
-test "TrigTransformPlan takes vDSP's DCT where it ran faster: x86_64 only" {
+test "TrigTransformPlan takes vDSP's DCT where it ran faster: per architecture" {
     const al = testing.allocator;
-    const Case = struct { kind: fft.TrigTransformKind, n: usize, x86: bool };
+    const Case = struct { kind: fft.TrigTransformKind, n: usize, arm: bool, x86: bool };
     const cases = [_]Case{
-        .{ .kind = .dct2, .n = 16, .x86 = true },
-        .{ .kind = .dct2, .n = 5 << 16, .x86 = false },
-        .{ .kind = .dct2, .n = 1 << 20, .x86 = true },
-        .{ .kind = .dct3, .n = 1 << 17, .x86 = true },
-        .{ .kind = .dct3, .n = 1 << 18, .x86 = false },
-        .{ .kind = .dct3, .n = 320, .x86 = true },
-        .{ .kind = .dct3, .n = 640, .x86 = false },
-        .{ .kind = .dct3, .n = 960, .x86 = true },
-        .{ .kind = .dct4, .n = 32, .x86 = false },
-        .{ .kind = .dct4, .n = 48, .x86 = true },
-        .{ .kind = .dct4, .n = 12288, .x86 = true },
-        .{ .kind = .dct4, .n = 24576, .x86 = false },
-        .{ .kind = .dct4, .n = 1 << 17, .x86 = true },
-        .{ .kind = .dst2, .n = 64, .x86 = false },
+        .{ .kind = .dct2, .n = 16, .arm = true, .x86 = true },
+        .{ .kind = .dct2, .n = 1 << 16, .arm = false, .x86 = true },
+        .{ .kind = .dct2, .n = 5 << 16, .arm = false, .x86 = false },
+        .{ .kind = .dct2, .n = 1 << 20, .arm = false, .x86 = true },
+        .{ .kind = .dct3, .n = 1 << 17, .arm = false, .x86 = true },
+        .{ .kind = .dct3, .n = 1 << 18, .arm = false, .x86 = false },
+        .{ .kind = .dct3, .n = 320, .arm = true, .x86 = true },
+        .{ .kind = .dct3, .n = 640, .arm = true, .x86 = false },
+        .{ .kind = .dct3, .n = 960, .arm = true, .x86 = true },
+        .{ .kind = .dct3, .n = 3072, .arm = false, .x86 = false },
+        .{ .kind = .dct3, .n = 7680, .arm = true, .x86 = false },
+        .{ .kind = .dct4, .n = 32, .arm = true, .x86 = false },
+        .{ .kind = .dct4, .n = 48, .arm = false, .x86 = true },
+        .{ .kind = .dct4, .n = 384, .arm = false, .x86 = true },
+        .{ .kind = .dct4, .n = 12288, .arm = true, .x86 = true },
+        .{ .kind = .dct4, .n = 24576, .arm = true, .x86 = false },
+        .{ .kind = .dct4, .n = 30720, .arm = false, .x86 = false },
+        .{ .kind = .dct4, .n = 1 << 17, .arm = false, .x86 = true },
+        .{ .kind = .dst2, .n = 64, .arm = false, .x86 = false },
     };
     _ = fft.useAccelerate(true);
     for (cases) |c| {
-        const want = sysinfo.cpu.arch == .x86_64 and c.x86;
+        const want = switch (sysinfo.cpu.arch) {
+            .x86_64 => c.x86,
+            .aarch64 => c.arm,
+            else => false,
+        };
         var p = try fft.TrigTransformPlan(f32).init(al, c.n, c.kind);
         defer p.deinit(al);
         try testing.expectEqual(vdsp.available and want, p.routed());
