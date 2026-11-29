@@ -68,7 +68,7 @@ pub fn gemm(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, t
     var at: [parts_max + 1]usize = undefined;
     at[0] = 0;
     for (jobs[0..used], 0..) |*p, i| {
-        p.blk = job.blocking(T, p.m, p.n, p.k);
+        p.blk = job.blockingFor(T, p.m, p.n, p.k);
         at[i + 1] = at[i] + job.Work.of(T, p.blk).len;
     }
     const buf = try allocator.alignedAlloc(T, .fromByteUnits(128), at[used]);
