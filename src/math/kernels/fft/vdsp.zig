@@ -74,23 +74,29 @@ pub fn useAccelerateEverywhere(enable: bool) void {
 /// complex `f32` at pffft's sizes, and complex `f64` there only at powers of
 /// 2 from 2^17, 1.02 to 1.4 times pffft's double (#151); below and at its
 /// other sizes vDSP ran 0.72 to 1.12 times it, faster only at scattered
-/// powers of 2. aarch64 (the M6, #856): complex `f32`
-/// from 3840 and where pffft lacks `n`, complex `f64` at 16, 64 to 256 and
-/// 8192 only, 0.97 to 1.13 times pffft's double there and 0.66 to 0.94 at
-/// the other powers of 2 (#912); real `f32` from 32, real `f64` nowhere
-/// (0.79 to 0.90 where pffft lacks `n`, 0.33 to 0.99 of pffft's double at
-/// its sizes, #912). Not complex `f32` past
-/// 65536 but at powers of 2 on aarch64, where vDSP's error from an `f64`
-/// transform was 18 to 24 eps of the largest entry, pffft's 2 to 4 (#870).
+/// powers of 2; real only where pffft lacks `n` (its sizes unmeasured).
+/// aarch64 (the M6, #856): complex `f32` from 3840 and where pffft lacks
+/// `n`, complex `f64` at 16, 64 to 256 and 8192 only, 0.97 to 1.13 times
+/// pffft's double there and 0.66 to 0.94 at the other powers of 2 (#912);
+/// real `f32` from 32 where pffft lacks `n`, and at its sizes at powers of 2
+/// to 512 and from 5120, 0.97 to 2.05 times pffft's float (#968); real
+/// `f64` nowhere (0.79 to 0.90 where pffft lacks `n`, 0.33 to 0.99 of
+/// pffft's double at its sizes, #912). Not `f32` past 65536 (real: 131072)
+/// but at powers of 2 on aarch64, where vDSP's error from an `f64` transform
+/// was 18 to 24 eps of the largest entry, pffft's 2 to 4 (#870, #968).
 pub fn faster(comptime T: type, comptime real: bool, n: usize) bool {
     const pow2 = std.math.isPowerOfTwo(n);
     if (comptime sysinfo.target.cpu.arch == .aarch64) return switch (T) {
-        f32 => if (real) n >= 32 else (n >= 3840 and (pow2 or n <= 65536)) or !pffft.validSize(n, .complex),
+        f32 => if (real)
+            n >= 32 and (!pffft.validSize(n, .real) or (pow2 and n <= 512) or (n >= 5120 and (pow2 or n <= 131072)))
+        else
+            (n >= 3840 and (pow2 or n <= 65536)) or !pffft.validSize(n, .complex),
         f64 => !real and (n == 16 or (n >= 64 and n <= 256 and pow2) or n == 8192),
         else => false,
     };
-    if (T == f64 and !real and pffft.validSize(n, .complex)) return pow2 and n >= 1 << 17;
-    return real or T != f32 or !pffft.validSize(n, .complex);
+    if (real) return !pffft.validSize(n, .real);
+    if (T == f64 and pffft.validSize(n, .complex)) return pow2 and n >= 1 << 17;
+    return T != f32 or !pffft.validSize(n, .complex);
 }
 
 /// The bound table, loading Accelerate the first time; null off macOS or

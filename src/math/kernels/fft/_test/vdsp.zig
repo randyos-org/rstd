@@ -87,9 +87,21 @@ test "RealPlan on vDSP matches rstd's own: every type and normalization, both wa
     inline for (.{ f32, f64 }) |T| for ([_]usize{ 16, 48, 80, 240, 1024, 3 << 10, 15 << 6 }) |n| {
         var ps = try both(fft.RealPlan(T), n);
         defer for (&ps) |*p| p.deinit(al);
-        // pffft's sizes keep pffft, which alone has the unordered forms
-        const pffft_size = pffft.takes(T) and pffft.validSize(n, .real);
-        try testing.expectEqual(vdsp.available and !pffft_size, ps[0].routed());
+        try testing.expectEqual(vdsp.available, ps[0].routed());
+        // at pffft's sizes the vDSP plan keeps pffft's unordered forms, the same bits
+        if (pffft.validSize(n, .real)) {
+            const u = try al.alloc(T, 2 * n);
+            defer al.free(u);
+            const x0 = try al.alloc(T, n);
+            defer al.free(x0);
+            fill(T, x0, n + 2);
+            const s0 = try al.alloc(T, @max(ps[0].scratchLen(), ps[1].scratchLen()));
+            defer al.free(s0);
+            for (0..2) |i| try ps[i].forwardUnordered(u[i * n ..][0..n], x0, s0);
+            try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(u[n..]), std.mem.sliceAsBytes(u[0..n]));
+            for (0..2) |i| try ps[i].backwardUnordered(u[i * n ..][0..n], u[i * n ..][0..n], s0);
+            try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(u[n..]), std.mem.sliceAsBytes(u[0..n]));
+        }
         const m = n / 2 + 1;
         const x = try al.alloc(T, n);
         defer al.free(x);
@@ -219,8 +231,15 @@ test "plans take vDSP where it ran faster: per architecture" {
         .{ .real = false, .double = true, .n = 120, .arm = false, .x86 = true },
         .{ .real = true, .double = false, .n = 16, .arm = false, .x86 = true },
         .{ .real = true, .double = false, .n = 240, .arm = true, .x86 = true },
-        .{ .real = true, .double = true, .n = 1024, .arm = false, .x86 = true },
-        .{ .real = true, .double = true, .n = 1 << 15, .arm = false, .x86 = true },
+        .{ .real = true, .double = false, .n = 256, .arm = true, .x86 = false },
+        .{ .real = true, .double = false, .n = 96, .arm = false, .x86 = false },
+        .{ .real = true, .double = false, .n = 1024, .arm = false, .x86 = false },
+        .{ .real = true, .double = false, .n = 5120, .arm = true, .x86 = false },
+        .{ .real = true, .double = false, .n = 15 << 13, .arm = true, .x86 = false },
+        .{ .real = true, .double = false, .n = 5 << 15, .arm = false, .x86 = false },
+        .{ .real = true, .double = false, .n = 1 << 18, .arm = true, .x86 = false },
+        .{ .real = true, .double = true, .n = 1024, .arm = false, .x86 = false },
+        .{ .real = true, .double = true, .n = 1 << 15, .arm = false, .x86 = false },
         .{ .real = true, .double = true, .n = 15 << 4, .arm = false, .x86 = true },
     };
     _ = fft.useAccelerate(true);
@@ -230,9 +249,7 @@ test "plans take vDSP where it ran faster: per architecture" {
         try testing.expectEqual(want, vdsp.faster(T, real, c.n));
         var p = try (if (real) fft.RealPlan(T) else fft.Plan(T)).init(al, c.n);
         defer p.deinit(al);
-        // pffft's real sizes keep pffft whatever vDSP's speed
-        const pffft_size = real and pffft.validSize(c.n, .real);
-        try testing.expectEqual(vdsp.available and want and !pffft_size, p.routed());
+        try testing.expectEqual(vdsp.available and want, p.routed());
     };
 }
 
