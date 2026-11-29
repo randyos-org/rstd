@@ -60,6 +60,7 @@ const tgsyl_solve = @import("tgsyl.zig");
 const bidiag = @import("bidiag.zig");
 const bidiag_svd = @import("bidiag_svd.zig");
 const svd = @import("svd.zig");
+const svd_selected = @import("gesvdx.zig");
 const norm = @import("norm.zig");
 const equilibrate = @import("equilibrate.zig");
 const refine = @import("gerfs.zig");
@@ -351,6 +352,9 @@ pub const GesddError = svd.GesddError;
 pub const SingularVectorJob = svd.SingularVectorJob;
 pub const gesvd = svd.gesvd;
 pub const gesdd = svd.gesdd;
+/// `gesvdx`: returns the count found; `error.NanInA`, `error.NoConvergence`.
+pub const GesvdxError = svd_selected.GesvdxError;
+pub const gesvdx = svd_selected.gesvdx;
 
 /// `lange`'s and `gecon`'s `NORM`.
 pub const NormType = norm.NormType;
@@ -430,6 +434,8 @@ test {
     _ = bidiag;
     _ = bidiag_svd;
     _ = svd;
+    _ = svd_selected;
+    _ = @import("_test/gesvdx.zig");
     _ = relapack;
     _ = norm;
     _ = schur;
