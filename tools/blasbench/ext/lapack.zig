@@ -512,6 +512,38 @@ pub const SyevdN = struct {
     }
 };
 
+/// `sytrd`, `hetrd` on the lower triangle: `syevdN`'s reduction
+/// (`evd.values`) alone; `d` in `s`, `e` in `rwork`, `tau` in `u`; a nominal
+/// 4n³/3. Only the agreement of `d` shows.
+pub const Sytrd = struct {
+    pub const name = "sytrd";
+    pub const shape: Shape = .mm;
+    pub const fill: Fill = .spd;
+    pub const restore: Restore = .{ .a = true };
+    pub const out: Buf = .s;
+    pub fn flops(n: f64) f64 {
+        return 4 * n * n * n / 3;
+    }
+    pub fn sym(comptime p: Prec) []const u8 {
+        return p.name ++ (if (p.complex) "hetrd" else "sytrd");
+    }
+    pub fn Sig(comptime p: Prec) type {
+        const F = p.F;
+        return fn (Ch, In, [*]F, In, [*]F, [*]F, [*]F, [*]F, In, *c_int, usize) callconv(.c) void;
+    }
+    pub fn lib(comptime p: Prec, f: *const Sig(p), w: *Work(p)) void {
+        const n = w.ni();
+        const lw = w.lw();
+        f(&fc.L, &n, w.a.ptr, &n, w.s.ptr, w.rwork.ptr, w.u.ptr, w.work.ptr, &lw, &w.info, 1);
+    }
+    pub const has_rstd = @hasDecl(lapack, "sytrd");
+    pub fn rstd(comptime p: Prec, w: *Work(p)) !void {
+        const T = Num(p);
+        const n = w.n;
+        try lapack.sytrd(rstd_alloc, libs.rstd_io, T, .l, n, cast(p, w.a.ptr)[0 .. n * n], n, w.s[0..n], w.rwork[0..n -| 1], cast(p, w.u.ptr)[0..n -| 1]);
+    }
+};
+
 /// ReLAPACK: Bunch-Kaufman, symmetric (not Hermitian) complex too;
 /// no residual, which would need the pivots' blocks.
 pub const Sytrf = struct {
