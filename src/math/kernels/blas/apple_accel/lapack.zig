@@ -7,6 +7,7 @@ const accel = @import("../apple_accel.zig");
 const binding = @import("binding.zig");
 const routines = @import("routines.zig");
 const quirks = @import("quirks.zig");
+const address = @import("address.zig");
 
 const isComplex = types.isComplex;
 const x86_64 = binding.x86_64;
@@ -16,10 +17,11 @@ const use = accel.use;
 const mat = accel.mat;
 const calls = &accel.calls;
 
-/// `?potrf_`'s `INFO`, or null where rstd runs it. Accelerate's LAPACK runs
-/// on its BLAS, single-threaded as `load` sets it.
+/// `?potrf_`'s `INFO`, or null where rstd runs it (`address.potrfFollows`).
+/// Accelerate's LAPACK runs on its BLAS, single-threaded as `load` sets it.
 pub inline fn potrf(comptime T: type, ul: types.Uplo, n: isize, a: [*]T, lda: isize) ?isize {
     if (comptime !covers(T) or (x86_64 and isComplex(T))) return null else {
+        if (address.potrfFollows(T, ul == .u)) return null;
         const b = use(T) orelse return null;
         const u: u8 = switch (ul) {
             .u => 'U',

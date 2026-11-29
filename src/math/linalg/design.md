@@ -1571,11 +1571,20 @@ routine and matches the reference; `apple_accel.zig` binds it and routes to it.
   Their strided calls, the rest of level 1, levels 2 and 3 (`gemv`, `ger`, `hemv`, `syr2`,
   `trmv`, `trsv`, `tpmv`, `tpsv`, `tbsv`, `gemm`, `symm`, `hemm`, `syrk`, `herk`, `syr2k`,
   `her2k`, `trmm`, `trsm`) and `potrf`, `getrf`, `getrs` gave the same bits at every offset
-  tried. `_test/apple_accel/address.zig` checks level 1 routed. On x86_64 (macOS 15.8, Intel
-  Mac) it found the unit-stride `ddot`, `dasum`, `dzasum` and `caxpby` following the address
-  ([#1063](https://github.com/randyos-org/rstd/issues/1063)), kept on rstd's kernels there too;
-  its strided calls, levels 2 and 3 and LAPACK are not checked yet
-  ([#1070](https://github.com/randyos-org/rstd/issues/1070)).
+  tried. `_test/apple_accel/address.zig` checks level 1 routed and `address_matrix.zig` levels
+  2 and 3 and LAPACK, each operand placed on purpose in a page-aligned buffer, at element
+  offsets 0 to 7 (every 32-byte alignment), 16, 61 and 509, against offset 0, on data of
+  mixed magnitudes, so a pass never rests on where the allocator put it. On x86_64 (macOS
+  15.8, Intel Mac) the unit-stride `ddot`, `dasum`, `dzasum` and `caxpby` follow the address
+  ([#1063](https://github.com/randyos-org/rstd/issues/1063)), by `y` (`ddot`, `caxpby`) or
+  `x` (`dasum`, `dzasum`) modulo 32 or 16 bytes, and so does the partial factor a real upper
+  `potrf` leaves when it fails (n = 64, `A` one element on), so every real upper `potrf` stays
+  on rstd's kernels there ([#1070](https://github.com/randyos-org/rstd/issues/1070)); their
+  strided calls, levels 2 and 3, the lower and successful upper `potrf`, and `getrf` with
+  `getrs` (not routed there) gave the same bits at every placement, in the test to n = 100 and
+  in a scratch probe of Accelerate called directly to n = 513.
+  Unrouted, Accelerate's unit-stride `sdot`, `sasum`, `cdotu`, `cdotc`, `scasum`, `caxpy` and
+  `zdotu` follow it too.
 - **Kept for speed.** Per architecture, in `apple_accel/speed.zig`. Level 1 goes by routine,
   letter and stride (`sends`): Accelerate gets every call, the unit-stride ones only (every
   stride 1), the strided ones only, or none. Levels 2 and 3 go by routine and letter (`kept`).

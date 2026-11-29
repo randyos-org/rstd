@@ -3,11 +3,15 @@
 //! arm64, macOS 27 on the M6 (2026-11-29), each call at element offsets 0 to
 //! 8 against offset 0: the unit-stride calls below differ; their strided
 //! calls, the rest of level 1, levels 2 and 3, `potrf`, `getrf` and `getrs`
-//! do not. x86_64, macOS 15.8 on the Intel Mac (2026-11-29), level 1 by
-//! `_test/apple_accel/address.zig`: unit-stride `ddot`, `dasum`, `dzasum`
-//! and `caxpby` differ (#1063).
+//! do not. x86_64, macOS 15.8 on the Intel Mac (2026-11-29), each operand
+//! placed on purpose at element offsets 0 to 15 and on to a page's end
+//! against offset 0 (#1063, #1070): unit-stride `ddot`, `dasum`, `dzasum`
+//! and `caxpby` differ, and so does the partial factor a real upper `potrf`
+//! leaves when it fails; the strided calls, levels 2 and 3, `potrf` that
+//! succeeds or is lower, `getrf` and `getrs` do not.
 
 const std = @import("std");
+const types = @import("../types.zig");
 const portable = @import("../portable.zig");
 const binding = @import("binding.zig");
 const speed = @import("speed.zig");
@@ -39,4 +43,10 @@ pub inline fn follows(comptime r: L1, comptime T: type, unit: bool) bool {
 /// its bits do not follow the address.
 pub inline fn sent(comptime r: L1, comptime T: type, unit: bool) bool {
     return speed.sent(r, T, unit) and !follows(r, T, unit);
+}
+
+/// Whether `potrf` over `T` on the upper triangle if `upper` follows the
+/// address: on x86_64 a real upper one that fails, so every real upper one.
+pub inline fn potrfFollows(comptime T: type, upper: bool) bool {
+    return binding.x86_64 and upper and !types.isComplex(T);
 }
