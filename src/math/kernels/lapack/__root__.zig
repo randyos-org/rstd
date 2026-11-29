@@ -505,6 +505,7 @@ test {
     _ = @import("_test/trsna.zig");
     _ = geevx_driver;
     _ = @import("_test/geevx.zig");
+    _ = @import("_test/tgsja.zig");
     _ = @import("_test/ormtr.zig");
     _ = @import("_test/syevx.zig");
     _ = pbtrs_solve;

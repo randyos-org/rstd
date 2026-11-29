@@ -334,7 +334,7 @@ pub fn las2(comptime F: type, f: F, g: F, h: F) struct { ssmin: F, ssmax: F } {
 
 /// `DLASV2` (`dlasv2.f`): the SVD of `[f g; 0 h]`, `ssmax` and `ssmin` signed
 /// so the rotations `(csl, snl)`, `(csr, snr)` diagonalize it.
-fn lasv2(comptime F: type, f: F, g: F, h: F) struct { ssmin: F, ssmax: F, snr: F, csr: F, snl: F, csl: F } {
+pub fn lasv2(comptime F: type, f: F, g: F, h: F) struct { ssmin: F, ssmax: F, snr: F, csr: F, snl: F, csl: F } {
     const eps = std.math.floatEps(F) / 2;
     var ft = f;
     var fa = @abs(ft);
