@@ -16,6 +16,7 @@ const tridiagonalize = @import("sytrd.zig");
 const bisect = @import("stebz.zig");
 const inverse_iteration = @import("stein.zig");
 const tridiagonal_q = @import("ormtr.zig");
+const stevx_mod = @import("stevx.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -164,30 +165,7 @@ pub fn syevx(allocator: Allocator, io: Io, comptime T: type, jobz: VectorJob, ra
         x.* /= sigma;
     };
     // ascending, the vectors with them (`ORDER = 'B'` left them by block)
-    if (wantz and !fast and !out.incomplete) {
-        const failed = try allocator.alloc(bool, m);
-        defer allocator.free(failed);
-        @memset(failed, false);
-        for (ifail[0..out.unconverged]) |j| failed[j] = true;
-        for (0..m -| 1) |j| {
-            var best: ?usize = null;
-            var t = w[j];
-            for (j + 1..m) |jj| if (w[jj] < t) {
-                best = jj;
-                t = w[jj];
-            };
-            if (best) |i| {
-                std.mem.swap(F, &w[i], &w[j]);
-                std.mem.swap(bool, &failed[i], &failed[j]);
-                for (0..n) |r| std.mem.swap(T, &z[r + i * ldz], &z[r + j * ldz]);
-            }
-        }
-        var k: usize = 0;
-        for (failed, 0..) |f, j| if (f) {
-            ifail[k] = j;
-            k += 1;
-        };
-    }
+    if (wantz and !fast and !out.incomplete) try stevx_mod.sortAscending(allocator, T, n, w[0..m], z, ldz, ifail, out.unconverged);
     return out;
 }
 
