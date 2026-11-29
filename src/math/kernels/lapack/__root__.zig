@@ -522,6 +522,7 @@ test {
     _ = @import("_test/larrv.zig");
     _ = @import("_test/stemr.zig");
     _ = @import("_test/syevr.zig");
+    _ = @import("_test/gsvj.zig");
     _ = @import("_test/bdsvdx.zig");
     _ = @import("_test/laqtr.zig");
     _ = trsna_condition;
