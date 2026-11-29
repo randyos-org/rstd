@@ -65,6 +65,7 @@ const bidiag_svd = @import("bidiag_svd.zig");
 const svd = @import("svd.zig");
 const svd_selected = @import("gesvdx.zig");
 const one_sided = @import("gesvj.zig");
+const preconditioned = @import("gejsv.zig");
 const norm = @import("norm.zig");
 const equilibrate = @import("equilibrate.zig");
 const refine = @import("gerfs.zig");
@@ -381,6 +382,14 @@ pub const RotationJob = one_sided.RotationJob;
 pub const Jacobi = one_sided.Jacobi;
 pub const GesvjError = one_sided.GesvjError;
 pub const gesvj = one_sided.gesvj;
+/// `gejsv`: the preconditioned Jacobi SVD, real.
+pub const Accuracy = preconditioned.Accuracy;
+pub const LeftVectors = preconditioned.LeftVectors;
+pub const RightVectors = preconditioned.RightVectors;
+pub const JacobiOptions = preconditioned.Options;
+pub const Preconditioned = preconditioned.Preconditioned;
+pub const GejsvError = preconditioned.GejsvError;
+pub const gejsv = preconditioned.gejsv;
 
 /// `lange`'s and `gecon`'s `NORM`.
 pub const NormType = norm.NormType;
@@ -532,6 +541,7 @@ test {
     _ = @import("_test/syevr.zig");
     _ = @import("_test/gsvj.zig");
     _ = @import("_test/gesvj.zig");
+    _ = @import("_test/gejsv.zig");
     _ = @import("_test/bdsvdx.zig");
     _ = @import("_test/laqtr.zig");
     _ = trsna_condition;

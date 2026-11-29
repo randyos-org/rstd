@@ -107,6 +107,9 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `LeftJob(F)` | `union(enum) { none, compute, compute_tol: F }`: `gesvj`'s `JOBU`, `U` into `A`, with the convergence tolerance's factor given (`'C'`) | same | `kernels.lapack` | yes |
 | `RotationJob` | `enum { none, compute, apply }`: `gesvj`'s `JOBV`, `V` itself or the rotations applied to a given `V` | same | `kernels.lapack` | yes |
 | `Jacobi(F)` | `struct { scale: F, rank: usize, safe: usize, sweeps: usize, mxaapq: F, mxsinj: F, converged: bool }`: what `gesvj` reports, the reference's `WORK(1)` to `WORK(6)` and `INFO` | same | `kernels.lapack` | yes |
+| `Accuracy` | `enum { c, e, f, g, a, r }`: `gejsv`'s `JOBA`, how the rank is cut and what is estimated | same | `kernels.lapack` | yes |
+| `LeftVectors`, `RightVectors` | `enum { thin, full, workspace, none }`, `enum { compute, accumulate, workspace, none }`: `gejsv`'s `JOBU` and `JOBV` | same | `kernels.lapack` | yes |
+| `Preconditioned(F)` | `struct { scale_num: F, scale_den: F, sconda: F, condr1: F, condr2: F, entra: F, entrat: F, rank: usize, numrank: usize, warning: bool }`: what `gejsv` reports, the reference's `WORK(1..7)` and `IWORK(1..3)` | same | `kernels.lapack` | yes |
 | `MrrrEigenpairs` | `struct { count: usize, relative: bool }`: what `stemr` found, the reference's `M` and `TRYRAC` on return | same | `kernels.lapack` | yes |
 | `FactorizationInput` | `enum { factor, factored, equilibrate_and_factor }`: `gesvx` factors `A`, takes its given factor, or equilibrates first | same | `kernels.lapack` | yes |
 | `Equilibration` | `enum { none, rows, columns, both }`: what `laqge` and `gesvx` scaled | none | `kernels.lapack` | yes |
@@ -390,6 +393,7 @@ As `src/math/kernels/lapack/` has it today. Accelerate (macOS 13.3's `$NEWLAPACK
 | `gesdd(allocator, io, T, jobz: SingularVectorJob, m: usize, n: usize, a: []T, lda: usize, s: []Float(T), u: []T, ldu: usize, vt: []T, ldvt: usize) GesddError!void` | `gesvd` with the divide-and-conquer driver's arguments | `?gesdd` | faer v0.24.4's SVD, behind `dgesdd.f`'s arguments, jobs and scaling |
 | `gesvdx(allocator, io, T, jobu: VectorJob, jobvt: VectorJob, range: SpectrumRange(Float(T)), m: usize, n: usize, a: []T, lda: usize, s: []Float(T), u: []T, ldu: usize, vt: []T, ldvt: usize) GesvdxError!usize` | selected singular values and vectors; returns the count | `?gesvdx` | Reference-LAPACK `dgesvdx.f`'s arguments and scaling over faer v0.24.4's reduction and `bdsvdx` (v0.2.0) |
 | `gesvj(allocator, io, F, shape: MatrixShape, jobu: LeftJob(F), jobv: RotationJob, m: usize, n: usize, a: []F, lda: usize, sva: []F, mv: usize, v: []F, ldv: usize) GesvjError!Jacobi(F)` | the SVD by one-sided Jacobi (`n <= m`), `scale * sva` the singular values, `U` over `A`; real | `?gesvj` | Reference-LAPACK `dgesvj.f`, `dgsvj0.f`, `dgsvj1.f` (v0.2.0) |
+| `gejsv(allocator, io, F, joba: Accuracy, jobu: LeftVectors, jobv: RightVectors, options: JacobiOptions, m: usize, n: usize, a: []F, lda: usize, sva: []F, u: []F, ldu: usize, v: []F, ldv: usize) GejsvError!Preconditioned(F)` | the SVD by preconditioned Jacobi (`n <= m`), high relative accuracy; `options` the reference's `JOBR`, `JOBT`, `JOBP`; real | `?gejsv` | Reference-LAPACK `dgejsv.f` (v0.2.0) |
 | `ggsvd3(allocator, io, T, jobu: VectorJob, jobv: VectorJob, jobq: VectorJob, m: usize, n: usize, p: usize, a: []T, lda: usize, b: []T, ldb: usize, alpha: []Float(T), beta: []Float(T), u: []T, ldu: usize, v: []T, ldv: usize, q: []T, ldq: usize, order: []usize) Ggsvd3Error!GsvdRanks` | generalized SVD of `(A, B)`; `order` the reference's `IWORK` | `?ggsvd3` | Reference-LAPACK `dggsvd3.f`, `zggsvd3.f` over `ggsvp3` and `tgsja` (v0.2.0) |
 
 #### Auxiliary
@@ -411,7 +415,6 @@ Each in Reference-LAPACK 3.12.0 (`lapack-netlib/SRC/`, as OpenBLAS ships it; mod
 
 | Signature | Computes | LAPACK name (Accelerate, MKL) |
 | --- | --- | --- |
-| `gejsv(allocator, io, T, jobu: SingularVectorJob, jobv: SingularVectorJob, m: usize, n: usize, a: []T, lda: usize, s: []Float(T), u: []T, ldu: usize, v: []T, ldv: usize) GejsvError!void` | SVD by preconditioned Jacobi, high relative accuracy | `?gejsv` |
 
 ### `kernels.sparse`
 
