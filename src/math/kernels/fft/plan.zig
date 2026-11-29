@@ -11,7 +11,8 @@
 //! radix and Bluestein transforms a SIMD lane each, `vlen` at a time, as
 //! `general_nd` (#916). A large `n` with a prime factor past 11 takes a
 //! four-step split instead (`split.zig`, #156), its columns and rows through
-//! `io`.
+//! `io`; pffft's from `insideMin`, with fewer transforms than
+//! cores, run their passes through `io` (`pffft/runner.zig`, #918).
 
 const std = @import("std");
 const fft = @import("__root__.zig");
@@ -23,6 +24,7 @@ const pffft = @import("pffft/__root__.zig");
 const vdsp = @import("vdsp.zig");
 const batch_ = @import("batch.zig");
 const split_ = @import("split.zig");
+const threading = @import("../blas/threading.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -32,6 +34,15 @@ const BatchLayout = fft.BatchLayout;
 const BatchLayouts = fft.BatchLayouts;
 const Normalization = fft.Normalization;
 const Vdsp = vdsp.Vdsp;
+
+/// The least `n` whose pffft transforms take a batch's threads inside, when
+/// it has fewer transforms than cores (N164, #918): on the Intel Mac (one
+/// transform, 6 workers against one thread) `f32` ran at 0.86 of one thread
+/// at 2^13 and 1.26 at 2^14, `f64` at 0.84 at 2^12 and 1.26 at 2^13; past
+/// L3 (2^20 `f32`) 1.1.
+pub fn insideMin(comptime T: type) usize {
+    return if (T == f32) 1 << 14 else 1 << 13;
+}
 
 pub fn Plan(comptime T: type) type {
     if (@typeInfo(T) != .float) @compileError("rstd.math.kernels.fft: " ++ @typeName(T) ++ " is not a float type");
@@ -217,15 +228,16 @@ pub fn Plan(comptime T: type) type {
                 .dout = lout.distance orelse (n * lout.stride),
                 .normalization = normalization,
             };
-            if (self.kind == .split) return self.splitBatch(io, out, in, scratch, ctx.din, ctx.dout, direction, lin, lout, normalization);
+            if (self.kind == .split or self.threadsInside(lin.count)) return self.eachThrough(io, out, in, scratch, ctx.din, ctx.dout, direction, lin, lout, normalization);
             const slots = scratch.len / self.scratch_len;
             if (comptime vlen == 1) {
                 try batch_.run(io, lin.count, slots, &ctx, Ctx.one);
             } else try batch_.runLanes(io, lin.count, slots, self.lanes(), &ctx, Ctx.group, Ctx.one);
         }
 
-        /// A split plan's batch: a transform at a time, each through `io`.
-        fn splitBatch(self: *const Self, io: Io, out: []C(T), in: []const C(T), scratch: []C(T), din: usize, dout: usize, direction: Direction, lin: BatchLayout, lout: BatchLayout, normalization: Normalization) Io.Cancelable!void {
+        /// A batch a transform at a time, each through `io`: a split plan's,
+        /// or pffft's from `insideMin` (`threadsInside`).
+        fn eachThrough(self: *const Self, io: Io, out: []C(T), in: []const C(T), scratch: []C(T), din: usize, dout: usize, direction: Direction, lin: BatchLayout, lout: BatchLayout, normalization: Normalization) Io.Cancelable!void {
             const n = self.n;
             const fwd = direction == .forward;
             const f = factor(T, n, fwd, normalization);
@@ -299,12 +311,26 @@ pub fn Plan(comptime T: type) type {
             }
         }
 
-        /// `exec` through `io`: a split plan's steps take its threads.
+        /// `exec` through `io`: a split plan's steps take its threads, and
+        /// pffft's passes from `insideMin` (`threadsInside`).
         pub fn execThrough(self: *const Self, io: Io, c: []C(T), rest: []C(T), f: T, fwd: bool) Io.Cancelable!void {
             switch (self.kind) {
                 .split => |s| try s.exec(io, c, rest, f, fwd),
-                .pack, .blue, .simd, .vdsp => self.exec(c, rest, f, fwd),
+                .simd => |*s| if (comptime pffft.takes(T)) {
+                    if (!self.threadsInside(1)) return self.exec(c, rest, f, fwd);
+                    const fl: [*]T = @ptrCast(c.ptr);
+                    const w: u32 = @intCast(@min(threading.cpuCount(), threading.chunks_max));
+                    try s.transformThrough(io, w, w, fl, fl, @ptrCast(rest.ptr), fwd, true);
+                    scale(T, c, f);
+                } else unreachable,
+                .pack, .blue, .vdsp => self.exec(c, rest, f, fwd),
             }
+        }
+
+        /// Whether a batch of `count` takes its threads inside each transform:
+        /// pffft's from `insideMin`, with fewer transforms than cores.
+        fn threadsInside(self: *const Self, count: usize) bool {
+            return self.kind == .simd and self.n >= insideMin(T) and count < threading.cpuCount();
         }
 
         /// `c := f * FFT(c)`, one contiguous transform in place, `rest` (at
@@ -317,15 +343,20 @@ pub fn Plan(comptime T: type) type {
                 .simd => |*s| if (comptime pffft.takes(T)) {
                     const fl: [*]T = @ptrCast(c.ptr);
                     s.transform(fl, fl, @ptrCast(rest.ptr), fwd, true);
-                    if (f != 1) for (c) |*x| {
-                        x.* = cmplx.scale(T, x.*, f);
-                    };
+                    scale(T, c, f);
                 } else unreachable,
                 .vdsp => |*v| v.run(c, rest, fwd, f),
                 // no `io`, so never `Canceled`
                 .split => |s| s.exec(null, c, rest, f, fwd) catch unreachable,
             }
         }
+    };
+}
+
+/// `c := f c`, unless `f` is 1.
+fn scale(comptime T: type, c: []C(T), f: T) void {
+    if (f != 1) for (c) |*x| {
+        x.* = cmplx.scale(T, x.*, f);
     };
 }
 

@@ -6,7 +6,8 @@
 //! `n` a multiple of 32, complex a multiple of 16, `n / 32` or `n / 16`
 //! of the form `2^a 3^b 5^c`, `n` at most `2^26`. Transforms are unscaled.
 //! With AVX, sizes 8 lanes take (`validFor`) run 8 wide (`finalize8.zig`,
-//! N35), so the unordered order depends on the size and the core.
+//! N35), so the unordered order depends on the size and the core. A complex
+//! transform's steps also run through `io` (`transformThrough`, `runner.zig`).
 
 const std = @import("std");
 const sysinfo = @import("builtin");
@@ -16,9 +17,11 @@ const rfftf = @import("rfftf.zig");
 const rfftb = @import("rfftb.zig");
 const finalize = @import("finalize.zig");
 const finalize8 = @import("finalize8.zig");
+const runners = @import("runner.zig");
 const ComptimeAllocator = @import("../ComptimeAllocator.zig");
 
 const Allocator = std.mem.Allocator;
+const Io = std.Io;
 
 pub const Kind = enum { real, complex };
 
@@ -155,13 +158,26 @@ pub fn SetupOf(comptime T: type) type {
         /// `scratch` holds as many and overlaps neither. `ordered` is `pffft_transform_ordered`'s
         /// natural order, else pffft's own (`pffft_transform`).
         pub fn transform(self: *const Self, finput: [*]const T, foutput: [*]T, scratch: [*]T, forward: bool, ordered: bool) void {
-            if (eight and self.lanes == 8)
-                self.transformFor(8, finput, foutput, scratch, forward, ordered)
-            else
-                self.transformFor(4, finput, foutput, scratch, forward, ordered);
+            const serial: runners.Serial = .{};
+            self.transformWith(serial, finput, foutput, scratch, forward, ordered) catch |err| switch (err) {};
         }
 
-        fn transformFor(self: *const Self, comptime lanes: usize, finput: [*]const T, foutput: [*]T, scratch: [*]T, forward: bool, ordered: bool) void {
+        /// `transform` of a complex setup through `io`: each step in `parts`
+        /// chunks on up to `workers` workers, the same bits as `transform`.
+        pub fn transformThrough(self: *const Self, io: Io, parts: usize, workers: u32, finput: [*]const T, foutput: [*]T, scratch: [*]T, forward: bool, ordered: bool) Io.Cancelable!void {
+            std.debug.assert(self.kind == .complex);
+            const threaded: runners.Threaded = .{ .io = io, .parts = parts, .workers = workers };
+            return self.transformWith(threaded, finput, foutput, scratch, forward, ordered);
+        }
+
+        fn transformWith(self: *const Self, runner: anytype, finput: [*]const T, foutput: [*]T, scratch: [*]T, forward: bool, ordered: bool) @TypeOf(runner).Error!void {
+            if (eight and self.lanes == 8)
+                return self.transformFor(8, runner, finput, foutput, scratch, forward, ordered)
+            else
+                return self.transformFor(4, runner, finput, foutput, scratch, forward, ordered);
+        }
+
+        fn transformFor(self: *const Self, comptime lanes: usize, runner: anytype, finput: [*]const T, foutput: [*]T, scratch: [*]T, forward: bool, ordered: bool) @TypeOf(runner).Error!void {
             const S = simd.For(T, lanes);
             const C = cfft.For(T, lanes);
             const RF = rfftf.For(T, lanes);
@@ -169,6 +185,7 @@ pub fn SetupOf(comptime T: type) type {
             const F = if (lanes == 8) finalize8 else finalize.For(T);
             const ConstPtr = S.ConstPtr;
             const Ptr = S.Ptr;
+            const Steps = ComplexSteps(T, lanes);
             const ncvec = self.ncvec;
             const nf_odd = self.ifac[1] & 1 == 1;
             var vinput: ConstPtr = @ptrCast(finput);
@@ -177,6 +194,7 @@ pub fn SetupOf(comptime T: type) type {
             var ib: u1 = @intFromBool(nf_odd != ordered);
             const e_ = self.e(lanes);
             const ifac = self.ifac[0..];
+            const blocks = ncvec / F.block;
 
             if (forward) {
                 ib = ~ib;
@@ -184,20 +202,21 @@ pub fn SetupOf(comptime T: type) type {
                     ib = @intFromBool(RF.rfftf1(ncvec * 2, vinput, buff[ib], buff[~ib], self.twiddle(), ifac) != buff[0]);
                     F.realFinalize(ncvec, buff[ib], buff[~ib], e_);
                 } else {
-                    const tmp = buff[ib];
-                    for (0..ncvec) |k| {
-                        tmp[k * 2 ..][0..2].* = S.uninterleave2(vinput[k * 2], vinput[k * 2 + 1]);
-                    }
-                    ib = @intFromBool(C.cfftf1(ncvec, buff[ib], buff[~ib], buff[ib], self.twiddle(), ifac, -1) != buff[0]);
-                    F.cplxFinalize(ncvec, buff[ib], buff[~ib], e_);
+                    try runner.run(ncvec, Steps.Step{ .in = vinput, .out = buff[ib] }, Steps.uninterleave);
+                    ib = @intFromBool(try C.cfftf1(ncvec, buff[ib], buff[~ib], buff[ib], self.twiddle(), ifac, -1, runner) != buff[0]);
+                    try runner.run(blocks, Steps.Step{ .in = buff[ib], .out = buff[~ib], .e = e_ }, Steps.finalizeBlocks);
                 }
                 if (ordered) {
-                    F.zreorder(self.n, ncvec, self.kind == .real, @ptrCast(buff[~ib]), @ptrCast(buff[ib]), true);
+                    if (self.kind == .real) {
+                        F.zreorder(self.n, ncvec, true, @ptrCast(buff[~ib]), @ptrCast(buff[ib]), true);
+                    } else try runner.run(ncvec, Steps.Step{ .in = buff[~ib], .out = buff[ib], .ncvec = ncvec, .forward = true }, Steps.reorder);
                 } else ib = ~ib;
             } else {
                 if (vinput == buff[ib]) ib = ~ib; // finput == foutput
                 if (ordered) {
-                    F.zreorder(self.n, ncvec, self.kind == .real, @ptrCast(vinput), @ptrCast(buff[ib]), false);
+                    if (self.kind == .real) {
+                        F.zreorder(self.n, ncvec, true, @ptrCast(vinput), @ptrCast(buff[ib]), false);
+                    } else try runner.run(ncvec, Steps.Step{ .in = vinput, .out = buff[ib], .ncvec = ncvec, .forward = false }, Steps.reorder);
                     vinput = buff[ib];
                     ib = ~ib;
                 }
@@ -205,23 +224,16 @@ pub fn SetupOf(comptime T: type) type {
                     F.realPreprocess(ncvec, vinput, buff[ib], e_);
                     ib = @intFromBool(RB.rfftb1(ncvec * 2, buff[ib], buff[0], buff[1], self.twiddle(), ifac) != buff[0]);
                 } else {
-                    F.cplxPreprocess(ncvec, vinput, buff[ib], e_);
-                    ib = @intFromBool(C.cfftf1(ncvec, buff[ib], buff[0], buff[1], self.twiddle(), ifac, 1) != buff[0]);
-                    for (0..ncvec) |k| {
-                        buff[ib][k * 2 ..][0..2].* = S.interleave2(buff[ib][k * 2], buff[ib][k * 2 + 1]);
-                    }
+                    try runner.run(blocks, Steps.Step{ .in = vinput, .out = buff[ib], .e = e_ }, Steps.preprocessBlocks);
+                    ib = @intFromBool(try C.cfftf1(ncvec, buff[ib], buff[0], buff[1], self.twiddle(), ifac, 1, runner) != buff[0]);
+                    try runner.run(ncvec, Steps.Step{ .in = buff[ib], .out = buff[ib] }, Steps.interleave);
                 }
             }
 
             if (buff[ib] != voutput) {
                 // only when finput == foutput
                 std.debug.assert(@intFromPtr(finput) == @intFromPtr(foutput));
-                for (0..ncvec) |k| {
-                    const a = buff[ib][2 * k];
-                    const b = buff[ib][2 * k + 1];
-                    voutput[2 * k] = a;
-                    voutput[2 * k + 1] = b;
-                }
+                try runner.run(ncvec, Steps.Step{ .in = buff[ib], .out = voutput }, Steps.copy);
                 ib = ~ib;
             }
             std.debug.assert(buff[ib] == voutput);
@@ -279,6 +291,52 @@ pub fn SetupOf(comptime T: type) type {
 
 /// The `f32` setup.
 pub const Setup = SetupOf(f32);
+
+/// A complex transform's steps around the passes, each over a range of
+/// its vectors or blocks, for `transformFor`'s runner.
+fn ComplexSteps(comptime T: type, comptime lanes: usize) type {
+    return struct {
+        const S = simd.For(T, lanes);
+        const F = if (lanes == 8) finalize8 else finalize.For(T);
+
+        const Step = struct {
+            in: S.ConstPtr,
+            out: S.Ptr,
+            e: S.ConstPtr = undefined,
+            ncvec: usize = 0,
+            forward: bool = false,
+        };
+
+        fn uninterleave(s: Step, k0: usize, k1: usize) void {
+            for (k0..k1) |k| s.out[k * 2 ..][0..2].* = S.uninterleave2(s.in[k * 2], s.in[k * 2 + 1]);
+        }
+
+        fn interleave(s: Step, k0: usize, k1: usize) void {
+            for (k0..k1) |k| s.out[k * 2 ..][0..2].* = S.interleave2(s.in[k * 2], s.in[k * 2 + 1]);
+        }
+
+        fn copy(s: Step, k0: usize, k1: usize) void {
+            for (k0..k1) |k| {
+                const a = s.in[2 * k];
+                const b = s.in[2 * k + 1];
+                s.out[2 * k] = a;
+                s.out[2 * k + 1] = b;
+            }
+        }
+
+        fn finalizeBlocks(s: Step, k0: usize, k1: usize) void {
+            F.cplxFinalize(k0, k1, s.in, s.out, s.e);
+        }
+
+        fn preprocessBlocks(s: Step, k0: usize, k1: usize) void {
+            F.cplxPreprocess(k0, k1, s.in, s.out, s.e);
+        }
+
+        fn reorder(s: Step, k0: usize, k1: usize) void {
+            F.zreorderComplex(s.ncvec, k0, k1, @ptrCast(s.in), @ptrCast(s.out), s.forward);
+        }
+    };
+}
 
 /// `decompose`: `n`'s factors from `ntryh` into `ifac[2..]`, a 2 first.
 fn decompose(n: usize, ifac: *[ifac_max]usize, ntryh: []const usize) usize {

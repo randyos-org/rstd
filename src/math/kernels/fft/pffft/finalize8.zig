@@ -97,9 +97,13 @@ inline fn transpose(t: *[8]C) void {
     inline for (0..8) |i| t[i] = .{ .re = re[i], .im = im[i] };
 }
 
-pub fn cplxFinalize(ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr) void {
+/// The complex steps' unit: an 8x8 block, `block` vectors.
+pub const block = 8;
+
+/// `pffft_cplx_finalize` on blocks `k0..k1` of `ncvec / block`.
+pub fn cplxFinalize(k0: usize, k1: usize, in: ConstPtr, out: Ptr, e: ConstPtr) void {
     std.debug.assert(in != out);
-    for (0..ncvec / 8) |k| {
+    for (k0..k1) |k| {
         var t: [8]C = undefined;
         inline for (0..8) |i| t[i] = .{ .re = in[16 * k + 2 * i], .im = in[16 * k + 2 * i + 1] };
         transpose(&t);
@@ -109,9 +113,10 @@ pub fn cplxFinalize(ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr) void {
     }
 }
 
-pub fn cplxPreprocess(ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr) void {
+/// `pffft_cplx_preprocess` on blocks `k0..k1`.
+pub fn cplxPreprocess(k0: usize, k1: usize, in: ConstPtr, out: Ptr, e: ConstPtr) void {
     std.debug.assert(in != out);
-    for (0..ncvec / 8) |k| {
+    for (k0..k1) |k| {
         var x: [8]C = undefined;
         inline for (0..8) |p| x[p] = .{ .re = in[16 * k + 2 * p], .im = in[16 * k + 2 * p + 1] };
         var t = dft8(x, true);
@@ -248,6 +253,21 @@ inline fn atConst(p: [*]const f32, i: usize) ConstPtr {
     return @ptrCast(p + i);
 }
 
+/// `zreorder`'s complex case for vectors `k0..k1` of `ncvec`.
+pub fn zreorderComplex(ncvec: usize, k0: usize, k1: usize, in: [*]const f32, out: [*]f32, forward: bool) void {
+    const vin: ConstPtr = @ptrCast(in);
+    const vout: Ptr = @ptrCast(out);
+    std.debug.assert(@intFromPtr(in) != @intFromPtr(out));
+    for (k0..k1) |k| {
+        const kk = (k / 8) + (k % 8) * (ncvec / 8);
+        if (forward) {
+            vout[kk * 2 ..][0..2].* = simd.interleave2(vin[k * 2], vin[k * 2 + 1]);
+        } else {
+            vout[k * 2 ..][0..2].* = simd.uninterleave2(vin[kk * 2], vin[kk * 2 + 1]);
+        }
+    }
+}
+
 /// pffft's order to interleaved complex values (forward), or back; real
 /// spectra as pffft's ordered form, `X[0]`, `X[n/2]`, then `X[1]` on.
 /// `in` and `out` must not alias.
@@ -255,17 +275,7 @@ pub fn zreorder(n: usize, ncvec: usize, real: bool, in: [*]const f32, out: [*]f3
     const vin: ConstPtr = @ptrCast(in);
     const vout: Ptr = @ptrCast(out);
     std.debug.assert(@intFromPtr(in) != @intFromPtr(out));
-    if (!real) {
-        for (0..ncvec) |k| {
-            const kk = (k / 8) + (k % 8) * (ncvec / 8);
-            if (forward) {
-                vout[kk * 2 ..][0..2].* = simd.interleave2(vin[k * 2], vin[k * 2 + 1]);
-            } else {
-                vout[k * 2 ..][0..2].* = simd.uninterleave2(vin[kk * 2], vin[kk * 2 + 1]);
-            }
-        }
-        return;
-    }
+    if (!real) return zreorderComplex(ncvec, 0, ncvec, in, out, forward);
     const m = n / 8;
     for (0..ncvec / 8) |k| {
         for (0..4) |p| {
