@@ -179,13 +179,54 @@ fn Kernel(comptime F: type) type {
         /// folded in unless 1 (`s2_pack_a_rows`, `_scaled`); rows past `rows`
         /// are zero.
         fn packARows(rows: usize, kb: usize, a: [*]const F, ld: usize, alpha: F, d: [*]F) void {
-            const scale = alpha != 1;
-            for (0..rows) |r| {
-                const s = a + r * ld;
-                for (0..kb) |l| d[l * vl + r] = if (scale) s[l] * alpha else s[l];
-            }
-            if (rows < vl) for (0..kb) |l| @memset(d[l * vl + rows .. (l + 1) * vl], 0);
+            const args: PackArgs = .{ .rows = rows, .kb = kb, .src = @intFromPtr(a), .ld = ld * @sizeOf(F), .dst = @intFromPtr(d), .alpha = @as(Bits, @bitCast(alpha)), .scale = @intFromBool(alpha != 1) };
+            asm volatile (pack_text
+                :
+                : [args] "{x0}" (&args),
+                : clobbers);
         }
+
+        /// `packARows`' operands, read by its `asm` from memory.
+        const PackArgs = extern struct { rows: u64, kb: u64, src: u64, ld: u64, dst: u64, alpha: u64, scale: u64 };
+
+        /// What the `asm` blocks overwrite: streaming mode's entry and exit
+        /// clear every vector and predicate register.
+        const clobbers: std.lang.assembly.Clobbers = .{ .x1 = true, .x2 = true, .x3 = true, .x4 = true, .x5 = true, .x6 = true, .x7 = true, .x8 = true, .x9 = true, .x10 = true, .x11 = true, .x12 = true, .x13 = true, .x14 = true, .x15 = true, .x16 = true, .x17 = true, .x19 = true, .x20 = true, .x21 = true, .x22 = true, .x23 = true, .x24 = true, .x25 = true, .z0 = true, .z1 = true, .z2 = true, .z3 = true, .z4 = true, .z5 = true, .z6 = true, .z7 = true, .z8 = true, .z9 = true, .z10 = true, .z11 = true, .z12 = true, .z13 = true, .z14 = true, .z15 = true, .z16 = true, .z17 = true, .z18 = true, .z19 = true, .z20 = true, .z21 = true, .z22 = true, .z23 = true, .z24 = true, .z25 = true, .z26 = true, .z27 = true, .z28 = true, .z29 = true, .z30 = true, .z31 = true, .d8 = true, .d9 = true, .d10 = true, .d11 = true, .d12 = true, .d13 = true, .d14 = true, .d15 = true, .p0 = true, .p1 = true, .p2 = true, .p3 = true, .p4 = true, .p5 = true, .p6 = true, .p7 = true, .p8 = true, .p9 = true, .p10 = true, .p11 = true, .p12 = true, .p13 = true, .p14 = true, .p15 = true, .ffr = true, .nzcv = true, .fpsr = true, .memory = true };
+
+        /// The caller's ZA under a lazy save goes to its buffer first
+        /// (AAPCS64's SME support routine `__arm_tpidr2_save`), then
+        /// streaming mode.
+        const enter = "mrs x13, tpidr2_el0\ncbz x13, 1f\nldr x14, [x13]\nldrh w15, [x13, #8]\ncbz x14, 2f\nmov w12, #0\n3:\ncmp w12, w15\nb.hs 2f\nstr za[w12, 0], [x14]\naddsvl x14, x14, #1\nadd w12, w12, #1\nb 3b\n2:\nmsr tpidr2_el0, xzr\n1:\nsmstart\n";
+
+        /// `packARows`' `asm` (`s2_pack_t`): `nt * vl` columns of the
+        /// panel's rows a pass, in as ZA's horizontal slices, out as its
+        /// vertical ones, `alpha` on the way out; rows past `rows` zero.
+        /// Registers: `x1` the rows, `x2` the depth, `x3` the source, `x4`
+        /// its row stride, `x5` the panel, `x7` whether to scale, `x8` the
+        /// pass's first column, `x9` its columns.
+        const pack_text = blk: {
+            @setEvalBranchQuota(1_000_000);
+            const ch = nt * vl;
+            var t: []const u8 = ".arch_extension sme2\n.arch_extension sme-f64f64\n" ++ line("ldp x1, x2, [x0, #0]", .{}) ++ line("ldp x3, x4, [x0, #16]", .{}) ++
+                line("ldp x5, x6, [x0, #32]", .{}) ++ line("ldr x7, [x0, #48]", .{}) ++ enter ++
+                line("ptrue p0.{s}", .{es}) ++ line("dup z31.{s}, {s}6", .{ es, if (F == f32) "w" else "x" }) ++ "mov x8, #0\n";
+            t = t ++ "20:\ncmp x8, x2\nb.ge 29f\n" ++ line("sub x9, x2, x8\nmov x10, #{d}\ncmp x9, x10\ncsel x9, x9, x10, lt", .{ch}) ++ "zero {za}\n";
+            // the pass's columns, four vectors a counter predicate
+            for (0..nt / 4) |g| t = t ++ line("mov x10, #{d}\nwhilelt pn{d}.{s}, x10, x9, vlx4", .{ 4 * g * vl, 8 + g, es });
+            // the rows in
+            t = t ++ line("mov w12, #0\nadd x11, x3, x8, lsl #{d}", .{std.math.log2_int(usize, @sizeOf(F))}) ++ "21:\ncmp x12, x1\nb.ge 22f\n";
+            for (0..nt / 4) |g| t = t ++ line("{s} {{z{d}.{s}-z{d}.{s}}}, pn{d}/z, [x11, #{d}, mul vl]", .{ ld1, 4 * g, es, 4 * g + 3, es, 8 + g, 4 * g });
+            for (0..nt) |q| t = t ++ line("mova za{d}h.{s}[w12, 0], p0/m, z{d}.{s}", .{ q, es, q, es });
+            t = t ++ "add x11, x11, x4\nadd w12, w12, #1\nb 21b\n22:\n";
+            // the columns out, a vector of the panel each
+            for (0..nt) |q| {
+                t = t ++ line("subs x13, x9, #{d}\nb.le 28f\nmov x14, #{d}\ncmp x13, x14\ncsel x13, x13, x14, lt\nmov w12, #0", .{ q * vl, vl });
+                t = t ++ line("{d}:\nmova z0.{s}, p0/m, za{d}v.{s}[w12, 0]\ncbz x7, {d}f\nfmul z0.{s}, z0.{s}, z31.{s}", .{ 30 + q, es, q, es, 50 + q, es, es, es });
+                t = t ++ line("{d}:\n{s} {{z0.{s}}}, p0, [x5]\naddvl x5, x5, #1\nadd w12, w12, #1\ncmp x12, x13\nb.lt {d}b", .{ 50 + q, st1, es, 30 + q });
+            }
+            t = t ++ line("28:\nadd x8, x8, #{d}\nb 20b\n29:\nsmstop", .{ch});
+            break :blk t;
+        };
 
         /// A panel of `ncols` (at most `w`) columns of `B` with contiguous
         /// columns, `kb` rows of `w` (`s2_pack_b_cols`); columns past `ncols`
@@ -207,7 +248,7 @@ fn Kernel(comptime F: type) type {
             asm volatile (text(tm, tn, online)
                 :
                 : [args] "{x0}" (args),
-                : .{ .x1 = true, .x2 = true, .x3 = true, .x4 = true, .x5 = true, .x6 = true, .x7 = true, .x8 = true, .x9 = true, .x10 = true, .x11 = true, .x12 = true, .x13 = true, .x14 = true, .x15 = true, .x16 = true, .x17 = true, .x19 = true, .x20 = true, .x21 = true, .x22 = true, .x23 = true, .x24 = true, .x25 = true, .z0 = true, .z1 = true, .z2 = true, .z3 = true, .z4 = true, .z5 = true, .z6 = true, .z7 = true, .z8 = true, .z9 = true, .z10 = true, .z11 = true, .z12 = true, .z13 = true, .z14 = true, .z15 = true, .z16 = true, .z17 = true, .z18 = true, .z19 = true, .z20 = true, .z21 = true, .z22 = true, .z23 = true, .z24 = true, .z25 = true, .z26 = true, .z27 = true, .z28 = true, .z29 = true, .z30 = true, .z31 = true, .d8 = true, .d9 = true, .d10 = true, .d11 = true, .d12 = true, .d13 = true, .d14 = true, .d15 = true, .p0 = true, .p1 = true, .p2 = true, .p3 = true, .p4 = true, .p5 = true, .p6 = true, .p7 = true, .p8 = true, .p9 = true, .p10 = true, .p11 = true, .p12 = true, .p13 = true, .p14 = true, .p15 = true, .ffr = true, .nzcv = true, .fpsr = true, .memory = true });
+                : clobbers);
         }
 
         const es = if (F == f32) "s" else "d";
@@ -236,9 +277,7 @@ fn Kernel(comptime F: type) type {
                 var t: []const u8 = ".arch_extension sme2\n.arch_extension sme-f64f64\n";
                 t = t ++ line("ldp x25, x1, [x0, #0]", .{}) ++ line("ldp x2, x3, [x0, #16]", .{}) ++ line("ldp x4, x5, [x0, #32]", .{}) ++
                     line("ldp x6, x7, [x0, #48]", .{}) ++ line("ldp x8, x9, [x0, #64]", .{}) ++ line("ldp x10, x11, [x0, #80]", .{}) ++ line("ldr x19, [x0, #96]", .{});
-                // a caller's ZA under a lazy save goes to its buffer first
-                // (AAPCS64's SME support routine `__arm_tpidr2_save`)
-                t = t ++ "mrs x13, tpidr2_el0\ncbz x13, 1f\nldr x14, [x13]\nldrh w15, [x13, #8]\ncbz x14, 2f\nmov w12, #0\n3:\ncmp w12, w15\nb.hs 2f\nstr za[w12, 0], [x14]\naddsvl x14, x14, #1\nadd w12, w12, #1\nb 3b\n2:\nmsr tpidr2_el0, xzr\n1:\nsmstart\n";
+                t = t ++ enter;
                 t = t ++ line("ptrue p0.{s}", .{es}) ++ line("ptrue pn12.{s}", .{es}) ++ line("dup z31.{s}, {s}11", .{ es, if (F == f32) "w" else "x" });
                 t = t ++ "mov x20, x3\nmov x21, x4\nmov x22, x7\nmov x23, x6\n4:\n";
                 // the main kernel takes whole panels only, and governing predicates are p0 to p7
