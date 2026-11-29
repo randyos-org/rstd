@@ -38,16 +38,19 @@ const rcost = 10;
 
 pub const Error = qz_complex.HgeqzError || ops.Error;
 
-/// Where `ggev` and `gges` take the blocked driver: from 150, where it passed
-/// the unblocked QZ on the Intel Mac (#939, #934, with the arena: Complex64
-/// 0.98 times its speed at 100, 1.26 at 150, 1.57 at 200; Complex32 1.63,
-/// 0.90, 1.65).
-pub const route_from = 150;
+/// Where `ggev` and `gges` take the blocked driver, where it passed the
+/// unblocked QZ on the Intel Mac with the whole-block AED window (#962, two
+/// pencils a size): Complex64 from 100 (0.79 to 0.87 times its speed at 75,
+/// 1.10 to 1.19 at 100, 1.54 to 1.59 at 200), Complex32 from 175 (0.64 to
+/// 0.70 at 150, 1.10 to 1.41 at 175, 1.35 to 1.58 at 200).
+pub fn routeFrom(comptime T: type) usize {
+    return if (T == types.Complex32) 175 else 100;
+}
 
-/// The QZ `ggev` and `gges` run: the blocked from `route_from`, else the
+/// The QZ `ggev` and `gges` run: the blocked from `routeFrom`, else the
 /// unblocked; `hgeqz`'s arguments.
 pub fn hgeqzRouted(al: Allocator, io: Io, comptime T: type, job: SchurJob, compq: SchurVectors, compz: SchurVectors, n: usize, lo: usize, hi: usize, h: []T, ldh: usize, t: []T, ldt: usize, alpha: []T, beta: []T, q: []T, ldq: usize, z: []T, ldz: usize) Error!void {
-    if (n < route_from) return qz_complex.hgeqzComplex(T, job, compq, compz, n, lo, hi, h, ldh, t, ldt, alpha, beta, q, ldq, z, ldz);
+    if (n < routeFrom(T)) return qz_complex.hgeqzComplex(T, job, compq, compz, n, lo, hi, h, ldh, t, ldt, alpha, beta, q, ldq, z, ldz);
     return hgeqz(al, io, T, job, compq, compz, n, lo, hi, h, ldh, t, ldt, alpha, beta, q, ldq, z, ldz);
 }
 
@@ -88,7 +91,9 @@ fn blocked(al: Allocator, io: Io, comptime T: type, eigvals_only: bool, ilo: usi
     var istop = ihi;
     var ld: usize = 0;
     var eshift = ops.zero(T);
-    const qc = try ops.alloc(T, al, @max(nbr, nw_max), @max(nbr, nw_max));
+    // a block below `nmin` goes whole to the AED, `zlaqz0.f`'s workspace
+    const wide = @max(nbr, nw_max, nmin);
+    const qc = try ops.alloc(T, al, wide, wide);
     defer ops.free(T, al, qc);
     const zc = try ops.alloc(T, al, qc.rows, qc.cols);
     defer ops.free(T, al, zc);
@@ -130,14 +135,16 @@ fn blocked(al: Allocator, io: Io, comptime T: type, eigvals_only: bool, ilo: usi
             eshift = ops.zero(T);
             continue;
         }
-        var nw = nwr;
+        // a block below `nmin` whole, so the AED deflates all of it, as
+        // `zlaqz0.f` (faer caps it at `nw_max` too, which no pass then
+        // deflates: #962, #963)
+        var nw = @min(nwr, nw_max);
         if (istop + 1 - istart2 < nmin) {
             if (istop + 1 - istart < nmin) {
                 nw = istop + 1 - istart;
                 istart2 = istart;
             } else nw = istop + 1 - istart2;
         }
-        nw = @min(nw, nw_max);
         const d = try qz_complex_deflate.deflate(scratch, io, T, eigvals_only, istart2, istop, nw, a, b, q, z, alpha, beta, qc.sub(0, 0, nw, nw), zc.sub(0, 0, nw, nw));
         if (d.nd > 0) {
             istop -%= d.nd;
