@@ -57,7 +57,7 @@ fn run(comptime T: type, kind: Kind, d0: []const Float(T), e0: []const Float(T),
         for (wv[0..count], want[first..][0..count]) |x, y| if (!(@abs(x - y) <= tol)) return fail(T, kind, n, "eigenvalue with vectors", .{ range, x, y });
         for (1..count) |k| if (wv[k] < wv[k - 1]) return fail(T, kind, n, "ascending", k);
         const q = larrv_test.ratios(T, d0, e0, wv, z, n, count);
-        if (!(q[0] < 60 and q[1] < 60)) return fail(T, kind, n, "ratios", .{ range, q });
+        if (!(q[0] < larrv_test.bound(F) and q[1] < larrv_test.bound(F))) return fail(T, kind, n, "ratios", .{ range, q });
     }
 }
 

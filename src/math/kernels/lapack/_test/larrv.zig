@@ -4,6 +4,7 @@
 //! pairs take child representations).
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const types = @import("../../blas/types.zig");
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
@@ -18,6 +19,12 @@ const Float = types.Float;
 
 /// `sep.in`'s `THRESH`.
 const thresh = 60;
+
+/// The ratios' bound over `F`: `thresh`, doubled for `f80` off x86, whose
+/// compiler-rt division is an ulp off on one quotient in five (issue #1061).
+pub fn bound(comptime F: type) F {
+    return if (F == f80 and !sysinfo.target.cpu.arch.isX86()) 2 * thresh else thresh;
+}
 
 fn re(comptime T: type, x: T) Float(T) {
     return if (comptime types.isComplex(T)) x.re else x;
@@ -110,7 +117,7 @@ fn case(comptime T: type, kind: Kind, n: usize) !void {
     const r = try roots.larre(al, F, .all, d, e, e2, rtol1, rtol2, spltol, isplit, w, werr, wgap, iblock, indexw, gers);
     try vectors.larrv(al, T, r.vl, d, e, r.pivmin, isplit[0..r.blocks], r.count, 1.0e-3, rtol1, rtol2, w, werr, wgap, iblock, indexw, gers, z, n, isuppz);
     const q = ratios(T, d0, e0, w, z, n, r.count);
-    if (!(q[0] < thresh and q[1] < thresh)) return fail(T, kind, n, "ratios", q);
+    if (!(q[0] < bound(F) and q[1] < bound(F))) return fail(T, kind, n, "ratios", q);
     // the support holds every nonzero
     for (0..r.count) |k| for (0..n) |i| {
         if ((i < isuppz[k][0] or i > isuppz[k][1]) and (re(T, z[i + k * n]) != 0 or im(T, z[i + k * n]) != 0)) return fail(T, kind, n, "support", .{ k, i });
