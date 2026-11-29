@@ -1571,8 +1571,11 @@ routine and matches the reference; `apple_accel.zig` binds it and routes to it.
   Their strided calls, the rest of level 1, levels 2 and 3 (`gemv`, `ger`, `hemv`, `syr2`,
   `trmv`, `trsv`, `tpmv`, `tpsv`, `tbsv`, `gemm`, `symm`, `hemm`, `syrk`, `herk`, `syr2k`,
   `her2k`, `trmm`, `trsm`) and `potrf`, `getrf`, `getrs` gave the same bits at every offset
-  tried. `_test/apple_accel/address.zig` checks level 1 routed. x86_64 is not checked yet
-  ([#1063](https://github.com/randyos-org/rstd/issues/1063)).
+  tried. `_test/apple_accel/address.zig` checks level 1 routed. On x86_64 (macOS 15.8, Intel
+  Mac) it found the unit-stride `ddot`, `dasum`, `dzasum` and `caxpby` following the address
+  ([#1063](https://github.com/randyos-org/rstd/issues/1063)), kept on rstd's kernels there too;
+  its strided calls, levels 2 and 3 and LAPACK are not checked yet
+  ([#1070](https://github.com/randyos-org/rstd/issues/1070)).
 - **Kept for speed.** Per architecture, in `apple_accel/speed.zig`. Level 1 goes by routine,
   letter and stride (`sends`): Accelerate gets every call, the unit-stride ones only (every
   stride 1), the strided ones only, or none. Levels 2 and 3 go by routine and letter (`kept`).
