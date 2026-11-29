@@ -7,6 +7,7 @@ const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
 const ggev_complex = @import("ggev_complex.zig");
 const qz_real = @import("qz_real.zig");
+const qz_real_blocked = @import("qz_real_blocked.zig");
 const vectors = @import("ggev_real_vectors.zig");
 
 const Allocator = std.mem.Allocator;
@@ -33,6 +34,6 @@ pub fn ggevReal(allocator: Allocator, io: Io, comptime T: type, jobvl: VectorJob
     if (n == 0) return;
     try ggev_complex.reduce(allocator, io, T, left, right, n, a, lda, b, ldb, vl, ldvl, vr, ldvr);
     const job: qz_real.SchurJob = if (left or right) .schur_form else .eigenvalues;
-    qz_real.hgeqzReal(io, T, job, if (left) .accumulate else .none, if (right) .accumulate else .none, n, 0, n, a, lda, b, ldb, alphar, alphai, beta, vl, ldvl, vr, ldvr) catch |e| return ops.narrow(GgevError, e);
+    qz_real_blocked.hgeqzRouted(allocator, io, T, job, if (left) .accumulate else .none, if (right) .accumulate else .none, n, 0, n, a, lda, b, ldb, alphar, alphai, beta, vl, ldvl, vr, ldvr) catch |e| return ops.narrow(GgevError, e);
     if (left or right) try vectors.eigenvectors(allocator, T, n, a, lda, b, ldb, if (left) vl else null, ldvl, if (right) vr else null, ldvr);
 }
