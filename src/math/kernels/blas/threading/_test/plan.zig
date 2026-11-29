@@ -306,3 +306,16 @@ test "product saturates" {
     try zigstd.testExpectEqual(@as(u64, 24), product(&.{ 2, 3, 4 }));
     try zigstd.testExpectEqual(@as(u64, std.math.maxInt(u64)), product(&.{ 1 << 40, 1 << 40 }));
 }
+
+test "vortexm4's real gemv: one worker to 8 MB of matrix, then at most one per SME unit" {
+    const s = rule(.gemv, f32, Arm64.vortexm4);
+    try zigstd.testExpectEqual(@as(u32, 1), s.sizeMax(2 << 20));
+    try zigstd.testExpectTrue(s.sizeMax((2 << 20) + 1) >= 1);
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.gemv, f64, Arm64.vortexm4).sizeMax(1 << 20));
+    // a cap past the tiers, too
+    const capped: threading.Rule = .{ .serial_max = 10, .tiers = &.{.{ .below = 100, .max = 8 }}, .max = 3 };
+    try zigstd.testExpectEqual(@as(u32, 3), capped.sizeMax(50));
+    try zigstd.testExpectEqual(@as(u32, 3), capped.sizeMax(500));
+    // complex keeps OpenBLAS's
+    try zigstd.testExpectEqual(rule(.gemv, std.math.Complex(f32), Arm64.vortex).serial_max, rule(.gemv, std.math.Complex(f32), Arm64.vortexm4).serial_max);
+}
