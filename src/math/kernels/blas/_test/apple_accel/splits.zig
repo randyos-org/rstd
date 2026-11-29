@@ -217,7 +217,8 @@ test "on the 32-bit table, what does not fit c_int runs rstd's kernels" {
     var y = [_]f64{ 0.5, 4, -1 };
 
     var before = calls.load(.monotonic);
-    try zigstd.testExpectEqual(@as(f64, -10.5), try l1.dot(io, f64, 3, &x, 1, &y, 1));
+    // strided, as arm64 keeps unit-stride `ddot` (`address.zig`)
+    try zigstd.testExpectEqual(@as(f64, -2.5), try l1.dot(io, f64, 2, &x, 2, &y, 2));
     try expectCalled(true, before, "dot");
     try zigstd.testExpectEqual(@as(isize, 3), try l1.index(io, f64, .largest_magnitude, 3, &x, 1));
     // one element at a stride past `c_int`

@@ -257,7 +257,8 @@ test "the off switch runs rstd's kernels, and RSTD_BLAS_ACCELERATE=0 sets it at 
 
 pub fn dotOnThread(out: *?Threading, before: usize, called: *bool) void {
     var x = [_]f64{ 1, 2, 3 };
-    _ = l1.dot(check.io, f64, 3, &x, 1, &x, 1) catch {};
+    // strided, as arm64 keeps unit-stride `ddot` (`address.zig`)
+    _ = l1.dot(check.io, f64, 2, &x, 2, &x, 2) catch {};
     called.* = calls.load(.monotonic) > before;
     out.* = accel.loaded.?.threading();
 }

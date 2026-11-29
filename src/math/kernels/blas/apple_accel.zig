@@ -6,7 +6,8 @@
 //!
 //! Here, the routing and the call; in `apple_accel/`, the table and its
 //! loading (`binding.zig`), a call's parts (`split.zig`), `quirks.zig`, the
-//! speed tables (`speed.zig`), and
+//! speed tables (`speed.zig`), the calls whose bits follow the address
+//! (`address.zig`), and
 //! the routines by level (`level1.zig` to `level3.zig`, `lapack.zig`).
 
 const std = @import("std");
@@ -18,6 +19,7 @@ const routines = @import("apple_accel/routines.zig");
 const parts = @import("apple_accel/split.zig");
 const quirks = @import("apple_accel/quirks.zig");
 const speed = @import("apple_accel/speed.zig");
+const address = @import("apple_accel/address.zig");
 const level1 = @import("apple_accel/level1.zig");
 const level2 = @import("apple_accel/level2.zig");
 const level3 = @import("apple_accel/level3.zig");
@@ -52,7 +54,7 @@ pub const Symbol = routines.Symbol;
 pub const vector_quantum = parts.vector_quantum;
 pub const matrix_quantum = parts.matrix_quantum;
 pub const L1 = speed.L1;
-pub const sent = speed.sent;
+pub const sent = address.sent;
 pub const L23 = speed.L23;
 pub const routes = speed.routes;
 

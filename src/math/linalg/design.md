@@ -1563,6 +1563,16 @@ routine and matches the reference; `apple_accel.zig` binds it and routes to it.
   `A` holds Accelerate's partial factor); on arm64 `getrf`, `getrs` but for `z` (rstd's threaded solve wins there), and with them `gesv` ([#840](https://github.com/randyos-org/rstd/issues/840): Accelerate's single-threaded `getrf` ran 1.2 to 5.8 times OpenBLAS on the M6), `IPIV` 0-based on both sides, with the ILP64 table only, not for an `A` holding NaN or an infinity (Accelerate's `i?amax` does not take the first NaN, which rstd's pivot search does), nor for `getrs` a `B` that is not finite or a tiny pivot, as `trsm`.
   Routed, `sdot` is `cblas_dsdot` rounded, and `snrm2` and `scnrm2` the root of `dsdot(x, x)`,
   so `s` sums in `f64` as rstd's kernels do. `d` and `z` `nrm2`, and `asum`, take `incx > 0` only.
+- **Kept for address independence.** In `apple_accel/address.zig`, over the speed tables
+  ([#1055](https://github.com/randyos-org/rstd/issues/1055)): on arm64 the unit-stride
+  `sdot`, `ddot`, `sasum`, `dasum`, `drot`, `csrot`, `drotm`, `saxpby` and `daxpby` gave other
+  bits at other element offsets of their operands (macOS 27, M6, 2026-11-29), against "No
+  address dependence" (below), so rstd's kernels run them; `trsna`'s `sep` followed `drot`'s.
+  Their strided calls, the rest of level 1, levels 2 and 3 (`gemv`, `ger`, `hemv`, `syr2`,
+  `trmv`, `trsv`, `tpmv`, `tpsv`, `tbsv`, `gemm`, `symm`, `hemm`, `syrk`, `herk`, `syr2k`,
+  `her2k`, `trmm`, `trsm`) and `potrf`, `getrf`, `getrs` gave the same bits at every offset
+  tried. `_test/apple_accel/address.zig` checks level 1 routed. x86_64 is not checked yet
+  ([#1063](https://github.com/randyos-org/rstd/issues/1063)).
 - **Kept for speed.** Per architecture, in `apple_accel/speed.zig`. Level 1 goes by routine,
   letter and stride (`sends`): Accelerate gets every call, the unit-stride ones only (every
   stride 1), the strided ones only, or none. Levels 2 and 3 go by routine and letter (`kept`).
@@ -2009,7 +2019,7 @@ interface mirrors an upstream one with a CBLAS row-major branch (`ger`'s `gerv_k
 | `fma.zig` | the contraction policy |
 | `threading.zig` | the worker count and the plan; in `threading/`, the thresholds (`rules.zig`), `chunks.zig`, the claim loop and ordered combine (`region.zig`, `tasks.zig`), `partials.zig`, level 3's `team.zig`, and the tests (`_test/`) |
 | `util.zig` | negative offsets, unaligned vector loads, `kernelSymbol`, `fits`, `vectorIeee`, `blue`, `extendedSum` |
-| `apple_accel.zig` | Accelerate's CBLAS, bound at run time, and the routing to it; in `apple_accel/`, the table and its loading (`binding.zig`), a call's parts (`split.zig`), `quirks.zig`, and the routines by level (`level1.zig` to `level3.zig`, `lapack.zig`) |
+| `apple_accel.zig` | Accelerate's CBLAS, bound at run time, and the routing to it; in `apple_accel/`, the table and its loading (`binding.zig`), a call's parts (`split.zig`), `quirks.zig`, the calls whose bits follow the address (`address.zig`), and the routines by level (`level1.zig` to `level3.zig`, `lapack.zig`) |
 | `_kernel.zig` | root of each per-core object |
 | `cpu/__root__.zig` | `choose`, `detect`, `fromName`, the target's `CoreType`; `Arch(family)`: each family's `vtableFromCoreType`, registry and `canRun` |
 | `cpu/detect/<arch>.zig` | probes and pure decisions |
@@ -2103,7 +2113,9 @@ Questions decided once, with the reason, so they are not reopened without new ev
   memory. On the x86_64 cores whose converted reductions peel elements until an operand is
   aligned, every such slot takes the `@Vector` kernel, `dot` included: it loads unaligned, and
   its several partial sums bound the error more tightly than one running sum
-  ([`readme.md`](../kernels/blas/readme.md), "No address dependence").
+  ([`readme.md`](../kernels/blas/readme.md), "No address dependence"). Accelerate's calls
+  that follow the address run rstd's kernels ([Apple Accelerate](#apple-accelerate), "Kept
+  for address independence").
 - **Column-major only** (2026-10-29). Rstd has no row-major entry points, and nothing upstream
   reaches only from CBLAS's row-major path survives: the Hermitian `Uplo` letters `v`/`m` go
   from `hpmv`, `her`, `hpr`, `her2` and `hpr2`.
@@ -2285,7 +2297,7 @@ Questions decided once, with the reason, so they are not reopened without new ev
 | Ported suites | `_test/from_openblas/` | OpenBLAS's `blat1`, `blat2`, `blat3`, `utest`, `utest/test_extensions` |
 | Selection | `cpu/`, `cpu/_test/`, `cpu/detect/_test/` | decisions on synthetic `Caps`, served objects, names |
 | Initialization | `__root__.zig` | the handshake, `shutdown`, environment copies, racing threads |
-| Small files | `_test/types.zig`, `fma.zig`, `portable.zig`, `ext/`, `Config.zig`, `abi.zig`, `_test/apple_accel/` | types, contraction, dispatch, bfloat16, parsing, variants, the Accelerate binding and routing |
+| Small files | `_test/types.zig`, `fma.zig`, `portable.zig`, `ext/`, `Config.zig`, `abi.zig`, `_test/apple_accel/` | types, contraction, dispatch, bfloat16, parsing, variants, the Accelerate binding, routing and address independence |
 
 Not propagation, on purpose, as the reference has it (`_test/blas1/edge.zig`, `_test/blas2/edge.zig`): `axpby` with a zero `beta` never reads `y`, with a zero `alpha` never reads `x`, both zero store zeros; `rotm` with flag -2 changes nothing; the extremes' first NaN wins, ties keep the first; `nrm2` is Inf for an infinity and NaN for a NaN, the plain sum of squares past `f64`; a zero `alpha` in `scal` follows its flag. In level 2 a zero `beta` overwrites `y`, a zero `alpha` returns once `y` is scaled, a Hermitian update stores a real diagonal, entries outside a band or triangle and a unit diagonal are never multiplied, and the rank updates pass over a column whose factors are zero; complex infinities may meet in another order, giving NaN (`pattern.expectWideAnyOrder`). A solve's special values go off the diagonal and in the right-hand side, the diagonal dominating. Where a core's converted kernels did otherwise, they are not used (`vector.routed`, [#226](https://github.com/randyos-org/rstd/issues/226)).
 
