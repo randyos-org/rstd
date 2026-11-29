@@ -10,7 +10,7 @@ const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");
 const qr = @import("qr.zig");
-const gghrd_reduce = @import("gghrd.zig");
+const gghrd_blocked = @import("gghrd_blocked.zig");
 const qz_complex = @import("qz_complex.zig");
 const qz_complex_blocked = @import("qz_complex_blocked.zig");
 
@@ -54,7 +54,8 @@ pub fn ggevComplex(allocator: Allocator, io: Io, comptime T: type, jobvl: Vector
 
 /// The steps before the QZ, real or complex (shapes checked, `n > 0`):
 /// `NoConvergence` for a NaN or infinity; `B := R` and `A := Qᴴ A` by `B`'s
-/// QR, `vl := Q` (`left`), then `gghrd` (`vr` from the identity, `right`).
+/// QR, `vl := Q` (`left`), then `gghrd`, blocked for large pencils
+/// (`gghrd_blocked.zig`; `vr` from the identity, `right`).
 pub fn reduce(allocator: Allocator, io: Io, comptime T: type, left: bool, right: bool, n: usize, a: []T, lda: usize, b: []T, ldb: usize, vl: []T, ldvl: usize, vr: []T, ldvr: usize) GgevError!void {
     for (0..n) |j| for (0..n) |i| {
         if (!finite(T, a[i + j * lda]) or !finite(T, b[i + j * ldb])) return error.NoConvergence;
@@ -69,7 +70,7 @@ pub fn reduce(allocator: Allocator, io: Io, comptime T: type, left: bool, right:
         };
         qr.ormqr(allocator, io, T, .l, .n, n, n, n, b, ldb, tau, vl, ldvl) catch |e| return ops.narrow(GgevError, e);
     }
-    gghrd_reduce.gghrd(T, if (left) .accumulate else .none, if (right) .from_identity else .none, n, 0, n, a, lda, b, ldb, vl, ldvl, vr, ldvr) catch unreachable; // shapes checked by the caller
+    try gghrd_blocked.gghrdAll(allocator, io, T, if (left) .accumulate else .none, if (right) .from_identity else .none, n, a, lda, b, ldb, vl, ldvl, vr, ldvr);
 }
 
 fn finite(comptime T: type, x: T) bool {
