@@ -64,6 +64,7 @@ const bidiag = @import("bidiag.zig");
 const bidiag_svd = @import("bidiag_svd.zig");
 const svd = @import("svd.zig");
 const svd_selected = @import("gesvdx.zig");
+const one_sided = @import("gesvj.zig");
 const norm = @import("norm.zig");
 const equilibrate = @import("equilibrate.zig");
 const refine = @import("gerfs.zig");
@@ -373,6 +374,13 @@ pub const gesdd = svd.gesdd;
 /// `gesvdx`: returns the count found; `error.NanInA`, `error.NoConvergence`.
 pub const GesvdxError = svd_selected.GesvdxError;
 pub const gesvdx = svd_selected.gesvdx;
+/// `gesvj`: the SVD by one-sided Jacobi, real.
+pub const MatrixShape = one_sided.MatrixShape;
+pub const LeftJob = one_sided.LeftJob;
+pub const RotationJob = one_sided.RotationJob;
+pub const Jacobi = one_sided.Jacobi;
+pub const GesvjError = one_sided.GesvjError;
+pub const gesvj = one_sided.gesvj;
 
 /// `lange`'s and `gecon`'s `NORM`.
 pub const NormType = norm.NormType;
@@ -523,6 +531,7 @@ test {
     _ = @import("_test/stemr.zig");
     _ = @import("_test/syevr.zig");
     _ = @import("_test/gsvj.zig");
+    _ = @import("_test/gesvj.zig");
     _ = @import("_test/bdsvdx.zig");
     _ = @import("_test/laqtr.zig");
     _ = trsna_condition;
