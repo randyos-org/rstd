@@ -84,12 +84,34 @@ const hundrd = 100;
 /// and `e` interleaved in its first `2 n`) into `z`'s first `n`,
 /// nonincreasing; `.partial` leaves the reached `q` and `e` interleaved
 /// for `lasq1`. A negative entry, which the squares `lasq1` passes cannot
-/// have, is `.failed` (the reference's `INFO = -(200 + k)`).
-fn lasq2(comptime F: type, n: usize, zs: []F) Outcome {
+/// have, is `.failed` (the reference's `INFO = -(200 + k)`). For `lasq1`
+/// and MRRR's `larre` (#1019), which passes `n` 1 and 2 too.
+pub fn lasq2(comptime F: type, n: usize, zs: []F) Outcome {
     const eps = std.math.floatEps(F);
     const safmin = std.math.floatMin(F);
     const tol = eps * hundrd;
     const tol2 = tol * tol;
+    switch (n) {
+        0 => return .converged,
+        1 => return if (zs[0] < 0) .failed else .converged,
+        2 => {
+            if (zs[0] < 0 or zs[1] < 0 or zs[2] < 0) return .failed;
+            if (zs[2] > zs[0]) std.mem.swap(F, &zs[0], &zs[2]);
+            zs[4] = zs[0] + zs[1] + zs[2];
+            if (zs[1] > zs[2] * tol2) {
+                var t = 0.5 * ((zs[0] - zs[2]) + zs[1]);
+                var s = zs[2] * (zs[1] / t);
+                s = if (s <= t) zs[2] * (zs[1] / (t * (1 + @sqrt(1 + s / t)))) else zs[2] * (zs[1] / (t + @sqrt(t) * @sqrt(t + s)));
+                t = zs[0] + (s + zs[1]);
+                zs[2] = zs[2] * (zs[0] / t);
+                zs[0] = t;
+            }
+            zs[1] = zs[2];
+            zs[5] = zs[1] + zs[0];
+            return .converged;
+        },
+        else => {},
+    }
     var s: Qd(F) = .{ .z = zs };
     const z = struct {
         fn p(q: *Qd(F), i: isize) *F {
@@ -97,7 +119,7 @@ fn lasq2(comptime F: type, n: usize, zs: []F) Outcome {
         }
     }.p;
     const nn: isize = @intCast(n);
-    // `n` is at least 3 here; `lasq1` takes 1 and 2 itself
+    // `n` is at least 3 here
     z(&s, 2 * nn).* = 0;
     var emin = z(&s, 2).*;
     var qmax: F = 0;
