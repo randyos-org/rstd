@@ -9,7 +9,7 @@ const ops = @import("ops.zig");
 const ggev_complex = @import("ggev_complex.zig");
 const qz_complex = @import("qz_complex.zig");
 const qz_complex_blocked = @import("qz_complex_blocked.zig");
-const qz_real = @import("qz_real.zig");
+const qz_real_blocked = @import("qz_real_blocked.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -43,7 +43,7 @@ pub fn ggesReal(allocator: Allocator, io: Io, comptime T: type, jobvsl: VectorJo
     try check(T, n, a, lda, b, ldb, left, vsl, ldvsl, right, vsr, ldvsr);
     if (n == 0) return;
     try ggev_complex.reduce(allocator, io, T, left, right, n, a, lda, b, ldb, vsl, ldvsl, vsr, ldvsr);
-    qz_real.hgeqzReal(io, T, .schur_form, if (left) .accumulate else .none, if (right) .accumulate else .none, n, 0, n, a, lda, b, ldb, alphar, alphai, beta, vsl, ldvsl, vsr, ldvsr) catch |e| return ops.narrow(GgevError, e);
+    qz_real_blocked.hgeqzRouted(allocator, io, T, .schur_form, if (left) .accumulate else .none, if (right) .accumulate else .none, n, 0, n, a, lda, b, ldb, alphar, alphai, beta, vsl, ldvsl, vsr, ldvsr) catch |e| return ops.narrow(GgevError, e);
 }
 
 fn check(comptime T: type, n: usize, a: []T, lda: usize, b: []T, ldb: usize, left: bool, vsl: []T, ldvsl: usize, right: bool, vsr: []T, ldvsr: usize) GgevError!void {

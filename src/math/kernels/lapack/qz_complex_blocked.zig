@@ -21,6 +21,7 @@ const gghrd_reduce = @import("gghrd.zig");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const Float = types.Float;
+const isComplex = types.isComplex;
 const Mat = ops.Mat;
 const conj = ops.conj;
 const givens = gghrd_reduce.givens;
@@ -80,11 +81,7 @@ fn blocked(al: Allocator, io: Io, comptime T: type, eigvals_only: bool, ilo: usi
     const btol = @max(safmin, ulp * bnorm);
     const nmin = @max(15, blocking_threshold);
     const nh = ihi + 1 - ilo;
-    const nwr = schur_multishift.deflationWindow(n);
-    const nsr = schur_multishift.shiftCount(n);
-    const fnsr: f64 = @floatFromInt(nsr);
-    const itemp0: usize = @intFromFloat(fnsr / @sqrt(1 + 2 * fnsr / ((@as(f64, rcost) / 100) * @as(f64, @floatFromInt(n)))));
-    const nbr = nsr + ((itemp0 -| 1) / 4) * 4 + 4;
+    const nwr, const nsr, const nbr = sizes(n);
     const nw_max = (n - 3) / 3;
     const maxit = 30 * nh;
     var istart = ilo;
@@ -126,38 +123,7 @@ fn blocked(al: Allocator, io: Io, comptime T: type, eigvals_only: bool, ilo: usi
         }
         const istartm = if (eigvals_only) istart2 else 0;
         const istopm = if (eigvals_only) istop else n - 1;
-        // zeros on `T`'s diagonal chased to its top, then deflated there
-        k = istop + 1;
-        while (k > istart2) {
-            k -= 1;
-            if (ops.abs(T, b.get(k, k)) >= btol) continue;
-            var k2 = k;
-            while (k2 > istart2) : (k2 -= 1) {
-                const g = givens(T, b.get(k2 - 1, k2), b.get(k2 - 1, k2 - 1));
-                b.at(k2 - 1, k2).* = g.r;
-                b.at(k2 - 1, k2 - 1).* = ops.zero(T);
-                for (istartm..k2 - 1) |i| rotPair(T, g.c, g.s, b.at(i, k2), b.at(i, k2 - 1));
-                for (istartm..@min(istop, k2 + 1) + 1) |i| rotPair(T, g.c, g.s, a.at(i, k2), a.at(i, k2 - 1));
-                if (z) |zz| for (0..n) |i| rotPair(T, g.c, g.s, zz.at(i, k2), zz.at(i, k2 - 1));
-                if (k2 < istop) {
-                    const g2 = givens(T, a.get(k2, k2 - 1), a.get(k2 + 1, k2 - 1));
-                    a.at(k2, k2 - 1).* = g2.r;
-                    a.at(k2 + 1, k2 - 1).* = ops.zero(T);
-                    for (k2..istopm + 1) |j| rotPair(T, g2.c, g2.s, a.at(k2, j), a.at(k2 + 1, j));
-                    for (k2..istopm + 1) |j| rotPair(T, g2.c, g2.s, b.at(k2, j), b.at(k2 + 1, j));
-                    if (q) |qq| for (0..n) |i| rotPair(T, g2.c, conj(T, g2.s), qq.at(i, k2), qq.at(i, k2 + 1));
-                }
-            }
-            if (istart2 < istop) {
-                const g = givens(T, a.get(istart2, istart2), a.get(istart2 + 1, istart2));
-                a.at(istart2, istart2).* = g.r;
-                a.at(istart2 + 1, istart2).* = ops.zero(T);
-                for (istart2 + 1..istopm + 1) |j| rotPair(T, g.c, g.s, a.at(istart2, j), a.at(istart2 + 1, j));
-                for (istart2 + 1..istopm + 1) |j| rotPair(T, g.c, g.s, b.at(istart2, j), b.at(istart2 + 1, j));
-                if (q) |qq| for (0..n) |i| rotPair(T, g.c, conj(T, g.s), qq.at(i, istart2), qq.at(i, istart2 + 1));
-            }
-            istart2 += 1;
-        }
+        istart2 = chaseInfinite(T, a, b, q, z, istart2, istop, istartm, istopm, btol);
         if (istart2 >= istop) {
             istop = istart2 - 1;
             ld = 0;
@@ -198,8 +164,60 @@ fn blocked(al: Allocator, io: Io, comptime T: type, eigvals_only: bool, ilo: usi
     }
 }
 
+/// The deflation window, shift count and sweep window width for `n`,
+/// faer's `recommended_deflation_window`, `recommended_shift_count` and
+/// `nbr`; the real QZ's blocked driver shares them.
+pub fn sizes(n: usize) [3]usize {
+    const nsr = schur_multishift.shiftCount(n);
+    const fnsr: f64 = @floatFromInt(nsr);
+    const itemp0: usize = @intFromFloat(fnsr / @sqrt(1 + 2 * fnsr / ((@as(f64, rcost) / 100) * @as(f64, @floatFromInt(n)))));
+    return .{ schur_multishift.deflationWindow(n), nsr, nsr + ((itemp0 -| 1) / 4) * 4 + 4 };
+}
+
+/// Zeros on `T`'s diagonal in `istart2..=istop` chased to the block's top
+/// and deflated there (faer's infinite eigenvalues); the block's new start.
+/// The real QZ's blocked driver shares it, zeroing `T(k2 + 1, k2)` after
+/// each row rotation as faer's real form does.
+pub fn chaseInfinite(comptime T: type, a: Mat(T), b: Mat(T), q: ?Mat(T), z: ?Mat(T), istart: usize, istop: usize, istartm: usize, istopm: usize, btol: Float(T)) usize {
+    const n = a.rows;
+    var istart2 = istart;
+    var k = istop + 1;
+    while (k > istart2) {
+        k -= 1;
+        if (ops.abs(T, b.get(k, k)) >= btol) continue;
+        var k2 = k;
+        while (k2 > istart2) : (k2 -= 1) {
+            const g = givens(T, b.get(k2 - 1, k2), b.get(k2 - 1, k2 - 1));
+            b.at(k2 - 1, k2).* = g.r;
+            b.at(k2 - 1, k2 - 1).* = ops.zero(T);
+            for (istartm..k2 - 1) |i| rotPair(T, g.c, g.s, b.at(i, k2), b.at(i, k2 - 1));
+            for (istartm..@min(istop, k2 + 1) + 1) |i| rotPair(T, g.c, g.s, a.at(i, k2), a.at(i, k2 - 1));
+            if (z) |zz| for (0..n) |i| rotPair(T, g.c, g.s, zz.at(i, k2), zz.at(i, k2 - 1));
+            if (k2 < istop) {
+                const g2 = givens(T, a.get(k2, k2 - 1), a.get(k2 + 1, k2 - 1));
+                a.at(k2, k2 - 1).* = g2.r;
+                a.at(k2 + 1, k2 - 1).* = ops.zero(T);
+                for (k2..istopm + 1) |j| rotPair(T, g2.c, g2.s, a.at(k2, j), a.at(k2 + 1, j));
+                for (k2..istopm + 1) |j| rotPair(T, g2.c, g2.s, b.at(k2, j), b.at(k2 + 1, j));
+                if (comptime !isComplex(T)) b.at(k2 + 1, k2).* = 0;
+                if (q) |qq| for (0..n) |i| rotPair(T, g2.c, conj(T, g2.s), qq.at(i, k2), qq.at(i, k2 + 1));
+            }
+        }
+        if (istart2 < istop) {
+            const g = givens(T, a.get(istart2, istart2), a.get(istart2 + 1, istart2));
+            a.at(istart2, istart2).* = g.r;
+            a.at(istart2 + 1, istart2).* = ops.zero(T);
+            for (istart2 + 1..istopm + 1) |j| rotPair(T, g.c, g.s, a.at(istart2, j), a.at(istart2 + 1, j));
+            for (istart2 + 1..istopm + 1) |j| rotPair(T, g.c, g.s, b.at(istart2, j), b.at(istart2 + 1, j));
+            if (q) |qq| for (0..n) |i| rotPair(T, g.c, conj(T, g.s), qq.at(i, istart2), qq.at(i, istart2 + 1));
+        }
+        istart2 += 1;
+    }
+    return istart2;
+}
+
 /// Whether `a(k, k - 1)` is negligible against its neighbors on the
 /// diagonal, faer's (`zlaqz0.f`'s) test.
-fn small(comptime T: type, a: Mat(T), k: usize, smlnum: Float(T), ulp: Float(T)) bool {
+pub fn small(comptime T: type, a: Mat(T), k: usize, smlnum: Float(T), ulp: Float(T)) bool {
     return ops.abs(T, a.get(k, k - 1)) <= @max(smlnum, ulp * (ops.abs(T, a.get(k, k)) + ops.abs(T, a.get(k - 1, k - 1))));
 }
