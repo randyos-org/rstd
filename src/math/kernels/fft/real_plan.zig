@@ -10,7 +10,8 @@
 //! pffft's sizes too (`f32`, #968), on the Intel Mac others (`f32`, `f64`,
 //! #981), the plan keeping pffft's setup there for
 //! the unordered forms. An even `n` whose half has a prime
-//! factor past 11 runs on `Plan`'s split of `n / 2` (`half.zig`, #911). A
+//! factor past 11 runs on `Plan`'s split of `n / 2` (`half.zig`, #911), an odd
+//! `n` with a prime factor from 127 on the split of `n` (#922). A
 //! batch runs through `io` (`batch.zig`), its mixed radix and Bluestein
 //! transforms a SIMD lane each, `vlen` at a time, as `general_r2c` (#915,
 //! #916).
@@ -75,7 +76,7 @@ pub fn RealPlan(comptime T: type) type {
             return initOwn(allocator, n);
         }
 
-        /// `n` on `Plan`'s split of `n / 2`, `half.takes(n)` (`half.zig`).
+        /// `n` on `Plan`'s split of `n / 2`, or of an odd `n`, `half.takes(n)` (`half.zig`).
         pub fn initHalf(allocator: Allocator, n: usize) fft.InitError!Self {
             const h = try allocator.create(half_.Half(T));
             errdefer allocator.destroy(h);
