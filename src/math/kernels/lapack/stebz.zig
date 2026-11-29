@@ -135,7 +135,7 @@ pub fn stebz(allocator: Allocator, comptime F: type, range: SpectrumRange(F), or
             var fc = [2]F{ gl, gu };
             const last: isize = @intCast(ix.last + 1);
             var nval = [2]isize{ @intCast(ix.first), last };
-            _ = laebz(F, .find, iterations(F, tnorm, pivmin), 2, atoli, rtoli, pivmin, d, e2, .{ .ab = &fab, .nab = &fnab, .c = &fc, .nval = &nval });
+            _ = laebz(F, .find, bisection.iterations(F, tnorm, pivmin), 2, atoli, rtoli, pivmin, d, e2, .{ .ab = &fab, .nab = &fnab, .c = &fc, .nval = &nval });
             // `laebz` may have swapped the two
             const lo: usize, const hi: usize = if (nval[1] == last) .{ 0, 1 } else .{ 1, 0 };
             wl = fab[lo][0];
@@ -203,7 +203,7 @@ pub fn stebz(allocator: Allocator, comptime F: type, range: SpectrumRange(F), or
         nwl += nab[0][0];
         nwu += nab[0][1];
         const iwoff: isize = @as(isize, @intCast(m)) - nab[0][0];
-        const out = laebz(F, .bisect, iterations(F, gu - gl, pivmin), 1, atoli, rtoli, pivmin, db, eb, iv);
+        const out = laebz(F, .bisect, bisection.iterations(F, gu - gl, pivmin), 1, atoli, rtoli, pivmin, db, eb, iv);
         for (0..out.mout) |j| {
             const mid = 0.5 * (ab[j][0] + ab[j][1]);
             if (j >= out.mout - out.unconverged) unconverged = true;
@@ -285,10 +285,4 @@ pub fn stebz(allocator: Allocator, comptime F: type, range: SpectrumRange(F), or
         }
     };
     return .{ .count = m, .blocks = nsplit, .unconverged = unconverged, .incomplete = incomplete };
-}
-
-/// `ITMAX`: `INT(LOG2((width + pivmin) / pivmin)) + 2`, the halvings that
-/// take `width` down to `pivmin`.
-fn iterations(comptime F: type, width: F, pivmin: F) usize {
-    return @as(usize, @intFromFloat((@log(width + pivmin) - @log(pivmin)) / @log(@as(F, 2)))) + 2;
 }
