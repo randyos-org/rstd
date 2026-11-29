@@ -8,9 +8,10 @@
 //! 2.4 times rstd's own for `f64`; on aarch64 pffft's from 3840 too (past
 //! 65536 powers of 2 only, #870), 1.1 to 1.8 times pffft's, but `f64` only
 //! at 16, 64 to 256 and 8192 (#912). A batch runs through `io` (`batch.zig`), its mixed
-//! radix transforms a SIMD lane each, `vlen` at a time, as `general_nd`. A
-//! large `n` with a prime factor past 11 takes a four-step split instead
-//! (`split.zig`, #156), its columns and rows through `io`.
+//! radix and Bluestein transforms a SIMD lane each, `vlen` at a time, as
+//! `general_nd` (#916). A large `n` with a prime factor past 11 takes a
+//! four-step split instead (`split.zig`, #156), its columns and rows through
+//! `io`.
 
 const std = @import("std");
 const fft = @import("__root__.zig");
@@ -122,9 +123,13 @@ pub fn Plan(comptime T: type) type {
         }
 
         /// Transforms a batch runs together, a SIMD lane each, as
-        /// PocketFFT's `general_nd`: `vlen` for the mixed radix, else 1.
+        /// PocketFFT's `general_nd`: `vlen` for the mixed radix and
+        /// Bluestein's, else 1.
         pub fn lanes(self: Self) usize {
-            return if (self.kind == .pack) vlen else 1;
+            return switch (self.kind) {
+                .pack, .blue => vlen,
+                .simd, .vdsp, .split => 1,
+            };
         }
 
         pub fn transform(self: *const Self, io: Io, data: []C(T), scratch: []C(T), direction: Direction, layout: BatchLayout, normalization: Normalization) fft.TransformError!void {
@@ -232,10 +237,10 @@ pub fn Plan(comptime T: type) type {
             }
         }
 
-        /// `vlen` transforms as the lanes of one mixed radix pass, `s`
-        /// (`vlen * scratchLen()`) their scratch: lane `l`'s element `i` from
-        /// `lines.load(l, i)`, back through `lines.store(l, i, x)`, as
-        /// `general_nd`'s `copy_input` and `copy_output`; `fixed` as
+        /// `vlen` transforms as the lanes of one mixed radix or Bluestein
+        /// pass, `s` (`vlen * scratchLen()`) their scratch: lane `l`'s element
+        /// `i` from `lines.load(l, i)`, back through `lines.store(l, i, x)`,
+        /// as `general_nd`'s `copy_input` and `copy_output`; `fixed` as
         /// `transformFixed`'s.
         pub fn execGroup(self: *const Self, comptime fixed: ?Self, s: []C(T), lines: anytype, f: T, fwd: bool) void {
             if (comptime vlen > 1) self.lanePass(fixed, s, lines, f, fwd) else unreachable;
@@ -257,8 +262,13 @@ pub fn Plan(comptime T: type) type {
             }
             if (fixed) |p| switch (p.kind) {
                 .pack => |q| q.execUnrolledLanes(Lane, buf, v[n .. 2 * n], f, fwd),
-                .blue, .simd, .vdsp, .split => unreachable,
-            } else self.kind.pack.execLanes(Lane, buf, v[n .. 2 * n], f, fwd);
+                .blue => self.kind.blue.execLanes(Lane, buf, v[n..self.scratch_len], f, fwd),
+                .simd, .vdsp, .split => unreachable,
+            } else switch (self.kind) {
+                .pack => |*q| q.execLanes(Lane, buf, v[n .. 2 * n], f, fwd),
+                .blue => |*b| b.execLanes(Lane, buf, v[n..self.scratch_len], f, fwd),
+                .simd, .vdsp, .split => unreachable,
+            }
             for (buf, 0..) |b, i| {
                 const re: [vlen]T = b.re;
                 const im: [vlen]T = b.im;
