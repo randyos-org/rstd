@@ -124,30 +124,46 @@ fn geevCase(comptime T: type, al: Allocator, io: Io, a0: Mat(T)) !void {
         try evd.geev(al, io, T, jv, jv, n, a.slice(), n + 1, w, vl.slice(), n, vr.slice(), n, null);
         for (0..n) |j| try testing.expect(lcheck.isNanT(T, a.get(n, j)));
     }
-    // the two calls' sweeps differ in extent (#952): each eigenvalue agrees
-    // to within its condition
-    const etol = tolerance(F, n, auxiliary.normMax(T, a0));
-    const C = std.math.Complex(F);
-    const xs = try al.alloc(C, 2 * n);
-    defer al.free(xs);
     if (comptime isComplex(T)) {
         try expectGeev(T, al, a0, &.{}, null, cw[0..n], vl, vr);
-        for (0..n) |j| {
-            const k = condition(T, C, null, vl, vr, j, xs[0..n], xs[n..]);
-            try testing.expect(ops.abs(T, ops.sub(T, cw[j], cw[n + j])) <= etol * k);
-        }
     } else {
         try expectGeev(T, al, a0, ev[0..n], ev[n .. 2 * n], null, vl, vr);
-        for (0..n) |j| {
-            const k = condition(T, C, ev[n .. 2 * n], vl, vr, j, xs[0..n], xs[n..]);
-            try testing.expect(@abs(ev[j] - ev[2 * n + j]) <= etol * k and @abs(ev[n + j] - ev[3 * n + j]) <= etol * k);
-        }
         // pairs: positive imaginary part first
         var j: usize = 0;
         while (j < n) : (j += 1) if (ev[n + j] != 0) {
             try testing.expect(ev[n + j] > 0 and ev[n + j + 1] == -ev[n + j] and ev[j] == ev[j + 1]);
             j += 1;
         };
+    }
+    try expectSameSpectrum(T, al, n, tolerance(F, n, auxiliary.normMax(T, a0)), ev, cw, vl, vr);
+}
+
+/// Each of the vector call's eigenvalues (`ev[0..2n]` real, `cw[0..n]`
+/// complex) matches its nearest unclaimed one of the values-only call's
+/// within `etol` times its condition: the two calls' sweeps differ in
+/// extent, so they round apart and may deflate in another order (#952).
+fn expectSameSpectrum(comptime T: type, al: Allocator, n: usize, etol: Float(T), ev: []const Float(T), cw: []const T, vl: Mat(T), vr: Mat(T)) !void {
+    const F = Float(T);
+    const C = std.math.Complex(F);
+    const cx = comptime isComplex(T);
+    const xs = try al.alloc(C, 2 * n);
+    defer al.free(xs);
+    const claimed = try al.alloc(bool, n);
+    defer al.free(claimed);
+    @memset(claimed, false);
+    for (0..n) |j| {
+        const k = condition(T, C, if (cx) null else ev[n .. 2 * n], vl, vr, j, xs[0..n], xs[n..]);
+        var best = std.math.inf(F);
+        var at: usize = n;
+        for (0..n) |q| if (!claimed[q]) {
+            const d = if (cx) ops.abs(T, ops.sub(T, cw[j], cw[n + q])) else @max(@abs(ev[j] - ev[2 * n + q]), @abs(ev[n + j] - ev[3 * n + q]));
+            if (d < best) {
+                best = d;
+                at = q;
+            }
+        };
+        try testing.expect(at < n and best <= etol * k);
+        claimed[at] = true;
     }
 }
 
