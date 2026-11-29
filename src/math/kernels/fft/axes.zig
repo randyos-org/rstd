@@ -3,8 +3,9 @@
 //! over `general_nd` and `general_r2c` (`pocketfft_hdronly.h`, cpp branch,
 //! commit 4d865cba, BSD-3, LICENSE): a plan per axis, each line along it
 //! gathered, transformed and written back, the lines through `io`
-//! (`batch.zig`), so the bits depend on neither the worker count nor the
-//! order. As PocketFFT's, the scale for every axis goes in the first pass.
+//! (`batch.zig`), mixed radix lines a SIMD lane each, so the bits depend on
+//! neither the worker count nor the order. As PocketFFT's, the scale for
+//! every axis goes in the first pass.
 
 const std = @import("std");
 const fft = @import("__root__.zig");
@@ -193,8 +194,9 @@ fn complexPass(allocator: Allocator, io: Io, comptime T: type, plan: *const comp
 
 /// `RealPlan`'s forward along `axis`, from `in` to `out`'s half spectra.
 fn realPass(allocator: Allocator, io: Io, comptime T: type, out: anytype, in: anytype, axis: u8, f: T) AxesError!void {
+    const P = real_plan.RealPlan(T);
     const n = in.shape.dims[axis];
-    var plan = real_plan.RealPlan(T).init(allocator, n) catch |e| return switch (e) {
+    var plan = P.init(allocator, n) catch |e| return switch (e) {
         error.OutOfMemory => error.OutOfMemory,
         error.ZeroLength, error.NotImplemented => unreachable,
     };
@@ -202,10 +204,14 @@ fn realPass(allocator: Allocator, io: Io, comptime T: type, out: anytype, in: an
     const lin = Lines.of(in, axis);
     const count = lin.count();
     const sl = plan.scratchLen();
-    const scratch = try allocator.alloc(T, slots(count) * sl);
+    // a slot group of `lanes` per worker while whole groups are left
+    const lanes = plan.lanes();
+    const groups = if (lanes > 1) count / lanes else 0;
+    const nslots = if (groups > 0) slots(groups) * lanes else slots(count);
+    const scratch = try allocator.alloc(T, nslots * sl);
     defer allocator.free(scratch);
     const Ctx = struct {
-        plan: *const real_plan.RealPlan(T),
+        plan: *const P,
         out: []Complex(T),
         in: []const T,
         lout: Lines,
@@ -213,20 +219,50 @@ fn realPass(allocator: Allocator, io: Io, comptime T: type, out: anytype, in: an
         scratch: []T,
         f: T,
 
-        fn one(c: *const @This(), k: usize, slot: usize) void {
+        const Me = @This();
+
+        fn one(c: *const Me, k: usize, slot: usize) void {
             const m = c.plan.n;
             const sl_ = c.plan.scratchLen();
             const s = c.scratch[slot * sl_ ..][0..sl_];
             const buf = s[0..m];
+            c.load(k, buf);
+            c.plan.run(buf, s[m..], c.f, true);
+            c.store(k, buf);
+        }
+
+        /// Lines `k0 ..` as the lanes of one pass, on slots `slot * vlen ..`.
+        fn group(c: *const Me, k0: usize, slot: usize) void {
+            const sl_ = c.plan.scratchLen() * P.vlen;
+            c.plan.execGroup(null, c.scratch[slot * sl_ ..][0..sl_], Group{ .c = c, .k0 = k0 }, c.f, true);
+        }
+
+        fn load(c: *const Me, k: usize, buf: []T) void {
             const si = c.lin.stride();
             const pi = c.lin.start(k);
             for (buf, 0..) |*b, i| b.* = c.in[@intCast(pi + @as(isize, @intCast(i)) * si)];
-            c.plan.run(buf, s[m..], c.f, true);
+        }
+
+        fn store(c: *const Me, k: usize, buf: []const T) void {
             const so = c.lout.stride();
             const po = c.lout.start(k);
-            for (0..m / 2 + 1) |j| c.out[@intCast(po + @as(isize, @intCast(j)) * so)] = real_plan.halfValue(T, buf, j);
+            for (0..buf.len / 2 + 1) |j| c.out[@intCast(po + @as(isize, @intCast(j)) * so)] = real_plan.halfValue(T, buf, j);
         }
+
+        const Group = struct {
+            c: *const Me,
+            k0: usize,
+
+            pub inline fn load(g: Group, l: usize, buf: []T) void {
+                g.c.load(g.k0 + l, buf);
+            }
+            pub inline fn store(g: Group, l: usize, buf: []const T) void {
+                g.c.store(g.k0 + l, buf);
+            }
+        };
     };
     const ctx: Ctx = .{ .plan = &plan, .out = out.data, .in = in.data, .lout = Lines.of(out, axis), .lin = lin, .scratch = scratch, .f = f };
-    try batch.run(io, count, slots(count), &ctx, Ctx.one);
+    if (comptime P.vlen == 1) {
+        try batch.run(io, count, nslots, &ctx, Ctx.one);
+    } else try batch.runLanes(io, count, nslots, lanes, &ctx, Ctx.group, Ctx.one);
 }

@@ -404,6 +404,58 @@ fn checkLanes(comptime T: type, plan: anytype, n: usize, lanes: usize) !void {
     }
 }
 
+/// `checkLanes` for a real plan, forward and back.
+fn checkRealLanes(comptime T: type, plan: anytype, n: usize, lanes: usize) !void {
+    const al = testing.allocator;
+    const count = 2 * lanes + 1;
+    const m = n / 2 + 1;
+    const sl = plan.scratchLen();
+    const scratch = try al.alloc(T, count * sl);
+    defer al.free(scratch);
+    const reals = try al.alloc(T, 3 * n * count);
+    defer al.free(reals);
+    const x = reals[0 .. n * count];
+    const r1 = reals[n * count .. 2 * n * count];
+    const r2 = reals[2 * n * count ..];
+    const halves = try al.alloc(Complex(T), 2 * m * count);
+    defer al.free(halves);
+    const h1 = halves[0 .. m * count];
+    const h2 = halves[m * count ..];
+    for (x, 0..) |*v, i| {
+        const t: f64 = @floatFromInt(i);
+        v.* = @floatCast(@sin(1 + 0.7 * t) + @cos(0.3 * t * t));
+    }
+    const lay: fft.BatchLayout = .{ .count = count, .stride = count, .distance = 1 };
+    const both: BatchLayouts = .{ .in = lay, .out = lay };
+    try plan.forward(testing.io, h1, x, scratch[0..sl], both, .ortho);
+    try plan.forward(testing.io, h2, x, scratch, both, .ortho);
+    try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(h1), std.mem.sliceAsBytes(h2));
+    try plan.backward(testing.io, r1, h1, scratch[0..sl], both, .ortho);
+    try plan.backward(testing.io, r2, h1, scratch, both, .ortho);
+    try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(r1), std.mem.sliceAsBytes(r2));
+}
+
+test "a real batch's SIMD lanes keep each transform's bits: mixed radix, the general passes, StaticRealPlan" {
+    // rstd's own, not vDSP's
+    _ = fft.useAccelerate(false);
+    defer _ = fft.useAccelerate(true);
+    inline for (.{ f32, f64 }) |T| {
+        // radices 2 to 5, 7 and 11's general passes, Bluestein's 1009
+        for ([_]usize{ 1, 2, 7, 12, 13, 22, 26, 100, 360, 1009 }) |n| {
+            var plan = try RealPlan(T).init(testing.allocator, n);
+            defer plan.deinit(testing.allocator);
+            try checkRealLanes(T, &plan, n, @max(plan.lanes(), 2));
+        }
+        var p12 = try RealPlan(T).init(testing.allocator, 12);
+        defer p12.deinit(testing.allocator);
+        try testing.expectEqual(RealPlan(T).vlen, p12.lanes());
+        inline for (.{ 12, 14 }) |n| {
+            const s: fft.StaticRealPlan(n, T) = .{};
+            try checkRealLanes(T, s, n, RealPlan(T).vlen);
+        }
+    }
+}
+
 test "a batch's SIMD lanes keep each transform's bits: mixed radix, the generic pass, StaticPlan" {
     // rstd's own, not vDSP's
     _ = fft.useAccelerate(false);

@@ -1,7 +1,9 @@
 //! `rfftp`'s passes for a prime factor past 5 from PocketFFT
 //! (`pocketfft_hdronly.h`, cpp branch, commit 4d865cba, BSD-3, LICENSE):
 //! `radfg` (its result in `cc`) and `radbg` (in `ch`). `csarr` holds the
-//! factor's `cos`, `sin` pairs.
+//! factor's `cos`, `sin` pairs. `T` a float or a vector of them (`ix.zig`).
+
+const ix = @import("ix.zig");
 
 /// The accessors over both buffers, named as PocketFFT's lambdas.
 fn G(comptime T: type) type {
@@ -10,32 +12,32 @@ fn G(comptime T: type) type {
         l1: usize,
         cdim: usize,
         idl1: usize,
-        cc: [*]T,
-        ch: [*]T,
+        cc: ix.Ptr(T),
+        ch: ix.Ptr(T),
 
         const Self = @This();
 
         /// `cc` by the radix.
-        inline fn CC(s: Self, a: usize, b: usize, c: usize) *T {
+        inline fn CC(s: Self, a: usize, b: usize, c: usize) *align(@alignOf(ix.Scalar(T))) T {
             return &s.cc[a + s.ido * (b + s.cdim * c)];
         }
         /// `cc` by `l1`.
-        inline fn C1(s: Self, a: usize, b: usize, c: usize) *T {
+        inline fn C1(s: Self, a: usize, b: usize, c: usize) *align(@alignOf(ix.Scalar(T))) T {
             return &s.cc[a + s.ido * (b + s.l1 * c)];
         }
-        inline fn C2(s: Self, a: usize, b: usize) *T {
+        inline fn C2(s: Self, a: usize, b: usize) *align(@alignOf(ix.Scalar(T))) T {
             return &s.cc[a + s.idl1 * b];
         }
-        inline fn CH(s: Self, a: usize, b: usize, c: usize) *T {
+        inline fn CH(s: Self, a: usize, b: usize, c: usize) *align(@alignOf(ix.Scalar(T))) T {
             return &s.ch[a + s.ido * (b + s.l1 * c)];
         }
-        inline fn CH2(s: Self, a: usize, b: usize) *T {
+        inline fn CH2(s: Self, a: usize, b: usize) *align(@alignOf(ix.Scalar(T))) T {
             return &s.ch[a + s.idl1 * b];
         }
     };
 }
 
-pub fn radfg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [*]T, wa: [*]const T, csarr: [*]const T) void {
+pub fn radfg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: ix.Ptr(T), ch: ix.Ptr(T), wa: [*]const ix.Scalar(T), csarr: [*]const ix.Scalar(T)) void {
     const ipph = (ip + 1) / 2;
     const idl1 = ido * l1;
     const g: G(T) = .{ .ido = ido, .l1 = l1, .cdim = ip, .idl1 = idl1, .cc = cc, .ch = ch };
@@ -58,10 +60,10 @@ pub fn radfg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [
                     const t2 = g.C1(i + 1, k, j).*;
                     const t3 = g.C1(i, k, jc).*;
                     const t4 = g.C1(i + 1, k, jc).*;
-                    const x1 = wa[idij] * t1 + wa[idij + 1] * t2;
-                    const x2 = wa[idij] * t2 - wa[idij + 1] * t1;
-                    const x3 = wa[idij2] * t3 + wa[idij2 + 1] * t4;
-                    const x4 = wa[idij2] * t4 - wa[idij2 + 1] * t3;
+                    const x1 = ix.sp(T, wa[idij]) * t1 + ix.sp(T, wa[idij + 1]) * t2;
+                    const x2 = ix.sp(T, wa[idij]) * t2 - ix.sp(T, wa[idij + 1]) * t1;
+                    const x3 = ix.sp(T, wa[idij2]) * t3 + ix.sp(T, wa[idij2 + 1]) * t4;
+                    const x4 = ix.sp(T, wa[idij2]) * t4 - ix.sp(T, wa[idij2 + 1]) * t3;
                     g.C1(i, k, j).* = x3 + x1;
                     g.C1(i + 1, k, jc).* = x3 - x1;
                     g.C1(i + 1, k, j).* = x2 + x4;
@@ -95,8 +97,8 @@ pub fn radfg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [
             lc -= 1;
         }) {
             for (0..idl1) |ik| {
-                g.CH2(ik, l).* = g.C2(ik, 0).* + csarr[2 * l] * g.C2(ik, 1).* + csarr[4 * l] * g.C2(ik, 2).*;
-                g.CH2(ik, lc).* = csarr[2 * l + 1] * g.C2(ik, ip - 1).* + csarr[4 * l + 1] * g.C2(ik, ip - 2).*;
+                g.CH2(ik, l).* = g.C2(ik, 0).* + ix.sp(T, csarr[2 * l]) * g.C2(ik, 1).* + ix.sp(T, csarr[4 * l]) * g.C2(ik, 2).*;
+                g.CH2(ik, lc).* = ix.sp(T, csarr[2 * l + 1]) * g.C2(ik, ip - 1).* + ix.sp(T, csarr[4 * l + 1]) * g.C2(ik, ip - 2).*;
             }
             var iang = 2 * l;
             var j: usize = 3;
@@ -110,8 +112,8 @@ pub fn radfg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [
                 for (0..4) |q| {
                     iang += l;
                     if (iang >= ip) iang -= ip;
-                    ar[q] = csarr[2 * iang];
-                    ai[q] = csarr[2 * iang + 1];
+                    ar[q] = ix.sp(T, csarr[2 * iang]);
+                    ai[q] = ix.sp(T, csarr[2 * iang + 1]);
                 }
                 for (0..idl1) |ik| {
                     g.CH2(ik, l).* += ar[0] * g.C2(ik, j).* + ar[1] * g.C2(ik, j + 1).* + ar[2] * g.C2(ik, j + 2).* + ar[3] * g.C2(ik, j + 3).*;
@@ -124,12 +126,12 @@ pub fn radfg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [
             }) {
                 iang += l;
                 if (iang >= ip) iang -= ip;
-                const ar1 = csarr[2 * iang];
-                const ai1 = csarr[2 * iang + 1];
+                const ar1 = ix.sp(T, csarr[2 * iang]);
+                const ai1 = ix.sp(T, csarr[2 * iang + 1]);
                 iang += l;
                 if (iang >= ip) iang -= ip;
-                const ar2 = csarr[2 * iang];
-                const ai2 = csarr[2 * iang + 1];
+                const ar2 = ix.sp(T, csarr[2 * iang]);
+                const ai2 = ix.sp(T, csarr[2 * iang + 1]);
                 for (0..idl1) |ik| {
                     g.CH2(ik, l).* += ar1 * g.C2(ik, j).* + ar2 * g.C2(ik, j + 1).*;
                     g.CH2(ik, lc).* += ai1 * g.C2(ik, jc).* + ai2 * g.C2(ik, jc - 1).*;
@@ -141,8 +143,8 @@ pub fn radfg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [
             }) {
                 iang += l;
                 if (iang >= ip) iang -= ip;
-                const ar = csarr[2 * iang];
-                const ai = csarr[2 * iang + 1];
+                const ar = ix.sp(T, csarr[2 * iang]);
+                const ai = ix.sp(T, csarr[2 * iang + 1]);
                 for (0..idl1) |ik| {
                     g.CH2(ik, l).* += ar * g.C2(ik, j).*;
                     g.CH2(ik, lc).* += ai * g.C2(ik, jc).*;
@@ -195,7 +197,7 @@ pub fn radfg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [
     }
 }
 
-pub fn radbg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [*]T, wa: [*]const T, csarr: [*]const T) void {
+pub fn radbg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: ix.Ptr(T), ch: ix.Ptr(T), wa: [*]const ix.Scalar(T), csarr: [*]const ix.Scalar(T)) void {
     const ipph = (ip + 1) / 2;
     const idl1 = ido * l1;
     const g: G(T) = .{ .ido = ido, .l1 = l1, .cdim = ip, .idl1 = idl1, .cc = cc, .ch = ch };
@@ -212,8 +214,8 @@ pub fn radbg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [
         }) {
             const j2 = 2 * j - 1;
             for (0..l1) |k| {
-                g.CH(0, k, j).* = 2 * g.CC(ido - 1, j2, k).*;
-                g.CH(0, k, jc).* = 2 * g.CC(0, j2 + 1, k).*;
+                g.CH(0, k, j).* = ix.sp(T, 2) * g.CC(ido - 1, j2, k).*;
+                g.CH(0, k, jc).* = ix.sp(T, 2) * g.CC(0, j2 + 1, k).*;
             }
         }
     }
@@ -248,8 +250,8 @@ pub fn radbg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [
             lc -= 1;
         }) {
             for (0..idl1) |ik| {
-                g.C2(ik, l).* = g.CH2(ik, 0).* + csarr[2 * l] * g.CH2(ik, 1).* + csarr[4 * l] * g.CH2(ik, 2).*;
-                g.C2(ik, lc).* = csarr[2 * l + 1] * g.CH2(ik, ip - 1).* + csarr[4 * l + 1] * g.CH2(ik, ip - 2).*;
+                g.C2(ik, l).* = g.CH2(ik, 0).* + ix.sp(T, csarr[2 * l]) * g.CH2(ik, 1).* + ix.sp(T, csarr[4 * l]) * g.CH2(ik, 2).*;
+                g.C2(ik, lc).* = ix.sp(T, csarr[2 * l + 1]) * g.CH2(ik, ip - 1).* + ix.sp(T, csarr[4 * l + 1]) * g.CH2(ik, ip - 2).*;
             }
             var iang = 2 * l;
             var j: usize = 3;
@@ -263,8 +265,8 @@ pub fn radbg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [
                 for (0..4) |q| {
                     iang += l;
                     if (iang > ip) iang -= ip;
-                    ar[q] = csarr[2 * iang];
-                    ai[q] = csarr[2 * iang + 1];
+                    ar[q] = ix.sp(T, csarr[2 * iang]);
+                    ai[q] = ix.sp(T, csarr[2 * iang + 1]);
                 }
                 for (0..idl1) |ik| {
                     g.C2(ik, l).* += ar[0] * g.CH2(ik, j).* + ar[1] * g.CH2(ik, j + 1).* + ar[2] * g.CH2(ik, j + 2).* + ar[3] * g.CH2(ik, j + 3).*;
@@ -277,12 +279,12 @@ pub fn radbg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [
             }) {
                 iang += l;
                 if (iang > ip) iang -= ip;
-                const ar1 = csarr[2 * iang];
-                const ai1 = csarr[2 * iang + 1];
+                const ar1 = ix.sp(T, csarr[2 * iang]);
+                const ai1 = ix.sp(T, csarr[2 * iang + 1]);
                 iang += l;
                 if (iang > ip) iang -= ip;
-                const ar2 = csarr[2 * iang];
-                const ai2 = csarr[2 * iang + 1];
+                const ar2 = ix.sp(T, csarr[2 * iang]);
+                const ai2 = ix.sp(T, csarr[2 * iang + 1]);
                 for (0..idl1) |ik| {
                     g.C2(ik, l).* += ar1 * g.CH2(ik, j).* + ar2 * g.CH2(ik, j + 1).*;
                     g.C2(ik, lc).* += ai1 * g.CH2(ik, jc).* + ai2 * g.CH2(ik, jc - 1).*;
@@ -294,8 +296,8 @@ pub fn radbg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [
             }) {
                 iang += l;
                 if (iang > ip) iang -= ip;
-                const war = csarr[2 * iang];
-                const wai = csarr[2 * iang + 1];
+                const war = ix.sp(T, csarr[2 * iang]);
+                const wai = ix.sp(T, csarr[2 * iang + 1]);
                 for (0..idl1) |ik| {
                     g.C2(ik, l).* += war * g.CH2(ik, j).*;
                     g.C2(ik, lc).* += wai * g.CH2(ik, jc).*;
@@ -345,8 +347,8 @@ pub fn radbg(comptime T: type, ido: usize, ip: usize, l1: usize, cc: [*]T, ch: [
             while (i <= ido - 2) : (i += 2) {
                 const t1 = g.CH(i, k, j).*;
                 const t2 = g.CH(i + 1, k, j).*;
-                g.CH(i, k, j).* = wa[idij] * t1 - wa[idij + 1] * t2;
-                g.CH(i + 1, k, j).* = wa[idij] * t2 + wa[idij + 1] * t1;
+                g.CH(i, k, j).* = ix.sp(T, wa[idij]) * t1 - ix.sp(T, wa[idij + 1]) * t2;
+                g.CH(i + 1, k, j).* = ix.sp(T, wa[idij]) * t2 + ix.sp(T, wa[idij + 1]) * t1;
                 idij += 2;
             }
         }

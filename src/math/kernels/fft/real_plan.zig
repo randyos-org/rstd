@@ -9,7 +9,9 @@
 //! double there (#912). On macOS, the other
 //! `f32` and `f64` lengths of vDSP's go to vDSP where it ran faster
 //! (`vdsp.faster`, issues #155, #856). An even `n` whose half has a prime
-//! factor past 11 runs on `Plan`'s split of `n / 2` (`half.zig`, #911).
+//! factor past 11 runs on `Plan`'s split of `n / 2` (`half.zig`, #911). A
+//! batch runs through `io` (`batch.zig`), its mixed radix transforms a SIMD
+//! lane each, `vlen` at a time, as `general_r2c` (#915).
 
 const std = @import("std");
 const fft = @import("__root__.zig");
@@ -40,6 +42,10 @@ pub fn RealPlan(comptime T: type) type {
 
         const Self = @This();
         const Kind = union(enum) { pack: rfftp.Rfftp(T), blue: bluestein.Bluestein(T), simd: pffft.Simd(T), vdsp: Vdsp(T, true), half: *half_.Half(T) };
+
+        /// Transforms one SIMD pass runs, a lane each: `Plan`'s `vlen`.
+        pub const vlen = complex_plan.Plan(T).vlen;
+        const Lane = if (vlen > 1) @Vector(vlen, T) else T;
 
         pub fn init(allocator: Allocator, n: usize) fft.InitError!Self {
             if (n == 0) return error.ZeroLength;
@@ -115,6 +121,12 @@ pub fn RealPlan(comptime T: type) type {
             return self.scratch_len;
         }
 
+        /// Transforms a batch runs together, a SIMD lane each, as
+        /// PocketFFT's `general_r2c`: `vlen` for the mixed radix, else 1.
+        pub fn lanes(self: Self) usize {
+            return if (self.kind == .pack) vlen else 1;
+        }
+
         pub fn forward(self: *const Self, io: Io, out: []C(T), in: []const T, scratch: []T, layouts: BatchLayouts, normalization: Normalization) fft.TransformIntoError!void {
             return self.forwardFixed(null, io, out, in, scratch, layouts, normalization);
         }
@@ -155,6 +167,12 @@ pub fn RealPlan(comptime T: type) type {
                     c.store(k, buf);
                 }
 
+                /// Transforms `k0 ..` as the lanes of one pass, on slots `slot * vlen ..`.
+                fn group(c: *const @This(), k0: usize, slot: usize) void {
+                    const sl = c.plan.scratch_len * vlen;
+                    c.plan.execGroup(fixed, c.scratch[slot * sl ..][0..sl], Group(@This()){ .c = c, .k0 = k0 }, c.f, true);
+                }
+
                 pub fn load(c: *const @This(), k: usize, buf: []T) void {
                     for (buf, 0..) |*b, i| b.* = c.in[k * c.din + i * c.lin.stride];
                 }
@@ -178,7 +196,7 @@ pub fn RealPlan(comptime T: type) type {
                 .f = complex_plan.factor(T, n, true, normalization),
             };
             if (self.kind == .half) return self.halfBatch(io, &ctx, true);
-            try batch.run(io, layouts.in.count, scratch.len / self.scratch_len, &ctx, Ctx.one);
+            try self.runBatch(io, layouts.in.count, scratch.len / self.scratch_len, &ctx, Ctx);
         }
 
         /// `backward`, `fixed` as `forwardFixed`'s.
@@ -210,6 +228,12 @@ pub fn RealPlan(comptime T: type) type {
                     c.store(k, buf);
                 }
 
+                /// Transforms `k0 ..` as the lanes of one pass, on slots `slot * vlen ..`.
+                fn group(c: *const @This(), k0: usize, slot: usize) void {
+                    const sl = c.plan.scratch_len * vlen;
+                    c.plan.execGroup(fixed, c.scratch[slot * sl ..][0..sl], Group(@This()){ .c = c, .k0 = k0 }, c.f, false);
+                }
+
                 /// The half spectrum to the halfcomplex order.
                 pub fn load(c: *const @This(), k: usize, buf: []T) void {
                     const h = c.in[k * c.din ..];
@@ -237,7 +261,7 @@ pub fn RealPlan(comptime T: type) type {
                 .f = complex_plan.factor(T, n, false, normalization),
             };
             if (self.kind == .half) return self.halfBatch(io, &ctx, false);
-            try batch.run(io, layouts.in.count, scratch.len / self.scratch_len, &ctx, Ctx.one);
+            try self.runBatch(io, layouts.in.count, scratch.len / self.scratch_len, &ctx, Ctx);
         }
 
         /// A half plan's batch: a transform at a time, each through `io`.
@@ -248,6 +272,61 @@ pub fn RealPlan(comptime T: type) type {
                 try self.kind.half.exec(io, buf, ctx.scratch[self.n..self.scratch_len], ctx.f, fwd);
                 ctx.store(k, buf);
             }
+        }
+
+        /// A batch through `io` (`batch.zig`), `lanes()` transforms a pass
+        /// while whole groups are left.
+        fn runBatch(self: *const Self, io: Io, count: usize, slots: usize, ctx: anytype, comptime Ctx: type) Io.Cancelable!void {
+            if (comptime vlen == 1) return batch.run(io, count, slots, ctx, Ctx.one);
+            return batch.runLanes(io, count, slots, self.lanes(), ctx, Ctx.group, Ctx.one);
+        }
+
+        /// A batch's transforms `k0 ..` as `execGroup`'s lanes.
+        fn Group(comptime Ctx: type) type {
+            return struct {
+                c: *const Ctx,
+                k0: usize,
+
+                pub inline fn load(g: @This(), l: usize, buf: []T) void {
+                    g.c.load(g.k0 + l, buf);
+                }
+                pub inline fn store(g: @This(), l: usize, buf: []const T) void {
+                    g.c.store(g.k0 + l, buf);
+                }
+            };
+        }
+
+        /// `vlen` transforms as the lanes of one mixed radix pass, `s`
+        /// (`vlen * scratchLen()`) their scratch: lane `l`'s `n` reals (the
+        /// halfcomplex order backward) from `lines.load(l, buf)`, its result
+        /// back through `lines.store(l, buf)`, as `general_r2c`'s
+        /// `copy_input` and `copy_output`; `fixed` as `forwardFixed`'s.
+        pub fn execGroup(self: *const Self, comptime fixed: ?Self, s: []T, lines: anytype, f: T, fwd: bool) void {
+            if (comptime vlen > 1) self.lanePass(fixed, s, lines, f, fwd) else unreachable;
+        }
+
+        fn lanePass(self: *const Self, comptime fixed: ?Self, s: []T, lines: anytype, f: T, fwd: bool) void {
+            const n = self.n;
+            // the lanes one after another here, then the ping-pong buffer
+            const flat = s[n * vlen .. 2 * n * vlen];
+            const v: [*]align(@alignOf(T)) Lane = @ptrCast(s.ptr);
+            const buf = v[0..n];
+            const ch: [*]align(@alignOf(T)) Lane = @ptrCast(flat.ptr);
+            for (0..vlen) |l| lines.load(l, flat[l * n ..][0..n]);
+            for (buf, 0..) |*b, i| {
+                var x: [vlen]T = undefined;
+                inline for (0..vlen) |l| x[l] = flat[l * n + i];
+                b.* = x;
+            }
+            if (fixed) |p| switch (p.kind) {
+                .pack => |q| q.execUnrolledLanes(Lane, buf, ch[0..n], f, fwd),
+                .blue, .simd, .vdsp, .half => unreachable,
+            } else self.kind.pack.execLanes(Lane, buf, ch[0..n], f, fwd);
+            for (buf, 0..) |b, i| {
+                const x: [vlen]T = b;
+                inline for (0..vlen) |l| flat[l * n + i] = x[l];
+            }
+            for (0..vlen) |l| lines.store(l, flat[l * n ..][0..n]);
         }
 
         /// `run`, or for a comptime plan with the mixed radix passes unrolled.
