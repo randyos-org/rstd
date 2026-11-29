@@ -259,6 +259,10 @@ pub const ggevComplex = ggev_complex.ggevComplex;
 pub const ggevReal = ggev_real.ggevReal;
 pub const ggesComplex = gges_schur.ggesComplex;
 pub const ggesReal = gges_schur.ggesReal;
+/// `gges`: returns `sdim`; `error.SelectChanged`, `error.SwapRejected`.
+pub const GgesError = gges_schur.GgesError;
+pub const PairSelector = gges_schur.PairSelector;
+pub const gges = gges_schur.gges;
 /// `tgexc`: `ifst` and `ilst` 0-based; `error.SwapRejected`: a swap too
 /// ill-conditioned to make.
 pub const TgexcError = tgexc_move.TgexcError;
@@ -459,6 +463,7 @@ test {
     _ = ggev_real;
     _ = @import("_test/ggev_real.zig");
     _ = gges_schur;
+    _ = @import("_test/gges.zig");
     _ = @import("_test/tgexc.zig");
     _ = @import("_test/lasq.zig");
     _ = @import("_test/pstrf.zig");

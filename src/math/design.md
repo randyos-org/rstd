@@ -87,7 +87,7 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `NormType` | `enum { max_abs, one, infinity, frobenius }` | same | `kernels.lapack` | yes |
 | `Eigenvalues(T)` | `[]T` for complex `T`; `struct { re: []T, im: []T }` for real | same | `kernels.lapack` | yes |
 | `EigenvalueSelector(T)` | `*const fn (T) bool` for complex; `*const fn (Float(T), Float(T)) bool` for real: which eigenvalues `gees` sorts first | same | `kernels.lapack` | yes |
-| `PairSelector(T)` | `*const fn (T, T) bool` for complex; `*const fn (Float(T), Float(T), Float(T)) bool` for real (`α_re`, `α_im`, `β`): `gges`'s | none | `kernels.lapack` | backlog (#623) |
+| `PairSelector(T)` | `*const fn (T, T) bool` for complex; `*const fn (Float(T), Float(T), Float(T)) bool` for real (`α_re`, `α_im`, `β`): `gges`'s | none | `kernels.lapack` | yes |
 | `SchurJob` | `enum { eigenvalues, schur_form }` | same | `kernels.lapack` | yes |
 | `SchurVectors` | `enum { none, from_identity, accumulate }`: Schur vectors not computed, computed from the identity, or applied to the given `Z` | same | `kernels.lapack` | yes |
 | `ReorderVectors` | `enum { none, update }`: whether reordering a Schur form updates `Q` | same | `kernels.lapack` | yes |
@@ -369,6 +369,7 @@ As `src/math/kernels/lapack/` has it today. Accelerate (macOS 13.3's `$NEWLAPACK
 | `hgeqzComplex(T, job: SchurJob, compq: SchurVectors, compz: SchurVectors, n: usize, lo: usize, hi: usize, h: []T, ldh: usize, t: []T, ldt: usize, alpha: []T, beta: []T, q: []T, ldq: usize, z: []T, ldz: usize) HgeqzError!void`, `hgeqzReal(io, T, ...)` (`alphar`, `alphai`) | the QZ iteration: the generalized Schur form | `?hgeqz` | faer v0.24.4 with `?hgeqz.f`'s ranges (v0.2.0) |
 | `ggevComplex(allocator, io, T, jobvl: VectorJob, jobvr: VectorJob, n: usize, a: []T, lda: usize, b: []T, ldb: usize, alpha: []T, beta: []T, vl: []T, ldvl: usize, vr: []T, ldvr: usize) GgevError!void`, `ggevReal(...)` (`alphar`, `alphai`) | generalized eigenvalues `α/β`, and vectors | `?ggev` | faer v0.24.4's driver (v0.2.0) |
 | `ggesComplex(allocator, io, T, jobvsl: VectorJob, jobvsr: VectorJob, n: usize, a: []T, lda: usize, b: []T, ldb: usize, alpha: []T, beta: []T, vsl: []T, ldvsl: usize, vsr: []T, ldvsr: usize) GgevError!void`, `ggesReal(...)` | the generalized Schur form, unordered | `?gges` | faer v0.24.4 (v0.2.0) |
+| `gges(allocator, io, T, jobvsl: VectorJob, jobvsr: VectorJob, select: ?PairSelector(T), n: usize, a: []T, lda: usize, b: []T, ldb: usize, alpha: Eigenvalues(T), beta: []T, vsl: []T, ldvsl: usize, vsr: []T, ldvsr: usize) GgesError!usize` | `ggesComplex` or `ggesReal` sorted by `select`; returns the count selected | `?gges` | Reference-LAPACK `dgges.f`, `zgges.f` over `tgsen` (v0.2.0) |
 | `tgexc(allocator, io, T, compq: ReorderVectors, compz: ReorderVectors, n: usize, a: []T, lda: usize, b: []T, ldb: usize, q: []T, ldq: usize, z: []T, ldz: usize, ifst: *usize, ilst: *usize) TgexcError!void` | moves one block of a generalized Schur form | `?tgexc` | Reference-LAPACK `dtgexc.f` (v0.2.0) |
 | `tgsen(allocator, io, T, job: TgsenJob, compq: ReorderVectors, compz: ReorderVectors, select: []const bool, n: usize, a: []T, lda: usize, b: []T, ldb: usize, alpha: Eigenvalues(T), beta: []T, q: []T, ldq: usize, z: []T, ldz: usize) TgsenError!ReorderedPencil(Float(T))` | reorders a generalized Schur form by `select`, with condition estimates | `?tgsen` | Reference-LAPACK `dtgsen.f` (v0.2.0) |
 
@@ -400,12 +401,9 @@ Each in Reference-LAPACK 3.12.0 (`lapack-netlib/SRC/`, as OpenBLAS ships it; mod
 | --- | --- | --- |
 | `syevr(allocator, io, T, jobz: VectorJob, range: SpectrumRange(Float(T)), uplo: Uplo, n: usize, a: []T, lda: usize, abstol: Float(T), w: []Float(T), z: []T, ldz: usize, isuppz: []usize) SyevrError!usize` | selected eigenvalues and vectors, relatively robust representations; returns the count | `?syevr`, `?heevr` |
 | `geevx(allocator, io, T, balance: Balancing, jobvl: VectorJob, jobvr: VectorJob, n: usize, a: []T, lda: usize, w: Eigenvalues(T), vl: []T, ldvl: usize, vr: []T, ldvr: usize, scale: []Float(T), rconde: []Float(T), rcondv: []Float(T)) GeevxError!BalancedRange` | `geev` with balancing and condition numbers | `?geevx` |
-| `gges(allocator, io, T, jobvsl: VectorJob, jobvsr: VectorJob, select: ?PairSelector(T), n: usize, a: []T, lda: usize, b: []T, ldb: usize, alpha: Eigenvalues(T), beta: []T, vsl: []T, ldvsl: usize, vsr: []T, ldvsr: usize) GgesError!usize` | `gges` with `select`'s ordering (over `tgsen`), the shipped `ggesComplex`, `ggesReal` being unordered | `?gges3` |
 | `gesvdx(allocator, io, T, jobu: VectorJob, jobvt: VectorJob, range: SpectrumRange(Float(T)), m: usize, n: usize, a: []T, lda: usize, s: []Float(T), u: []T, ldu: usize, vt: []T, ldvt: usize) GesvdxError!usize` | selected singular values and vectors; returns the count | `?gesvdx` |
 | `gejsv(allocator, io, T, jobu: SingularVectorJob, jobv: SingularVectorJob, m: usize, n: usize, a: []T, lda: usize, s: []Float(T), u: []T, ldu: usize, v: []T, ldv: usize) GejsvError!void` | SVD by preconditioned Jacobi, high relative accuracy | `?gejsv` |
 | `ggsvd3(allocator, io, T, jobu: VectorJob, jobv: VectorJob, jobq: VectorJob, m: usize, n: usize, p: usize, a: []T, lda: usize, b: []T, ldb: usize, alpha: []Float(T), beta: []Float(T), u: []T, ldu: usize, v: []T, ldv: usize, q: []T, ldq: usize) Ggsvd3Error!struct { k: usize, l: usize }` | generalized SVD of `(A, B)` | `?ggsvd3` |
-
-`PairSelector(T)` is `EigenvalueSelector`'s form for a pair: `*const fn (T, T) bool` for complex, `*const fn (Float(T), Float(T), Float(T)) bool` for real (`α_re`, `α_im`, `β`).
 
 ### `kernels.sparse`
 
