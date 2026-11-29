@@ -3,8 +3,9 @@
 //! values against `gesvd`'s, `A₀ V = U Σ`, `U` and `V` orthonormal, every
 //! `JOBA`, `JOBU` and `JOBV` (`.accumulate` with `U`, and complex without),
 //! with and without `JOBR`, `JOBT` and `JOBP`, random, graded,
-//! rank-deficient, row-graded, orthogonal-column and mixed matrices, real
-//! and complex; bad arguments.
+//! rank-deficient, row-graded, orthogonal-column, mixed and orthonormally
+//! mixed matrices, real and complex; the estimated route's third branch;
+//! bad arguments.
 
 const std = @import("std");
 const types = @import("../../blas/types.zig");
@@ -13,6 +14,7 @@ const lcheck = @import("check.zig");
 const ops = @import("../ops.zig");
 const svd = @import("../svd.zig");
 const precond = @import("../gejsv.zig");
+const qr = @import("../qr.zig");
 
 const testing = std.testing;
 const Mat = ops.Mat;
@@ -23,8 +25,11 @@ const isComplex = types.isComplex;
 /// third column a copy of the one before); rows graded by `2^-3i` and
 /// columns by `2^-j`; orthogonal columns of graded norms (`R` almost
 /// diagonal, the reference's `ALMORT`); `B diag(2^-2j) C` for random `B`,
-/// `C`, ill conditioned past any diagonal scaling.
-const Kind = enum { random, graded, deficient, rows, orthogonal, mixed };
+/// `C`, ill conditioned past any diagonal scaling; `Q₁ Σ Q₂` for orthonormal
+/// `Q₁`, `Q₂` and `σⱼ = eps^(j / 3(n - 1))`, ill conditioned past any
+/// scaling of rows or columns (complex: the estimated route's third
+/// branch, #1045).
+const Kind = enum { random, graded, deficient, rows, orthogonal, mixed, sandwich };
 
 fn fail(comptime T: type, kind: Kind, m: usize, n: usize, what: []const u8, value: anytype) error{TestUnexpectedResult} {
     check.say("gejsv {s} {t} {d}x{d}: {s} {any}\n", .{ @typeName(T), kind, m, n, what, value });
@@ -37,6 +42,7 @@ fn pow2(comptime T: type, x: T, e: usize) T {
 
 fn matrix(comptime T: type, kind: Kind, a: Mat(T)) !void {
     check.fill(T, a.slice(), a.rows * 17 + a.cols);
+    if (kind == .sandwich) return sandwich(T, a, 3);
     if (kind == .mixed) {
         const al = testing.allocator;
         const n = a.cols;
@@ -53,7 +59,7 @@ fn matrix(comptime T: type, kind: Kind, a: Mat(T)) !void {
         return;
     }
     switch (kind) {
-        .random, .mixed => {},
+        .random, .mixed, .sandwich => {},
         .graded => for (0..a.cols) |j| for (0..a.rows) |i| {
             a.at(i, j).* = pow2(T, a.get(i, j), 2 * j);
         },
@@ -69,6 +75,34 @@ fn matrix(comptime T: type, kind: Kind, a: Mat(T)) !void {
             a.at(i, j).* = if (i == (j * 7 + 3) % a.rows) pow2(T, ops.scalar(T, 1 + @as(Float(T), @floatFromInt(j))), j) else ops.zero(T);
         },
     }
+}
+
+/// `Q₁ Σ Q₂`: `Q₁` (`m x n`) and `Q₂` (`n x n`) orthonormal, from `orgqr` on
+/// random matrices; `σⱼ = eps^(j / den (n - 1))`.
+fn sandwich(comptime T: type, a: Mat(T), den: usize) !void {
+    const al = testing.allocator;
+    const m = a.rows;
+    const n = a.cols;
+    const q1 = try ops.alloc(T, al, m, n);
+    defer ops.free(T, al, q1);
+    const q2 = try ops.alloc(T, al, n, n);
+    defer ops.free(T, al, q2);
+    const tau = try al.alloc(T, n);
+    defer al.free(tau);
+    check.fill(T, q1.slice(), m * 11 + n);
+    check.fill(T, q2.slice(), n * 13 + 5);
+    for ([_]Mat(T){ q1, q2 }) |q| {
+        try qr.geqrf(al, check.io, T, q.rows, n, q.slice(), q.ld, tau);
+        try qr.orgqr(al, check.io, T, q.rows, n, n, q.slice(), q.ld, tau);
+    }
+    const F = Float(T);
+    const eps = std.math.floatEps(F);
+    for (0..n) |j| {
+        const e: F = if (n > 1) @as(F, @floatFromInt(j)) / @as(F, @floatFromInt(den * (n - 1))) else 0;
+        const s = @exp(e * @log(eps));
+        for (0..m) |i| q1.at(i, j).* = ops.mulReal(T, q1.get(i, j), s);
+    }
+    lcheck.mul(T, false, q1, false, q2, a);
 }
 
 /// `x(:, p)ᴴ x(:, q)` over `rows`.
@@ -143,6 +177,33 @@ test "gejsv: ddrvbd's checks, every job, six kinds of matrix, every type" {
         if (comptime isComplex(T)) for (std.meta.tags(Kind)) |kind| for ([_][2]usize{ .{ 6, 4 }, .{ 20, 20 }, .{ 45, 30 } }) |mn| {
             try case(T, kind, mn[0], mn[1], .{ .joba = .c, .jobu = .none, .jobv = .accumulate, .options = .{} });
         };
+    }
+}
+
+test "gejsv: the estimated route's third branch, both triangles ill conditioned, complex" {
+    // both vectors, neither `JRACC` nor `ALMORT`: `zgejsv.f`'s third branch,
+    // `condr1` and `condr2` past `sqrt(sqrt(nr))`. `Q₁ Σ Q₂` reaches it at
+    // these gradings with 20% to spare (#1045); the real routine's `sqrt(nr)`
+    // it does not: the second pivoted QR leaves `condr2` at 1 to 2.2
+    const run: Run = .{ .joba = .c, .jobu = .thin, .jobv = .compute, .options = .{} };
+    const al = testing.allocator;
+    const m = 150;
+    const n = 100;
+    inline for (.{ types.Complex32, types.Complex64 }, .{ 6, 8 }) |T, den| {
+        const F = Float(T);
+        const a = try ops.alloc(T, al, m, n);
+        defer ops.free(T, al, a);
+        try sandwich(T, a, den);
+        const u = try ops.alloc(T, al, m, m);
+        defer ops.free(T, al, u);
+        const v = try ops.alloc(T, al, n, n);
+        defer ops.free(T, al, v);
+        const sva = try al.alloc(F, n);
+        defer al.free(sva);
+        const r = try precond.gejsv(al, check.io, T, run.joba, run.jobu, run.jobv, run.options, m, n, a.slice(), a.ld, sva, u.slice(), u.ld, v.slice(), v.ld);
+        const cond_ok = @sqrt(@sqrt(@as(F, @floatFromInt(r.rank))));
+        if (!(r.condr1 >= cond_ok and r.condr2 >= cond_ok)) return fail(T, .sandwich, m, n, "third branch not reached", .{ r.condr1, r.condr2, cond_ok });
+        try case(T, .sandwich, m, n, run);
     }
 }
 
