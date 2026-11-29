@@ -222,9 +222,9 @@ pub fn geev(allocator: Allocator, io: Io, comptime T: type, jobvl: VectorJob, jo
     // `dgeev.f:398-404`: after a failure only `w[info..n]` is scaled back
     var info: usize = 0;
     const res = if (comptime isComplex(T))
-        general(allocator, io, T, am, w[0..un], null, ul, ur, &info)
+        general(allocator, io, T, am, w[0..un], null, ul, ur, false, &info)
     else
-        general(allocator, io, T, am, w.re[0..un], w.im[0..un], ul, ur, &info);
+        general(allocator, io, T, am, w.re[0..un], w.im[0..un], ul, ur, false, &info);
     res catch |e| if (e != error.NoConvergence) return e;
     if (to) |t| {
         const ws = if (comptime isComplex(T)) [_][*]T{w.ptr} else [_][*]T{ w.re.ptr, w.im.ptr };
@@ -246,12 +246,14 @@ pub fn geev(allocator: Allocator, io: Io, comptime T: type, jobvl: VectorJob, jo
 
 /// `evd_imp`: `a` (overwritten) to its eigenvalues (`s`, with `s_im` for
 /// real), left vectors into `ul`, right into `ur` (unnormalized, real ones
-/// packed as `geev`'s).
+/// packed as `geev`'s). `schur_form` leaves the Schur form in `a`
+/// without vectors too (`dgeevx.f`'s `DHSEQR` job `S`).
 /// On `NoConvergence`, `info` gets the QR iteration's `INFO`: `s[info..]`
 /// converged.
-pub fn general(al: Allocator, io: Io, comptime T: type, a: Mat(T), s: []T, s_im: ?[]T, ul: ?Mat(T), ur: ?Mat(T), info: *usize) (ops.Error || error{NoConvergence})!void {
+pub fn general(al: Allocator, io: Io, comptime T: type, a: Mat(T), s: []T, s_im: ?[]T, ul: ?Mat(T), ur: ?Mat(T), schur_form: bool, info: *usize) (ops.Error || error{NoConvergence})!void {
     const n = a.rows;
     const want = ul != null or ur != null;
+    const want_t = want or schur_form;
     const bs = qr.blockSize(n - 1, n - 1);
     const h = try ops.alloc(T, al, bs, @max(n, 2) - 1);
     defer ops.free(T, al, h);
@@ -271,9 +273,9 @@ pub fn general(al: Allocator, io: Io, comptime T: type, a: Mat(T), s: []T, s_im:
     const multi = n >= schur_multishift.routeFrom(T);
     const vals: schur_multishift.Values(T) = if (comptime isComplex(T)) s else .{ .re = s, .im = s_im.? };
     info.* = if (multi)
-        try schur_multishift.multishift(al, io, T, want, a, z, vals, 0, n)
+        try schur_multishift.multishift(al, io, T, want_t, a, z, vals, 0, n)
     else
-        schur_multishift.lahqr(io, T, want, a, z, vals, 0, n);
+        schur_multishift.lahqr(io, T, want_t, a, z, vals, 0, n);
     if (multi) for (0..n) |j| for (@min(j + 2, n)..n) |i| {
         a.at(i, j).* = ops.zero(T);
     };
@@ -298,7 +300,7 @@ pub fn general(al: Allocator, io: Io, comptime T: type, a: Mat(T), s: []T, s_im:
 /// `dgeev.f:430-487`, `zgeev.f:420-460`: each vector (a real pair as one)
 /// to unit 2-norm, then turned so its largest entry (the first largest
 /// `|v(k)|²`) is real.
-fn normalizeVectors(io: Io, comptime T: type, v: Mat(T), wi: ?[*]const T) void {
+pub fn normalizeVectors(io: Io, comptime T: type, v: Mat(T), wi: ?[*]const T) void {
     const n = v.rows;
     if (comptime isComplex(T)) {
         for (0..n) |j| {
