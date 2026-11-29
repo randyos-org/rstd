@@ -1,7 +1,8 @@
 //! Tests of `vortexm4`'s SME2 `gemv` kernels (`../n.zig`, `../t.zig`) against
 //! scalar loops that sum as they promise, bit for bit, on both sides of the
 //! SME2 thresholds; skipped where the `vortexm4` object is not linked. Where
-//! the CPU runs no SME2, only the fallbacks run.
+//! the CPU runs no SME2, only the fallbacks run; a threaded call's chunk
+//! takes the fallback (issue #1050).
 
 const std = @import("std");
 const sysinfo = @import("builtin");
@@ -65,6 +66,11 @@ fn wantT(comptime F: type, m: usize, n: usize, alpha: F, a: []const F, lda: usiz
 }
 
 fn run(comptime F: type, vt: *const Vtable, trans: bool, m: usize, n: usize, incx: isize, incy: isize) !void {
+    return runAs(F, vt, 0, trans, m, n, incx, incy);
+}
+
+/// `run` with the kernel's `dummy1` `chunk`.
+fn runAs(comptime F: type, vt: *const Vtable, chunk: BlasLong, trans: bool, m: usize, n: usize, incx: isize, incy: isize) !void {
     const al = std.testing.allocator;
     const lda = m + 3;
     const lx = if (trans) m else n;
@@ -89,7 +95,7 @@ fn run(comptime F: type, vt: *const Vtable, trans: bool, m: usize, n: usize, inc
     const xp = if (incx < 0) x.ptr + (lx - 1) * @abs(incx) else x.ptr;
     const yp = if (incy < 0) y.ptr + (ly - 1) * @abs(incy) else y.ptr;
     const k = (if (F == f32) (if (trans) vt.sgemv_t else vt.sgemv_n) else if (trans) vt.dgemv_t else vt.dgemv_n).?;
-    _ = k(@intCast(m), @intCast(n), 0, alpha, a.ptr, @intCast(lda), xp, incx, yp, incy, buf.ptr);
+    _ = k(@intCast(m), @intCast(n), chunk, alpha, a.ptr, @intCast(lda), xp, incx, yp, incy, buf.ptr);
     if (trans) wantT(F, m, n, alpha, a, lda, x, incx, want, incy) else wantN(F, m, n, alpha, a, lda, x, incx, want, incy);
     if (!bitwise.sameBits(F, want, y)) {
         std.debug.print("sme2 gemv {s} {s} m={d} n={d} incx={d} incy={d}\n", .{ if (trans) "t" else "n", @typeName(F), m, n, incx, incy });
@@ -110,6 +116,16 @@ test "vortexm4's gemv sums as its SME2 tile does, on every path" {
         for ([_]bool{ false, true }) |trans| for ([_][2]isize{ .{ -2, 3 }, .{ 3, -2 } }) |inc| {
             try run(F, &vt, trans, 64 * vl + 5, 37, inc[0], inc[1]);
             try run(F, &vt, trans, 33, 7, inc[0], inc[1]);
+        };
+    }
+}
+
+test "vortexm4's gemv sums alike as a chunk of a threaded call, off the SME unit" {
+    const vt = vortexm4() orelse return error.SkipZigTest;
+    inline for (.{ f32, f64 }) |F| {
+        const vl = job.Shape(F).vl;
+        for ([_]bool{ false, true }) |trans| for ([_]usize{ 48, 64 * vl + 5 }) |m| for ([_]usize{ 16, 37 }) |n| {
+            try runAs(F, &vt, 1, trans, m, n, 1, 1);
         };
     }
 }
