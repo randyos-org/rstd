@@ -112,6 +112,11 @@ pub var n_max: usize = std.math.maxInt(usize);
 pub var only: ?[]const u8 = null;
 
 /// Whether `--only` leaves `name` in.
+/// Whether `--only` names `name`.
+pub fn named(name: []const u8) bool {
+    return only != null and wanted(name);
+}
+
 pub fn wanted(name: []const u8) bool {
     const list = only orelse return true;
     var it = std.mem.splitScalar(u8, list, ',');
