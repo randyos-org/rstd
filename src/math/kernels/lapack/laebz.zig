@@ -126,3 +126,10 @@ fn sturm(comptime F: type, d: []const F, e2: []const F, pivmin: F, x: F) usize {
     }
     return k;
 }
+
+/// `ITMAX`: `INT(LOG2((width + pivmin) / pivmin)) + 2`, the halvings that
+/// take `width` down to `pivmin`, as `dstebz.f`, `dlarrd.f` and `dlarrk.f`
+/// bound bisection.
+pub fn iterations(comptime F: type, width: F, pivmin: F) usize {
+    return @as(usize, @intFromFloat((@log(width + pivmin) - @log(pivmin)) / @log(@as(F, 2)))) + 2;
+}
