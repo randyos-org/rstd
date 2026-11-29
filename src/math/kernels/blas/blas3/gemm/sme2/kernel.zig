@@ -232,7 +232,7 @@ fn Kernel(comptime F: type) type {
         /// `z0` to `z15` `B` and `C`, `z31` `beta`.
         fn text(comptime tm: usize, comptime tn: usize, comptime online: bool) []const u8 {
             comptime {
-                @setEvalBranchQuota(100_000);
+                @setEvalBranchQuota(1_000_000);
                 var t: []const u8 = ".arch_extension sme2\n.arch_extension sme-f64f64\n";
                 t = t ++ line("ldp x25, x1, [x0, #0]", .{}) ++ line("ldp x2, x3, [x0, #16]", .{}) ++ line("ldp x4, x5, [x0, #32]", .{}) ++
                     line("ldp x6, x7, [x0, #48]", .{}) ++ line("ldp x8, x9, [x0, #64]", .{}) ++ line("ldp x10, x11, [x0, #80]", .{}) ++ line("ldr x19, [x0, #96]", .{});
@@ -247,8 +247,10 @@ fn Kernel(comptime F: type) type {
                 };
                 // `C` in (`s2_c_load`)
                 t = t ++ "cbnz x10, 5f\nzero {za}\nb 6f\n5:\n";
+                const four = tm == 1 and tn == nt;
                 for (0..tm) |p| {
-                    t = t ++ rowsHead(p, 100, 200);
+                    // the main kernel loads four rows a move (`s2_c_load`'s `S2_LOAD`)
+                    t = t ++ if (four) rowsSetup(0, 200) ++ line("cmp x10, #1\nb.ne {d}f", .{100}) ++ rows4(true, 160, 200) ++ line("{d}:", .{100}) else rowsHead(p, 100, 200);
                     for (0..tn) |q| t = t ++ line("{s} {{z{d}.{s}}}, p{d}/z, [x16, #{d}, mul vl]", .{ ld1, q, es, colPred(tn, q), q });
                     t = t ++ line("cmp x10, #2", .{}) ++ line("b.ne {d}f", .{120 + p});
                     for (0..tn) |q| t = t ++ line("fmul z{d}.{s}, z{d}.{s}, z31.{s}", .{ q, es, q, es, es });
@@ -279,7 +281,7 @@ fn Kernel(comptime F: type) type {
                 t = t ++ "addvl x14, x14, #1\nsub x13, x13, #1\nb 9b\n10:\n";
                 // `C` out (`s2_c_store`)
                 for (0..tm) |p| {
-                    t = t ++ rowsHead(p, 140, 220);
+                    t = t ++ if (four) rowsSetup(0, 220) ++ rows4(false, 170, 220) ++ line("{d}:", .{140}) else rowsHead(p, 140, 220);
                     for (0..tn) |q| t = t ++ line("mova z{d}.{s}, p0/m, za{d}h.{s}[w12, 0]", .{ q, es, p * tn + q, es });
                     for (0..tn) |q| t = t ++ line("{s} {{z{d}.{s}}}, p{d}, [x16, #{d}, mul vl]", .{ st1, q, es, colPred(tn, q), q });
                     t = t ++ rowsEnd(p, 140, 220);
@@ -295,8 +297,38 @@ fn Kernel(comptime F: type) type {
         /// row `p * vl` (`x16`), `w12` counting them; skips to `skip + p`
         /// when there are none. `rowsEnd` closes the loop.
         fn rowsHead(comptime p: usize, comptime top: usize, comptime skip: usize) []const u8 {
+            return rowsSetup(p, skip) ++ line("{d}:", .{top + p});
+        }
+
+        fn rowsSetup(comptime p: usize, comptime skip: usize) []const u8 {
             return line("subs x14, x9, #{d}", .{p * vl}) ++ line("b.le {d}f", .{skip + p}) ++ line("cmp x14, #{d}", .{vl}) ++ line("mov x15, #{d}", .{vl}) ++
-                "csel x14, x14, x15, lt\n" ++ line("mov x15, #{d}", .{p * vl}) ++ "madd x16, x15, x8, x22\nmov w12, #0\n" ++ line("{d}:", .{top + p});
+                "csel x14, x14, x15, lt\n" ++ line("mov x15, #{d}", .{p * vl}) ++ "madd x16, x15, x8, x22\nmov w12, #0\n";
+        }
+
+        /// The main kernel's rows four at a time (`s2_rows_in4`, `s2_rows_out4`):
+        /// strided four-register moves put four rows of one tile in
+        /// `z<4q>` to `z<4q + 3>`, one `mova` vg4 a tile, `f64`'s eight tiles
+        /// in two halves. From row `w12` (`x16`) while four are left; then
+        /// to `skip` if no row is, else on to the one-slice loop. Rows use
+        /// `x16`, `x17`, `x24`, `x11`.
+        fn rows4(comptime in: bool, comptime label: usize, comptime skip: usize) []const u8 {
+            comptime {
+                @setEvalBranchQuota(1_000_000);
+                var t: []const u8 = line("{d}:", .{label}) ++ "add x13, x12, #4\ncmp x13, x14\n" ++ line("b.gt {d}f", .{label + 1}) ++
+                    "add x17, x16, x8\nadd x24, x17, x8\nadd x11, x24, x8\n";
+                const rows = .{ "x16", "x17", "x24", "x11" };
+                for (0..nt / 4) |h| {
+                    const off = if (h == 0) "" else std.fmt.comptimePrint(", #{d}, mul vl", .{4 * h});
+                    if (in) {
+                        for (rows, 0..) |r, s| t = t ++ line("{s} {{z{d}.{s}, z{d}.{s}, z{d}.{s}, z{d}.{s}}}, pn12/z, [{s}{s}]", .{ ld1, s, es, s + 4, es, s + 8, es, s + 12, es, r, off });
+                        for (0..4) |q| t = t ++ line("mova za{d}h.{s}[w12, 0:3], {{z{d}.{s}-z{d}.{s}}}", .{ 4 * h + q, es, 4 * q, es, 4 * q + 3, es });
+                    } else {
+                        for (0..4) |q| t = t ++ line("mova {{z{d}.{s}-z{d}.{s}}}, za{d}h.{s}[w12, 0:3]", .{ 4 * q, es, 4 * q + 3, es, 4 * h + q, es });
+                        for (rows, 0..) |r, s| t = t ++ line("{s} {{z{d}.{s}, z{d}.{s}, z{d}.{s}, z{d}.{s}}}, pn12, [{s}{s}]", .{ st1, s, es, s + 4, es, s + 8, es, s + 12, es, r, off });
+                    }
+                }
+                return t ++ "add x16, x11, x8\nadd w12, w12, #4\n" ++ line("b {d}b", .{label}) ++ line("{d}:", .{label + 1}) ++ "cmp x12, x14\n" ++ line("b.ge {d}f", .{skip});
+            }
         }
 
         fn rowsEnd(comptime p: usize, comptime top: usize, comptime skip: usize) []const u8 {
