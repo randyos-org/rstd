@@ -2,8 +2,8 @@
 //! rotations, faer v0.24.4's `generalized_hessenberg_unblocked` and its
 //! `make_givens` and `rot` (`faer/src/linalg/gevd/gen_hessenberg/mod.rs`,
 //! MIT) over Reference-LAPACK's `ILO`/`IHI` and `COMPQ`/`COMPZ`
-//! (`lapack-netlib/SRC/dgghrd.f`, OpenBLAS v0.3.34-317). faer's blocked form
-//! for large pencils is issue #761.
+//! (`lapack-netlib/SRC/dgghrd.f`, OpenBLAS v0.3.34-317). `ggev` and `gges`
+//! take faer's blocked form for large pencils (`gghrd_blocked.zig`, #761).
 
 const std = @import("std");
 const types = @import("../blas/types.zig");
@@ -70,7 +70,8 @@ pub fn gghrd(comptime T: type, compq: SchurVectors, compz: SchurVectors, n: usiz
     }
 }
 
-fn identity(comptime T: type, n: usize, m: []T, ld: usize) void {
+/// `m`'s leading `n x n` block, the identity.
+pub fn identity(comptime T: type, n: usize, m: []T, ld: usize) void {
     for (0..n) |j| for (0..n) |i| {
         m[i + j * ld] = scalar(T, if (i == j) 1 else 0);
     };

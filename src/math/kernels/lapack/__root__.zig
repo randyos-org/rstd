@@ -440,6 +440,7 @@ test {
     _ = sytrs_solve;
     _ = sygv_solve;
     _ = gghrd_reduce;
+    _ = @import("_test/gghrd_blocked.zig");
     _ = qz_complex;
     _ = qz_real;
     _ = @import("_test/qz_real.zig");
