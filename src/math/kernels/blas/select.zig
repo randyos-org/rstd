@@ -12,12 +12,18 @@ const cpu = @import("cpu/__root__.zig");
 const util = @import("util.zig");
 const Config = @import("Config.zig");
 const Vtable = @import("Vtable.zig");
+const crossover = @import("blas3/crossover.zig");
 
 const InitPhase = enum(u8) { uninit, running, ready };
 
 /// Null until `init` selects a core (and under a test's own table).
 pub var core_type: ?cpu.CoreType = null;
 pub var _vtable: Vtable = generic_vtable;
+/// The table under the core's level-3 crossover (`blas3/crossover.zig`),
+/// where it has one.
+pub var _small_order: Vtable = .{};
+/// Whether `_small_order` holds the selected core's; off under a test's table.
+pub var small_order_on = false;
 
 /// The vtable before `init` and after `shutdown`: the portable kernels, where
 /// there are any.
@@ -64,6 +70,17 @@ pub fn tableOf(comptime T: type) *const Vtable {
 
 const no_table: Vtable = .{};
 
+/// `tableOf(T)` for a call of `routine` with these dimensions (rows,
+/// columns, depth): the core's small-order table under its crossover.
+pub fn tableFor(comptime T: type, routine: crossover.Routine, m: usize, n: usize, k: usize) *const Vtable {
+    const vt = tableOf(T);
+    if (comptime !crossover.possible(T)) return vt;
+    if (small_order_on) {
+        if (crossover.below(core_type.?, T, routine, m, n, k)) return &_small_order;
+    }
+    return vt;
+}
+
 /// The kernel in vtable slot `slot` (`.daxpy_k`), as the reference's `DAXPY_K`
 /// is `gotoblas->daxpy_k`. A slot with no kernel for the running core, and no
 /// portable one, is a bug in the caller.
@@ -101,6 +118,10 @@ fn initWith(env: Config.Env) bool {
 
     _vtable = cpu.vtableFromCoreType(ct);
     if (_vtable.init) |f| f();
+    if (cpu.smallOrderVtable(ct, &_vtable)) |s| {
+        _small_order = s;
+        small_order_on = true;
+    }
     apple_accel.start(blas.config.accelerate);
     _ = inits.fetchAdd(1, .monotonic);
     phase.store(.ready, .release);
@@ -157,6 +178,7 @@ pub fn shutdown() void {
     // if (vtable.quit) |f| f();
     _ = apple_accel.route(false);
     _vtable = generic_vtable;
+    small_order_on = false;
     blas.config = .{};
     core_type = null;
     phase.store(.uninit, .release);
@@ -183,15 +205,16 @@ pub fn coreName() []const u8 {
 }
 
 /// What `testUse` replaced.
-pub const TestSaved = struct { vt: Vtable, ready: bool, accelerate: bool };
+pub const TestSaved = struct { vt: Vtable, small_order_on: bool, ready: bool, accelerate: bool };
 
 /// Puts `vt` in place of the selected kernels, without selecting a core
 /// first, until `testRestore`; the routines run them, not Accelerate.
 pub fn testUse(vt: *const Vtable) TestSaved {
     if (!sysinfo.is_test) @compileError("tests only");
-    const saved: TestSaved = .{ .vt = _vtable, .ready = !claim(), .accelerate = apple_accel.routing() };
+    const saved: TestSaved = .{ .vt = _vtable, .small_order_on = small_order_on, .ready = !claim(), .accelerate = apple_accel.routing() };
     _ = apple_accel.route(false);
     _vtable = vt.*;
+    small_order_on = false;
     phase.store(.ready, .release);
     return saved;
 }
@@ -206,6 +229,7 @@ pub fn testTable() *Vtable {
 pub fn testRestore(saved: TestSaved) void {
     if (!sysinfo.is_test) @compileError("tests only");
     _vtable = saved.vt;
+    small_order_on = saved.small_order_on;
     _ = apple_accel.route(saved.accelerate);
     if (!saved.ready) phase.store(.uninit, .release);
 }

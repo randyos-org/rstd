@@ -111,7 +111,7 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                     if (rest[1] > rest[0]) gk.sideKernel(G, F, complex, left, conj, w, wn, rest[1] - rest[0], alpha, pa + rest[0] * w, pb + rest[0] * wn, pc, ld);
                     if (vector_diag and w == mr) {
                         diagonal(left, from, wn, d0, d1, off, @ptrCast(pa), @ptrCast(pb), @ptrCast(pc), ld, alpha[0]);
-                    } else if (vector_complex_diag and w == mr) {
+                    } else if (vector_diag and tailDiagonal(w, left, from, wn, d0, d1, off, @ptrCast(pa), @ptrCast(pb), @ptrCast(pc), ld, alpha[0])) {} else if (vector_complex_diag and w == mr) {
                         ComplexDiagonal.diagonal(left, from, conj, wn, d0, d1, off, @ptrCast(pa), @ptrCast(pb), @ptrCast(pc), ld, alpha);
                     } else diagonalScalar(left, from, conj, w, wn, d0, d1, off, pa, pb, pc, ld, alpha);
                     r0 += w;
@@ -168,19 +168,49 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// the halves on its kept side are whole and the others are skipped
         /// (#719: the masked product of every lane was 62% of `f32` trmm's
         /// time at n = 64 on Zen 3).
+        /// On an `sme2` tile, whose 64-row columns spill, in passes of
+        /// `diag_cols` columns and `diag_vecs` row vectors (16 NEON
+        /// registers; the elements are independent, so the bits are the same).
         pub fn diagonal(left: bool, from: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, pc: [*]F, ld: usize, alpha: F) void {
-            var s: [nr][mv]H = @splat(@splat(@splat(0)));
+            diagonalOf(mr, left, from, wn, d0, d1, off, pa, pb, pc, ld, alpha);
+        }
+
+        /// On an `sme2` tile, `diagonal` on a narrower panel of `w` rows, a
+        /// power of two from `vl` (#586); false for none.
+        fn tailDiagonal(w: usize, left: bool, from: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, pc: [*]F, ld: usize, alpha: F) bool {
+            if (comptime !geo.sme2) return false;
+            inline for (comptime gk.tails(mr)) |t| if (comptime t >= vl) if (w == t) {
+                diagonalOf(t, left, from, wn, d0, d1, off, pa, pb, pc, ld, alpha);
+                return true;
+            };
+            return false;
+        }
+
+        fn diagonalOf(comptime w: usize, left: bool, from: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, pc: [*]F, ld: usize, alpha: F) void {
+            if (comptime !geo.sme2) return pass(w, 0, left, from, 0, wn, d0, d1, off, pa, pb, pc, ld, alpha);
+            var j0: usize = 0;
+            while (j0 < wn) : (j0 += diag_cols) {
+                inline for (0..(w / vl + diag_vecs - 1) / diag_vecs) |g| pass(w, g * diag_vecs, left, from, j0, wn, d0, d1, off, pa, pb, pc, ld, alpha);
+            }
+        }
+
+        /// `diagonal` on columns `j0` on and row vectors `h0` on.
+        fn pass(comptime w: usize, comptime h0: usize, left: bool, from: bool, j0: usize, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, pc: [*]F, ld: usize, alpha: F) void {
+            const hv = @min(diag_vecs, w / vl - h0);
+            var s: [diag_cols][diag_vecs]H = @splat(@splat(@splat(0)));
             if (left) {
-                if (from) leftBlock(true, wn, d0, d1, off, pa, pb, &s) else leftBlock(false, wn, d0, d1, off, pa, pb, &s);
-            } else if (from) rightBlock(true, wn, d0, d1, off, pa, pb, &s) else rightBlock(false, wn, d0, d1, off, pa, pb, &s);
-            inline for (0..nr) |j| if (j < wn) inline for (0..mv) |h| {
-                const c = pc + j * ld + h * vl;
-                c[0..vl].* = @as(H, c[0..vl].*) + @as(H, @splat(alpha)) * s[j][h];
+                if (from) leftBlock(w, hv, true, h0, j0, wn, d0, d1, off, pa, pb, &s) else leftBlock(w, hv, false, h0, j0, wn, d0, d1, off, pa, pb, &s);
+            } else if (from) rightBlock(w, hv, true, h0, j0, wn, d0, d1, off, pa, pb, &s) else rightBlock(w, hv, false, h0, j0, wn, d0, d1, off, pa, pb, &s);
+            inline for (0..diag_cols) |jj| if (j0 + jj < wn) inline for (0..hv) |hh| {
+                const c = pc + (j0 + jj) * ld + (h0 + hh) * vl;
+                c[0..vl].* = @as(H, c[0..vl].*) + @as(H, @splat(alpha)) * s[jj][hh];
             };
         }
 
         const vl = geo.vl;
         const mv = geo.mv;
+        const diag_cols: usize = if (geo.sme2) 1 else nr;
+        const diag_vecs: usize = if (geo.sme2) @min(mv, 256 / (vl * @sizeOf(F))) else mv;
         // row numbers as lanes as wide as `F`'s: one compare per vector
         const Ix = if (@bitSizeOf(F) == 64) i64 else i32;
         const H = @Vector(vl, F);
@@ -188,8 +218,8 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
 
         /// Left: row `i` of the tile is row `off + i` of `op(A)`, kept at depth
         /// `d` when `d >= off + i` (`from`), else when `d <= off + i`.
-        fn leftBlock(comptime from: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[nr][mv]H) void {
-            inline for (0..mv) |q| {
+        fn leftBlock(comptime w: usize, comptime hv: usize, comptime from: bool, comptime h0: usize, j0: usize, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[diag_cols][diag_vecs]H) void {
+            inline for (0..w / vl) |q| {
                 const base = off + @as(isize, @intCast(q * vl));
                 const lo = clamp(base, d0, d1);
                 const hi = clamp(base + vl, d0, d1);
@@ -197,27 +227,32 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                 for (lo..hi) |d| {
                     const at: IH = @splat(@as(Ix, @intCast(d)));
                     const keep = if (from) at >= rows else at <= rows;
-                    inline for (0..mv) |h| if (h == q or (if (from) h < q else h > q)) {
-                        const x: H = pa[d * mr + h * vl ..][0..vl].*;
-                        inline for (0..nr) |j| if (j < wn) {
-                            const f = madd(x, @splat(pb[d * wn + j]), s[j][h]);
-                            s[j][h] = if (h == q) @select(F, keep, f, s[j][h]) else f;
-                        };
-                    };
+                    inline for (0..hv) |hh| {
+                        const h = h0 + hh;
+                        if (h == q or (if (from) h < q else h > q)) {
+                            const x: H = pa[d * w + h * vl ..][0..vl].*;
+                            inline for (0..diag_cols) |jj| if (j0 + jj < wn) {
+                                const f = madd(x, @splat(pb[d * wn + j0 + jj]), s[jj][hh]);
+                                s[jj][hh] = if (h == q) @select(F, keep, f, s[jj][hh]) else f;
+                            };
+                        }
+                    }
                 }
             }
         }
 
         /// Right: column `j` of the tile is column `off + j`, kept at depth `d`
         /// when `d >= off + j` (`from`), else when `d <= off + j`.
-        fn rightBlock(comptime from: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[nr][mv]H) void {
+        fn rightBlock(comptime w: usize, comptime hv: usize, comptime from: bool, comptime h0: usize, j0: usize, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[diag_cols][diag_vecs]H) void {
             for (d0..d1) |d| {
                 const di: isize = @intCast(d);
-                inline for (0..mv) |h| {
-                    const x: H = pa[d * mr + h * vl ..][0..vl].*;
-                    inline for (0..nr) |j| if (j < wn and (if (from) di >= off + j else di <= off + j)) {
-                        s[j][h] = madd(x, @splat(pb[d * wn + j]), s[j][h]);
-                    };
+                inline for (0..hv) |hh| {
+                    const x: H = pa[d * w + (h0 + hh) * vl ..][0..vl].*;
+                    inline for (0..diag_cols) |jj| {
+                        const j = j0 + jj;
+                        const jo = off + @as(isize, @intCast(j));
+                        if (j < wn and (if (from) di >= jo else di <= jo)) s[jj][hh] = madd(x, @splat(pb[d * wn + j]), s[jj][hh]);
+                    }
                 }
             }
         }

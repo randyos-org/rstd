@@ -30,12 +30,14 @@ const s390x_vxeh: S390x = @field(S390x, if (@hasField(S390x, "vxeh")) "vxeh" els
 /// columns; `mr` and `nr` are also the copies' unrolls. For complex, `vl`
 /// counts elements, and `split` holds their parts in scalars. `contracted`
 /// complex tiles keep one accumulator per vector and column (`contractedTile`).
+/// `sme2` tiles are `vortexm4`'s streaming ones (`sme2/packed.zig`).
 pub const Geometry = struct {
     vl: u16,
     mv: u16,
     nr: u16,
     split: bool = false,
     contracted: bool = false,
+    sme2: bool = false,
 
     pub fn mr(g: Geometry) u16 {
         return g.vl * g.mv;

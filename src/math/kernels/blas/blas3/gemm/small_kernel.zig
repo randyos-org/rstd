@@ -28,9 +28,10 @@ pub fn forCore(comptime core: anytype) type {
 }
 
 /// The small kernels of `T` under the gemm tile `geo`; named as their slots
-/// less the precision letter.
+/// less the precision letter. They skip packing, so an `sme2` tile's
+/// vectors give way to the target's own.
 pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
-    return if (comptime isComplex(T)) ComplexSmall(T) else RealSmall(T, geo);
+    return if (comptime isComplex(T)) ComplexSmall(T) else RealSmall(T, if (geo.sme2) gk.geometry(T) else geo);
 }
 
 fn RealSmall(comptime T: type, comptime geo: gk.Geometry) type {

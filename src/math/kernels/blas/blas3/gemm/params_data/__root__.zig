@@ -31,6 +31,7 @@ pub const x86_dtb = x86_data.x86_dtb;
 pub const x86_buffer_size = x86_data.x86_buffer_size;
 pub const arm64 = arm64_data.arm64;
 pub const arm64_dtb = arm64_data.arm64_dtb;
+pub const arm64_small_order = arm64_data.arm64_small_order;
 pub const arm64_buffer_size = arm64_data.arm64_buffer_size;
 pub const arm = arm_data.arm;
 pub const arm_dtb = arm_data.arm_dtb;

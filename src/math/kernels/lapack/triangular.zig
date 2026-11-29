@@ -71,7 +71,7 @@ pub fn firstZero(comptime T: type, n: usize, a: [*]const T, lda: usize) ?usize {
 /// `trtri`'s algorithm: with `want` (`interface.threads`), the parallel one on
 /// up to that many workers, else the single one.
 pub fn inverse(allocator: Allocator, io: Io, comptime T: type, upper: bool, unit: bool, n: usize, a: [*]T, lda: usize, want: ?u32) driver.Error!void {
-    const vt = interface.table(T);
+    const vt = interface.tableFor(T, .trtri, n, n, n);
     const blk = driver.Blocking.of(T, vt);
     if (want) |w| return inverseParallel(allocator, io, T, vt, upper, unit, interface.dtbOf(vt), blk.q, n, a, lda, w);
     return inverseSingle(allocator, io, T, vt, upper, unit, blk.q, n, a, lda);
@@ -231,7 +231,7 @@ pub fn lauu2(comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) ArgErro
 /// `lauum`'s algorithm: with `want` (`interface.threads`), the parallel one on
 /// up to that many workers, else the single one.
 pub fn product(allocator: Allocator, io: Io, comptime T: type, upper: bool, n: usize, a: [*]T, lda: usize, want: ?u32) driver.Error!void {
-    const vt = interface.table(T);
+    const vt = interface.tableFor(T, .lauum, n, n, n);
     const blk = driver.Blocking.of(T, vt);
     if (want) |w| return productParallel(allocator, io, T, vt, upper, blk, n, a, lda, w);
     return productSingle(allocator, io, T, vt, upper, interface.dtbOf(vt), blk.q, n, a, lda);
@@ -348,7 +348,7 @@ pub fn trtrs(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, trans: 
     if (n == 0) return;
     if (diag == .n and firstZero(T, n, a.ptr, lda) != null) return error.Singular;
     if (nrhs == 0) return;
-    const vt = interface.table(T);
+    const vt = interface.tableFor(T, .trsm, n, nrhs, n);
     if (nrhs == 1) return triangular.trsvTable(allocator, io, T, vt, uplo, trans, diag, n, a.ptr, lda, b.ptr);
     const want = interface.threads(.trtrs, T, n) orelse 1;
     try driver.trsm(allocator, io, T, vt, true, uplo == .u, trans.transposed(), trans.conjA(), diag == .u, n, nrhs, scalar(T, 1), a.ptr, lda, b.ptr, ldb, want);

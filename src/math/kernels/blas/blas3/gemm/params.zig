@@ -18,6 +18,7 @@ pub const genericBranch = plook.genericBranch;
 pub const genericBufferSize = plook.genericBufferSize;
 pub const installCore = plook.installCore;
 pub const installGeneric = plook.installGeneric;
+pub const installSmallOrder = plook.installSmallOrder;
 pub const native_branch = plook.native_branch;
 pub const native_buffer_size = plook.native_buffer_size;
 pub const tableFor = plook.tableFor;

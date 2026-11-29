@@ -32,6 +32,7 @@ const abs1 = ops.abs1;
 const isZero = ops.isZero;
 const narrow = ops.narrow;
 const table = interface.table;
+const tableFor = interface.tableFor;
 
 /// How a level-3 operand enters: as is, transposed, conjugated, or
 /// conjugate transposed (real: `r` is `n`, `c` is `t`).
@@ -70,7 +71,7 @@ pub fn tri(al: Allocator, io: Io, comptime T: type, comptime solve: bool, upper:
     if (b.rows == 0 or b.cols == 0) return;
     const w = threaded.triWorkers(T, b.rows, b.cols, b.rows);
     const f = if (solve) driver.trsm else driver.trmm;
-    try f(al, io, T, table(T), true, upper, op.transposed(), op.conjugated(T), unit, b.rows, b.cols, alpha, a.ptr, a.ld, b.ptr, b.ld, w);
+    try f(al, io, T, tableFor(T, if (solve) .trsm else .trmm, b.rows, b.cols, b.rows), true, upper, op.transposed(), op.conjugated(T), unit, b.rows, b.cols, alpha, a.ptr, a.ld, b.ptr, b.ld, w);
 }
 
 /// `B := alpha B op(A)` (`solve`: `alpha B op(A)⁻¹`) from the right, `A`
@@ -79,7 +80,7 @@ pub fn triRight(al: Allocator, io: Io, comptime T: type, comptime solve: bool, u
     if (b.rows == 0 or b.cols == 0) return;
     const w = threaded.triWorkers(T, b.rows, b.cols, b.cols);
     const f = if (solve) driver.trsm else driver.trmm;
-    try f(al, io, T, table(T), false, upper, op.transposed(), op.conjugated(T), unit, b.rows, b.cols, alpha, a.ptr, a.ld, b.ptr, b.ld, w);
+    try f(al, io, T, tableFor(T, if (solve) .trsm else .trmm, b.rows, b.cols, b.cols), false, upper, op.transposed(), op.conjugated(T), unit, b.rows, b.cols, alpha, a.ptr, a.ld, b.ptr, b.ld, w);
 }
 
 /// The upper triangle of `C := alpha Aᴴ A + beta C` (real: `Aᵀ A`), `A`
@@ -91,7 +92,7 @@ pub fn gram(al: Allocator, io: Io, comptime T: type, upper: bool, alpha: Float(T
     const k = if (upper) a.rows else a.cols;
     if (n == 0) return;
     const w = threaded.syrkWorkers(T, false, n, k);
-    try driver.syrk(al, io, T, table(T), comptime isComplex(T), upper, upper, n, k, scalar(T, alpha), a.ptr, a.ld, null, 0, scalar(T, beta), c.ptr, c.ld, w);
+    try driver.syrk(al, io, T, tableFor(T, .syrk, n, n, k), comptime isComplex(T), upper, upper, n, k, scalar(T, alpha), a.ptr, a.ld, null, 0, scalar(T, beta), c.ptr, c.ld, w);
 }
 
 /// `y := alpha op(A) x + beta y` (`l2.gemv`; `trans` as its letters), `A`
@@ -238,5 +239,5 @@ pub fn rank2k(al: Allocator, io: Io, comptime T: type, upper: bool, a: Mat(T), b
     const n = c.rows;
     if (n == 0 or a.cols == 0) return;
     const w = threaded.syrkWorkers(T, true, n, a.cols);
-    try driver.syrk(al, io, T, table(T), comptime isComplex(T), upper, false, n, a.cols, scalar(T, -1), a.ptr, a.ld, b.ptr, b.ld, scalar(T, 1), c.ptr, c.ld, w);
+    try driver.syrk(al, io, T, tableFor(T, .syrk, n, n, a.cols), comptime isComplex(T), upper, false, n, a.cols, scalar(T, -1), a.ptr, a.ld, b.ptr, b.ld, scalar(T, 1), c.ptr, c.ld, w);
 }

@@ -62,7 +62,7 @@ pub fn trsm(al: Allocator, io: Io, comptime T: type, comptime solve: bool, side:
     if (m == 0 or n == 0) return;
     const f = if (solve) driver.trsm else driver.trmm;
     const w = threaded.triWorkers(T, m, n, if (side == .l) m else n);
-    try f(al, io, T, interface.table(T), side == .l, uplo == .u, ta.transposed(), isComplex(T) and ta.conjA(), diag == .u, m, n, alpha, a, lda, b, ldb, w);
+    try f(al, io, T, interface.tableFor(T, if (solve) .trsm else .trmm, m, n, if (side == .l) m else n), side == .l, uplo == .u, ta.transposed(), isComplex(T) and ta.conjA(), diag == .u, m, n, alpha, a, lda, b, ldb, w);
 }
 
 /// `?SYRK`, or with `herm` `?HERK` (`alpha`, `beta` real); `?SYR2K` and
@@ -70,14 +70,14 @@ pub fn trsm(al: Allocator, io: Io, comptime T: type, comptime solve: bool, side:
 pub fn syrk(al: Allocator, io: Io, comptime T: type, comptime herm: bool, uplo: Uplo, trans: Trans, n: usize, k: usize, alpha: T, a: [*]const T, lda: usize, b: ?[*]const T, ldb: usize, beta: T, c: [*]T, ldc: usize) Error!void {
     if (n == 0) return;
     const w = threaded.syrkWorkers(T, b != null, n, k);
-    try driver.syrk(al, io, T, interface.table(T), herm and isComplex(T), uplo == .u, trans != .n, n, k, alpha, a, lda, b, ldb, beta, c, ldc, w);
+    try driver.syrk(al, io, T, interface.tableFor(T, .syrk, n, n, k), herm and isComplex(T), uplo == .u, trans != .n, n, k, alpha, a, lda, b, ldb, beta, c, ldc, w);
 }
 
 /// `?SYMM`, or with `herm` `?HEMM`.
 pub fn symm(al: Allocator, io: Io, comptime T: type, comptime herm: bool, side: Side, uplo: Uplo, m: usize, n: usize, alpha: T, a: [*]const T, lda: usize, b: [*]const T, ldb: usize, beta: T, c: [*]T, ldc: usize) Error!void {
     if (m == 0 or n == 0) return;
     const w = threaded.symmWorkers(T, m, n, if (side == .l) m else n);
-    try driver.symm(al, io, T, interface.table(T), herm and isComplex(T), side == .l, uplo == .u, m, n, alpha, a, lda, b, ldb, beta, c, ldc, w);
+    try driver.symm(al, io, T, interface.tableFor(T, .symm, m, n, if (side == .l) m else n), herm and isComplex(T), side == .l, uplo == .u, m, n, alpha, a, lda, b, ldb, beta, c, ldc, w);
 }
 
 /// The Hermitian forms (`herk`, `C`) for complex `T`, the symmetric ones

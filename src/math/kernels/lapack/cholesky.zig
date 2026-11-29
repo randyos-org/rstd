@@ -100,7 +100,7 @@ pub fn potrfChecked(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, 
     if (n == 0) return null;
     // Accelerate's `INFO`, 1-based at its ABI
     if (try potrfAccel(allocator, T, uplo, n, a, lda)) |info| return if (info == 0) null else @intCast(info - 1);
-    const vt = interface.table(T);
+    const vt = interface.tableFor(T, .potrf, n, n, n);
     const blk = driver.Blocking.of(T, vt);
     const upper = uplo == .u;
     const w = interface.threads(.potrf, T, n) orelse return factor(allocator, io, T, vt, upper, interface.dtbOf(vt), blk.q, n, a.ptr, lda);
@@ -193,7 +193,7 @@ pub fn potrs(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     try interface.holdsTriangle(uplo, n, a.len, lda);
     try util.holds(b.len, n, nrhs, ldb);
     if (n == 0 or nrhs == 0) return;
-    const vt = interface.table(T);
+    const vt = interface.tableFor(T, .trsm, n, nrhs, n);
     const complex = comptime isComplex(T);
     const one = scalar(T, 1);
     const upper = uplo == .u;

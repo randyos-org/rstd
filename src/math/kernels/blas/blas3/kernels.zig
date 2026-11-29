@@ -9,6 +9,8 @@ const util = @import("../util.zig");
 const Vtable = @import("../Vtable.zig");
 const slots = @import("../slots.zig");
 const gk = @import("gemm/kernel.zig");
+const coretypes = @import("../cpu/coretypes.zig");
+const sme2 = @import("gemm/sme2/packed.zig");
 
 const Slot = util.Slot;
 const Gemm = slots.Gemm;
@@ -146,10 +148,31 @@ fn tilesVary() bool {
     };
 }
 
+/// The tile of `core`'s object for `T`: its own (`gk.geometry`), but the
+/// SME2 one for `vortexm4`'s real kernels (`param.h`'s `VORTEXM4 &&
+/// __clang__` unrolls, issue #586).
+fn coreTile(comptime core: anytype, comptime T: type) gk.Geometry {
+    if (@TypeOf(core) == coretypes.Arm64CoreType and (T == f32 or T == f64)) {
+        if (core == .vortexm4) return sme2.geometry(T);
+    }
+    return gk.geometry(T);
+}
+
+/// Whether `core`'s object holds a second set of `T`'s kernels on the
+/// type's own tile, for small orders (`crossover.zig`): where `coreTile`
+/// gives it another.
+pub fn hasSmallOrder(comptime core: anytype, comptime T: type) bool {
+    return !std.meta.eql(coreTile(core, T), gk.geometry(T));
+}
+
+/// The symbol suffix of a core's small-order set.
+const small_order_suffix = "_small_order";
+
 /// The per-core kernels, for an architecture's registry (`kernels/<arch>.zig`):
 /// every per-core object exports them, built for its own features, with
 /// their unrolls as data (the tile depends on the object's features, which
-/// the main library does not have). They never make a core need an object.
+/// the main library does not have), and a second set for small orders where
+/// `hasSmallOrder`. They never make a core need an object.
 pub fn Registry(comptime Core: type) type {
     return struct {
         pub fn has(comptime core: Core) bool {
@@ -157,10 +180,10 @@ pub fn Registry(comptime Core: type) type {
             return false;
         }
 
-        fn Unrolls(comptime T: type) type {
+        fn Unrolls(comptime T: type, comptime geo: gk.Geometry) type {
             return struct {
-                const unroll_m: i32 = gk.Kernels(T, gk.geometry(T)).unroll_m;
-                const unroll_n: i32 = gk.Kernels(T, gk.geometry(T)).unroll_n;
+                const unroll_m: i32 = gk.Kernels(T, geo).unroll_m;
+                const unroll_n: i32 = gk.Kernels(T, geo).unroll_n;
             };
         }
 
@@ -174,34 +197,60 @@ pub fn Registry(comptime Core: type) type {
         pub fn exportCore(comptime core: Core) void {
             if (comptime !tilesVary()) return;
             inline for (core_precisions) |p| {
-                inline for (sets) |s| {
-                    // a set may hand a core upstream's own kernels
-                    const S = if (@hasDecl(s, "forCore")) s.forCore(core) else s;
-                    const K = S.Kernels(p[1], gk.geometry(p[1]));
-                    inline for (comptime slotNames(p[0], K)) |name| {
-                        @export(&@field(K, name), .{ .name = util.kernelSymbol(slots.kernelSlot(p[0], name).?, core), .visibility = .hidden });
-                    }
-                }
-                inline for (.{ slots.Param.unroll_m, slots.Param.unroll_n }) |w| {
-                    @export(&@field(Unrolls(p[1]), @tagName(w)), .{ .name = util.kernelSymbol(slots.paramTag(p[0], w), core), .visibility = .hidden });
-                    if (comptime isComplex(p[1])) @export(&@field(Unrolls3m(p[1]), @tagName(w)), .{ .name = util.kernelSymbol(slots.paramTag(p[0].threeM(), w), core), .visibility = .hidden });
+                exportSet(core, p, coreTile(core, p[1]), "");
+                if (comptime hasSmallOrder(core, p[1])) exportSet(core, p, gk.geometry(p[1]), small_order_suffix);
+            }
+        }
+
+        /// Exports `core`'s kernels of precision `p` on tile `geo`, their
+        /// symbols ending in `suffix`.
+        fn exportSet(comptime core: Core, comptime p: anytype, comptime geo: gk.Geometry, comptime suffix: []const u8) void {
+            inline for (sets) |s| {
+                // a set may hand a core upstream's own kernels
+                const S = if (@hasDecl(s, "forCore")) s.forCore(core) else s;
+                const K = S.Kernels(p[1], geo);
+                inline for (comptime slotNames(p[0], K)) |name| {
+                    @export(&@field(K, name), .{ .name = util.kernelSymbol(slots.kernelSlot(p[0], name).?, core) ++ suffix, .visibility = .hidden });
                 }
             }
+            inline for (.{ slots.Param.unroll_m, slots.Param.unroll_n }) |w| {
+                @export(&@field(Unrolls(p[1], geo), @tagName(w)), .{ .name = util.kernelSymbol(slots.paramTag(p[0], w), core) ++ suffix, .visibility = .hidden });
+                if (comptime isComplex(p[1])) @export(&@field(Unrolls3m(p[1]), @tagName(w)), .{ .name = util.kernelSymbol(slots.paramTag(p[0].threeM(), w), core) ++ suffix, .visibility = .hidden });
+            }
+        }
+
+        /// `fill`'s source for `core`'s exported set ending in `suffix`.
+        fn Exported(comptime core: Core, comptime suffix: []const u8) type {
+            return struct {
+                fn function(comptime slot: Slot, comptime _: type, comptime _: type, comptime _: []const u8) KernelOf(slot) {
+                    return @extern(KernelOf(slot), .{ .name = util.kernelSymbol(slot, core) ++ suffix, .visibility = .hidden });
+                }
+                fn unroll(comptime g: Gemm, comptime _: type, comptime which: slots.Param) i32 {
+                    return @extern(*const i32, .{ .name = util.kernelSymbol(slots.paramTag(g, which), core) ++ suffix, .visibility = .hidden }).*;
+                }
+                fn unroll3m(comptime g: Gemm, comptime _: type, comptime which: slots.Param) i32 {
+                    return @extern(*const i32, .{ .name = util.kernelSymbol(slots.paramTag(g, which), core) ++ suffix, .visibility = .hidden }).*;
+                }
+            };
         }
 
         pub fn install(vt: *Vtable, comptime core: Core) void {
             if (comptime !tilesVary()) return;
-            fill(vt, core_precisions, struct {
-                fn function(comptime slot: Slot, comptime _: type, comptime _: type, comptime _: []const u8) KernelOf(slot) {
-                    return @extern(KernelOf(slot), .{ .name = util.kernelSymbol(slot, core), .visibility = .hidden });
+            fill(vt, core_precisions, Exported(core, ""));
+        }
+
+        /// Points `vt`'s slots at `core`'s small-order set, for each
+        /// precision that has one (`hasSmallOrder`); true if any does.
+        pub fn installSmallOrder(vt: *Vtable, comptime core: Core) bool {
+            if (comptime !tilesVary()) return false;
+            var any = false;
+            inline for (core_precisions) |p| {
+                if (comptime hasSmallOrder(core, p[1])) {
+                    fill(vt, .{p}, Exported(core, small_order_suffix));
+                    any = true;
                 }
-                fn unroll(comptime g: Gemm, comptime _: type, comptime which: slots.Param) i32 {
-                    return @extern(*const i32, .{ .name = util.kernelSymbol(slots.paramTag(g, which), core), .visibility = .hidden }).*;
-                }
-                fn unroll3m(comptime g: Gemm, comptime _: type, comptime which: slots.Param) i32 {
-                    return @extern(*const i32, .{ .name = util.kernelSymbol(slots.paramTag(g, which), core), .visibility = .hidden }).*;
-                }
-            });
+            }
+            return any;
         }
     };
 }

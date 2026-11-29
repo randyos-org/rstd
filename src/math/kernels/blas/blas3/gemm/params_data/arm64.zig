@@ -79,7 +79,23 @@ pub fn arm64(core: coretypes.Arm64CoreType) ?Table {
             .symv_p = 16,
             .buffer_size = 32 << 20,
         },
-        .tsv110, .emag8180, .vortexm4, .cortexx1 => .{
+        // `param.h`'s `VORTEXM4 && __clang__` block for the real SME2 kernels
+        // (issue #586); complex keeps the block below until its own (#587)
+        .vortexm4 => .{
+            .s = .{ .unroll_m = 64, .unroll_n = 16, .p = .{ .fixed = 1024 }, .q = .{ .fixed = 1024 }, .r = .{ .fixed = 4096 } },
+            .d = .{ .unroll_m = 64, .unroll_n = 8, .p = .{ .fixed = 512 }, .q = .{ .fixed = 512 }, .r = .{ .fixed = 4096 } },
+            .q = .{ .unroll_m = 2, .unroll_n = 2 },
+            .c = .{ .unroll_m = 8, .unroll_n = 4, .p = .{ .fixed = 256 }, .q = .{ .fixed = 512 }, .r = .{ .fixed = 4096 } },
+            .z = .{ .unroll_m = 4, .unroll_n = 4, .p = .{ .fixed = 128 }, .q = .{ .fixed = 512 }, .r = .{ .fixed = 2048 } },
+            .x = .{ .unroll_m = 2, .unroll_n = 2 },
+            .sh = .{ .unroll_m = 8, .unroll_n = 8, .unroll_mn = 32, .align_k = 1, .p = .{ .fixed = 128 }, .q = .{ .fixed = 12288 }, .r = .{ .fixed = 240 } },
+            .b = .{ .unroll_m = 8, .unroll_n = 4, .unroll_mn = 32, .align_k = 1, .p = .{ .fixed = 256 }, .q = .{ .fixed = 256 }, .r = .{ .fixed = 256 } },
+            .sb = .{ .unroll_m = 8, .unroll_n = 4, .unroll_mn = 32, .align_k = 1, .p = .{ .fixed = 256 }, .q = .{ .fixed = 256 }, .r = .{ .fixed = 256 } },
+            .align_ = 16383,
+            .symv_p = 16,
+            .buffer_size = 32 << 20,
+        },
+        .tsv110, .emag8180, .cortexx1 => .{
             .s = .{ .unroll_m = 16, .unroll_n = 4, .p = .{ .fixed = 512 }, .q = .{ .fixed = 1024 }, .r = .{ .fixed = 4096 } },
             .d = .{ .unroll_m = 8, .unroll_n = 4, .p = .{ .fixed = 256 }, .q = .{ .fixed = 512 }, .r = .{ .fixed = 4096 } },
             .q = .{ .unroll_m = 2, .unroll_n = 2 },
@@ -259,6 +275,16 @@ pub fn arm64(core: coretypes.Arm64CoreType) ?Table {
             .symv_p = 16,
             .buffer_size = 32 << 20,
         },
+    };
+}
+
+/// The table of `core`'s small-order level-3 set (`blas3/crossover.zig`),
+/// null where it has none: `vortexm4`'s is `param.h`'s `VORTEXM4` block
+/// without `__clang__`, which it shares with `tsv110`.
+pub fn arm64_small_order(core: coretypes.Arm64CoreType) ?Table {
+    return switch (core) {
+        .vortexm4 => arm64(.tsv110),
+        else => null,
     };
 }
 

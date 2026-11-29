@@ -5,6 +5,8 @@ const util = @import("../../../util.zig");
 const loops = @import("../loops.zig");
 const kroot = @import("../kernel.zig");
 const kpack = @import("pack.zig");
+const sme2 = @import("../sme2/packed.zig");
+const detect = @import("../sme2/detect.zig");
 
 const BlasLong = types.BlasLong;
 const Geometry = kroot.Geometry;
@@ -66,8 +68,12 @@ pub fn RealKernels(comptime T: type, comptime geo: Geometry) type {
 
         /// `C += alpha * A * B` for `A` packed `bm x bk` (rows in panels of
         /// `mr`) and `B` packed `bk x bn` (columns in panels of `nr`), through
-        /// `loops.zig`.
+        /// `loops.zig`; on an `sme2` tile the SME2 kernel, where this CPU runs it.
         pub fn gemm_kernel(bm: BlasLong, bn: BlasLong, bk: BlasLong, alpha: T, ba: [*]T, bb: [*]T, c: [*]T, ldc: BlasLong) callconv(cc) i32 {
+            if (comptime geo.sme2) if (detect.usable()) {
+                sme2.Packed(T).gemm(@intCast(bm), @intCast(bn), @intCast(bk), alpha, ba, bb, c, @intCast(ldc));
+                return 0;
+            };
             L.run(@intCast(bm), @intCast(bn), @intCast(bk), alpha, ba, bb, c, @intCast(ldc));
             return 0;
         }
