@@ -20,12 +20,12 @@ const Error = ops.Error;
 const givens = gghrd_reduce.givens;
 
 /// Rows `x` and `y` of `m`, columns `from..to`, rotated as faer's `rot_rows`.
-fn rows(comptime F: type, m: Mat(F), c: F, s: F, x: usize, y: usize, from: usize, to: usize) void {
+pub fn rows(comptime F: type, m: Mat(F), c: F, s: F, x: usize, y: usize, from: usize, to: usize) void {
     for (from..to) |j| gghrd_reduce.rotPair(F, c, s, m.at(x, j), m.at(y, j));
 }
 
 /// Columns `x` and `y` of `m`, rows `from..to`, as faer's `rot_cols`.
-fn cols(comptime F: type, m: Mat(F), c: F, s: F, x: usize, y: usize, from: usize, to: usize) void {
+pub fn cols(comptime F: type, m: Mat(F), c: F, s: F, x: usize, y: usize, from: usize, to: usize) void {
     for (from..to) |i| gghrd_reduce.rotPair(F, c, s, m.at(i, x), m.at(i, y));
 }
 

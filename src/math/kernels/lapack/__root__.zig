@@ -450,6 +450,7 @@ test {
     _ = @import("_test/qz_complex_deflate.zig");
     _ = @import("_test/qz_complex_blocked.zig");
     _ = @import("_test/qz_real_sweep.zig");
+    _ = @import("_test/qz_real_deflate.zig");
     _ = ggev_complex;
     _ = @import("_test/ggev_complex.zig");
     _ = ggev_real;
