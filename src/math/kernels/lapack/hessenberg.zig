@@ -29,12 +29,13 @@ const Error = ops.Error;
 pub const blocking_threshold = 256 * 256;
 
 /// The `n²` from which `hessenberg` blocks on the selected core: order 64 on
-/// `haswell`, where the blocked form ran 1.5 to 2.7 times the fused pass at
-/// orders 64 and 128 on one thread, every type (issue #877); faer's
-/// `blocking_threshold` elsewhere, untimed.
+/// `haswell` and `zen`, where the blocked form ran 1.5 to 2.7 times the fused
+/// pass at orders 64 and 128 on one thread and six (`haswell`, issue #877),
+/// 1.25 to 3.3 on one thread and 1.3 to 2.3 on 16 (`zen`, #893), every type;
+/// faer's `blocking_threshold` elsewhere.
 pub fn coreThreshold() usize {
     const core = blas.coreType();
-    if (@TypeOf(core) == ?coretypes.X86CoreType) if (core) |c| if (c == .haswell) return 64 * 64;
+    if (@TypeOf(core) == ?coretypes.X86CoreType) if (core) |c| if (c == .haswell or c == .zen) return 64 * 64;
     return blocking_threshold;
 }
 
