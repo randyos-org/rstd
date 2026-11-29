@@ -54,6 +54,7 @@ const real_schur = @import("real_schur.zig");
 const complex_schur = @import("complex_schur.zig");
 const schur = @import("schur.zig");
 const trsna_condition = @import("trsna.zig");
+const geevx_driver = @import("geevx.zig");
 const trevc_vectors = @import("trevc.zig");
 const sylvester = @import("sylvester.zig");
 const trsyl_solve = @import("trsyl.zig");
@@ -281,6 +282,11 @@ pub const tgsen = tgsen_reorder.tgsen;
 /// an infinity in `A`), the count of eigenvalues not found in the last
 /// argument.
 pub const GeevError = evd.GeevError;
+/// `geevx`: `geev`'s errors and `error.MissingVectors`; returns `gebal`'s block
+/// and `ABNRM`.
+pub const GeevxError = geevx_driver.GeevxError;
+pub const BalancedEigenproblem = geevx_driver.Balanced;
+pub const geevx = geevx_driver.geevx;
 /// `geev`'s eigenvalues: `.{ .re = wr, .im = wi }` real, `w` complex.
 pub const Eigenvalues = schur.Eigenvalues;
 /// `hseqr`: its block `lo..hi` 0-based, `hi` past the end, as `gebal`
@@ -497,6 +503,8 @@ test {
     _ = @import("_test/laqtr.zig");
     _ = trsna_condition;
     _ = @import("_test/trsna.zig");
+    _ = geevx_driver;
+    _ = @import("_test/geevx.zig");
     _ = @import("_test/ormtr.zig");
     _ = @import("_test/syevx.zig");
     _ = pbtrs_solve;
