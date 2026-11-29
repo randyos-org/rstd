@@ -72,6 +72,7 @@ const bisect = @import("stebz.zig");
 const inverse_iteration = @import("stein.zig");
 const tridiagonal_q = @import("ormtr.zig");
 const selected = @import("syevx.zig");
+const mrrr = @import("stemr.zig");
 
 pub const Uplo = types.Uplo;
 pub const Trans = types.Trans;
@@ -428,6 +429,10 @@ pub const SelectedEigenpairs = selected.SelectedEigenpairs;
 pub const SyevxError = selected.SyevxError;
 pub const syevx = selected.syevx;
 pub const heevx = selected.syevx;
+/// `stemr`: selected eigenvalues and vectors of a symmetric tridiagonal by MRRR.
+pub const MrrrEigenpairs = mrrr.MrrrEigenpairs;
+pub const StemrError = mrrr.StemrError;
+pub const stemr = mrrr.stemr;
 pub const laset = auxiliary.laset;
 pub const lapy2 = auxiliary.lapy2;
 test {
@@ -510,6 +515,7 @@ test {
     _ = @import("_test/larre.zig");
     _ = @import("_test/lar1v.zig");
     _ = @import("_test/larrv.zig");
+    _ = @import("_test/stemr.zig");
     _ = @import("_test/bdsvdx.zig");
     _ = @import("_test/laqtr.zig");
     _ = trsna_condition;
