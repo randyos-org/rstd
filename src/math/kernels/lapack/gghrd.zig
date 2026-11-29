@@ -92,6 +92,14 @@ pub fn givens(comptime T: type, f: T, g: T) Givens(T) {
     const f1 = ops.abs(T, f);
     const g1 = ops.abs(T, g);
     const h1: F = std.math.hypot(f1, g1);
+    const safmin = std.math.floatMin(F);
+    if (h1 < safmin or h1 > 1 / safmin) {
+        // faer's form over- or underflows (`1 / h1`); scaled as
+        // Reference-LAPACK 3.12's `la_xlartg.f90` (#942)
+        const u = @min(1 / safmin, @max(safmin, f1, g1));
+        const sc = givens(T, mulReal(T, f, 1 / u), mulReal(T, g, 1 / u));
+        return .{ .c = sc.c, .s = sc.s, .r = mulReal(T, sc.r, u) };
+    }
     const h1_inv = 1 / h1;
     const c = f1 * h1_inv;
     const r = mulReal(T, f, 1 / c);
