@@ -39,6 +39,16 @@ fn vectorOf(comptime T: type, comptime C: type, wi: ?[]const Float(T), v: Mat(T)
     }
 }
 
+/// Eigenvalue j's condition, `1 / |uᴴ v|` of `geev`'s unit vectors, at
+/// least 1; `u` and `v` scratch.
+fn condition(comptime T: type, comptime C: type, wi: ?[]const Float(T), vl: Mat(T), vr: Mat(T), j: usize, u: []C, v: []C) Float(T) {
+    vectorOf(T, C, wi, vl, j, u);
+    vectorOf(T, C, wi, vr, j, v);
+    var s: C = .init(0, 0);
+    for (u, v) |x, y| s = s.add(x.conjugate().mul(y));
+    return @max(1 / @sqrt(s.re * s.re + s.im * s.im), 1);
+}
+
 /// `‖A v - λ v‖` and `‖uᴴ A - λ uᴴ‖` per vector within `tolerance`, each
 /// of unit norm with its largest entry real.
 fn expectGeev(comptime T: type, al: Allocator, a0: Mat(T), wr: []const Float(T), wi: ?[]const Float(T), w: ?[]const T, vl: Mat(T), vr: Mat(T)) !void {
@@ -114,13 +124,24 @@ fn geevCase(comptime T: type, al: Allocator, io: Io, a0: Mat(T)) !void {
         try evd.geev(al, io, T, jv, jv, n, a.slice(), n + 1, w, vl.slice(), n, vr.slice(), n, null);
         for (0..n) |j| try testing.expect(lcheck.isNanT(T, a.get(n, j)));
     }
+    // the two calls' sweeps differ in extent (#952): each eigenvalue agrees
+    // to within its condition
     const etol = tolerance(F, n, auxiliary.normMax(T, a0));
+    const C = std.math.Complex(F);
+    const xs = try al.alloc(C, 2 * n);
+    defer al.free(xs);
     if (comptime isComplex(T)) {
         try expectGeev(T, al, a0, &.{}, null, cw[0..n], vl, vr);
-        for (cw[0..n], cw[n..]) |x, y| try testing.expect(ops.abs(T, ops.sub(T, x, y)) <= etol);
+        for (0..n) |j| {
+            const k = condition(T, C, null, vl, vr, j, xs[0..n], xs[n..]);
+            try testing.expect(ops.abs(T, ops.sub(T, cw[j], cw[n + j])) <= etol * k);
+        }
     } else {
         try expectGeev(T, al, a0, ev[0..n], ev[n .. 2 * n], null, vl, vr);
-        for (ev[0 .. 2 * n], ev[2 * n ..]) |x, y| try testing.expect(@abs(x - y) <= etol);
+        for (0..n) |j| {
+            const k = condition(T, C, ev[n .. 2 * n], vl, vr, j, xs[0..n], xs[n..]);
+            try testing.expect(@abs(ev[j] - ev[2 * n + j]) <= etol * k and @abs(ev[n + j] - ev[3 * n + j]) <= etol * k);
+        }
         // pairs: positive imaginary part first
         var j: usize = 0;
         while (j < n) : (j += 1) if (ev[n + j] != 0) {
