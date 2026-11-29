@@ -348,6 +348,7 @@ As `src/math/kernels/lapack/` has it today. Accelerate (macOS 13.3's `$NEWLAPACK
 | `stein(allocator, io, T, d: []const Float(T), e: []const Float(T), w: []const Float(T), iblock: []const usize, isplit: []const usize, z: []T, ldz: usize, ifail: []usize) SteinError!usize` | eigenvectors of a symmetric tridiagonal for `stebz`'s eigenvalues by inverse iteration; returns how many did not converge, listed in `ifail` | `?stein` | Reference-LAPACK `dstein.f`, `zstein.f` (v0.2.0) |
 | `stemr(allocator, T, jobz: VectorJob, range: SpectrumRange(Float(T)), n: usize, d: []Float(T), e: []Float(T), w: []Float(T), z: []T, ldz: usize, isuppz: [][2]usize, tryrac: bool) StemrError!MrrrEigenpairs` | selected eigenvalues and vectors of a symmetric tridiagonal by MRRR (`larre`, `larrv`), to high relative accuracy where `T` warrants it (`larrr`); real or complex `Z` | `?stemr` | Reference-LAPACK `dstemr.f`, `zstemr.f` (v0.2.0) |
 | `syevx(allocator, io, T, jobz: VectorJob, range: SpectrumRange(Float(T)), uplo: Uplo, n: usize, a: []T, lda: usize, abstol: Float(T), w: []Float(T), z: []T, ldz: usize, ifail: []usize) SyevxError!SelectedEigenpairs`, `heevx` | selected eigenvalues and vectors by bisection and inverse iteration (`stebz`, `stein`), or every one by the QR algorithm | `?syevx`, `?heevx` | Reference-LAPACK `dsyevx.f`, `zheevx.f` (v0.2.0) |
+| `syevr(allocator, io, T, jobz: VectorJob, range: SpectrumRange(Float(T)), uplo: Uplo, n: usize, a: []T, lda: usize, abstol: Float(T), w: []Float(T), z: []T, ldz: usize, isuppz: [][2]usize) SyevrError!SelectedEigenpairs`, `heevr` | selected eigenvalues and vectors: every one by MRRR (`stemr`), a range (or MRRR's failure) by bisection and inverse iteration as `syevx` | `?syevr`, `?heevr` | Reference-LAPACK `dsyevr.f`, `zheevr.f` (v0.2.0) |
 
 #### Nonsymmetric eigenproblems
 
@@ -405,7 +406,6 @@ Each in Reference-LAPACK 3.12.0 (`lapack-netlib/SRC/`, as OpenBLAS ships it; mod
 
 | Signature | Computes | LAPACK name (Accelerate, MKL) |
 | --- | --- | --- |
-| `syevr(allocator, io, T, jobz: VectorJob, range: SpectrumRange(Float(T)), uplo: Uplo, n: usize, a: []T, lda: usize, abstol: Float(T), w: []Float(T), z: []T, ldz: usize, isuppz: []usize) SyevrError!usize` | selected eigenvalues and vectors, relatively robust representations; returns the count | `?syevr`, `?heevr` |
 | `gejsv(allocator, io, T, jobu: SingularVectorJob, jobv: SingularVectorJob, m: usize, n: usize, a: []T, lda: usize, s: []Float(T), u: []T, ldu: usize, v: []T, ldv: usize) GejsvError!void` | SVD by preconditioned Jacobi, high relative accuracy | `?gejsv` |
 
 ### `kernels.sparse`
