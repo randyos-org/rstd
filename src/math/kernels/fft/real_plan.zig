@@ -5,7 +5,8 @@
 //! through FFTPACK's halfcomplex order either way. For f32 and f64 at
 //! pffft's sizes (`n = 32 2^a 3^b 5^c`, at most `2^26`), pffft's SIMD
 //! instead (`pffft/`; f64 as `pffft_double.c`, #151), which alone has the
-//! unordered forms. On macOS, the other
+//! unordered forms; on the M6 vDSP's `f64` ran 0.33 to 0.99 of pffft's
+//! double there (#912). On macOS, the other
 //! `f32` and `f64` lengths of vDSP's go to vDSP where it ran faster
 //! (`vdsp.faster`, issues #155, #856). An even `n` whose half has a prime
 //! factor past 11 runs on `Plan`'s split of `n / 2` (`half.zig`, #911).

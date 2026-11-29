@@ -6,8 +6,8 @@
 //! (`pffft/`; f64 as `pffft_double.c`, #151). On macOS, before either, vDSP's lengths where it ran faster
 //! (`vdsp.faster`, issues #155, #856): on x86_64 all but pffft's, 1.3 to
 //! 2.4 times rstd's own for `f64`; on aarch64 pffft's from 3840 too (past
-//! 65536 powers of 2 only, #870), 1.1 to 1.8 times pffft's, but `f64` at
-//! powers of 2 only. A batch runs through `io` (`batch.zig`), its mixed
+//! 65536 powers of 2 only, #870), 1.1 to 1.8 times pffft's, but `f64` only
+//! at 16, 64 to 256 and 8192 (#912). A batch runs through `io` (`batch.zig`), its mixed
 //! radix transforms a SIMD lane each, `vlen` at a time, as `general_nd`. A
 //! large `n` with a prime factor past 11 takes a four-step split instead
 //! (`split.zig`, #156), its columns and rows through `io`.
