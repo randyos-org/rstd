@@ -3,6 +3,7 @@
 const std = @import("std");
 const types = @import("../types.zig");
 const coretypes = @import("../cpu/coretypes.zig");
+const osinfo = @import("../cpu/osinfo.zig");
 
 const chunks_max = @import("chunks.zig").chunks_max;
 
@@ -84,13 +85,15 @@ pub const Rule = struct {
     tiers: []const Tier = &.{},
     /// Units a chunk past `serial_max`; 0 for `serial_max`.
     chunk: u64 = 0,
+    /// The most workers at any size.
+    max: u32 = std.math.maxInt(u32),
 
     /// The most workers `work` justifies.
     pub fn sizeMax(r: Rule, work: u64) u32 {
         if (work <= r.serial_max) return 1;
-        for (r.tiers) |t| if (work < t.below) return t.max;
-        if (!r.per_unit) return std.math.maxInt(u32);
-        return std.math.cast(u32, work / @max(r.serial_max, 1)) orelse std.math.maxInt(u32);
+        for (r.tiers) |t| if (work < t.below) return @min(t.max, r.max);
+        if (!r.per_unit) return r.max;
+        return @min(r.max, std.math.cast(u32, work / @max(r.serial_max, 1)) orelse std.math.maxInt(u32));
     }
 
     /// One chunk up to `serial_max`; above, chunks of about `chunk` (else
@@ -146,8 +149,29 @@ fn vortexm4Level2(comptime family: Family, comptime T: type, core: anytype) ?Rul
         .tpmv => if (complex) .{ .serial_max = 383, .tiers = two } else .{ .serial_max = if (F == f32) 1023 else 767 },
         .tbmv => .{ .serial_max = if (complex and F == f64) 1535 else 2047 },
         .sbmv => .{ .serial_max = if (!complex) 3071 * 3071 else if (F == f32) 1023 * 1023 else 511 * 511, .chunk = if (complex) 124999 else 249999 },
+        // `interface/gemv.c`'s `get_gemv_optimal_nthreads_vortexm4` (clang
+        // builds); `serialFloor` reads only `serial_max`, at comptime
+        .gemv => if (complex) null else .{ .serial_max = (8 << 20) / @sizeOf(F), .max = if (@inComptime()) std.math.maxInt(u32) else smeUnits() },
         else => null,
     };
+}
+
+/// 0 unknown, else the count.
+var sme_units: std.atomic.Value(u32) = .init(0);
+
+/// `num_cpu_avail(3)`'s cap on `vortexm4` (`common_thread.h`'s
+/// `sme_level3_threads`): an SME unit per cluster of the fastest cores on
+/// Apple's systems, asked of the OS once; no cap elsewhere.
+fn smeUnits() u32 {
+    const known = sme_units.load(.monotonic);
+    if (known != 0) return known;
+    var u: u32 = std.math.maxInt(u32);
+    if (osinfo.sysctlInt("hw.perflevel0.physicalcpu")) |cpus| {
+        const per = osinfo.sysctlInt("hw.perflevel0.cpusperl2") orelse 0;
+        u = if (per > 0 and cpus / per > 1) @intCast(cpus / per) else 1;
+    }
+    sme_units.store(u, .monotonic);
+    return u;
 }
 
 /// rstd's own level-2 thresholds on `zen` (Zen 3, 16 threads), as

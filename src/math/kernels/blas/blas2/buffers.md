@@ -29,6 +29,7 @@ What each ported level-2 kernel does with its `buffer` argument, read from its O
 | x86_64 `symv_[LU]_sse.S`, `symv_[LU]_sse2.S`, `zsymv_[LU]_sse2.S` (also `zhemv`) | `x` copied (times `alpha`), the pointer rounded up to the next 512-byte boundary, `y` copied, blocks of 4 read past each | `2*m*es + 1280` bytes (`sseBytes`), any alignment of 16; no NaN in it (they read past the copies; the interface zeroes it) |
 | x86 `gemv_*.S`, `zgemv_*.S` (x87 and SSE) | `x` or `y` copy of `m` | `cs*m` elements |
 | arm `*gemv_*_vfp*.S`, arm64 `gemv_*.S`, `zgemv_*.S`, power `zgemv_n.S` | none | nothing |
+| arm64 `gemv_n_sme2.c`, `gemv_t_sme2.c` on `vortexm4` (`gemv/sme2/`) | `x` copied to the start when `incx != 1` (`n`: on the SME2 path only), then on the SME2 path `y` when `incy != 1` (`n`: `m`; `t`: `n` rounded down to a multiple of 16) | `m + n` elements |
 | loongarch64 `gemv_[nt].S`, `zgemv_[nt].S` | `y` (n) or `x` (t) copy of `m` when its stride is not 1 | `cs*m` elements |
 | loongarch64 `*gemv_*_lsx.S`, `*_lasx.S`, `[ds]symv_*` | defined, never used | nothing |
 | power `gemv_[nt].S`, `zgemv_t.S`, `*_ppc440.S` | `y` or `x` copy of `m`, addressed as `CO = BUFFER - SIZE` and stored from `1*SIZE(CO)`, the buffer's first element | `cs*m` elements |
