@@ -5,10 +5,10 @@
 //! through FFTPACK's halfcomplex order either way. For f32 and f64 at
 //! pffft's sizes (`n = 32 2^a 3^b 5^c`, at most `2^26`), pffft's SIMD
 //! instead (`pffft/`; f64 as `pffft_double.c`, #151), which alone has the
-//! unordered forms; on the M6 vDSP's `f64` ran 0.33 to 0.99 of pffft's
-//! double there (#912). On macOS, the other
-//! `f32` and `f64` lengths of vDSP's go to vDSP where it ran faster
-//! (`vdsp.faster`, issues #155, #856). An even `n` whose half has a prime
+//! unordered forms. On macOS, vDSP's `f32` and `f64` lengths go to vDSP
+//! where it ran faster (`vdsp.faster`, issues #155, #856), on the M6 some of
+//! pffft's sizes too (`f32`, #968), the plan keeping pffft's setup there for
+//! the unordered forms. An even `n` whose half has a prime
 //! factor past 11 runs on `Plan`'s split of `n / 2` (`half.zig`, #911). A
 //! batch runs through `io` (`batch.zig`), its mixed radix and Bluestein
 //! transforms a SIMD lane each, `vlen` at a time, as `general_r2c` (#915,
@@ -42,7 +42,18 @@ pub fn RealPlan(comptime T: type) type {
         kind: Kind,
 
         const Self = @This();
-        const Kind = union(enum) { pack: rfftp.Rfftp(T), blue: bluestein.Bluestein(T), simd: pffft.Simd(T), vdsp: Vdsp(T, true), half: *half_.Half(T) };
+        const Kind = union(enum) { pack: rfftp.Rfftp(T), blue: bluestein.Bluestein(T), simd: pffft.Simd(T), vdsp: Routed, half: *half_.Half(T) };
+
+        /// vDSP's setup, and at pffft's sizes pffft's for the unordered forms.
+        const Routed = struct {
+            v: Vdsp(T, true),
+            unordered: ?pffft.Simd(T),
+
+            fn deinit(r: *Routed, allocator: Allocator) void {
+                if (r.unordered) |*s| s.deinit(allocator);
+                r.v.deinit(allocator);
+            }
+        };
 
         /// Transforms one SIMD pass runs, a lane each: `Plan`'s `vlen`.
         pub const vlen = complex_plan.Plan(T).vlen;
@@ -50,12 +61,14 @@ pub fn RealPlan(comptime T: type) type {
 
         pub fn init(allocator: Allocator, n: usize) fft.InitError!Self {
             if (n == 0) return error.ZeroLength;
-            // pffft's sizes stay on pffft
-            if (!(pffft.takes(T) and pffft.validSize(n, .real))) {
-                if (Vdsp(T, true).init(n)) |v| {
-                    // the gathered reals and the split input and output
-                    return .{ .n = n, .scratch_len = 3 * n, .kind = .{ .vdsp = v } };
+            if (Vdsp(T, true).init(n)) |v| {
+                var r: Routed = .{ .v = v, .unordered = null };
+                errdefer r.v.deinit(allocator);
+                if (comptime pffft.takes(T)) {
+                    if (pffft.validSize(n, .real)) r.unordered = try pffft.Simd(T).init(allocator, n, .real);
                 }
+                // the gathered reals and the split input and output
+                return .{ .n = n, .scratch_len = 3 * n, .kind = .{ .vdsp = r } };
             }
             if (half_.takes(n)) return initHalf(allocator, n);
             return initOwn(allocator, n);
@@ -388,7 +401,7 @@ pub fn RealPlan(comptime T: type) type {
                         x.* *= f;
                     };
                 } else unreachable,
-                .vdsp => |*v| v.runReal(buf, rest, fwd, f),
+                .vdsp => |*r| r.v.runReal(buf, rest, fwd, f),
                 // no `io`, so never `Canceled`
                 .half => |h| h.exec(null, buf, rest, f, fwd) catch unreachable,
             }
@@ -398,7 +411,8 @@ pub fn RealPlan(comptime T: type) type {
         fn unordered(self: *const Self) error{UnsupportedSize}!*const pffft.Simd(T) {
             return switch (self.kind) {
                 .simd => |*s| s,
-                .pack, .blue, .vdsp, .half => error.UnsupportedSize,
+                .vdsp => |*r| if (r.unordered) |*s| s else error.UnsupportedSize,
+                .pack, .blue, .half => error.UnsupportedSize,
             };
         }
 
