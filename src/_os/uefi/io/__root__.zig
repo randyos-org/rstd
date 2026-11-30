@@ -7,6 +7,7 @@ const state = @import("state.zig");
 const dir = @import("dir.zig");
 const fdtable = @import("fdtable.zig");
 const dirread = @import("dirread.zig");
+const sockets = @import("net/sockets.zig");
 
 pub const init: ?fn () void = state.init;
 pub const stop: ?fn () void = state.stop;
@@ -41,6 +42,15 @@ pub const Dir = struct {
         /// Room for one name: `dirRead` reads while a longest one fits.
         pub const min_buffer_len = std.mem.alignForward(usize, max_name_bytes, @alignOf(usize));
     };
+};
+
+/// `Io.net`'s socket handles, apart from the files' fds (`net/sockets.zig`).
+pub const net = struct {
+    pub const Socket = struct {
+        pub const Handle = sockets.Handle;
+    };
+    pub const has_unix_sockets = false;
+    pub const cmsg_align = 1;
 };
 
 pub const Operation = struct {
