@@ -106,6 +106,7 @@ pub fn arm(core: coretypes.ArmCoreType) Spec {
 // ---- power (`Makefile.power`) -----------------------------------------------
 
 pub const no_altivec = [_][]const u8{"altivec"};
+pub const no_isel = [_][]const u8{"isel"};
 
 pub fn power(core: coretypes.PowerCoreType) Spec {
     return switch (core) {
@@ -120,7 +121,8 @@ pub fn power(core: coretypes.PowerCoreType) Spec {
         .power4 => .{ .model = "pwr4", .without = &no_altivec },
         .power5 => .{ .model = "pwr5", .without = &no_altivec },
         .ppc970, .cell => .{ .model = "970", .without = &no_altivec },
-        .ppc440, .ppc440fp2 => .{ .model = "440" },
+        // LLVM's 440 has `isel`, which the 440 lacks (issue #1078)
+        .ppc440, .ppc440fp2 => .{ .model = "440", .without = &no_isel },
         .ppcg4 => .{ .model = "g4", .without = &no_altivec },
     };
 }

@@ -2435,6 +2435,7 @@ The freestanding and UEFI machines (`build/qemu/machines.zig`):
 | `powerpc` | G4 on `mac99`, OpenBIOS | the `ppcg4` core; builds in debug |
 | `powerpc-750` | `750` on `mac99`, OpenBIOS | RandyOS's iBook G3 target, `powerpc-freestanding-eabi` with CPU `750`: soft float, so no kernel objects (`-Dblas-cores=none`); the portable kernels. Not `750fx`, which OpenBIOS hangs on ([#225](https://github.com/randyos-org/rstd/issues/225)) |
 | `powerpc-750-hf` | `750` on `mac99`, OpenBIOS | the 750 with hard float: every 32-bit core linked, none runnable (the PVR names none), so the portable kernels |
+| `powerpc-440` | `440epb` on `bamboo`, no firmware | the `ppc440` core (its PVR, a 440GR Rev. B to Linux); not `ppc440fp2`, whose Double Hummer FPU QEMU lacks and no PVR shows ([#118](https://github.com/randyos-org/rstd/issues/118)). UART0 and `DBCR0`'s system reset ([#737](https://github.com/randyos-org/rstd/issues/737)) |
 | `powerpc-pseries` | the G4 build on a POWER10 in 32-bit mode | power3 to power6, ppc970 and cell as 32-bit code |
 | `powerpc-power9` | a 32-bit POWER8 build, less `64bit` and `fpcvt`, on a POWER9 in 32-bit mode | power8 and power9 as 32-bit code (Settled decisions: filling upstream gaps); power10 cannot link, as LLVM fails on 32-bit ISA 3.0 builds ([#187](https://github.com/randyos-org/rstd/issues/187)) |
 | `s390x` | `max` | |
