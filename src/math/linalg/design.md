@@ -2468,10 +2468,7 @@ Rig mechanics:
   with the number of failed tests; elsewhere the step checks the printed summary for
   "0 failed". Consoles log live to `.zig-cache/qemu-test-<name>.log`. `-Dfail-fast` ends a rig
   at its first failing test (`tools/rig/qemu_watch.zig`, the SSH steps too).
-- **Images.** OpenBIOS on `sun4u` maps 0x400000 to 0x800000 only (seen on the rig, `build/qemu/machines.zig`; OpenBIOS's source not checked), so the sparc64 rigs (stubs now) split
-  their tests into images by filter (`parts` in `build/qemu/machines.zig`), and the build, under
-  `qemu-check` too, fails an image whose loaded span is past that window (`load_window`,
-  `tools/rig/load_window.zig`). `-Dqemu-test-part=<part>` builds and runs only that image.
+- **Images.** OpenBIOS on `sun4u` maps the image writable only from 0x400000 to 0x800000, and nothing past it is readable until mapped (seen on the rig; OpenBIOS's source not checked). So the sparc64 boot (`test/qemu/sparc64.zig`) maps the rest through the client interface's `call-method map` before its first access past the window, and its linker script puts `.rodata` before `.text`, so the strings that mapping reads lie inside the window ([#131](https://github.com/randyos-org/rstd/issues/131)). The sparc64 rigs still split their tests into images by filter (`parts` in `build/qemu/machines.zig`), which keeps each run short. A rig whose firmware maps too little can make the build fail an image whose loaded span is past a window (`load_window`, `tools/rig/load_window.zig`; no rig sets it now). `-Dqemu-test-part=<part>` builds and runs only that image.
   The SVE rigs, 3.3 to 4.6 hours under TCG in one run, run in seven parts (`split`: `blas1`, `blas2-edge`, `blas2`, `blas3-tri`, `blas3`, `lapack-lu` and `rest`, every test the others leave out), one CI leg each ([#569](https://github.com/randyos-org/rstd/issues/569)); CI runs only `linux-aarch64-sve`'s, as the bare-metal and UEFI ones are tier 3 ([#619](https://github.com/randyos-org/rstd/issues/619)).
 - **UEFI.** The app boots from a read-only FAT drive (QEMU's vvfat) with the edk2 firmware
   Nix's QEMU ships, as read-only pflash (`tools/nix/run.sh` finds it, so only on the test

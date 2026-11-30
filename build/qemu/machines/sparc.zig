@@ -5,15 +5,14 @@ const machines = @import("../machines.zig");
 
 const Machine = machines.Machine;
 const small_filters = machines.small_filters;
-const sparc64_stub = machines.sparc64_stub;
 
 pub const list = [_]Machine{
     .{
         .name = "sparc64",
-        .stub = sparc64_stub,
         .optimize = .fast,
-        // OpenBIOS maps 0x400000 to 0x800000 only, and the default set's
-        // code alone is about 5 MB; blas2 by itself is 3.3 MB
+        // the parts date from OpenBIOS's 4 MiB window (0x400000 to 0x800000),
+        // which `test/qemu/sparc64.zig` maps past at boot since issue #131;
+        // they keep each image's run short
         .parts = &.{
             .{ .name = "blas1", .filters = &.{ "math.kernels.blas.blas1.", "math.kernels.blas._test.blas1.", "math.kernels.blas._test.check.", "math.kernels.blas._test.bitwise." } },
             .{ .name = "blas2-dense", .filters = &.{ "math.kernels.blas.blas2.__root__.", "math.kernels.blas.blas2.gemv.", "math.kernels.blas._test.blas2.gemv.", "math.kernels.blas._test.bf16.", "math.kernels.blas.blas2.ger.", "math.kernels.blas.blas2.hemv.", "math.kernels.blas.blas2.symv." } },
@@ -37,14 +36,12 @@ pub const list = [_]Machine{
         .memory = "256M",
         .boot = .{ .kernel = .{
             .linker_script = "test/qemu/sparc64.ld",
-            .load_window = .{ .base = 0x400000, .size = 0x400000 },
         } },
     },
     .{
         // sparc64 in debug, the mode the other rigs build in; its images are
         // larger, so blas3 is split too, and gemm's three test files apart
         .name = "sparc64-debug",
-        .stub = sparc64_stub,
         .optimize = .debug,
         .parts = &.{
             // blas1 in three, as two are past the window
@@ -159,7 +156,6 @@ pub const list = [_]Machine{
         .memory = "256M",
         .boot = .{ .kernel = .{
             .linker_script = "test/qemu/sparc64.ld",
-            .load_window = .{ .base = 0x400000, .size = 0x400000 },
         } },
     },
     .{
