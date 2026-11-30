@@ -40,7 +40,7 @@ after it. Rig names are `zig build` steps: `qemu-test-<rig>` unless named in ful
 | `riscv64-freestanding-none`, `riscv64-linux` | 3 | | `riscv64`, `riscv64-vlen128`, `riscv64-vlen256`; CI's `riscv64-linux` leg (qemu-user); locally `linux-riscv64` |
 | `powerpc64le-freestanding-none`, `powerpc64le-linux` | 3 | | `powerpc64le`, `powerpc64le-power10`; CI's `powerpc64le-linux` and `powerpc64le-linux-power10` legs (qemu-user, [#655](https://github.com/randyos-org/rstd/issues/655)); locally `linux-powerpc64le` |
 | `powerpc64-freestanding-none` | 3 | | `powerpc64` (big-endian, POWER10) |
-| `powerpc-freestanding-none` (hard float) | 3 | | `powerpc` (G4), `powerpc-pseries`, `powerpc-power9` |
+| `powerpc-freestanding-none` (hard float) | 3 | | `powerpc` (G4), `powerpc-pseries`, `powerpc-power9`, `powerpc-440` (a 440EP on `bamboo`) |
 | `mips64el`, `mips64`, `mipsel`, `mips` (freestanding) | 3 | | `mips64r2el`, `mips64r2`, `mips64r6el`, `mips64r6`, `mips32r2el`, `mips32r2`, `mips32r5el`, `mips32r5` |
 | `loongarch64-freestanding-none` | 3 | | `loongarch64` |
 | `s390x-freestanding-none` | 3 | | `s390x` |

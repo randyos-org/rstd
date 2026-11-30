@@ -200,7 +200,7 @@ jobs:
           rigs=$(jq -cn '[
             "i386", "i386-max", "i386-safe", "i386-max-safe",
             "riscv64", "riscv64-vlen128", "riscv64-vlen256",
-            "powerpc64le", "powerpc64le-power10", "powerpc64", "powerpc", "powerpc-pseries", "powerpc-power9",
+            "powerpc64le", "powerpc64le-power10", "powerpc64", "powerpc", "powerpc-pseries", "powerpc-power9", "powerpc-440",
             "mips64r2el", "mips64r2", "mips64r6el", "mips64r6", "mips32r2el", "mips32r2", "mips32r5el", "mips32r5",
             "loongarch64", "s390x",
             "aarch64-sve", "aarch64-uefi-sve"

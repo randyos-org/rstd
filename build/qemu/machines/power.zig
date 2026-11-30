@@ -86,6 +86,25 @@ pub const list = [_]Machine{
         } },
     },
     .{
+        // a 440EP on `bamboo`, no firmware: the ppc440 core (ppc440fp2's
+        // Double Hummer QEMU lacks, issue #118); tier 3 (#737). Less `isel`,
+        // which LLVM's 440 has and the 440 lacks (issue #1078)
+        .name = "powerpc-440",
+        .query = .{
+            .cpu_arch = .powerpc,
+            .os_tag = .freestanding,
+            .abi = .none,
+            .cpu_model = .{ .explicit = &std.Target.powerpc.cpu.@"440" },
+            .cpu_features_sub = std.Target.powerpc.featureSet(&.{.isel}),
+        },
+        .qemu = "qemu-system-ppc",
+        .args = &.{ "-M", "bamboo", "-cpu", "440epb" },
+        .memory = "256M",
+        .boot = .{ .kernel = .{
+            .linker_script = "test/qemu/ppc440.ld",
+        } },
+    },
+    .{
         // the G4 build in a POWER10's 32-bit mode under VOF: the server cores
         // through power6, built 32-bit
         .name = "powerpc-pseries",
