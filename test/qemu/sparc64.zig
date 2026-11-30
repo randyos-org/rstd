@@ -1,5 +1,6 @@
 //! SPARC64 boot for `sun4u` (OpenBIOS); console and exit through the Open Firmware client from `%o4`, the only one the firmware leaves.
 //! Exit is `reset-all`, which `-no-reboot` turns into qemu exiting (the summary carries the result).
+//! OpenBIOS maps the image writable only from 0x400000 to 0x800000; `_start` maps the rest first (issue #131).
 
 const ofw = @import("ofw.zig");
 
@@ -11,8 +12,11 @@ comptime {
         \\.section .text.boot, "ax"
         \\.globl _start
         \\_start:
+        \\  mov %o4, %o0
+        \\  call qemutest_map_image
+        \\  nop
         \\  setx client_interface, %g2, %g1
-        \\  stx %o4, [%g1]
+        \\  stx %o0, [%g1]
         \\  setx __stack_top, %g2, %g1
         \\  sub %g1, 2047 + 512, %sp
         \\  rdpr %pstate, %g1
@@ -35,6 +39,43 @@ comptime {
         \\  ba 3b
         \\  nop
     );
+}
+
+extern const __image_end: u8;
+
+/// What OpenBIOS maps writable of the image (issue #131).
+const window_end = 0x800000;
+
+/// `PROM_MAP_DEFAULT` (Linux's `arch/sparc/include/asm/oplib_64.h`): read,
+/// write, execute, locked, cached.
+const map_mode = 0x37;
+
+/// Maps the image past OpenBIOS's window, as Linux's `prom_map`
+/// (`arch/sparc/prom/misc_64.c`), at the physical address the window's
+/// base translates to plus the offset; on the firmware's stack, before the
+/// first store past the window. Returns `ci`, the client interface.
+fn mapImage(ci: u64) linksection(".text.boot") callconv(.c) u64 {
+    const end = (@intFromPtr(&__image_end) + 0x1fff) & ~@as(u64, 0x1fff);
+    if (end <= window_end) return ci;
+    const call_ci: *const fn ([*]u64) callconv(.c) u64 = @ptrFromInt(ci);
+    var chosen = [_]u64{ serviceName("finddevice"), 1, 1, serviceName("/chosen"), 0 };
+    _ = call_ci(&chosen);
+    var mmu: [4]u8 align(4) = undefined;
+    var prop = [_]u64{ serviceName("getprop"), 4, 1, chosen[4], serviceName("mmu"), @intFromPtr(&mmu), 4, 0 };
+    _ = call_ci(&prop);
+    const ih = (@as(u64, mmu[0]) << 24) | (@as(u64, mmu[1]) << 16) | (@as(u64, mmu[2]) << 8) | mmu[3];
+    // results: catch, found, mode, phys.hi, phys.lo
+    var tr = [_]u64{ serviceName("call-method"), 3, 5, serviceName("translate"), ih, 0x400000, 0, 0, 0, 0, 0 };
+    _ = call_ci(&tr);
+    if (tr[6] != 0 or tr[7] == 0) return ci;
+    const phys = ((tr[9] << 32) | (tr[10] & 0xffffffff)) + (window_end - 0x400000);
+    var map = [_]u64{ serviceName("call-method"), 7, 1, serviceName("map"), ih, map_mode, end - window_end, window_end, 0, phys, 0 };
+    _ = call_ci(&map);
+    return ci;
+}
+
+comptime {
+    @export(&mapImage, .{ .name = "qemutest_map_image" });
 }
 
 const of = ofw.Client(u64, u64, &client_interface);

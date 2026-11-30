@@ -45,7 +45,7 @@ after it. Rig names are `zig build` steps: `qemu-test-<rig>` unless named in ful
 | `loongarch64-freestanding-none` | 3 | | `loongarch64` |
 | `s390x-freestanding-none` | 3 | | `s390x` |
 | `wasm32-wasi` | 3 | | `wasm-test` (`wasm-test-simd128`, `wasm-test-portable`) |
-| `sparc64-freestanding-none` | 4 | | `sparc64`, `sparc64-debug`, out of the sweeps: their images outgrow OpenBIOS's 4 MiB window (T39) |
+| `sparc64-freestanding-none` | 4 | | `sparc64`, `sparc64-debug` on `sun4u` (OpenBIOS); the boot maps the image past the firmware's 4 MiB window (T39); in CI's tier 3 and 4 legs, run by hand |
 | `sparc-freestanding-none` (32-bit) | 4 | | stub: lld cannot link 32-bit SPARC (T48) |
 | `x86-linux` | 4 | | `linux-i386` stub: TCG's x87 page-crossing bug (T49); `rstd-test-x87` runs it on an x86 Linux host, which is not at hand |
 | `s390x-linux`, `mips64el-linux` | 4 | | no rig: `zig fetch` of single files (T49) |
@@ -153,7 +153,7 @@ and every POWER core is tier 3.
 | --- | --- | --- |
 | `ppc440`, `ppc440fp2` | no rig runs a 440; compile-checked only | T41 |
 | `power10` in 32-bit POWER builds | the dev toolchain's LLVM cannot build 32-bit compiler-rt for it, so it does not link | T105 |
-| every sparc64 object | sparc64 is tier 4; its rigs are out of the sweeps | T39 |
+| every sparc64 object | sparc64 is tier 4; its rigs run by hand or in CI's tier 3 and 4 legs only | T39 |
 | every 32-bit SPARC object | lld cannot link 32-bit SPARC | T48 |
 | `c910v` (RISC-V) | no `xtheadvector` in LLVM; no object | [`readme.md`](src/math/kernels/blas/readme.md#not-supported-by-zig) |
 | POWER BG/P (double FPU) | LLVM cannot assemble its instructions; not converted | [`readme.md`](src/math/kernels/blas/readme.md#not-supported-by-zig) |

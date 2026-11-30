@@ -150,10 +150,6 @@ pub const sve_parts = [_]Part{
     .{ .name = "lapack-lu", .filters = &.{ "math.kernels.lapack._test.lu.", "math.kernels.lapack._test.lu_solve.", "math.kernels.lapack._test.cholesky." } },
 };
 
-/// Tier 4 (user, 2026-11-01): the images outgrow OpenBIOS's window faster
-/// than parts split them (rstd issue #131).
-pub const sparc64_stub = "tier 4: its images outgrow OpenBIOS's 4 MiB window (rstd issue #131)";
-
 /// Every rig.
 pub const all = base_machines ++ x87Safe(&.{ "i386", "i386-max" }) ++ quad(&.{"aarch64"});
 
