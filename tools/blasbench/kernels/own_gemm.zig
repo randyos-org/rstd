@@ -11,7 +11,6 @@ const Io = std.Io;
 const blas = rstd.math.kernels.blas;
 const clock = bb.clock;
 const Fn = bb.Fn;
-const l1_timing = bb.l1_timing;
 const l3_timing = bb.l3_timing;
 const Prec = bb.Prec;
 const precs = bb.precs;
@@ -149,12 +148,12 @@ pub fn ownGemm(io: Io, gpa: std.mem.Allocator, comptime p: Prec) !void {
 
     std.debug.print(
         \\
-        \\{s}gemm on rstd's {s} ({d} x {d} kernel, P {d}, Q {d}), one worker: GFLOP/s, best of {d} batches of at least {d} ms (kernel {d} ms)
+        \\{s}gemm on rstd's {s} ({d} x {d} kernel, P {d}, Q {d}), one worker: GFLOP/s, best of {d} batches of at least {d} ms; each row races the kernel alone ({d} x {d}, depth {d}) and the gemm in turn
         \\
-        \\| call | GFLOP/s | of the kernel alone |
-        \\| ---- | ------: | ------------------: |
+        \\| call | GFLOP/s | kernel alone | of the kernel alone |
+        \\| ---- | ------: | -----------: | ------------------: |
         \\
-    , .{ p.name, blas.coreName(), um, un, km, kk, l3_timing.batches, @divTrunc(l3_timing.min_ns, std.time.ns_per_ms), @divTrunc(l1_timing.min_ns, std.time.ns_per_ms) });
+    , .{ p.name, blas.coreName(), um, un, km, kk, l3_timing.batches, @divTrunc(l3_timing.min_ns, std.time.ns_per_ms), km, kn, kk });
 
     _ = @field(vt, pre ++ "itcopy").?(@intCast(kk), @intCast(km), a.ptr, @intCast(km), sa.ptr);
     _ = @field(vt, pre ++ "oncopy").?(@intCast(kk), @intCast(kn), b.ptr, @intCast(kk), sb.ptr);
@@ -166,11 +165,6 @@ pub fn ownGemm(io: Io, gpa: std.mem.Allocator, comptime p: Prec) !void {
         std.debug.print("WRONG: {s}gemm kernel: {d:.2} of tolerance\n", .{ p.name, ke });
         return error.WrongKernel;
     }
-    var ksecs: [1]f64 = undefined;
-    try bench.race(io, l1_timing, &.{.of(&kc)}, &ksecs);
-    const krate = flop * @as(f64, @floatFromInt(km * kn * kk)) / ksecs[0] / 1e9;
-    std.debug.print("| kernel alone, {d} x {d}, depth {d} | {d:.1} | 1.00 |\n", .{ km, kn, kk, krate });
-
     for (own_sizes) |n| {
         var gc: OwnGemm(p) = .{ .n = n, .a = a.ptr, .b = b.ptr, .c = c.ptr };
         @memcpy(c[0 .. cs * n * n], c0[0 .. cs * n * n]);
@@ -180,10 +174,12 @@ pub fn ownGemm(io: Io, gpa: std.mem.Allocator, comptime p: Prec) !void {
             std.debug.print("WRONG: {s}gemm n={d}: {d:.2} of tolerance\n", .{ p.name, n, e });
             return error.WrongGemm;
         }
-        var secs: [1]f64 = undefined;
-        try bench.race(io, l3_timing, &.{.of(&gc)}, &secs);
+        // in turn, so a clock that moves between them moves both (issue #1096)
+        var secs: [2]f64 = undefined;
+        try bench.race(io, l3_timing, &.{ .of(&kc), .of(&gc) }, &secs);
+        const krate = flop * @as(f64, @floatFromInt(km * kn * kk)) / secs[0] / 1e9;
         const nf: f64 = @floatFromInt(n);
-        const rate = flop * nf * nf * nf / secs[0] / 1e9;
-        std.debug.print("| gemm, n = {d} | {d:.1} | {d:.2} |\n", .{ n, rate, rate / krate });
+        const rate = flop * nf * nf * nf / secs[1] / 1e9;
+        std.debug.print("| gemm, n = {d} | {d:.1} | {d:.1} | {d:.2} |\n", .{ n, rate, krate, rate / krate });
     }
 }
