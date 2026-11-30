@@ -35,7 +35,7 @@ fn check(comptime T: type, s: *const pffft.SetupOf(T), n: usize) !void {
     signal(T, x, 3);
     for ([_]bool{ true, false }) |forward| for ([_]bool{ true, false }) |ordered| {
         s.transform(x.ptr, want.ptr, w.ptr, forward, ordered);
-        for ([_]usize{ 2, 3, 7, 64 }) |parts| for ([_]u32{ 1, 2, 4 }) |workers| {
+        for ([_]usize{ 2, 3, 7, 64 }) |parts| for ([_]u32{ 1, 2, 4, 6, 12 }) |workers| {
             @memset(got, 0);
             try s.transformThrough(testing.io, parts, workers, x.ptr, got.ptr, w2.ptr, forward, ordered);
             try expectSameBits(T, want, got);

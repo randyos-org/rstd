@@ -13,6 +13,7 @@ const sysinfo = @import("builtin");
 const blas = @import("__root__.zig");
 const Config = @import("Config.zig");
 const coretypes = @import("cpu/coretypes.zig");
+const osinfo = @import("cpu/osinfo.zig");
 const rules = @import("threading/rules.zig");
 const chunking = @import("threading/chunks.zig");
 const region = @import("threading/region.zig");
@@ -66,6 +67,21 @@ pub fn cpuCount() u32 {
     if (comptime !has_cpu_count) return 1;
     const n = std.Thread.getCpuCount() catch return 1;
     return std.math.cast(u32, n) orelse std.math.maxInt(u32);
+}
+
+/// 0 unknown, else the count.
+var fast_cpus: std.atomic.Value(u32) = .init(0);
+
+/// `cpuCount()` without the slowest cores where the OS ranks them
+/// (`osinfo.fastCores`: Apple's efficiency cores), for work whose every pass
+/// ends at a barrier, which they pace (issue #1058); asked of the OS once.
+pub fn fastCpuCount() u32 {
+    const known = fast_cpus.load(.monotonic);
+    if (known != 0) return known;
+    const all = cpuCount();
+    const fast: u32 = if (osinfo.fastCores()) |f| @intCast(std.math.clamp(f, 1, all)) else all;
+    fast_cpus.store(fast, .monotonic);
+    return fast;
 }
 
 /// `min(cpu_count, ceiling, size_max)`, at least 1; 1 in `single_threaded` builds.

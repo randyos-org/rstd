@@ -89,6 +89,19 @@ pub fn cpuinfoField(text: []const u8, key: []const u8) ?[]const u8 {
     return null;
 }
 
+/// The logical CPUs above the slowest of Darwin's performance levels
+/// (`hw.nperflevels`, fastest first): the M6's 2 super and 4 performance cores
+/// of 12. Null with one level, or where there are none.
+pub fn fastCores() ?u64 {
+    const levels = sysctlInt("hw.nperflevels") orelse return null;
+    const all = sysctlInt("hw.logicalcpu") orelse return null;
+    inline for (1..8) |slowest| if (levels == slowest + 1) {
+        const slow = sysctlInt(std.fmt.comptimePrint("hw.perflevel{d}.logicalcpu", .{slowest})) orelse return null;
+        return if (slow < all) all - slow else null;
+    };
+    return null;
+}
+
 /// A numeric sysctl (`hw.optional.arm.FEAT_SME` on Darwin), where the OS has
 /// one and libc is linked. Null when it does not exist.
 pub fn sysctlInt(comptime name: [:0]const u8) ?u64 {
@@ -183,6 +196,7 @@ test "cpuinfoField takes the first matching line" {
 
 test "sysctlInt and processorFeature answer on any target" {
     _ = sysctlInt("hw.ncpu");
+    _ = fastCores();
     _ = processorFeature(0);
 }
 
