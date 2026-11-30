@@ -10,6 +10,8 @@ const types = @import("../blas/types.zig");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const gghrd_reduce = @import("gghrd.zig");
+const blas = @import("../blas/__root__.zig");
+const coretypes = @import("../blas/cpu/coretypes.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -32,17 +34,27 @@ const rotCols = gghrd_reduce.rotCols;
 /// faer's `GeneralizedHessenbergParams` block size; up to it, `gghrd`.
 pub const block_size = 32;
 
-/// The least order `gghrdAll` runs blocked: where it beat `gghrd` on the
-/// Intel Mac (Haswell, one and six threads, #761), else faer's past
+/// The least order `gghrdAll` runs blocked: where it beat `gghrd` at one
+/// thread and all cores on this core type (#977), else faer's past
 /// `block_size`.
 pub fn blockedFrom(comptime T: type) usize {
-    return switch (T) {
-        f32 => 64,
-        types.Complex32 => 128,
-        f64 => 256,
-        types.Complex64 => 384,
-        else => block_size + 1,
+    const i: usize = switch (T) {
+        f32 => 0,
+        types.Complex32 => 1,
+        f64 => 2,
+        types.Complex64 => 3,
+        else => return block_size + 1,
     };
+    return coreOrders()[i];
+}
+
+/// `blockedFrom`'s orders for f32, Complex32, f64 and Complex64: raced on
+/// Zen 3 and the M6 (#977), Haswell's (the Intel Mac, #761) elsewhere.
+fn coreOrders() [4]usize {
+    const core = blas.coreType();
+    if (@TypeOf(core) == ?coretypes.X86CoreType) if (core) |c| if (c == .zen) return .{ 256, 256, 256, 256 };
+    if (@TypeOf(core) == ?coretypes.Arm64CoreType) if (core) |c| if (c == .vortexm4) return .{ 256, 96, block_size + 1, 64 };
+    return .{ 64, 128, 256, 384 };
 }
 
 /// `gghrd` on the whole pencil (`lo = 0`, `hi = n`; shapes checked by the
