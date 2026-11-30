@@ -27,6 +27,19 @@ pub const Ix = struct {
     }
 };
 
+/// The part of a pass a call runs: rows `k0..k1` of its `l1` and columns
+/// `i0..i1` of its `ido` (N175, #1057); the whole pass is `all`.
+pub const Range = struct {
+    k0: usize,
+    k1: usize,
+    i0: usize,
+    i1: usize,
+
+    pub fn all(l1: usize, ido: usize) Range {
+        return .{ .k0 = 0, .k1 = l1, .i0 = 0, .i1 = ido };
+    }
+};
+
 pub fn Passes(comptime T: type) type {
     return struct {
         const Cx = C(T);
@@ -34,9 +47,9 @@ pub fn Passes(comptime T: type) type {
         const add = cmplx.add;
         const sub = cmplx.sub;
 
-        pub fn pass2(comptime fwd: bool, ido: usize, l1: usize, cc: cmplx.ConstPtr(T), ch: cmplx.Ptr(T), wa: [*]const Cw) void {
+        pub fn pass2(comptime fwd: bool, ido: usize, l1: usize, cc: cmplx.ConstPtr(T), ch: cmplx.Ptr(T), wa: [*]const Cw, r: Range) void {
             const x: Ix = .{ .ido = ido, .l1 = l1, .cdim = 2 };
-            for (0..l1) |k| for (0..ido) |i| {
+            for (r.k0..r.k1) |k| for (r.i0..r.i1) |i| {
                 const a = cc[x.cc(i, 0, k)];
                 const b = cc[x.cc(i, 1, k)];
                 ch[x.ch(i, k, 0)] = add(T, a, b);
@@ -44,9 +57,9 @@ pub fn Passes(comptime T: type) type {
             };
         }
 
-        pub fn pass4(comptime fwd: bool, ido: usize, l1: usize, cc: cmplx.ConstPtr(T), ch: cmplx.Ptr(T), wa: [*]const Cw) void {
+        pub fn pass4(comptime fwd: bool, ido: usize, l1: usize, cc: cmplx.ConstPtr(T), ch: cmplx.Ptr(T), wa: [*]const Cw, r: Range) void {
             const x: Ix = .{ .ido = ido, .l1 = l1, .cdim = 4 };
-            for (0..l1) |k| for (0..ido) |i| {
+            for (r.k0..r.k1) |k| for (r.i0..r.i1) |i| {
                 const c0 = cc[x.cc(i, 0, k)];
                 const c1 = cc[x.cc(i, 1, k)];
                 const c2 = cc[x.cc(i, 2, k)];
@@ -69,9 +82,9 @@ pub fn Passes(comptime T: type) type {
             };
         }
 
-        pub fn pass8(comptime fwd: bool, ido: usize, l1: usize, cc: cmplx.ConstPtr(T), ch: cmplx.Ptr(T), wa: [*]const Cw) void {
+        pub fn pass8(comptime fwd: bool, ido: usize, l1: usize, cc: cmplx.ConstPtr(T), ch: cmplx.Ptr(T), wa: [*]const Cw, r: Range) void {
             const x: Ix = .{ .ido = ido, .l1 = l1, .cdim = 8 };
-            for (0..l1) |k| for (0..ido) |i| {
+            for (r.k0..r.k1) |k| for (r.i0..r.i1) |i| {
                 var a1 = add(T, cc[x.cc(i, 1, k)], cc[x.cc(i, 5, k)]);
                 var a5 = sub(T, cc[x.cc(i, 1, k)], cc[x.cc(i, 5, k)]);
                 var a3 = add(T, cc[x.cc(i, 3, k)], cc[x.cc(i, 7, k)]);
@@ -123,11 +136,11 @@ pub fn Passes(comptime T: type) type {
         /// `pass3`, `pass5`, `pass7` and `pass11`: with `s_m = cc_m + cc_(p-m)`
         /// and `d_m = cc_m - cc_(p-m)`, output pair `u, p - u` is `ca ± cb`,
         /// `ca = cc_0 + Σ cos(2π um/p) s_m`, `cb = i Σ ±sin(2π um/p) d_m`.
-        pub fn passOdd(comptime p: usize, comptime fwd: bool, ido: usize, l1: usize, cc: cmplx.ConstPtr(T), ch: cmplx.Ptr(T), wa: [*]const Cw) void {
+        pub fn passOdd(comptime p: usize, comptime fwd: bool, ido: usize, l1: usize, cc: cmplx.ConstPtr(T), ch: cmplx.Ptr(T), wa: [*]const Cw, r: Range) void {
             const h = (p - 1) / 2;
             const co = comptime coefficients(p, fwd);
             const x: Ix = .{ .ido = ido, .l1 = l1, .cdim = p };
-            for (0..l1) |k| for (0..ido) |i| {
+            for (r.k0..r.k1) |k| for (r.i0..r.i1) |i| {
                 const t0 = cc[x.cc(i, 0, k)];
                 var s: [h]Cx = undefined;
                 var d: [h]Cx = undefined;

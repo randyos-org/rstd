@@ -110,6 +110,7 @@ test {
     _ = @import("pffft/__root__.zig");
     _ = @import("_test/pffft.zig");
     _ = @import("_test/pffft_threads.zig");
+    _ = @import("_test/cfftp_threads.zig");
     _ = @import("_test/plan.zig");
     _ = @import("_test/static.zig");
     _ = @import("_test/axes.zig");
