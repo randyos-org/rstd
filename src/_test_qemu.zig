@@ -21,4 +21,5 @@ test {
     if (sysinfo.target.os.tag == .uefi) _ = @import("_os/uefi/net/_test/net.zig");
     if (sysinfo.target.os.tag == .uefi) _ = @import("_os/uefi/net/_test/udp4.zig");
     if (sysinfo.target.os.tag == .uefi) _ = @import("_os/uefi/net/_test/tcp4.zig");
+    if (sysinfo.target.os.tag == .uefi) _ = @import("_os/uefi/net/_test/tcp6.zig");
 }
