@@ -14,7 +14,7 @@ const all_nan = [_]f64{ nan, nan };
 
 test "moments omitting NaNs: those of the rest, in every summation mode" {
     const io = testing.io;
-    for ([_]stats.Summation{ .plain, .compensated, .fast }) |s| {
+    for ([_]stats.Summation{ .plain, .compensated, .fast, .reproducible }) |s| {
         const omit: stats.MomentOptions = .{ .summation = s, .nan = .omit };
         try testing.expectEqual(5, try stats.meanWith(io, f64, &with_nans, omit));
         try testing.expectEqual(4, try stats.varianceWith(io, f64, &with_nans, .population, omit));

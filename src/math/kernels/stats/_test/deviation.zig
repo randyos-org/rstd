@@ -57,7 +57,7 @@ fn bound(comptime T: type, s: Summation, n: usize, mag: f128) f128 {
     const k: f128 = @floatFromInt(len + 2);
     return mag * switch (s) {
         .plain => 2 * e + k * wide,
-        .compensated => 4 * e,
+        .compensated, .reproducible => 4 * e,
         .fast => if (comptime fast.serves(T)) @as(f128, @floatFromInt(len / 4 + 2 * fast.W + 10)) * e else 2 * e + k * wide,
     };
 }
@@ -68,7 +68,7 @@ fn parts(comptime T: type, r: stats.DeviationSums(T)) [3]f128 {
 }
 
 const all_types = .{ f32, f64, Complex32, Complex64 };
-const modes = [_]Summation{ .plain, .compensated, .fast };
+const modes = [_]Summation{ .plain, .compensated, .fast, .reproducible };
 
 test "deviationSums: within each mode's bound of an f128 sum" {
     const al = testing.allocator;

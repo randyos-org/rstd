@@ -201,7 +201,7 @@ test "variance: a large offset, every summation mode, within each mode's error" 
     const r = prng.random();
     for (x) |*v| v.* = 1e5 + (r.float(f32) * 2 - 1);
     const want = wideVariance(f32, x);
-    for ([_]stats.Summation{ .plain, .compensated, .fast }) |s| {
+    for ([_]stats.Summation{ .plain, .compensated, .fast, .reproducible }) |s| {
         const got = try stats.varianceWith(testing.io, f32, x, .population, .{ .summation = s });
         const tol: f128 = if (s == .fast) 1e-3 else 1e-6;
         try testing.expect(@abs(@as(f128, got) - want) <= tol * want);
@@ -229,7 +229,7 @@ test "mean and variance of complex elements: strided sums and deviationSums" {
         try testing.expect(@abs(@as(f128, m.re) - sr / n) <= tol * 4);
         try testing.expect(@abs(@as(f128, m.im) - si / n) <= tol * 4);
         const want = wideVariance(C, x);
-        for ([_]stats.Summation{ .plain, .compensated, .fast }) |s| {
+        for ([_]stats.Summation{ .plain, .compensated, .fast, .reproducible }) |s| {
             const got = try stats.varianceWith(testing.io, F, x, .population, .{ .summation = s });
             const t: f128 = if (s == .fast and F == f32) 1e-4 else tol;
             try testing.expect(@abs(@as(f128, got) - want) <= t * want);

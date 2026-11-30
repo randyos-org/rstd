@@ -15,6 +15,7 @@ const api = @import("../blas/blas1/api.zig");
 const core = @import("../blas/blas1/interface.zig");
 const fast = @import("../blas/blas1/fast.zig");
 const compensated = @import("../blas/blas1/compensated.zig");
+const binned = @import("../blas/blas1/binned.zig");
 
 const Io = std.Io;
 const Float = types.Float;
@@ -37,31 +38,37 @@ pub fn DeviationSums(comptime T: type) type {
 /// `Σ(x − m)` and `Σ|x − m|²` over `x`, summed as `s` says: `.plain` in
 /// `f64` for `f32` (`Float(T)` for wider types), `.compensated` with
 /// Neumaier's compensation there, `.fast` in `f32` lanes for `f32` and
-/// `Complex(f32)` (`fast.zig`'s), else as `.plain`; NaNs omitted as `nan`
-/// says, `.fast` then summing as `.plain`. Taken in memory order, whatever
+/// `Complex(f32)` (`fast.zig`'s), else as `.plain`, `.reproducible` binned
+/// (`blas1/binned.zig`); NaNs omitted as `nan` says, `.fast` then summing as
+/// `.plain`. Taken in memory order, whatever
 /// the stride's sign.
 pub fn deviationSums(io: Io, comptime T: type, s: Summation, nan: Nan, m: T, x: ConstStrided(T)) Io.Cancelable!DeviationSums(T) {
     const n = x.n;
     const inc: isize = if (n <= 1) 1 else @intCast(@abs(x.stride));
     const p: [*]const T = x.data.ptr;
     const r = if (nan == .omit) switch (s) {
-        .compensated => try reduce(io, T, n, PlainCtx(T, true, true){ .x = p, .inc = inc, .m = m }),
-        .plain, .fast => try reduce(io, T, n, PlainCtx(T, false, true){ .x = p, .inc = inc, .m = m }),
+        .compensated => try reduce(io, T, n, PlainCtx(T, .compensated, true){ .x = p, .inc = inc, .m = m }),
+        .reproducible => try reduce(io, T, n, PlainCtx(T, .binned, true){ .x = p, .inc = inc, .m = m }),
+        .plain, .fast => try reduce(io, T, n, PlainCtx(T, .plain, true){ .x = p, .inc = inc, .m = m }),
     } else switch (s) {
-        .plain => try reduce(io, T, n, PlainCtx(T, false, false){ .x = p, .inc = inc, .m = m }),
-        .compensated => try reduce(io, T, n, PlainCtx(T, true, false){ .x = p, .inc = inc, .m = m }),
+        .plain => try reduce(io, T, n, PlainCtx(T, .plain, false){ .x = p, .inc = inc, .m = m }),
+        .compensated => try reduce(io, T, n, PlainCtx(T, .compensated, false){ .x = p, .inc = inc, .m = m }),
+        .reproducible => try reduce(io, T, n, PlainCtx(T, .binned, false){ .x = p, .inc = inc, .m = m }),
         .fast => if (comptime fast.serves(T))
             try reduce(io, T, n, FastCtx(T){ .x = p, .inc = inc, .m = m })
         else
-            try reduce(io, T, n, PlainCtx(T, false, false){ .x = p, .inc = inc, .m = m }),
+            try reduce(io, T, n, PlainCtx(T, .plain, false){ .x = p, .inc = inc, .m = m }),
     };
     const sum: T = if (comptime isComplex(T)) .init(@floatCast(r.re), @floatCast(r.im)) else @floatCast(r.re);
     return .{ .sum = sum, .sum_sq = @floatCast(r.sq), .count = if (nan == .omit) r.count else n };
 }
 
-/// A chunk's sums: `Σd` (`re`, `im`) and `Σ|d|²` (`sq`), plain or
-/// compensated, in `Wide(T)`, and the elements taken where NaNs are omitted.
-fn Part(comptime T: type, comptime comp: bool) type {
+/// How a chunk's sums accumulate.
+const AccKind = enum { plain, compensated, binned };
+
+/// A chunk's sums: `Σd` (`re`, `im`) and `Σ|d|²` (`sq`), accumulated as
+/// `acc` says in `Wide(T)`, and the elements taken where NaNs are omitted.
+fn Part(comptime T: type, comptime acc: AccKind) type {
     const W = Wide(T);
     return struct {
         re: Acc = .{},
@@ -70,7 +77,11 @@ fn Part(comptime T: type, comptime comp: bool) type {
         count: usize = 0,
 
         const Self = @This();
-        const Acc = if (comp) compensated.Acc(W) else Plain;
+        const Acc = switch (acc) {
+            .plain => Plain,
+            .compensated => compensated.Acc(W),
+            .binned => binned.Binned(W),
+        };
 
         const Plain = struct {
             s: W = 0,
@@ -100,15 +111,15 @@ fn Result(comptime T: type) type {
     return struct { re: W, im: W, sq: W, count: usize };
 }
 
-/// `x` from element 0 at stride `inc`, and the shift `m`; `.plain` and
-/// `.compensated` element by element, skipping NaNs if `omit`.
-fn PlainCtx(comptime T: type, comptime comp: bool, comptime omit: bool) type {
+/// `x` from element 0 at stride `inc`, and the shift `m`; `.plain`,
+/// `.compensated` and binned element by element, skipping NaNs if `omit`.
+fn PlainCtx(comptime T: type, comptime acc: AccKind, comptime omit: bool) type {
     return struct {
         x: [*]const T,
         inc: isize,
         m: T,
 
-        pub const P = Part(T, comp);
+        pub const P = Part(T, acc);
 
         pub fn part(c: @This(), ch: threading.Chunk) P {
             const W = Wide(T);
@@ -178,7 +189,7 @@ fn FastCtx(comptime T: type) type {
 
         const complex = isComplex(T);
         const w = if (complex) 2 else 1;
-        pub const P = Part(T, false);
+        pub const P = Part(T, .plain);
 
         pub fn part(c: @This(), ch: threading.Chunk) P {
             const n = ch.end - ch.start;
