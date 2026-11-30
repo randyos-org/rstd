@@ -14,7 +14,6 @@ const Ip4Config2 = ip4_config2.Ip4Config2;
 
 test "UEFI network: the stack publishes IPv4 and IPv6, UDP and TCP service bindings" {
     const bs = uefi.system_table.boot_services orelse return error.SkipZigTest;
-    try rig.skipWithoutStack();
     try stack.connectAll(bs);
     inline for (.{ service_bindings.Ip4, service_bindings.Udp4, service_bindings.Tcp4, service_bindings.Ip6, service_bindings.Udp6, service_bindings.Tcp6 }) |P| {
         const hs = try rig.handles(bs, P);
@@ -25,7 +24,6 @@ test "UEFI network: the stack publishes IPv4 and IPv6, UDP and TCP service bindi
 
 test "UEFI network: DHCP gives the interface QEMU's user-network address" {
     const bs = uefi.system_table.boot_services orelse return error.SkipZigTest;
-    try rig.skipWithoutStack();
     var lease: stack.Lease = undefined;
     const h = try rig.userUp(bs, &lease);
     const cfg = (try bs.handleProtocol(Ip4Config2, h)) orelse return error.TestUnexpectedResult;
@@ -37,7 +35,6 @@ test "UEFI network: DHCP gives the interface QEMU's user-network address" {
 
 test "UEFI network: the peers take static addresses" {
     const bs = uefi.system_table.boot_services orelse return error.SkipZigTest;
-    try rig.skipWithoutStack();
     const hs = try rig.peersUp(bs);
     for (hs) |h| {
         const cfg = (try bs.handleProtocol(Ip4Config2, h)) orelse return error.TestUnexpectedResult;

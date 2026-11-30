@@ -4,7 +4,6 @@
 //! the user network would answer their TCP itself.
 
 const std = @import("std");
-const sysinfo = @import("builtin");
 const stack = @import("../stack.zig");
 
 const uefi = std.os.uefi;
@@ -22,11 +21,6 @@ pub const peer_leases = [2]stack.Lease{
     .{ .address = .{ .address = .{ 192, 168, 72, 1 } }, .mask = .{ .address = .{ 255, 255, 255, 0 } } },
     .{ .address = .{ .address = .{ 192, 168, 72, 2 } }, .mask = .{ .address = .{ 255, 255, 255, 0 } } },
 };
-
-/// The rigs' AAVMF drives the NIC but has no network stack (issue #1085).
-pub fn skipWithoutStack() !void {
-    if (sysinfo.target.cpu.arch == .aarch64) return error.SkipZigTest;
-}
 
 /// The handles with protocol `P`, freed by the caller; none is an error.
 pub fn handles(bs: *BootServices, comptime P: type) ![]uefi.Handle {

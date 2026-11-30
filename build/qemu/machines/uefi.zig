@@ -24,12 +24,14 @@ pub const list = [_]Machine{
         } },
     },
     .{
+        // a virtio RNG: AAVMF's network stack waits on `EFI_RNG_PROTOCOL`, which
+        // the A72 and the Macs' cores (no FEAT_RNG) do not give it (issue #1085)
         .name = "aarch64-uefi",
         .query = .{ .cpu_arch = .aarch64, .os_tag = .uefi },
         .qemu = "qemu-system-aarch64",
-        .args = &.{ "-M", "virt", "-cpu", "cortex-a72" },
-        .hvf = &.{ "-accel", "hvf", "-M", "virt", "-cpu", "host" },
-        .kvm = &.{ "-accel", "kvm", "-M", "virt,gic-version=host", "-cpu", "host" },
+        .args = &.{ "-M", "virt", "-cpu", "cortex-a72", "-device", "virtio-rng-pci" },
+        .hvf = &.{ "-accel", "hvf", "-M", "virt", "-cpu", "host", "-device", "virtio-rng-pci" },
+        .kvm = &.{ "-accel", "kvm", "-M", "virt,gic-version=host", "-cpu", "host", "-device", "virtio-rng-pci" },
         .memory = "1G",
         .boot = .{ .kernel = .{
             .linker_script = "",

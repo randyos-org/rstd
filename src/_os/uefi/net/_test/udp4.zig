@@ -17,7 +17,6 @@ const tftp_port = 69;
 
 test "UEFI network: Udp4 sends a TFTP read request and receives the answer" {
     const bs = uefi.system_table.boot_services orelse return error.SkipZigTest;
-    try rig.skipWithoutStack();
     var lease: stack.Lease = undefined;
     const interface = try rig.userUp(bs, &lease);
 

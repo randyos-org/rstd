@@ -7,6 +7,7 @@
 const std = @import("std");
 const ip4_config2 = @import("ip4_config2.zig");
 const ip6_config = @import("ip6_config.zig");
+const DxeServices = @import("dxe_services.zig").DxeServices;
 
 const uefi = std.os.uefi;
 const BootServices = uefi.tables.BootServices;
@@ -15,8 +16,20 @@ const Ip4Config2 = ip4_config2.Ip4Config2;
 const Ip6Config = ip6_config.Ip6Config;
 
 /// Connects every handle's drivers, recursively, as the UEFI shell's
-/// `connect -r` does; a handle no driver takes is no error.
+/// `connect -r` does; a handle no driver takes is no error. Then, as a boot
+/// manager's connect-all, runs the drivers the connect let dispatch (AAVMF's
+/// network stack, once a virtio RNG is up: issue #1085) and connects again,
+/// until none are left.
 pub fn connectAll(bs: *BootServices) BootServices.LocateHandleBufferError!void {
+    const dxe = DxeServices.find();
+    while (true) {
+        try connectOnce(bs);
+        const d = dxe orelse return;
+        if (!d.dispatch()) return;
+    }
+}
+
+fn connectOnce(bs: *BootServices) BootServices.LocateHandleBufferError!void {
     const hs = (try bs.locateHandleBuffer(.all_handles)) orelse return;
     defer bs.freePool(@ptrCast(hs.ptr)) catch {};
     for (hs) |h| bs.connectController(h, null, null, true) catch {};
