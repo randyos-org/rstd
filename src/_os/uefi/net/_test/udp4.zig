@@ -18,12 +18,10 @@ const tftp_port = 69;
 test "UEFI network: Udp4 sends a TFTP read request and receives the answer" {
     const bs = uefi.system_table.boot_services orelse return error.SkipZigTest;
     try rig.skipWithoutStack();
-    try stack.connectAll(bs);
-    _ = try stack.dhcp4(bs, 20_000);
+    var lease: stack.Lease = undefined;
+    const interface = try rig.userUp(bs, &lease);
 
-    const sbs = try rig.handles(bs, service_bindings.Udp4);
-    defer bs.freePool(@ptrCast(sbs.ptr)) catch {};
-    const sb = (try bs.handleProtocol(service_bindings.Udp4, sbs[0])) orelse return error.TestUnexpectedResult;
+    const sb = (try bs.handleProtocol(service_bindings.Udp4, interface)) orelse return error.TestUnexpectedResult;
     const child = try sb.createChild();
     defer sb.destroyChild(child) catch {};
     const udp = (try bs.handleProtocol(Udp4, child)) orelse return error.TestUnexpectedResult;
@@ -57,10 +55,10 @@ test "UEFI network: Udp4 sends a TFTP read request and receives the answer" {
     defer udp.cancel(null) catch {};
 
     try udp.transmit(&tx_token);
-    try rig.waitPolling(bs, tx_event, udp, 5000);
+    try rig.waitPolling(bs, "tx", tx_event, .{udp}, 5000);
     try testing.expectEqual(uefi.Status.success, tx_token.status);
 
-    try rig.waitPolling(bs, rx_event, udp, 5000);
+    try rig.waitPolling(bs, "rx", rx_event, .{udp}, 5000);
     try testing.expectEqual(uefi.Status.success, rx_token.status);
     const rx = rx_token.packet.rx_data orelse return error.TestUnexpectedResult;
     defer bs.signalEvent(rx.recycle_signal) catch {};

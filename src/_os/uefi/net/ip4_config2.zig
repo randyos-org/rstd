@@ -62,6 +62,21 @@ pub const Ip4Config2 = extern struct {
         }
     }
 
+    /// `EFI_IP4_CONFIG2_MANUAL_ADDRESS`.
+    pub const ManualAddress = extern struct {
+        address: Ipv4Address,
+        subnet_mask: Ipv4Address,
+    };
+
+    /// Sets a static policy's address. The firmware may first check that no
+    /// other host has it, applying it later (`EFI_NOT_READY`, no error).
+    pub fn setManualAddress(self: *const Ip4Config2, address: ManualAddress) SetDataError!void {
+        switch (self._set_data(self, .manual_address, @sizeOf(ManualAddress), @ptrCast(&address))) {
+            .success, .not_ready => {},
+            else => |s| return setError(s),
+        }
+    }
+
     pub fn getPolicy(self: *const Ip4Config2) GetDataError!Policy {
         var p: Policy = undefined;
         var size: usize = @sizeOf(Policy);

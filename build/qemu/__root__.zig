@@ -397,8 +397,8 @@ fn addKernelRun(b: *Build, m: Machine, k: Boot.Kernel, target: rstdbuild.Resolve
     if (semihosting) run.addArgs(&.{ "-semihosting-config", "enable=on,target=native,chardev=con" });
     if (k.firmware) |fw| {
         // the app at the removable-media boot path of a read-only FAT drive
-        // (vvfat), booted first; a virtio NIC on QEMU's user network, without
-        // an option ROM, for the firmware's own network stack (#818)
+        // (vvfat), booted first; virtio NICs, without option ROMs, for the
+        // firmware's own network stack (#818, `nics`)
         const esp = b.addWriteFiles();
         const boot = switch (target.result.cpu.arch) {
             .x86_64 => "BOOTX64.EFI",
@@ -406,11 +406,12 @@ fn addKernelRun(b: *Build, m: Machine, k: Boot.Kernel, target: rstdbuild.Resolve
             else => unreachable,
         };
         _ = esp.addCopyFile(test_exe.getEmittedBin(), b.fmt("EFI/BOOT/{s}", .{boot}));
+        run.addArgs(&nics);
         // read-only pflash, without a variable store: OVMF's code is no
         // multiple of 64 KiB, which `-bios` wants
         // `@qemu-data@`: QEMU's firmware directory, which `tools/nix/run.sh` fills
         // in on a test host and `tools/rig/qemu_watch.zig` here
-        run.addArgs(&.{ "-drive", b.fmt("if=pflash,unit=0,format=raw,readonly=on,file=@qemu-data@/{s}", .{fw}), "-netdev", "user,id=net0", "-device", "virtio-net-pci,netdev=net0,romfile=", "-drive" });
+        run.addArgs(&.{ "-drive", b.fmt("if=pflash,unit=0,format=raw,readonly=on,file=@qemu-data@/{s}", .{fw}), "-drive" });
         const drive = "if=none,id=esp,format=raw,readonly=on,file=fat:";
         run.addDirectoryArg2(esp.getDirectory(), .{ .prefix = if (testHostFor(m, host) != null) drive ++ "local:" else drive });
         run.addArgs(&.{ "-device", "virtio-blk-pci,drive=esp,bootindex=0" });
@@ -435,3 +436,15 @@ pub fn addUefiImports(b: *Build, mod: *Build.Module) !void {
     options.addOption([]const @typeInfo(std.log.Level).@"enum".tag_type, "logger_scope_name_levels", &.{});
     mod.addImport("build_options", try rstdbuild.optionsModule(options));
 }
+
+/// The UEFI rigs' network: a NIC on QEMU's user network and two peers on a
+/// hub of their own, as `src/_os/uefi/net/_test/rig.zig` expects; the user
+/// network would answer the peers' TCP itself.
+const nics = [_][]const u8{
+    "-netdev", "user,id=net0",
+    "-device", "virtio-net-pci,netdev=net0,mac=52:54:00:12:34:56,romfile=",
+    "-netdev", "hubport,id=peer1,hubid=0",
+    "-netdev", "hubport,id=peer2,hubid=0",
+    "-device", "virtio-net-pci,netdev=peer1,mac=52:54:00:72:00:01,romfile=",
+    "-device", "virtio-net-pci,netdev=peer2,mac=52:54:00:72:00:02,romfile=",
+};

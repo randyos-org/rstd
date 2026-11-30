@@ -1,6 +1,8 @@
 //! The firmware's network stack, brought up: OVMF's and AAVMF's boot
 //! manager connects only the boot devices, so a NIC's driver and the IP,
-//! UDP and TCP drivers above it bind only when asked (#818).
+//! UDP and TCP drivers above it bind only when asked (#818). An interface
+//! is its NIC's handle, which has its config protocols and service
+//! bindings.
 
 const std = @import("std");
 const ip4_config2 = @import("ip4_config2.zig");
@@ -21,22 +23,53 @@ pub fn connectAll(bs: *BootServices) BootServices.LocateHandleBufferError!void {
 /// An IPv4 interface's address and subnet mask.
 pub const Lease = struct { address: Ipv4Address, mask: Ipv4Address };
 
-pub const Dhcp4Error = BootServices.LocateHandleBufferError || BootServices.HandleProtocolError || Ip4Config2.SetDataError || Ip4Config2.GetDataError || uefi.UnexpectedError || error{ NoInterface, NoAddress };
+pub const Error = BootServices.LocateHandleBufferError || BootServices.HandleProtocolError || Ip4Config2.SetDataError || Ip4Config2.GetDataError || uefi.UnexpectedError || error{ NoInterface, NoAddress };
 
-/// Puts the first IPv4 interface on DHCP and waits up to `timeout_ms` for
-/// its address (`NoAddress` if none comes).
-pub fn dhcp4(bs: *BootServices, timeout_ms: u32) Dhcp4Error!Lease {
+const InfoBuf = [1024]u8;
+
+/// The IPv4 interface whose NIC has hardware address `mac`.
+pub fn interfaceByMac(bs: *BootServices, mac: [6]u8) Error!uefi.Handle {
     const hs = (try bs.locateHandleBuffer(.{ .by_protocol = &Ip4Config2.guid })) orelse return error.NoInterface;
     defer bs.freePool(@ptrCast(hs.ptr)) catch {};
-    const cfg = (try bs.handleProtocol(Ip4Config2, hs[0])) orelse return error.NoInterface;
+    var buf: InfoBuf align(@alignOf(Ip4Config2.InterfaceInfo)) = undefined;
+    for (hs) |h| {
+        const i = try (try config(bs, h)).interfaceInfo(&buf);
+        if (i.hw_address_size == mac.len and std.mem.eql(u8, i.hw_address.address[0..mac.len], &mac)) return h;
+    }
+    return error.NoInterface;
+}
+
+/// Puts the interface on DHCP and waits up to `timeout_ms` for its
+/// address (`NoAddress` if none comes).
+pub fn dhcp4(bs: *BootServices, interface: uefi.Handle, timeout_ms: u32) Error!Lease {
+    const cfg = try config(bs, interface);
     try cfg.setPolicy(.dhcp);
-    var buf: [1024]u8 align(@alignOf(Ip4Config2.InterfaceInfo)) = undefined;
+    return waitAddress(bs, cfg, null, timeout_ms);
+}
+
+/// Gives the interface `lease` as a static address and waits up to
+/// `timeout_ms` until it is in force.
+pub fn static4(bs: *BootServices, interface: uefi.Handle, lease: Lease, timeout_ms: u32) Error!void {
+    const cfg = try config(bs, interface);
+    try cfg.setPolicy(.static);
+    try cfg.setManualAddress(.{ .address = lease.address, .subnet_mask = lease.mask });
+    _ = try waitAddress(bs, cfg, lease.address, timeout_ms);
+}
+
+/// Polls the interface until it has an address, `want` if given.
+fn waitAddress(bs: *BootServices, cfg: *Ip4Config2, want: ?Ipv4Address, timeout_ms: u32) Error!Lease {
+    var buf: InfoBuf align(@alignOf(Ip4Config2.InterfaceInfo)) = undefined;
     var waited: u32 = 0;
-    while (waited <= timeout_ms) : (waited += 100) {
+    while (waited <= timeout_ms) : (waited += 10) {
         const i = try cfg.interfaceInfo(&buf);
-        if (!std.mem.allEqual(u8, &i.station_address.address, 0))
-            return .{ .address = i.station_address, .mask = i.subnet_mask };
-        try bs.stall(100_000);
+        const a = i.station_address.address;
+        const ok = if (want) |w| std.mem.eql(u8, &a, &w.address) else !std.mem.allEqual(u8, &a, 0);
+        if (ok) return .{ .address = i.station_address, .mask = i.subnet_mask };
+        try bs.stall(10_000);
     }
     return error.NoAddress;
+}
+
+fn config(bs: *BootServices, h: uefi.Handle) Error!*Ip4Config2 {
+    return (try bs.handleProtocol(Ip4Config2, h)) orelse error.NoInterface;
 }
