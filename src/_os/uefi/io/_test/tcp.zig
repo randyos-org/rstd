@@ -59,7 +59,6 @@ fn expectHost(want: net.IpAddress, got: net.IpAddress) !void {
 
 test "UEFI Io: TCP over IPv4 between the rig's peers" {
     const bs = uefi.system_table.boot_services orelse return error.SkipZigTest;
-    try rig.skipWithoutStack();
     _ = try rig.peersUp(bs);
     const a = rig.peer_leases[0].address.address;
     const b = rig.peer_leases[1].address.address;
@@ -69,7 +68,6 @@ test "UEFI Io: TCP over IPv4 between the rig's peers" {
 
 test "UEFI Io: TCP over IPv6 link-local addresses between the rig's peers" {
     const bs = uefi.system_table.boot_services orelse return error.SkipZigTest;
-    try rig.skipWithoutStack();
     const peers = try rig.peersUp(bs);
     const a = try stack.linkLocal6(bs, peers[0], 10_000);
     const b = try stack.linkLocal6(bs, peers[1], 10_000);
@@ -81,7 +79,6 @@ test "UEFI Io: TCP over IPv6 link-local addresses between the rig's peers" {
 
 test "UEFI Io: TCP to a port nothing listens on is refused" {
     const bs = uefi.system_table.boot_services orelse return error.SkipZigTest;
-    try rig.skipWithoutStack();
     _ = try rig.peersUp(bs);
     const io = uefi_io.io_inst;
     const closed: net.IpAddress = .{ .ip4 = .{ .bytes = rig.peer_leases[1].address.address, .port = 7012 } };

@@ -16,7 +16,6 @@ const port = 7008;
 
 test "UEFI network: Tcp6 connects NIC to NIC and carries data both ways" {
     const bs = uefi.system_table.boot_services orelse return error.SkipZigTest;
-    try rig.skipWithoutStack();
     const peers = try rig.peersUp(bs);
     var addresses: [2]uefi.Ipv6Address = undefined;
     for (&addresses, peers) |*a, p| {

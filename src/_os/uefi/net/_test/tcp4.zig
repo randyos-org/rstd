@@ -14,7 +14,6 @@ const port = 7007;
 
 test "UEFI network: Tcp4 connects NIC to NIC and carries data both ways" {
     const bs = uefi.system_table.boot_services orelse return error.SkipZigTest;
-    try rig.skipWithoutStack();
     const peers = try rig.peersUp(bs);
     const leases = rig.peer_leases;
     try tcp_flow.run(Tcp4, service_bindings.Tcp4, bs, peers[0], peers[1], .{

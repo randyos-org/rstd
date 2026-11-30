@@ -52,7 +52,6 @@ test "UEFI Io: netLookup takes a numeric address as it is" {
 
 test "UEFI Io: netLookup resolves a name over DNS4" {
     const bs = uefi.system_table.boot_services orelse return error.SkipZigTest;
-    try rig.skipWithoutStack();
     const peers = try rig.peersUp(bs);
     const server = rig.peer_leases[1].address;
     const cfg = (try bs.handleProtocol(ip4_config2.Ip4Config2, peers[0])) orelse return error.TestUnexpectedResult;
@@ -71,7 +70,6 @@ test "UEFI Io: netLookup resolves a name over DNS4" {
 
 test "UEFI Io: netLookup resolves a name over DNS6" {
     const bs = uefi.system_table.boot_services orelse return error.SkipZigTest;
-    try rig.skipWithoutStack();
     const peers = try rig.peersUp(bs);
     const server = try stack.linkLocal6(bs, peers[1], 10_000);
     const cfg = (try bs.handleProtocol(ip6_config.Ip6Config, peers[0])) orelse return error.TestUnexpectedResult;
