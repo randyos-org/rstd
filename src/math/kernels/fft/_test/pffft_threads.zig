@@ -1,10 +1,12 @@
-//! Tests: pffft's complex transforms through `io` (`transformThrough`,
-//! N164) give the serial transform's bits at any chunk and worker count.
+//! Tests: pffft's complex and real transforms through `io`
+//! (`transformThrough`, N164, N174) give the serial transform's bits at
+//! any chunk and worker count.
 
 const std = @import("std");
 const fft = @import("../__root__.zig");
 const pffft = @import("../pffft/__root__.zig");
 const plan_file = @import("../plan.zig");
+const real_plan_file = @import("../real_plan.zig");
 
 const testing = std.testing;
 const Complex = std.math.Complex;
@@ -24,7 +26,7 @@ fn expectSameBits(comptime T: type, a: []const T, b: []const T) !void {
 /// each chunk and worker count.
 fn check(comptime T: type, s: *const pffft.SetupOf(T), n: usize) !void {
     const al = testing.allocator;
-    const len = 2 * n;
+    const len = if (s.kind == .real) n else 2 * n;
     const buf = try al.alloc(T, 5 * len);
     defer al.free(buf);
     const x = buf[0..len];
@@ -59,6 +61,50 @@ test "pffft through io: the serial bits at any chunk and worker count, f32 and f
         var s = try pffft.SetupOf(f64).init(al, n, .complex);
         defer s.deinit(al);
         try check(f64, &s, n);
+    }
+}
+
+test "pffft through io, real: the serial bits at any chunk and worker count, f32 and f64, 4 and 8 lanes" {
+    const al = testing.allocator;
+    // radix 2, 3, 4 and 5 passes (odd and even `ido`), rows and columns split
+    const sizes = [_]usize{ 64, 96, 160, 960, 4800, 16384 };
+    for (sizes) |n| for ([_]usize{ 4, 8 }) |lanes| {
+        if (lanes == 8 and n % 128 != 0) continue;
+        var s = try pffft.Setup.initLanes(al, n, .real, lanes);
+        defer s.deinit(al);
+        try check(f32, &s, n);
+    };
+    for (sizes) |n| {
+        var s = try pffft.SetupOf(f64).init(al, n, .real);
+        defer s.deinit(al);
+        try check(f64, &s, n);
+    }
+}
+
+test "RealPlan from insideMin: a batch of one has the serial transform's bits" {
+    const al = testing.allocator;
+    _ = fft.useAccelerate(false);
+    defer _ = fft.useAccelerate(true);
+    inline for (.{ f32, f64 }) |T| {
+        const n = real_plan_file.insideMin(T);
+        var p = try fft.RealPlan(T).init(al, n);
+        defer p.deinit(al);
+        try testing.expect(p.kind == .simd);
+        const scratch = try al.alloc(T, p.scratchLen());
+        defer al.free(scratch);
+        const x = try al.alloc(T, 2 * n);
+        defer al.free(x);
+        signal(T, x[0..n], 5);
+        @memcpy(x[n..], x[0..n]);
+        const spec = try al.alloc(Complex(T), 2 * (n / 2 + 1));
+        defer al.free(spec);
+        const got = spec[0 .. n / 2 + 1];
+        const want = spec[n / 2 + 1 ..];
+        try p.forward(testing.io, got, x[0..n], scratch, .{}, .ortho);
+        p.run(x[n..], scratch[n..], plan_file.factor(T, n, true, .ortho), true);
+        // the serial run's halfcomplex order, as the batch stores it
+        for (want, 0..) |*w, j| w.* = real_plan_file.halfValue(T, x[n..], j);
+        try expectSameBits(T, std.mem.bytesAsSlice(T, std.mem.sliceAsBytes(want)), std.mem.bytesAsSlice(T, std.mem.sliceAsBytes(got)));
     }
 }
 

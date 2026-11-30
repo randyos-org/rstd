@@ -6,8 +6,9 @@
 //! `n` a multiple of 32, complex a multiple of 16, `n / 32` or `n / 16`
 //! of the form `2^a 3^b 5^c`, `n` at most `2^26`. Transforms are unscaled.
 //! With AVX, sizes 8 lanes take (`validFor`) run 8 wide (`finalize8.zig`,
-//! N35), so the unordered order depends on the size and the core. A complex
-//! transform's steps also run through `io` (`transformThrough`, `runner.zig`).
+//! N35), so the unordered order depends on the size and the core. A
+//! transform's steps also run through `io` (`transformThrough`, `runner.zig`;
+//! complex N164, real N174).
 
 const std = @import("std");
 const sysinfo = @import("builtin");
@@ -162,10 +163,9 @@ pub fn SetupOf(comptime T: type) type {
             self.transformWith(serial, finput, foutput, scratch, forward, ordered) catch |err| switch (err) {};
         }
 
-        /// `transform` of a complex setup through `io`: each step in `parts`
-        /// chunks on up to `workers` workers, the same bits as `transform`.
+        /// `transform` through `io`: each step in `parts` chunks on up to
+        /// `workers` workers, the same bits as `transform` (N164, N174).
         pub fn transformThrough(self: *const Self, io: Io, parts: usize, workers: u32, finput: [*]const T, foutput: [*]T, scratch: [*]T, forward: bool, ordered: bool) Io.Cancelable!void {
-            std.debug.assert(self.kind == .complex);
             const threaded: runners.Threaded = .{ .io = io, .parts = parts, .workers = workers };
             return self.transformWith(threaded, finput, foutput, scratch, forward, ordered);
         }
@@ -185,7 +185,7 @@ pub fn SetupOf(comptime T: type) type {
             const F = if (lanes == 8) finalize8 else finalize.For(T);
             const ConstPtr = S.ConstPtr;
             const Ptr = S.Ptr;
-            const Steps = ComplexSteps(T, lanes);
+            const Steps = TransformSteps(T, lanes);
             const ncvec = self.ncvec;
             const nf_odd = self.ifac[1] & 1 == 1;
             var vinput: ConstPtr = @ptrCast(finput);
@@ -199,8 +199,8 @@ pub fn SetupOf(comptime T: type) type {
             if (forward) {
                 ib = ~ib;
                 if (self.kind == .real) {
-                    ib = @intFromBool(RF.rfftf1(ncvec * 2, vinput, buff[ib], buff[~ib], self.twiddle(), ifac) != buff[0]);
-                    F.realFinalize(ncvec, buff[ib], buff[~ib], e_);
+                    ib = @intFromBool(try RF.rfftf1(ncvec * 2, vinput, buff[ib], buff[~ib], self.twiddle(), ifac, runner) != buff[0]);
+                    try runner.run(blocks, Steps.Step{ .in = buff[ib], .out = buff[~ib], .e = e_, .ncvec = ncvec }, Steps.realFinalizeBlocks);
                 } else {
                     try runner.run(ncvec, Steps.Step{ .in = vinput, .out = buff[ib] }, Steps.uninterleave);
                     ib = @intFromBool(try C.cfftf1(ncvec, buff[ib], buff[~ib], buff[ib], self.twiddle(), ifac, -1, runner) != buff[0]);
@@ -208,21 +208,21 @@ pub fn SetupOf(comptime T: type) type {
                 }
                 if (ordered) {
                     if (self.kind == .real) {
-                        F.zreorder(self.n, ncvec, true, @ptrCast(buff[~ib]), @ptrCast(buff[ib]), true);
+                        try runner.run(F.realSteps(self.n, true), Steps.Step{ .in = buff[~ib], .out = buff[ib], .n = self.n, .forward = true }, Steps.realReorder);
                     } else try runner.run(ncvec, Steps.Step{ .in = buff[~ib], .out = buff[ib], .ncvec = ncvec, .forward = true }, Steps.reorder);
                 } else ib = ~ib;
             } else {
                 if (vinput == buff[ib]) ib = ~ib; // finput == foutput
                 if (ordered) {
                     if (self.kind == .real) {
-                        F.zreorder(self.n, ncvec, true, @ptrCast(vinput), @ptrCast(buff[ib]), false);
+                        try runner.run(F.realSteps(self.n, false), Steps.Step{ .in = vinput, .out = buff[ib], .n = self.n, .forward = false }, Steps.realReorder);
                     } else try runner.run(ncvec, Steps.Step{ .in = vinput, .out = buff[ib], .ncvec = ncvec, .forward = false }, Steps.reorder);
                     vinput = buff[ib];
                     ib = ~ib;
                 }
                 if (self.kind == .real) {
-                    F.realPreprocess(ncvec, vinput, buff[ib], e_);
-                    ib = @intFromBool(RB.rfftb1(ncvec * 2, buff[ib], buff[0], buff[1], self.twiddle(), ifac) != buff[0]);
+                    try runner.run(blocks, Steps.Step{ .in = vinput, .out = buff[ib], .e = e_, .ncvec = ncvec }, Steps.realPreprocessBlocks);
+                    ib = @intFromBool(try RB.rfftb1(ncvec * 2, buff[ib], buff[0], buff[1], self.twiddle(), ifac, runner) != buff[0]);
                 } else {
                     try runner.run(blocks, Steps.Step{ .in = vinput, .out = buff[ib], .e = e_ }, Steps.preprocessBlocks);
                     ib = @intFromBool(try C.cfftf1(ncvec, buff[ib], buff[0], buff[1], self.twiddle(), ifac, 1, runner) != buff[0]);
@@ -292,9 +292,9 @@ pub fn SetupOf(comptime T: type) type {
 /// The `f32` setup.
 pub const Setup = SetupOf(f32);
 
-/// A complex transform's steps around the passes, each over a range of
-/// its vectors or blocks, for `transformFor`'s runner.
-fn ComplexSteps(comptime T: type, comptime lanes: usize) type {
+/// A transform's steps around the passes, each over a range of its
+/// vectors, blocks or reorder steps, for `transformFor`'s runner.
+fn TransformSteps(comptime T: type, comptime lanes: usize) type {
     return struct {
         const S = simd.For(T, lanes);
         const F = if (lanes == 8) finalize8 else finalize.For(T);
@@ -304,6 +304,7 @@ fn ComplexSteps(comptime T: type, comptime lanes: usize) type {
             out: S.Ptr,
             e: S.ConstPtr = undefined,
             ncvec: usize = 0,
+            n: usize = 0,
             forward: bool = false,
         };
 
@@ -330,6 +331,18 @@ fn ComplexSteps(comptime T: type, comptime lanes: usize) type {
 
         fn preprocessBlocks(s: Step, k0: usize, k1: usize) void {
             F.cplxPreprocess(k0, k1, s.in, s.out, s.e);
+        }
+
+        fn realFinalizeBlocks(s: Step, k0: usize, k1: usize) void {
+            F.realFinalize(k0, k1, s.ncvec, s.in, s.out, s.e);
+        }
+
+        fn realPreprocessBlocks(s: Step, k0: usize, k1: usize) void {
+            F.realPreprocess(k0, k1, s.ncvec, s.in, s.out, s.e);
+        }
+
+        fn realReorder(s: Step, k0: usize, k1: usize) void {
+            F.zreorderReal(s.n, k0, k1, @ptrCast(s.in), @ptrCast(s.out), s.forward);
         }
 
         fn reorder(s: Step, k0: usize, k1: usize) void {
