@@ -6,11 +6,13 @@
 
 const std = @import("std");
 const ip4_config2 = @import("ip4_config2.zig");
+const ip6_config = @import("ip6_config.zig");
 
 const uefi = std.os.uefi;
 const BootServices = uefi.tables.BootServices;
 const Ipv4Address = uefi.Ipv4Address;
 const Ip4Config2 = ip4_config2.Ip4Config2;
+const Ip6Config = ip6_config.Ip6Config;
 
 /// Connects every handle's drivers, recursively, as the UEFI shell's
 /// `connect -r` does; a handle no driver takes is no error.
@@ -23,7 +25,7 @@ pub fn connectAll(bs: *BootServices) BootServices.LocateHandleBufferError!void {
 /// An IPv4 interface's address and subnet mask.
 pub const Lease = struct { address: Ipv4Address, mask: Ipv4Address };
 
-pub const Error = BootServices.LocateHandleBufferError || BootServices.HandleProtocolError || Ip4Config2.SetDataError || Ip4Config2.GetDataError || uefi.UnexpectedError || error{ NoInterface, NoAddress };
+pub const Error = BootServices.LocateHandleBufferError || BootServices.HandleProtocolError || Ip4Config2.SetDataError || Ip4Config2.GetDataError || Ip6Config.GetDataError || uefi.UnexpectedError || error{ NoInterface, NoAddress };
 
 const InfoBuf = [1024]u8;
 
@@ -54,6 +56,21 @@ pub fn static4(bs: *BootServices, interface: uefi.Handle, lease: Lease, timeout_
     try cfg.setPolicy(.static);
     try cfg.setManualAddress(.{ .address = lease.address, .subnet_mask = lease.mask });
     _ = try waitAddress(bs, cfg, lease.address, timeout_ms);
+}
+
+/// Waits up to `timeout_ms` for the interface's IPv6 link-local address,
+/// which it takes by itself once no other host has it.
+pub fn linkLocal6(bs: *BootServices, interface: uefi.Handle, timeout_ms: u32) Error!uefi.Ipv6Address {
+    const cfg = (try bs.handleProtocol(Ip6Config, interface)) orelse return error.NoInterface;
+    var buf: InfoBuf align(@alignOf(Ip6Config.InterfaceInfo)) = undefined;
+    var waited: u32 = 0;
+    while (waited <= timeout_ms) : (waited += 10) {
+        for ((try cfg.interfaceInfo(&buf)).addresses()) |a| {
+            if (a.address[0] == 0xfe and a.address[1] & 0xc0 == 0x80) return .{ .address = a.address };
+        }
+        try bs.stall(10_000);
+    }
+    return error.NoAddress;
 }
 
 /// Polls the interface until it has an address, `want` if given.
