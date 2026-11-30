@@ -218,6 +218,20 @@ pub fn kernel(comptime k: Kernel, comptime U: comptime_int) util.SlotFn(k.slot) 
     return &@field(if (k.complex) Complex(k.F, U) else Real(k.F, U), @tagName(k.f));
 }
 
+/// The vectors a step of `k`'s kernel on `core`: four, but one for the
+/// complex extremes on Zen 3, where the one-vector loop led at every length
+/// (#849). Extremes are exact, so the unroll changes no result.
+pub fn unroll(comptime k: Kernel, comptime core: anytype) comptime_int {
+    const extreme = switch (k.f) {
+        .amax, .iamax, .amin, .iamin => true,
+        else => false,
+    };
+    if (k.complex and extreme and @hasField(@TypeOf(core), "zen")) {
+        if (core == .zen) return 1;
+    }
+    return 4;
+}
+
 /// The symbol of `slot`'s kernel here for `core`, apart from a converted one's.
 pub fn symbol(comptime slot: Slot, comptime core: anytype) []const u8 {
     return util.kernelSymbol(slot, core) ++ "_vec";

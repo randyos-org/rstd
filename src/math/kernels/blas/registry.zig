@@ -482,7 +482,7 @@ pub fn Vector(comptime Core: type, comptime rule: Rule(Core), comptime converted
 
         pub fn exportCore(comptime core: Core) void {
             inline for (vector.kernels) |k| {
-                if (comptime uses(core, k.slot)) exportNamed(vector.kernel(k, 4), vector.symbol(k.slot, core));
+                if (comptime uses(core, k.slot)) exportNamed(vector.kernel(k, vector.unroll(k, core)), vector.symbol(k.slot, core));
             }
         }
 
