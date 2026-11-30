@@ -10,6 +10,8 @@ const blas_calls = @import("blas_calls.zig");
 const hh = @import("householder.zig");
 const threading = @import("../blas/threading.zig");
 const fused_column = @import("bidiag_fused.zig");
+const blocked = @import("bidiag_blocked.zig");
+const types = @import("../blas/types.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -17,9 +19,40 @@ const Mat = ops.Mat;
 const Float = ops.Float;
 const Error = ops.Error;
 
+/// The least `min(m, n)` that `bidiagonalize` reduces by panels
+/// (`bidiag_blocked.zig`) before faer's fused pass takes the rest, by type:
+/// on the Intel Mac (`haswell`, one thread, square, issue #1065) the panels
+/// ran 0.5 to 0.94 of the fused pass to n = 1024 for every type, and from
+/// there `f64` 1.07 at 1536 to 1.18 at 3072, `f32` and complex `f32` 1.04
+/// to 1.12 from 2048; complex `f64` stayed within noise (1.00 to 1.04), so
+/// it keeps the fused pass.
+pub fn blockedMin(comptime T: type) usize {
+    return switch (T) {
+        f64 => 1536,
+        f32, types.Complex32 => 2048,
+        else => std.math.maxInt(usize),
+    };
+}
+
 /// `bidiag_in_place`: `hl` is `bl x min(m, n)`, `hr` `br x (min(m, n) - 1)`
-/// (`bl`, `br > 0`).
+/// (`bl`, `br > 0`). From `blockedMin` on, the panels of `zgebrd.f` first.
 pub fn bidiagonalize(al: Allocator, io: Io, comptime T: type, a: Mat(T), hl: Mat(T), hr: Mat(T)) Error!void {
+    const size = @min(a.rows, a.cols);
+    const done = if (size >= blockedMin(T)) try blocked.panels(al, io, T, a, hl, hr, blocked.panel, blocked.crossover) else 0;
+    try bidiagonalizeWith(al, io, T, a, hl, hr, done);
+}
+
+/// `bidiagonalize` with its first `done` reflections already made (the
+/// panels, `blocked.panels`); for the tests of both paths.
+pub fn bidiagonalizeWith(al: Allocator, io: Io, comptime T: type, a: Mat(T), hl: Mat(T), hr: Mat(T), done: usize) Error!void {
+    const size = @min(a.rows, a.cols);
+    if (done < size) try fusedPass(al, io, T, a.sub(done, done, a.rows - done, a.cols - done), hl.sub(0, done, hl.rows, size - done), hr.sub(0, done, hr.rows, hr.cols - @min(done, hr.cols)));
+    try blockFactors(al, io, T, a, hl, hr);
+}
+
+/// Faer's fused pass: every reflection of `a`, their `tau`s in `hl` and `hr`'s
+/// first rows.
+fn fusedPass(al: Allocator, io: Io, comptime T: type, a: Mat(T), hl: Mat(T), hr: Mat(T)) Error!void {
     const m = a.rows;
     const n = a.cols;
     const size = @min(m, n);
@@ -89,7 +122,13 @@ pub fn bidiagonalize(al: Allocator, io: Io, comptime T: type, a: Mat(T), hl: Mat
             for (0..r) |i| z2[i] = ops.mulReal(T, ops.sub(T, a22a[i], ops.mul(T, a21[i], b)), tr_inv);
         }
     }
-    // the block factors: U's from its columns, V's from its rows, copied
+}
+
+/// The block factors: U's from its columns, V's from its rows, copied.
+fn blockFactors(al: Allocator, io: Io, comptime T: type, a: Mat(T), hl: Mat(T), hr: Mat(T)) Error!void {
+    const m = a.rows;
+    const n = a.cols;
+    const size = @min(m, n);
     var j: usize = 0;
     while (j < size) : (j += hl.rows) {
         const b = @min(hl.rows, size - j);
@@ -140,15 +179,15 @@ fn fused(io: Io, comptime T: type, a22: Mat(T), u: [*]const T, up: [*]const T, z
 
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
-const types = @import("../blas/types.zig");
 
-test "faer bidiag: Uᴴ A V = B, real and complex, square and tall" {
+test "faer bidiag: Uᴴ A V = B, real and complex, square and tall, fused and by panels" {
     // faer's `test_bidiag_real`, `test_bidiag_cplx`: (8, 4) and (8, 8),
-    // `bl = 4`, `br = 3`; and larger, past the block sizes
+    // `bl = 4`, `br = 3`; and larger, past the block sizes; then by panels
+    // of 3 to 5 columns (`bidiag_blocked.zig`), the fused pass after
     const al = testing.allocator;
     inline for (.{ f64, types.Complex64, f32, types.Complex32 }) |T| {
         const F = Float(T);
-        for ([_][2]usize{ .{ 8, 4 }, .{ 8, 8 }, .{ 37, 21 }, .{ 30, 30 } }) |mn| {
+        for ([_][2]usize{ .{ 8, 4 }, .{ 8, 8 }, .{ 37, 21 }, .{ 30, 30 }, .{ 61, 47 } }) |mn| for ([_]usize{ 0, 3, 5 }) |nb| {
             const m = mn[0];
             const n = mn[1];
             const size = @min(m, n);
@@ -162,7 +201,9 @@ test "faer bidiag: Uᴴ A V = B, real and complex, square and tall" {
             defer ops.free(T, al, hl);
             const hr = try ops.alloc(T, al, 3, @max(size, 1) - 1);
             defer ops.free(T, al, hr);
-            try bidiagonalize(al, check.io, T, uv, hl, hr);
+            if (nb == 0) {
+                try bidiagonalize(al, check.io, T, uv, hl, hr);
+            } else try bidiagonalizeWith(al, check.io, T, uv, hl, hr, try blocked.panels(al, check.io, T, uv, hl, hr, nb, 2 * nb));
             // A := Uᴴ A, then A(:, 1:size) := A(:, 1:size) V
             const x = try ops.alloc(T, al, m, n);
             defer ops.free(T, al, x);
@@ -192,10 +233,10 @@ test "faer bidiag: Uᴴ A V = B, real and complex, square and tall" {
                 const want = if (i == j or i + 1 == j) uv.get(i, j) else ops.zero(T);
                 const err = ops.abs(T, ops.sub(T, x.get(i, j), want));
                 if (!(err <= tol)) {
-                    check.say("bidiag {s} {d}x{d}: ({d},{d}) off by {e}\n", .{ @typeName(T), m, n, i, j, err });
+                    check.say("bidiag {s} {d}x{d} panels of {d}: ({d},{d}) off by {e}\n", .{ @typeName(T), m, n, nb, i, j, err });
                     return error.TestUnexpectedResult;
                 }
             };
-        }
+        };
     }
 }
