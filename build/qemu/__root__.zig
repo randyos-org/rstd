@@ -397,7 +397,8 @@ fn addKernelRun(b: *Build, m: Machine, k: Boot.Kernel, target: rstdbuild.Resolve
     if (semihosting) run.addArgs(&.{ "-semihosting-config", "enable=on,target=native,chardev=con" });
     if (k.firmware) |fw| {
         // the app at the removable-media boot path of a read-only FAT drive
-        // (vvfat), booted first; no NIC, whose network boot would come first
+        // (vvfat), booted first; a virtio NIC on QEMU's user network, without
+        // an option ROM, for the firmware's own network stack (#818)
         const esp = b.addWriteFiles();
         const boot = switch (target.result.cpu.arch) {
             .x86_64 => "BOOTX64.EFI",
@@ -409,7 +410,7 @@ fn addKernelRun(b: *Build, m: Machine, k: Boot.Kernel, target: rstdbuild.Resolve
         // multiple of 64 KiB, which `-bios` wants
         // `@qemu-data@`: QEMU's firmware directory, which `tools/nix/run.sh` fills
         // in on a test host and `tools/rig/qemu_watch.zig` here
-        run.addArgs(&.{ "-drive", b.fmt("if=pflash,unit=0,format=raw,readonly=on,file=@qemu-data@/{s}", .{fw}), "-nic", "none", "-drive" });
+        run.addArgs(&.{ "-drive", b.fmt("if=pflash,unit=0,format=raw,readonly=on,file=@qemu-data@/{s}", .{fw}), "-netdev", "user,id=net0", "-device", "virtio-net-pci,netdev=net0,romfile=", "-drive" });
         const drive = "if=none,id=esp,format=raw,readonly=on,file=fat:";
         run.addDirectoryArg2(esp.getDirectory(), .{ .prefix = if (testHostFor(m, host) != null) drive ++ "local:" else drive });
         run.addArgs(&.{ "-device", "virtio-blk-pci,drive=esp,bootindex=0" });
