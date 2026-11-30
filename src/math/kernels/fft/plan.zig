@@ -16,6 +16,7 @@
 //! (`pffft/runner.zig`, #918; `cfftp.execThrough`, #1057).
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const fft = @import("__root__.zig");
 const cmplx = @import("cmplx.zig");
 const util = @import("util.zig");
@@ -51,9 +52,13 @@ pub fn insideMin(comptime T: type) usize {
 /// threads inside, when it has fewer transforms than cores (N175, #1057):
 /// on the Intel Mac (one transform, 6 workers against one thread) `f32` ran
 /// at 0.96 of one thread at 1155 and 1.26 at 1792, `f64` at 0.80 at 896 and
-/// 1.11 at 1155; from 2^15 4.2 to 5.3.
+/// 1.11 at 1155; from 2^15 4.2 to 5.3. On aarch64, timed on the M6 (6
+/// workers, `fastCpuCount`; N182, #1111), `f32` agrees (0.84 to 0.95 at 1280,
+/// 1.05 to 1.14 at 1792), but `f64` ran at 0.77 to 0.88 at 1155 and 1280 and
+/// 0.94 to 1.01 at 1792, 1.13 to 1.15 at 2310: 2^11 there.
 pub fn packInsideMin(comptime T: type) usize {
-    return if (T == f32) 1 << 11 else 1 << 10;
+    if (T == f32 or sysinfo.cpu.arch.isAarch64()) return 1 << 11;
+    return 1 << 10;
 }
 
 pub fn Plan(comptime T: type) type {
