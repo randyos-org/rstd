@@ -1,5 +1,6 @@
 //! The network stack's service bindings that std lacks (UEFI 2.10,
-//! chapters 28 and 30): IPv4, TCP over IPv4 and IPv6, UDP over IPv4.
+//! chapters 28 to 30): IPv4, TCP over IPv4 and IPv6, UDP over IPv4, and
+//! DNS over IPv4 and IPv6.
 //! std has `Ip6ServiceBinding` and `Udp6ServiceBinding`.
 
 const std = @import("std");
@@ -45,3 +46,21 @@ pub const Tcp6 = ServiceBinding(.{
 
 pub const Ip6 = uefi.protocol.Ip6ServiceBinding;
 pub const Udp6 = uefi.protocol.Udp6ServiceBinding;
+
+pub const Dns4 = ServiceBinding(.{
+    .time_low = 0xb625b186,
+    .time_mid = 0xe063,
+    .time_high_and_version = 0x44f7,
+    .clock_seq_high_and_reserved = 0x89,
+    .clock_seq_low = 0x05,
+    .node = [_]u8{ 0x6a, 0x74, 0xdc, 0x6f, 0x52, 0xb4 },
+});
+
+pub const Dns6 = ServiceBinding(.{
+    .time_low = 0x7f1647c8,
+    .time_mid = 0xb76e,
+    .time_high_and_version = 0x44b2,
+    .clock_seq_high_and_reserved = 0xa5,
+    .clock_seq_low = 0x65,
+    .node = [_]u8{ 0xf7, 0x0f, 0xf1, 0x9c, 0xd1, 0x9e },
+});
