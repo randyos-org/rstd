@@ -11,8 +11,9 @@
 //! radix and Bluestein transforms a SIMD lane each, `vlen` at a time, as
 //! `general_nd` (#916). A large `n` with a prime factor past 11 takes a
 //! four-step split instead (`split.zig`, #156), its columns and rows through
-//! `io`; pffft's from `insideMin`, with fewer transforms than
-//! cores, run their passes through `io` (`pffft/runner.zig`, #918).
+//! `io`; pffft's from `insideMin` and the mixed radix from `packInsideMin`,
+//! with fewer transforms than cores, run their passes through `io`
+//! (`pffft/runner.zig`, #918; `cfftp.execThrough`, #1057).
 
 const std = @import("std");
 const fft = @import("__root__.zig");
@@ -44,6 +45,15 @@ const Vdsp = vdsp.Vdsp;
 /// `f64` at 1.18 to 1.65 at 2^13.
 pub fn insideMin(comptime T: type) usize {
     return if (T == f32) 1 << 14 else 1 << 13;
+}
+
+/// The least `n` whose mixed radix transforms (`cfftp/`) take a batch's
+/// threads inside, when it has fewer transforms than cores (N175, #1057):
+/// on the Intel Mac (one transform, 6 workers against one thread) `f32` ran
+/// at 0.96 of one thread at 1155 and 1.26 at 1792, `f64` at 0.80 at 896 and
+/// 1.11 at 1155; from 2^15 4.2 to 5.3.
+pub fn packInsideMin(comptime T: type) usize {
+    return if (T == f32) 1 << 11 else 1 << 10;
 }
 
 pub fn Plan(comptime T: type) type {
@@ -327,14 +337,24 @@ pub fn Plan(comptime T: type) type {
                     try s.transformThrough(io, w, w, fl, fl, @ptrCast(rest.ptr), fwd, true);
                     scale(T, c, f);
                 } else unreachable,
-                .pack, .blue, .vdsp => self.exec(c, rest, f, fwd),
+                .pack => |*q| {
+                    if (!self.threadsInside(1)) return self.exec(c, rest, f, fwd);
+                    const w: u32 = @intCast(@min(threading.fastCpuCount(), threading.chunks_max));
+                    try q.execThrough(io, w, w, c, rest, f, fwd);
+                },
+                .blue, .vdsp => self.exec(c, rest, f, fwd),
             }
         }
 
         /// Whether a batch of `count` takes its threads inside each transform:
         /// pffft's from `insideMin`, with fewer transforms than cores.
         fn threadsInside(self: *const Self, count: usize) bool {
-            return self.kind == .simd and self.n >= insideMin(T) and count < threading.cpuCount();
+            const min = switch (self.kind) {
+                .simd => insideMin(T),
+                .pack => packInsideMin(T),
+                .blue, .vdsp, .split => return false,
+            };
+            return self.n >= min and count < threading.cpuCount();
         }
 
         /// `c := f * FFT(c)`, one contiguous transform in place, `rest` (at
