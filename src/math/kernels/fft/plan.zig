@@ -27,6 +27,8 @@ const vdsp = @import("vdsp.zig");
 const batch_ = @import("batch.zig");
 const split_ = @import("split.zig");
 const threading = @import("../blas/threading.zig");
+const blas = @import("../blas/__root__.zig");
+const coretypes = @import("../blas/cpu/coretypes.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -43,8 +45,11 @@ const Vdsp = vdsp.Vdsp;
 /// at 2^13 and 1.26 at 2^14, `f64` at 0.84 at 2^12 and 1.26 at 2^13; past
 /// L3 (2^20 `f32`) 1.1. The M6 agrees (N176, #1058): its 6 fastest cores
 /// ran `f32` at 0.88 to 1.54 of one thread at 2^13 and 1.23 to 1.79 at 2^14,
-/// `f64` at 1.18 to 1.65 at 2^13.
+/// `f64` at 1.18 to 1.65 at 2^13. Zen 3 gains from 2^15 for both (N176):
+/// `f32` at 2^14 ran 0.58 to 0.94 of one thread on 2 to 15 workers, `f64`
+/// 0.89 to 1.29 at 2^14 (mixed), 1.17 to 1.91 at 2^15 on 4 and 8.
 pub fn insideMin(comptime T: type) usize {
+    if (zen()) return 1 << 15;
     return if (T == f32) 1 << 14 else 1 << 13;
 }
 
@@ -59,6 +64,13 @@ pub fn insideMin(comptime T: type) usize {
 pub fn packInsideMin(comptime T: type) usize {
     if (T == f32 or sysinfo.cpu.arch.isAarch64()) return 1 << 11;
     return 1 << 10;
+}
+
+/// Whether this is a Zen core (`blas.coreType`).
+fn zen() bool {
+    const core = blas.coreType();
+    if (@TypeOf(core) == ?coretypes.X86CoreType) if (core) |c| return c == .zen;
+    return false;
 }
 
 pub fn Plan(comptime T: type) type {
