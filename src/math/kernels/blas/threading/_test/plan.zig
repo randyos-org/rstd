@@ -326,7 +326,7 @@ test "vortexm4's real gemv: one worker to 8 MB of matrix, then at most one per S
     // under 6 workers, one: the SME unit; 32 chunks of 2 M elements
     for ([_][2]u32{ .{ 2, 1 }, .{ 5, 1 }, .{ 6, 6 }, .{ 12, 12 } }) |cw| {
         const cfg: Config = .{ .cpu_count = cw[0] };
-        try zigstd.testExpectEqual(cw[1], planWith(&cfg, t, 64 << 20, 4096, .even, 64).workers);
+        try zigstd.testExpectEqual(if (sysinfo.single_threaded) 1 else cw[1], planWith(&cfg, t, 64 << 20, 4096, .even, 64).workers);
     }
     try zigstd.testExpectEqual(rule(.gemv, f64, Arm64.vortex).serial_max, rule(.gemv_t, f64, Arm64.vortex).serial_max);
 }
