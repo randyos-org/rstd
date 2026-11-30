@@ -12,21 +12,15 @@ const sockets = @import("net/sockets.zig");
 /// counterpart to `dir.zig`/`file.zig`'s positional ops. stdin/stdout/stderr
 /// (fds 0/1/2, see `fdtable.zig`) go through the consoles; real opened files
 /// (fd >= 3) go through `fdtable.get`. Device ioctl and networking have no
-/// UEFI backing; TCP streams go to `net/sockets.zig`.
+/// UEFI backing; sockets go to `net/sockets.zig`.
 pub fn operate(userdata: ?*anyopaque, operation: Io.Operation) Io.Cancelable!Io.Operation.Result {
     _ = userdata;
     return switch (operation) {
         .file_write_streaming => |o| .{ .file_write_streaming = writeStreaming(o) },
         .file_read_streaming => |o| .{ .file_read_streaming = readStreaming(o) },
         .device_io_control => unreachable, // no UEFI ioctl-equivalent planned
-        .net_receive => .{
-            // TODO: back with EFI network protocols (see stubs.zig)
-            .net_receive = .{ error.NetworkDown, 0 },
-        },
-        .net_send => .{
-            // TODO: back with EFI network protocols (see stubs.zig)
-            .net_send = .{ error.NetworkDown, 0 },
-        },
+        .net_receive => |o| .{ .net_receive = sockets.receive(o) },
+        .net_send => |o| .{ .net_send = sockets.send(o) },
         .net_accept => |o| .{ .net_accept = sockets.accept(o) },
         .net_read => |o| .{ .net_read = sockets.read(o) },
         .net_write => |o| .{ .net_write = sockets.write(o) },
