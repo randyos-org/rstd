@@ -5,6 +5,7 @@ const std = @import("std");
 const scalar = @import("../scalar.zig");
 const sort = @import("../../sort.zig");
 const util = @import("util.zig");
+const kernels_stats = @import("../kernels/stats/__root__.zig");
 
 const Allocator = std.mem.Allocator;
 const Wide = util.Wide;
@@ -15,19 +16,34 @@ const to = util.to;
 const checkPair = util.checkPair;
 const checkReal = util.checkReal;
 const checkFloat = util.checkFloat;
+const isNan = util.isNan;
 
 pub const MedianError = error{ EmptyInput, OutOfMemory };
+
+/// Whether NaNs count (`kernels.stats.Nan`, as the moments' options).
+const Nan = kernels_stats.Nan;
+
+/// `medianWith`'s options; each default is `median`'s.
+pub const MedianOptions = struct { nan: Nan = .include };
 
 /// The median of `xs` as `R` (a `Complex` for complex `xs`, in MATLAB's
 /// order, `rstd.sort`'s). Sorts a copy; `xs` is untouched. NaN if `xs`
 /// holds one, as MATLAB's.
 pub fn median(allocator: Allocator, comptime R: type, xs: anytype) MedianError!R {
+    return medianWith(allocator, R, xs, .{});
+}
+
+/// `median`, with NaNs as `options` says: omitted, the median of the rest,
+/// NaN if there is none.
+pub fn medianWith(allocator: Allocator, comptime R: type, xs: anytype, options: MedianOptions) MedianError!R {
     const E = Elem(@TypeOf(xs));
     comptime checkPair(R, E);
     if (xs.len == 0) return error.EmptyInput;
-    const s = try sortedCopy(allocator, E, xs);
-    defer allocator.free(s);
+    const sorted = try sortedCopy(allocator, E, xs);
+    defer allocator.free(sorted);
+    const s = if (options.nan == .omit) withoutNan(E, sorted) else sorted;
     const n = s.len;
+    if (n == 0) return nanOf(R);
     if (comptime isComplex(E)) {
         const F = Real(R);
         // a NaN, sorted last, is the median
@@ -60,7 +76,11 @@ pub const QuantileMethod = enum {
 };
 
 /// The `*With` quantiles' options; each default is the plain function's.
-pub const QuantileOptions = struct { method: QuantileMethod = .linear };
+/// Omitting NaNs takes the quantiles of the rest, NaN if there is none.
+pub const QuantileOptions = struct {
+    method: QuantileMethod = .linear,
+    nan: Nan = .include,
+};
 
 pub const QuantileError = error{ EmptyInput, OutOfMemory, ProbabilityOutOfRange };
 pub const QuantileIntoError = QuantileError || error{SliceTooShort};
@@ -96,8 +116,13 @@ fn quantiles(allocator: Allocator, comptime R: type, out: []R, xs: anytype, p: [
     comptime checkFloat(R);
     if (xs.len == 0) return error.EmptyInput;
     for (p) |q| if (!(q >= 0 and q <= 1)) return error.ProbabilityOutOfRange;
-    const s = try sortedCopy(allocator, E, xs);
-    defer allocator.free(s);
+    const sorted = try sortedCopy(allocator, E, xs);
+    defer allocator.free(sorted);
+    const s = if (options.nan == .omit) withoutNan(E, sorted) else sorted;
+    if (s.len == 0) {
+        @memset(out[0..p.len], nanOf(R));
+        return;
+    }
     // a NaN, sorted last, makes every quantile NaN, as NumPy's
     if (comptime @typeInfo(E) == .float) if (std.math.isNan(s[s.len - 1])) {
         @memset(out[0..p.len], to(R, s[s.len - 1]));
@@ -174,6 +199,18 @@ fn sortedCopy(allocator: Allocator, comptime E: type, xs: anytype) Allocator.Err
     for (s, xs) |*d, x| d.* = x;
     sort.sort(E, s, .ascend);
     return s;
+}
+
+/// The sorted `s` without its NaNs, which sort last.
+fn withoutNan(comptime E: type, s: []E) []E {
+    var n = s.len;
+    while (n > 0 and isNan(E, s[n - 1])) n -= 1;
+    return s[0..n];
+}
+
+fn nanOf(comptime R: type) R {
+    const F = Real(R);
+    return if (comptime isComplex(R)) .{ .re = std.math.nan(F), .im = std.math.nan(F) } else std.math.nan(F);
 }
 
 /// The quantiles' elements: integers and floats, as MATLAB's `quantile`.

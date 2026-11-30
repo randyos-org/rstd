@@ -85,7 +85,7 @@ test "deviationSums: within each mode's bound of an f128 sum" {
             const x = try ConstStrided(T).init(buf[0..if (n == 0) 0 else (n - 1) * @abs(st) + 1], n, st);
             const w = want(T, m, x);
             for (modes) |s| {
-                const got = parts(T, try stats.deviationSums(check.io, T, s, m, x));
+                const got = parts(T, try stats.deviationSums(check.io, T, s, .include, m, x));
                 const b = bound(T, s, n, w.mag);
                 const bq = bound(T, s, n, w.sq);
                 if (!(@abs(got[0] - w.re) <= b and @abs(got[1] - w.im) <= b and @abs(got[2] - w.sq) <= bq)) {
@@ -103,12 +103,39 @@ test "deviationSums: a NaN or an infinity makes both sums NaN or infinite" {
             var x: [100]T = undefined;
             check.fill(T, &x, 3);
             x[57] = check.val(T, std.math.nan(f64), 0);
-            const r = parts(T, try stats.deviationSums(check.io, T, s, check.val(T, 0, 0), .of(&x)));
+            const r = parts(T, try stats.deviationSums(check.io, T, s, .include, check.val(T, 0, 0), .of(&x)));
             try testing.expect(std.math.isNan(r[0]) and std.math.isNan(r[2]));
             x[57] = check.val(T, std.math.inf(f64), 0);
-            const q = parts(T, try stats.deviationSums(check.io, T, s, check.val(T, 0, 0), .of(&x)));
+            const q = parts(T, try stats.deviationSums(check.io, T, s, .include, check.val(T, 0, 0), .of(&x)));
             // infinite, or NaN where a compensation meets it
             try testing.expect(!std.math.isFinite(q[0]) and !std.math.isFinite(q[2]));
+        }
+    }
+}
+
+test "deviationSums: omitting NaNs sums the rest, `.fast` as `.plain`" {
+    inline for (all_types) |T| {
+        for (modes) |s| {
+            var x: [100]T = undefined;
+            check.fill(T, &x, 3);
+            const nan = std.math.nan(f64);
+            x[3] = check.val(T, nan, 0);
+            x[57] = check.val(T, nan, nan);
+            // a complex element with only its imaginary part NaN
+            x[80] = check.val(T, 1, if (isComplex(T)) nan else 0);
+            var rest: [100]T = undefined;
+            var k: usize = 0;
+            for (x, 0..) |a, i| if (i != 3 and i != 57 and (i != 80 or !isComplex(T))) {
+                rest[k] = a;
+                k += 1;
+            };
+            const m = check.val(T, 0.5, 0.25);
+            const got = try stats.deviationSums(check.io, T, s, .omit, m, .of(&x));
+            const ref = try stats.deviationSums(check.io, T, if (s == .fast) .plain else s, .include, m, .of(rest[0..k]));
+            try testing.expectEqual(k, got.count);
+            const g = parts(T, got);
+            const r = parts(T, ref);
+            for (0..3) |j| try testing.expectEqual(@as(u128, @bitCast(r[j])), @as(u128, @bitCast(g[j])));
         }
     }
 }
@@ -125,13 +152,13 @@ test "deviationSums: one worker's bits at any worker count" {
         check.fillMixed(T, x, 5);
         const m = check.val(T, 0.5, 0.25);
         const views = [_]ConstStrided(T){ .of(x[0..n]), try .init(x, n, -3) };
-        for (views) |v| for (modes) |s| {
+        for (views) |v| for (modes) |s| for ([_]stats.Nan{ .include, .omit }) |nan| {
             var outs: [test_io.worker_runs.len][3]f128 = undefined;
             for (&outs, 0..) |*o, c| {
                 const io = runs.io(c);
                 // the same chunks at every count: only the workers differ
                 threading.test_serial_max = 4096;
-                o.* = parts(T, try stats.deviationSums(io, T, s, m, v));
+                o.* = parts(T, try stats.deviationSums(io, T, s, nan, m, v));
             }
             for (outs[1..]) |o| for (0..3) |k| {
                 try testing.expectEqual(@as(u128, @bitCast(outs[0][k])), @as(u128, @bitCast(o[k])));

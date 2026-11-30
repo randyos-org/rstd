@@ -23,40 +23,51 @@ const ConstStrided = strided.ConstStrided;
 const Summation = api.Summation;
 const Wide = compensated.Wide;
 
-/// `Σ(x − m)` and `Σ|x − m|²`.
+/// Whether NaNs count: MATLAB's "includenan", the default, or "omitnan"
+/// (`rstd.math.stats`' options pass it through). A complex element is NaN
+/// where either part is.
+pub const Nan = enum { include, omit };
+
+/// `Σ(x − m)` and `Σ|x − m|²` over `count` elements (fewer than `x`'s where
+/// NaNs are omitted).
 pub fn DeviationSums(comptime T: type) type {
-    return struct { sum: T, sum_sq: Float(T) };
+    return struct { sum: T, sum_sq: Float(T), count: usize };
 }
 
 /// `Σ(x − m)` and `Σ|x − m|²` over `x`, summed as `s` says: `.plain` in
 /// `f64` for `f32` (`Float(T)` for wider types), `.compensated` with
 /// Neumaier's compensation there, `.fast` in `f32` lanes for `f32` and
-/// `Complex(f32)` (`fast.zig`'s), else as `.plain`. Taken in memory order,
-/// whatever the stride's sign.
-pub fn deviationSums(io: Io, comptime T: type, s: Summation, m: T, x: ConstStrided(T)) Io.Cancelable!DeviationSums(T) {
+/// `Complex(f32)` (`fast.zig`'s), else as `.plain`; NaNs omitted as `nan`
+/// says, `.fast` then summing as `.plain`. Taken in memory order, whatever
+/// the stride's sign.
+pub fn deviationSums(io: Io, comptime T: type, s: Summation, nan: Nan, m: T, x: ConstStrided(T)) Io.Cancelable!DeviationSums(T) {
     const n = x.n;
     const inc: isize = if (n <= 1) 1 else @intCast(@abs(x.stride));
     const p: [*]const T = x.data.ptr;
-    const r = switch (s) {
-        .plain => try reduce(io, T, n, PlainCtx(T, false){ .x = p, .inc = inc, .m = m }),
-        .compensated => try reduce(io, T, n, PlainCtx(T, true){ .x = p, .inc = inc, .m = m }),
+    const r = if (nan == .omit) switch (s) {
+        .compensated => try reduce(io, T, n, PlainCtx(T, true, true){ .x = p, .inc = inc, .m = m }),
+        .plain, .fast => try reduce(io, T, n, PlainCtx(T, false, true){ .x = p, .inc = inc, .m = m }),
+    } else switch (s) {
+        .plain => try reduce(io, T, n, PlainCtx(T, false, false){ .x = p, .inc = inc, .m = m }),
+        .compensated => try reduce(io, T, n, PlainCtx(T, true, false){ .x = p, .inc = inc, .m = m }),
         .fast => if (comptime fast.serves(T))
             try reduce(io, T, n, FastCtx(T){ .x = p, .inc = inc, .m = m })
         else
-            try reduce(io, T, n, PlainCtx(T, false){ .x = p, .inc = inc, .m = m }),
+            try reduce(io, T, n, PlainCtx(T, false, false){ .x = p, .inc = inc, .m = m }),
     };
     const sum: T = if (comptime isComplex(T)) .init(@floatCast(r.re), @floatCast(r.im)) else @floatCast(r.re);
-    return .{ .sum = sum, .sum_sq = @floatCast(r.sq) };
+    return .{ .sum = sum, .sum_sq = @floatCast(r.sq), .count = if (nan == .omit) r.count else n };
 }
 
 /// A chunk's sums: `Σd` (`re`, `im`) and `Σ|d|²` (`sq`), plain or
-/// compensated, in `Wide(T)`.
+/// compensated, in `Wide(T)`, and the elements taken where NaNs are omitted.
 fn Part(comptime T: type, comptime comp: bool) type {
     const W = Wide(T);
     return struct {
         re: Acc = .{},
         im: Acc = .{},
         sq: Acc = .{},
+        count: usize = 0,
 
         const Self = @This();
         const Acc = if (comp) compensated.Acc(W) else Plain;
@@ -78,7 +89,7 @@ fn Part(comptime T: type, comptime comp: bool) type {
         };
 
         fn merge(a: Self, b: Self) Self {
-            return .{ .re = a.re.merge(b.re), .im = a.im.merge(b.im), .sq = a.sq.merge(b.sq) };
+            return .{ .re = a.re.merge(b.re), .im = a.im.merge(b.im), .sq = a.sq.merge(b.sq), .count = a.count + b.count };
         }
     };
 }
@@ -86,12 +97,12 @@ fn Part(comptime T: type, comptime comp: bool) type {
 /// The folded result, in `Wide(T)`.
 fn Result(comptime T: type) type {
     const W = Wide(T);
-    return struct { re: W, im: W, sq: W };
+    return struct { re: W, im: W, sq: W, count: usize };
 }
 
 /// `x` from element 0 at stride `inc`, and the shift `m`; `.plain` and
-/// `.compensated` element by element.
-fn PlainCtx(comptime T: type, comptime comp: bool) type {
+/// `.compensated` element by element, skipping NaNs if `omit`.
+fn PlainCtx(comptime T: type, comptime comp: bool, comptime omit: bool) type {
     return struct {
         x: [*]const T,
         inc: isize,
@@ -104,6 +115,10 @@ fn PlainCtx(comptime T: type, comptime comp: bool) type {
             var r: P = .{};
             for (ch.start..ch.end) |i| {
                 const a = util.at(T, @constCast(c.x), @as(i64, @intCast(i)) * c.inc).*;
+                if (omit) {
+                    if (isNan(T, a)) continue;
+                    r.count += 1;
+                }
                 if (comptime isComplex(T)) {
                     const dr = util.rounded(W, @as(W, a.re) - @as(W, c.m.re));
                     const di = util.rounded(W, @as(W, a.im) - @as(W, c.m.im));
@@ -189,5 +204,9 @@ fn reduce(io: Io, comptime T: type, n: usize, ctx: anytype) Io.Cancelable!Result
         const p = threading.plan(.dot, T, n, n, .even, core.quantum);
         break :blk try threading.reduce(io, &p, P, ctx, C.part, P.merge);
     };
-    return .{ .re = r.re.value(), .im = r.im.value(), .sq = r.sq.value() };
+    return .{ .re = r.re.value(), .im = r.im.value(), .sq = r.sq.value(), .count = r.count };
+}
+
+fn isNan(comptime T: type, a: T) bool {
+    return if (comptime isComplex(T)) std.math.isNan(a.re) or std.math.isNan(a.im) else std.math.isNan(a);
 }
