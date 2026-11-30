@@ -1,10 +1,9 @@
-//! The `Io` entries UEFI has no backing for: UDP, Unix sockets and name
-//! lookups, processes and progress reporting.
+//! The `Io` entries UEFI has no backing for: Unix sockets and name lookups,
+//! processes and progress reporting.
 
 const std = @import("std");
 const Io = std.Io;
 
-pub const netBindIp = Io.failingNetBindIp;
 pub const netListenUnix = Io.failingNetListenUnix;
 pub const netConnectUnix = Io.failingNetConnectUnix;
 pub const netSocketCreatePair = Io.failingNetSocketCreatePair;
