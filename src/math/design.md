@@ -133,14 +133,16 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `ConvolutionMode` | `enum { full, same, valid }`: NumPy's `convolve` modes | none | `kernels.dsp` | backlog (#627) |
 | `BiquadSection(T)` | `struct { b0: T, b1: T, b2: T, a1: T, a2: T }`: one second-order section, `a0` 1 (SciPy's `sos` row) | none | `kernels.dsp` | backlog (#627) |
 | `DecibelScale` | `enum { power, amplitude }`: `10·log10` or `20·log10` | none | `kernels.dsp` | backlog (#627) |
-| `DeviationSums(T)` | `struct { sum: T, sum_sq: Float(T) }`: `Σ(x − m)` and `Σ\|x − m\|²` | same | `kernels.stats` | yes (#605) |
+| `Nan` | `enum { include, omit }`: whether NaNs count, MATLAB's "includenan" and "omitnan" | same | `kernels.stats` | yes (#160) |
+| `DeviationSums(T)` | `struct { sum: T, sum_sq: Float(T), count: usize }`: `Σ(x − m)` and `Σ\|x − m\|²` over `count` elements | same | `kernels.stats` | yes (#605, #160) |
 | `CentralMomentSums(F)` | `struct { m2: F, m3: F, m4: F }`: `Σ(x − m)²`, `Σ(x − m)³`, `Σ(x − m)⁴` | none | `kernels.stats` | backlog (#628) |
 | `RunningMoments(F)` | `struct { count: u64 = 0, avg: F = 0, m2: F = 0 }`: Welford's state | same | `kernels.stats` | yes |
 | `Bins(F)`, `Histogram(F)` | `union(enum) { count: usize, edges: []const F }`; `struct { counts: []u64, edges: []F }` | same | `kernels.stats` | yes |
 | `RandomStream` | `struct { state: std.Random.Xoshiro256 }`: one stream; a chunk's stream is the seed's jumped by its index, so the bits do not depend on the worker count | none | `kernels.stats` | backlog (#628) |
 | `Fraction(F)` | `struct { numerator: F, denominator: F }` | same | `rstd.math` | yes |
-| `MomentOptions` | `struct { summation: Summation = .plain }`: `meanWith`, `varianceWith`, `stdDevWith` | same | `rstd.math.stats` | yes (#605) |
-| `QuantileOptions` | `struct { method: QuantileMethod = .linear }`: `quantileWith`; `QuantileMethod` NumPy's nine | same | `rstd.math.stats` | yes (#613) |
+| `MomentOptions` | `struct { summation: Summation = .plain, nan: Nan = .include }`: `meanWith`, `varianceWith`, `stdDevWith` | same | `rstd.math.stats` | yes (#605, #160) |
+| `QuantileOptions` | `struct { method: QuantileMethod = .linear, nan: Nan = .include }`: `quantileWith`; `QuantileMethod` NumPy's nine | same | `rstd.math.stats` | yes (#613, #160) |
+| `MedianOptions` | `struct { nan: Nan = .include }`: `medianWith` | same | `rstd.math.stats` | yes (#160) |
 | `FftOptions` | `struct { normalization: Normalization = .backward }`: the `*With` transforms | same | `rstd.math.fft` | yes (#611) |
 
 ### `kernels.blas`
@@ -550,7 +552,7 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | Signature | Computes | Accelerate | MKL | Source | v0.1.0 |
 | --- | --- | --- | --- | --- | --- |
 | `kernels.blas.sum`, `sumWith`, `index`, `extreme` | sums and extremes: the BLAS's, not copies | `vDSP_sve`, `vDSP_maxv`, `vDSP_minv` | VS | rstd | yes |
-| `deviationSums(io, T, s: Summation, m: T, x: ConstStrided(T)) Io.Cancelable!DeviationSums(T)` | `Σ(x − m)` and `Σ\|x − m\|²` in one pass; the same bits at any worker count | none | `vsldSSCompute` (`VSL_SS_2C_MOM`) | Chan, Golub and LeVeque's corrected two-pass; rstd's `fast.zig` lanes | yes (#605) |
+| `deviationSums(io, T, s: Summation, nan: Nan, m: T, x: ConstStrided(T)) Io.Cancelable!DeviationSums(T)` | `Σ(x − m)` and `Σ\|x − m\|²` in one pass, NaNs counted or omitted; the same bits at any worker count | none | `vsldSSCompute` (`VSL_SS_2C_MOM`) | Chan, Golub and LeVeque's corrected two-pass; rstd's `fast.zig` lanes | yes (#605) |
 | `centralMoments(io, T, s: Summation, m: T, x: ConstStrided(T)) Io.Cancelable!CentralMomentSums(T)` | `Σ(x − m)²`, `³`, `⁴`, for skewness and kurtosis | none | `vsldSSCompute` (`VSL_SS_4C_MOM`) | SciPy `stats.moment`; StatsBase `moment` | backlog |
 | `RunningMoments(F)`: `push(self: *Self, x: F) void`, `mean(self: Self) error{EmptyInput}!F`, `variance(self: Self, normalize: Normalize) error{EmptyInput}!F` | Welford's running mean and variance | none | VS streaming | Welford 1962 | yes (#613) |
 | `RunningMoments(F)`: `merge(self: *Self, other: Self) void` | combines two runs (Chan's formula), for threads | none | none | Chan, Golub and LeVeque 1979 | backlog |
@@ -697,6 +699,7 @@ The plans (`Plan`, `RealPlan` and the stubs) are in `kernels.fft`; this layer, n
 | `stdDev(io, R: type, xs: anytype, normalize: Normalize) MomentError!R`, `stdDevWith(...)` | its square root | yes (#605) |
 | `RunningMoments(F)`: `push(self: *Self, x: F) void`, `mean(self: Self) error{EmptyInput}!F`, `variance(self: Self, normalize: Normalize) error{EmptyInput}!F` | a running mean and variance | yes (#613) |
 | `median(allocator, R: type, xs: anytype) MedianError!R` | the median; NaN if any | yes |
+| `medianWith(allocator, R: type, xs: anytype, options: MedianOptions) MedianError!R` | the median, NaNs omitted if `options` says | yes (#160) |
 | `quantile(allocator, R: type, xs: anytype, p: []const R) QuantileError![]R`, `quantileInto(allocator, R: type, out: []R, xs: anytype, p: []const R) QuantileIntoError!void` | quantiles at `p`, NumPy's `linear` | yes (#613: options moved to `quantileWith`) |
 | `quantileWith(allocator, R: type, xs: anytype, p: []const R, options: QuantileOptions) QuantileError![]R`, `quantileIntoWith(allocator, R: type, out: []R, xs: anytype, p: []const R, options: QuantileOptions) QuantileIntoError!void` | quantiles by any of NumPy's nine methods | yes (#613) |
 | `histogram(allocator, F: type, xs: anytype, bins: Bins(F)) HistogramError!Histogram(F)`, `histogramInto(F: type, counts: []u64, xs: anytype, edges: []const F) HistogramIntoError!void` | counts into bins | yes |

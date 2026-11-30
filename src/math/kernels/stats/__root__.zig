@@ -6,6 +6,7 @@ const deviation = @import("deviation.zig");
 const running = @import("running.zig");
 const histogram = @import("histogram.zig");
 
+pub const Nan = deviation.Nan;
 pub const DeviationSums = deviation.DeviationSums;
 pub const deviationSums = deviation.deviationSums;
 
