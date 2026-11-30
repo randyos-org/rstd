@@ -147,6 +147,7 @@ pub fn main(init: std.process.Init) !void {
             }
         } else try sections.append(init.arena.allocator(), a);
     }
+    if (opts.ob_core) |c| try libs.setCoreType(c);
 
     // Accelerate takes its own count unless `--threads` sets one
     if (comptime os_tag.isDarwin()) {
