@@ -45,7 +45,7 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
                     pub inline fn key(p: [*]const F, s: usize, i: usize) F {
                         return util.rounded(F, abs(p[i * s]) + abs(p[i * s + 1]));
                     }
-                    pub inline fn keys(p: [*]const F, s: usize, i: usize, chk: *V) [4]V {
+                    pub inline fn keys(p: [*]const F, s: usize, i: usize, chk: *[4]V) [4]V {
                         // `4 * W` inlined keys: 256 at x280's 512 bits
                         @setEvalBranchQuota(100_000);
                         var m: [4]V = undefined;
@@ -59,7 +59,7 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
                                 inline for (0..W) |k| r[k] = key(p, s, i + q * W + k);
                                 m[q] = r;
                             }
-                            chk.* += m[q];
+                            chk[q] += m[q];
                         }
                         return m;
                     }
