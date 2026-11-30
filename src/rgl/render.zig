@@ -13,6 +13,7 @@ const color = @import("color/__root__.zig");
 const RGBA = color.RGBA;
 const RgbaImage = @import("image.zig").RgbaImage;
 const sw = @import("sw.zig");
+const three = @import("three/__root__.zig");
 const vulkan = @import("vulkan/__root__.zig");
 pub const PipelineId = vulkan.PipelineId;
 pub const custom_pipeline_id_start = vulkan.custom_pipeline_id_start;
@@ -85,6 +86,16 @@ pub fn drawImage(surface: *Surface, pos: Point, img: *const RgbaImage) !void {
     }
 }
 
+/// Each three of `vertices` a triangle in clip space (`three.Vertex`):
+/// depth, culling, near-plane clipping and textures as `options` says.
+/// sw only; vulkan has no pipeline for it yet (`error.Unsupported`).
+pub fn drawTriangles(surface: *Surface, vertices: []const three.Vertex, options: three.Options) !void {
+    switch (surface.impl) {
+        .sw => |*s| return sw.drawTriangles(s, vertices, options),
+        .vulkan => return error.Unsupported,
+    }
+}
+
 /// Draws one instance of a caller-registered custom pipeline (a shader
 /// other than rgl's own rect/glyph/image built-ins; e.g. an app's own
 /// accelerated path for a common shape). vulkan-only: a custom shader has
@@ -138,4 +149,20 @@ test "drawCustom works on vulkan and is rejected cleanly on sw" {
     var sw_surface = try Surface.init(alloc, 4, 4, .{ .sw = .{} });
     defer sw_surface.deinit(alloc);
     try zigstd.testExpectError(error.CustomShaderUnsupported, drawCustom(&sw_surface, custom_pipeline_id_start, MyInstance, .{ .pos = .{ 1, 2 } }));
+}
+
+test "drawTriangles draws on sw, depth buffer and all, and is unsupported on vulkan" {
+    const alloc = zigstd.testAllocator;
+    var sw_surface = try Surface.init(alloc, 8, 8, .{ .sw = .{ .fill = color.RGBA.blank, .depth = true } });
+    defer sw_surface.deinit(alloc);
+    beginFrame(&sw_surface, color.RGBA.blank);
+    // counterclockwise as seen, covering the middle
+    const tri = [_]three.Vertex{ .{ .pos = .{ -1, 1, 0.5, 1 } }, .{ .pos = .{ -1, -1, 0.5, 1 } }, .{ .pos = .{ 1, -1, 0.5, 1 } } };
+    try drawTriangles(&sw_surface, &tri, .{});
+    try zigstd.testExpectTrue(sw_surface.impl.sw.target.getPixel(1, 6).equals(.{ .r = 255, .g = 255, .b = 255, .a = 255 }));
+    try zigstd.testExpectEqual(@as(f32, 0.5), sw_surface.impl.sw.depth.?[6 * 8 + 1]);
+
+    var vk_surface = try Surface.init(alloc, 4, 4, .{ .vulkan = .{} });
+    defer vk_surface.deinit(alloc);
+    try zigstd.testExpectError(error.Unsupported, drawTriangles(&vk_surface, &tri, .{}));
 }

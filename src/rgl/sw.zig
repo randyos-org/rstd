@@ -14,26 +14,37 @@ const Rect = geometry.Rect;
 const vga_font = @import("font/vga/__root__.zig");
 const zigstd = @import("../zigstd.zig");
 const Allocator = zigstd.Allocator;
+const three = @import("three/__root__.zig");
 
 pub const InitOptions = struct {
     fill: ?RGBA = null,
+    /// A depth buffer for `drawTriangles` (`f32` a pixel).
+    depth: bool = false,
 };
 
 pub const SwSurface = struct {
     const Self = @This();
     target: RgbaImage,
+    /// One per pixel of `target`, cleared to 1 (the far plane) by `beginFrame`.
+    depth: ?[]f32 = null,
 
     pub fn init(alloc: Allocator, width: u32, height: u32, options: InitOptions) !Self {
-        return .{ .target = try RgbaImage.init(alloc, width, height, options.fill) };
+        var target = try RgbaImage.init(alloc, width, height, options.fill);
+        errdefer target.deinit(alloc);
+        const depth = if (options.depth) try alloc.alloc(f32, @as(usize, width) * height) else null;
+        if (depth) |d| @memset(d, 1);
+        return .{ .target = target, .depth = depth };
     }
 
     pub fn deinit(self: *Self, alloc: Allocator) void {
         self.target.deinit(alloc);
+        if (self.depth) |d| alloc.free(d);
     }
 };
 
 pub fn beginFrame(surface: *SwSurface, clear: ?RGBA) void {
     if (clear) |c| @memset(surface.target.data, c);
+    if (surface.depth) |d| @memset(d, 1);
 }
 
 /// Eager backend: every pixel is already final by the time a draw call
@@ -204,6 +215,12 @@ pub fn drawImage(surface: *SwSurface, pos: Point, src: *const RgbaImage) void {
             blendPixelClamped(img, @intCast(pos.x + sx), @intCast(pos.y + sy), src.getPixel(sx, sy));
         }
     }
+}
+
+/// Each three of `vertices` a triangle (`three.drawTriangles`), depth tested
+/// against the surface's depth buffer if it has one.
+pub fn drawTriangles(surface: *SwSurface, vertices: []const three.Vertex, options: three.Options) three.Error!void {
+    return three.drawTriangles(&surface.target, surface.depth, vertices, options);
 }
 
 const red: RGBA = .{ .r = 255, .g = 0, .b = 0, .a = 255 };
