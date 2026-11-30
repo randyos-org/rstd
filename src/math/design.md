@@ -77,7 +77,7 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `Diag` | `enum { u, n }`: unit, non-unit | same | `kernels.blas` | yes |
 | `Side` | `enum { l, r }`: left, right | same | `kernels.blas` | yes |
 | `Extreme` | `enum { largest_magnitude, smallest_magnitude, largest, smallest }`: by magnitude (`\|re\| + \|im\|`) or by value | same | `kernels.blas` | yes |
-| `Summation` | `enum { plain, compensated, fast }`: `f32` in `f64`; Neumaier's; `f32` in `f32` lanes | same | `kernels.blas` | yes |
+| `Summation` | `enum { plain, compensated, fast, reproducible }`: `f32` in `f64`; Neumaier's; `f32` in `f32` lanes; binned (Demmel and Nguyen), the same bits on any machine | same | `kernels.blas` | yes (#574) |
 | `HalfPrecision` | `enum { bf16_to_f32, bf16, f16_to_f32 }`: bfloat16 in, `f32` out; bfloat16 in and out; `f16` in, `f32` out | same | `kernels.blas` | yes |
 | `GemmGroup(In, Out)` | `struct { transa: Trans = .n, transb: Trans = .n, m: usize, n: usize, k: usize, alpha: Out, a: []const []const In, lda: usize, b: []const []const In, ldb: usize, beta: Out, c: []const []Out, ldc: usize }`: products of one shape for `gemmBatch` | same | `kernels.blas` | yes |
 | `Pivot` | `packed struct(usize) { row: Row, block: enum(u1) { one, two } }`, `Row` the unsigned integer one bit narrower than `usize` (`u63` on 64-bit): a Bunch-Kaufman pivot | same | `kernels.lapack` | yes |
