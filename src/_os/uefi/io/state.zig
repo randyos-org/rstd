@@ -17,6 +17,7 @@ const fdtable = @import("fdtable.zig");
 const conerr = @import("conerr.zig");
 const net_tcp = @import("net/tcp.zig");
 const net_udp = @import("net/udp.zig");
+const net_lookup = @import("net/lookup.zig");
 const net_sockets = @import("net/sockets.zig");
 const net_iface = @import("net/iface.zig");
 
@@ -90,7 +91,7 @@ pub const io_inst: Io = .{
 };
 
 /// Each `Io.VTable` entry, from the one part that declares its name.
-const vtable_parts = .{ async, operate, dir, file, net_tcp, net_udp, net_sockets, net_iface, stubs, stderr_mod, time, random };
+const vtable_parts = .{ async, operate, dir, file, net_tcp, net_udp, net_lookup, net_sockets, net_iface, stubs, stderr_mod, time, random };
 
 const vtable: Io.VTable = blk: {
     var vt: Io.VTable = undefined;

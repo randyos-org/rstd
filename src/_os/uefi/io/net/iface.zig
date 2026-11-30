@@ -23,6 +23,11 @@ var up = false;
 var handles: [max_interfaces]uefi.Handle = undefined;
 var count: usize = 0;
 
+/// The interfaces, in `Interface` index order.
+pub fn interfaces() []const uefi.Handle {
+    return handles[0..count];
+}
+
 /// An interface and the local address to use on it.
 pub fn Route(comptime A: type) type {
     return struct { interface: uefi.Handle, index: u32, local: A, mask: A = undefined };

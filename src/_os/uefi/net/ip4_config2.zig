@@ -92,6 +92,25 @@ pub const Ip4Config2 = extern struct {
         return @ptrCast(buf.ptr);
     }
 
+    /// The interface's DNS servers, from DHCP or set, into `buf`; none is
+    /// no error (`BufferTooSmall` if they do not fit).
+    pub fn dnsServers(self: *const Ip4Config2, buf: []Ipv4Address) GetDataError![]Ipv4Address {
+        var size = buf.len * @sizeOf(Ipv4Address);
+        getError(self._get_data(self, .dns_server, &size, @ptrCast(buf.ptr))) catch |e| return switch (e) {
+            error.NotFound => buf[0..0],
+            else => e,
+        };
+        return buf[0 .. size / @sizeOf(Ipv4Address)];
+    }
+
+    /// Sets a static policy's DNS servers.
+    pub fn setDnsServers(self: *const Ip4Config2, servers: []const Ipv4Address) SetDataError!void {
+        switch (self._set_data(self, .dns_server, servers.len * @sizeOf(Ipv4Address), @ptrCast(servers.ptr))) {
+            .success, .not_ready => {},
+            else => |s| return setError(s),
+        }
+    }
+
     fn setError(s: Status) SetDataError {
         return switch (s) {
             .invalid_parameter => error.InvalidParameter,
