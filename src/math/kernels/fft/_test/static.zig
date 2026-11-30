@@ -22,6 +22,20 @@ fn floats(comptime T: type, v: []Complex(T)) []T {
     return @as([*]T, @ptrCast(v.ptr))[0 .. 2 * v.len];
 }
 
+/// Whether comptime `f80` division gives the run time's bits. A compiler
+/// built for a non-x86 host divides `f80` at comptime in compiler-rt's
+/// `__divxf3`, which misrounds (issue #1061), while x87 code rounds right,
+/// so a static plan's twiddles miss a run-time plan's there: x86_64 built on
+/// the M6 and run under Rosetta 2 (issue #982). `0.25π / 12` is one such
+/// quotient, the angle of `twiddle.zig` at n = 12.
+fn f80DivisionAgrees() bool {
+    const at_comptime: f80 = comptime 0.25 * std.math.pi / @as(f80, 12);
+    var n: f80 = 12;
+    std.mem.doNotOptimizeAway(&n);
+    const at_run_time = 0.25 * std.math.pi / n;
+    return @as(u80, @bitCast(at_comptime)) == @as(u80, @bitCast(at_run_time));
+}
+
 fn expectBits(comptime T: type, want: []const T, got: []const T) !void {
     const U = @Int(.unsigned, @bitSizeOf(T));
     for (want, got) |w, g| try testing.expectEqual(@as(U, @bitCast(w)), @as(U, @bitCast(g)));
@@ -111,7 +125,9 @@ test "StaticPlan has Plan's bits: every path, a strided batch, in place" {
         inline for (sizes) |n| try checkComplex(T, n);
     }
     inline for (.{ f16, f80, f128 }) |T| {
-        inline for (.{ 1, 12, 13, 30 }) |n| try checkComplex(T, n);
+        if (T != f80 or f80DivisionAgrees()) {
+            inline for (.{ 1, 12, 13, 30 }) |n| try checkComplex(T, n);
+        }
     }
 }
 
@@ -122,7 +138,9 @@ test "StaticRealPlan has RealPlan's bits: every path, strided channels, both way
         inline for (sizes) |n| try checkReal(T, n);
     }
     inline for (.{ f16, f80, f128 }) |T| {
-        inline for (.{ 1, 12, 13, 30 }) |n| try checkReal(T, n);
+        if (T != f80 or f80DivisionAgrees()) {
+            inline for (.{ 1, 12, 13, 30 }) |n| try checkReal(T, n);
+        }
     }
 }
 
