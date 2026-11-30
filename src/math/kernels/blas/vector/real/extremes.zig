@@ -1,6 +1,7 @@
 //! The real `@Vector` extremes: the largest and smallest values and magnitudes, and their indices.
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const types = @import("../../types.zig");
 const extremum = @import("../../blas1/extremum.zig");
 const shared = @import("../util.zig");
@@ -27,7 +28,7 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
                     pub inline fn key(p: [*]const F, s: usize, i: usize) F {
                         return if (find.abs) abs(p[i * s]) else p[i * s];
                     }
-                    pub inline fn keys(p: [*]const F, s: usize, i: usize, chk: *V) [4]V {
+                    pub inline fn keys(p: [*]const F, s: usize, i: usize, chk: *[4]V) [4]V {
                         var m: [4]V = undefined;
                         inline for (0..4) |q| {
                             if (s == 1) {
@@ -38,7 +39,7 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
                                 m[q] = r;
                             }
                             if (find.abs) m[q] = abs(m[q]);
-                            chk.* += if (find.abs) m[q] else abs(m[q]);
+                            chk[q] += if (find.abs) m[q] else abs(m[q]);
                         }
                         return m;
                     }
@@ -103,12 +104,13 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
 
         /// `find`'s first extreme of `len` keys at a stride of `s` floats:
         /// `Key.key` gives one, `Key.keys` the `4 * W` from `i` as vectors,
-        /// adding their magnitudes to `chk`, which only a NaN key makes NaN,
-        /// and `Key.extreme` the extreme of such vectors. The blocks keep the
-        /// extremes lane by lane, reduced once at the end, as
-        /// `kernel/x86_64/iamax_sse.S` keeps them in registers; a second pass
-        /// finds the first block holding the extreme, and the key in it
-        /// (issue #846). Its index from 0 and its key, or null for a NaN key.
+        /// adding each vector's magnitudes to its own of `chk`, which only a
+        /// NaN key makes NaN, and `Key.extreme` the extreme of such vectors.
+        /// One pass, as `kernel/arm64/iamax_thunderx2t99.c`: each group of
+        /// `group` blocks keeps its extremes lane by lane, reduced once, and
+        /// the first group to better the extreme so far is remembered; its
+        /// keys are scanned again for the first that equals it (issues #846,
+        /// #1102). Its index from 0 and its key, or null for a NaN key.
         pub fn search(len: usize, x: [*]const F, s: usize, comptime find: Find, comptime Key: type) ?struct { usize, F } {
             // unit strides apart (2 floats for complex), so their loop holds no gather
             return switch (s) {
@@ -118,20 +120,77 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
             };
         }
 
+        /// Blocks per group: 256 bytes of keys, as `iamax_thunderx2t99.c`
+        /// reduces them, on aarch64, where the second pass cost half the rate
+        /// in L1 and L2 (issue #1102); elsewhere every block is one group, and
+        /// the extremes reduce once at the end, as before.
+        const group: usize = if (sysinfo.cpu.arch.isAarch64()) @max(1, 256 / (4 * W * @sizeOf(F))) else 0;
+
         inline fn searchAt(len: usize, x: [*]const F, s: usize, comptime find: Find, comptime Key: type) ?struct { usize, F } {
+            if (comptime group == 0) return searchTwice(len, x, s, find, Key);
+            const B = 4 * W;
+            const G = group * B;
+            var best = Key.key(x, s, 0);
+            if (best != best) return null;
+            const blocks = len / B * B;
+            // where the group holding the first extreme starts; key 0 when none betters it
+            var at: usize = 0;
+            if (blocks > 0) {
+                var chk: [4]V = @splat(@splat(0));
+                var g: usize = 0;
+                while (g < blocks) : (g += G) {
+                    var acc = Key.keys(x, s, g, &chk);
+                    var i = g + B;
+                    const end = @min(g + G, blocks);
+                    while (i < end) : (i += B) {
+                        const m = Key.keys(x, s, i, &chk);
+                        inline for (0..4) |q| acc[q] = keep(find, m[q], acc[q]);
+                    }
+                    const e = Key.extreme(acc);
+                    if (better(find, e, best)) {
+                        best = e;
+                        at = g;
+                    }
+                }
+                if (std.math.isNan(@reduce(.Add, (chk[0] + chk[1]) + (chk[2] + chk[3])))) return null;
+            }
+            for (blocks..len) |i| {
+                const k = Key.key(x, s, i);
+                if (k != k) return null;
+                if (better(find, k, best)) {
+                    best = k;
+                    at = i;
+                }
+            }
+            // its first key; from 0 where the vectors' keys round otherwise than `Key.key`'s
+            var p = at;
+            while (p < len and Key.key(x, s, p) != best) p += 1;
+            if (p == len) {
+                p = 0;
+                while (p < len and Key.key(x, s, p) != best) p += 1;
+            }
+            if (p == len) return null;
+            return .{ p, best };
+        }
+
+        /// `searchAt` in two passes: the blocks keep the extremes lane by
+        /// lane, reduced once at the end, as `kernel/x86_64/iamax_sse.S`
+        /// keeps them in registers; a second pass finds the first block
+        /// holding the extreme, and the key in it (issue #846).
+        inline fn searchTwice(len: usize, x: [*]const F, s: usize, comptime find: Find, comptime Key: type) ?struct { usize, F } {
             const B = 4 * W;
             var best = Key.key(x, s, 0);
             if (best != best) return null;
             const blocks = len / B * B;
             if (blocks > 0) {
-                var chk: V = @splat(0);
+                var chk: [4]V = @splat(@splat(0));
                 var acc = Key.keys(x, s, 0, &chk);
                 var i: usize = B;
                 while (i < blocks) : (i += B) {
                     const m = Key.keys(x, s, i, &chk);
                     inline for (0..4) |q| acc[q] = keep(find, m[q], acc[q]);
                 }
-                if (std.math.isNan(@reduce(.Add, chk))) return null;
+                if (std.math.isNan(@reduce(.Add, (chk[0] + chk[1]) + (chk[2] + chk[3])))) return null;
                 best = Key.extreme(acc);
             }
             var pos: ?usize = if (blocks == 0) 0 else null;
@@ -146,7 +205,7 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
             if (pos) |p| return .{ p, best };
             // the first block with the extreme, then its first key
             const want: V = @splat(best);
-            var chk: V = @splat(0);
+            var chk: [4]V = @splat(@splat(0));
             var i: usize = 0;
             while (i < blocks) : (i += B) {
                 const m = Key.keys(x, s, i, &chk);
