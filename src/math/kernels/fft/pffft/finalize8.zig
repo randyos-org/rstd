@@ -139,11 +139,11 @@ const turn = blk: {
 };
 
 /// The lanes' halfcomplex spectra (FFTPACK's order, `M` vectors) to the
-/// real blocks.
-pub noinline fn realFinalize(ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr) void {
+/// real blocks, `k0..k1` of the `ncvec / 8`.
+pub noinline fn realFinalize(k0: usize, k1: usize, ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr) void {
     std.debug.assert(in != out);
     const zero: V = @splat(0);
-    for (0..ncvec / 8) |k| {
+    for (k0..k1) |k| {
         var t: [8]C = undefined;
         inline for (0..8) |i| {
             // `Y[q]` at `in[2 q - 1]`, `in[2 q]`; bin 0 is block 0's special
@@ -158,6 +158,7 @@ pub noinline fn realFinalize(ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr) 
             out[16 * k + 4 * p + 2 ..][0..2].* = .{ m.re, m.im };
         }
     }
+    if (k0 > 0) return;
     // block 0's lane 0, from the lanes' `Y[0]` and `Y[M / 2]`, both real
     const c0: [8]f32 = in[0];
     const c1: [8]f32 = in[2 * ncvec - 1];
@@ -196,10 +197,11 @@ pub noinline fn realFinalize(ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr) 
     }
 }
 
-/// `realFinalize` undone, unscaled: the lanes' halfcomplex spectra times 8.
-pub noinline fn realPreprocess(ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr) void {
+/// `realFinalize` undone, unscaled: the lanes' halfcomplex spectra times 8;
+/// blocks `k0..k1` of the `ncvec / 8`.
+pub noinline fn realPreprocess(k0: usize, k1: usize, ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr) void {
     std.debug.assert(in != out);
-    for (0..ncvec / 8) |k| {
+    for (k0..k1) |k| {
         var x: [8]C = undefined;
         inline for (0..4) |p| {
             x[p] = .{ .re = in[16 * k + 4 * p], .im = in[16 * k + 4 * p + 1] };
@@ -212,6 +214,7 @@ pub noinline fn realPreprocess(ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr
             if (k != 0 or i != 0) out[16 * k + 2 * i - 1 ..][0..2].* = .{ t[i].re, t[i].im };
         }
     }
+    if (k0 > 0) return;
     const f = simd.constFloats(in);
     var xr: [8]f32 = undefined;
     var xi: [8]f32 = undefined;
@@ -272,12 +275,23 @@ pub fn zreorderComplex(ncvec: usize, k0: usize, k1: usize, in: [*]const f32, out
 /// spectra as pffft's ordered form, `X[0]`, `X[n/2]`, then `X[1]` on.
 /// `in` and `out` must not alias.
 pub fn zreorder(n: usize, ncvec: usize, real: bool, in: [*]const f32, out: [*]f32, forward: bool) void {
+    if (!real) return zreorderComplex(ncvec, 0, ncvec, in, out, forward);
+    zreorderReal(n, 0, realSteps(n, forward), in, out, forward);
+}
+
+/// The steps of `zreorderReal`: its blocks, `n / 128`.
+pub fn realSteps(n: usize, forward: bool) usize {
+    _ = forward;
+    return n / 128;
+}
+
+/// `zreorder`'s real case for blocks `k0..k1` of `realSteps`.
+pub fn zreorderReal(n: usize, k0: usize, k1: usize, in: [*]const f32, out: [*]f32, forward: bool) void {
     const vin: ConstPtr = @ptrCast(in);
     const vout: Ptr = @ptrCast(out);
     std.debug.assert(@intFromPtr(in) != @intFromPtr(out));
-    if (!real) return zreorderComplex(ncvec, 0, ncvec, in, out, forward);
     const m = n / 8;
-    for (0..ncvec / 8) |k| {
+    for (k0..k1) |k| {
         for (0..4) |p| {
             // the direct slot: `X[8 k + l + p M]`, rising with `l`
             const d = 2 * (8 * k + p * m);

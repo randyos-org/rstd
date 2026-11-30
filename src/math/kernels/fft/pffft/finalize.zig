@@ -147,17 +147,19 @@ pub fn For(comptime T: type) type {
             out[0..8].* = .{ r0, im0, r1, im1, r2, im2, r3, im3 };
         }
 
-        /// FFTPACK's order to pffft's: `f0r f1r f1i f2r f2i ... f(n-1)r f(n-1)i f(n)r`.
-        pub noinline fn realFinalize(ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr) void {
-            const dk = ncvec / 4;
+        /// FFTPACK's order to pffft's: `f0r f1r f1i f2r f2i ... f(n-1)r f(n-1)i f(n)r`;
+        /// blocks `k0..k1` of the `ncvec / 4`.
+        pub noinline fn realFinalize(k0: usize, k1: usize, ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr) void {
+            std.debug.assert(in != out);
+            // each block takes the vector before it (`save`)
+            for (@max(k0, 1)..k1) |k| realFinalize4x4(in[8 * k - 1], in[8 * k + 0], in + 8 * k + 1, e + k * 6, out + k * 8);
+            if (k0 > 0) return;
             const uout = simd.floats(out);
-            var save = in[7];
             const zero: V = @splat(0);
             const s = lit(simd.m_sqrt1_2);
 
             const cr = in[0];
             const ci = in[ncvec * 2 - 1];
-            std.debug.assert(in != out);
             realFinalize4x4(zero, zero, in + 1, e, out);
 
             const xr0 = (cr[0] + cr[2]) + (cr[1] + cr[3]);
@@ -176,12 +178,6 @@ pub fn For(comptime T: type) type {
             uout[6 * 4] = xr3;
             const xi3 = ci[2] - s * (ci[1] + ci[3]);
             uout[7 * 4] = xi3;
-
-            for (1..dk) |k| {
-                const save_next = in[8 * k + 7];
-                realFinalize4x4(save, in[8 * k + 0], in + 8 * k + 1, e + k * 6, out + k * 8);
-                save = save_next;
-            }
         }
 
         inline fn realPreprocess4x4(in: ConstPtr, e: ConstPtr, out_: Ptr, comptime first: bool) void {
@@ -227,13 +223,15 @@ pub fn For(comptime T: type) type {
             out[0..6].* = .{ r1, im1, r2, im2, r3, im3 };
         }
 
-        /// pffft's order back to FFTPACK's, `realFinalize` undone.
-        pub noinline fn realPreprocess(ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr) void {
-            const dk = ncvec / 4;
+        /// pffft's order back to FFTPACK's, `realFinalize` undone; blocks
+        /// `k0..k1` of the `ncvec / 4`.
+        pub noinline fn realPreprocess(k0: usize, k1: usize, ncvec: usize, in: ConstPtr, out: Ptr, e: ConstPtr) void {
+            std.debug.assert(in != out);
+            for (@max(k0, 1)..k1) |k| realPreprocess4x4(in + 8 * k, e + k * 6, out - 1 + k * 8, false);
+            if (k0 > 0) return;
             const uout = simd.floats(out);
             const fin = simd.constFloats(in);
             const s = lit(simd.m_sqrt2);
-            std.debug.assert(in != out);
             var xr: [4]T = undefined;
             var xi: [4]T = undefined;
             for (0..4) |k| {
@@ -242,10 +240,6 @@ pub fn For(comptime T: type) type {
             }
 
             realPreprocess4x4(in, e, out + 1, true); // writes 6 vectors
-
-            for (1..dk) |k| {
-                realPreprocess4x4(in + 8 * k, e + k * 6, out - 1 + k * 8, false);
-            }
 
             const last = (2 * ncvec - 1) * 4;
             const cr0 = (xr[0] + xi[0]) + 2 * xr[2];
@@ -266,80 +260,79 @@ pub fn For(comptime T: type) type {
             uout[last + 3] = ci3;
         }
 
-        /// `[0 0 1 2 3 4 5 6 7 8] -> [0 8 7 6 5 4 3 2 1]`; `out` is one past the end.
-        fn reversedCopy(n: usize, in_: ConstPtr, in_stride: usize, out_: Ptr) void {
-            var in = in_;
-            var out = out_;
-            var g = simd.interleave2(in[0], in[1]);
-            in += in_stride;
-
-            out -= 1;
-            out[0] = swapHL(g[0], g[1]); // [g0l, g0h], [g1l g1h] -> [g1l, g0h]
-            for (1..n) |_| {
-                const h = simd.interleave2(in[0], in[1]);
-                in += in_stride;
-                out -= 1;
-                out[0] = swapHL(g[1], h[0]);
-                out -= 1;
-                out[0] = swapHL(h[0], h[1]);
-                g[1] = h[1];
+        /// `[0 0 1 2 3 4 5 6 7 8] -> [0 8 7 6 5 4 3 2 1]`, its steps `first..end` of
+        /// `n + 1`; `out` is one past the end. Step `u` reads input vectors
+        /// `u - 1` and `u` (the last, `n - 1` and `0`), so steps run apart.
+        fn reversedCopy(n: usize, in: ConstPtr, in_stride: usize, out: Ptr, first: usize, end: usize) void {
+            const g0 = simd.interleave2(in[0], in[1]);
+            for (first..end) |u| {
+                if (u == 0) {
+                    (out - 1)[0] = swapHL(g0[0], g0[1]); // [g0l, g0h], [g1l g1h] -> [g1l, g0h]
+                } else if (u < n) {
+                    const g = simd.interleave2(in[(u - 1) * in_stride], in[(u - 1) * in_stride + 1]);
+                    const h = simd.interleave2(in[u * in_stride], in[u * in_stride + 1]);
+                    (out - 2 * u)[0] = swapHL(g[1], h[0]);
+                    (out - 2 * u - 1)[0] = swapHL(h[0], h[1]);
+                } else {
+                    const g = simd.interleave2(in[(n - 1) * in_stride], in[(n - 1) * in_stride + 1]);
+                    (out - 2 * n)[0] = swapHL(g[1], g0[0]);
+                }
             }
-            out -= 1;
-            out[0] = swapHL(g[1], g[0]);
         }
 
-        /// `reversedCopy` undone; `out` steps back 8 vectors at a time.
-        fn unreversedCopy(n: usize, in_: ConstPtr, out_: Ptr) void {
-            var in = in_;
-            var out = out_;
-            const g0 = in[0];
-            var g1 = g0;
-            in += 1;
-            for (1..n) |_| {
-                var h0 = in[0];
-                const h1 = in[1];
-                in += 2;
-                g1 = swapHL(g1, h0);
-                h0 = swapHL(h0, h1);
-                const u = simd.uninterleave2(h0, g1);
-                out[0] = u[0];
-                out[1] = u[1];
-                out -= 8;
-                g1 = h1;
+        /// `reversedCopy` undone, its steps `first..end` of `n`; `out` steps back
+        /// 8 vectors a step. Step `u` reads input vectors `2 u` to `2 u + 2`
+        /// (the last wraps to `0`).
+        fn unreversedCopy(n: usize, in: ConstPtr, out: Ptr, first: usize, end: usize) void {
+            for (first..end) |u| {
+                const g1 = swapHL(in[2 * u], in[2 * u + 1]);
+                const h0 = swapHL(in[2 * u + 1], if (u + 1 == n) in[0] else in[2 * u + 2]);
+                const v = simd.uninterleave2(h0, g1);
+                (out - 8 * u)[0..2].* = v;
             }
-            var h0 = in[0];
-            const h1 = g0;
-            g1 = swapHL(g1, h0);
-            h0 = swapHL(h0, h1);
-            const u = simd.uninterleave2(h0, g1);
-            out[0] = u[0];
-            out[1] = u[1];
         }
 
         /// `pffft_zreorder`: pffft's order to interleaved complex values
         /// (forward), or back. `in` and `out` must not alias.
         pub fn zreorder(n: usize, ncvec: usize, real: bool, in: [*]const T, out: [*]T, forward: bool) void {
+            if (real) {
+                zreorderReal(n, 0, realSteps(n, forward), in, out, forward);
+            } else zreorderComplex(ncvec, 0, ncvec, in, out, forward);
+        }
+
+        /// The steps of `zreorderReal`: the `n / 32` interleaved pairs, then
+        /// the two reversed copies' (`n / 32 + 1` forward, `n / 32` back).
+        pub fn realSteps(n: usize, forward: bool) usize {
+            const dk = n / 32;
+            return if (forward) 3 * dk + 2 else 3 * dk;
+        }
+
+        /// `zreorder`'s real case, its steps `s0..s1` of `realSteps`.
+        pub fn zreorderReal(n: usize, s0: usize, s1: usize, in: [*]const T, out: [*]T, forward: bool) void {
             const vin: ConstPtr = @ptrCast(in);
             const vout: Ptr = @ptrCast(out);
             std.debug.assert(@intFromPtr(in) != @intFromPtr(out));
-            if (real) {
-                const dk = n / 32;
-                if (forward) {
-                    for (0..dk) |k| {
-                        vout[2 * (0 * dk + k) ..][0..2].* = simd.interleave2(vin[k * 8 + 0], vin[k * 8 + 1]);
-                        vout[2 * (2 * dk + k) ..][0..2].* = simd.interleave2(vin[k * 8 + 4], vin[k * 8 + 5]);
-                    }
-                    reversedCopy(dk, vin + 2, 8, @ptrCast(out + n / 2));
-                    reversedCopy(dk, vin + 6, 8, @ptrCast(out + n));
-                } else {
-                    for (0..dk) |k| {
-                        vout[k * 8 + 0 ..][0..2].* = simd.uninterleave2(vin[2 * (0 * dk + k) + 0], vin[2 * (0 * dk + k) + 1]);
-                        vout[k * 8 + 4 ..][0..2].* = simd.uninterleave2(vin[2 * (2 * dk + k) + 0], vin[2 * (2 * dk + k) + 1]);
-                    }
-                    unreversedCopy(dk, @ptrCast(in + n / 4), @ptrCast(out + n - 6 * 4));
-                    unreversedCopy(dk, @ptrCast(in + 3 * n / 4), @ptrCast(out + n - 2 * 4));
+            const dk = n / 32;
+            const c = if (forward) dk + 1 else dk;
+            // the parts of `s0..s1` in each piece
+            const p0 = .{ @min(s0, dk), @min(s1, dk) };
+            const p1 = .{ @min(@max(s0, dk), dk + c) - dk, @min(@max(s1, dk), dk + c) - dk };
+            const p2 = .{ @max(s0, dk + c) - dk - c, @max(s1, dk + c) - dk - c };
+            if (forward) {
+                for (p0[0]..p0[1]) |k| {
+                    vout[2 * (0 * dk + k) ..][0..2].* = simd.interleave2(vin[k * 8 + 0], vin[k * 8 + 1]);
+                    vout[2 * (2 * dk + k) ..][0..2].* = simd.interleave2(vin[k * 8 + 4], vin[k * 8 + 5]);
                 }
-            } else zreorderComplex(ncvec, 0, ncvec, in, out, forward);
+                reversedCopy(dk, vin + 2, 8, @ptrCast(out + n / 2), p1[0], p1[1]);
+                reversedCopy(dk, vin + 6, 8, @ptrCast(out + n), p2[0], p2[1]);
+            } else {
+                for (p0[0]..p0[1]) |k| {
+                    vout[k * 8 + 0 ..][0..2].* = simd.uninterleave2(vin[2 * (0 * dk + k) + 0], vin[2 * (0 * dk + k) + 1]);
+                    vout[k * 8 + 4 ..][0..2].* = simd.uninterleave2(vin[2 * (2 * dk + k) + 0], vin[2 * (2 * dk + k) + 1]);
+                }
+                unreversedCopy(dk, @ptrCast(in + n / 4), @ptrCast(out + n - 6 * 4), p1[0], p1[1]);
+                unreversedCopy(dk, @ptrCast(in + 3 * n / 4), @ptrCast(out + n - 2 * 4), p2[0], p2[1]);
+            }
         }
 
         /// `zreorder`'s complex case for vectors `k0..k1` of `ncvec`.

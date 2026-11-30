@@ -14,7 +14,8 @@
 //! `n` with a prime factor from 127 on the split of `n` (#922). A
 //! batch runs through `io` (`batch.zig`), its mixed radix and Bluestein
 //! transforms a SIMD lane each, `vlen` at a time, as `general_r2c` (#915,
-//! #916).
+//! #916); pffft's from `insideMin`, with fewer transforms than cores, run
+//! their passes through `io` (`pffft/runner.zig`, #1056).
 
 const std = @import("std");
 const fft = @import("__root__.zig");
@@ -27,6 +28,7 @@ const pffft = @import("pffft/__root__.zig");
 const vdsp = @import("vdsp.zig");
 const batch = @import("batch.zig");
 const half_ = @import("half.zig");
+const threading = @import("../blas/threading.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -35,6 +37,15 @@ const BatchLayout = fft.BatchLayout;
 const BatchLayouts = fft.BatchLayouts;
 const Normalization = fft.Normalization;
 const Vdsp = vdsp.Vdsp;
+
+/// The least `n` whose pffft transforms take a batch's threads inside, when
+/// it has fewer transforms than cores (N174, #1056): on the Intel Mac (one
+/// transform, 6 workers against one thread) `f32` ran at 0.79 of one thread
+/// at 2^13 and 1.22 at 2^14, `f64` at 0.71 at 2^12 and 1.08 at 2^13; past
+/// L3 (2^21 `f32`) 1.1 to 1.2. The complex transform's minimum (`plan.zig`).
+pub fn insideMin(comptime T: type) usize {
+    return if (T == f32) 1 << 14 else 1 << 13;
+}
 
 pub fn RealPlan(comptime T: type) type {
     if (@typeInfo(T) != .float) @compileError("rstd.math.kernels.fft: " ++ @typeName(T) ++ " is not a float type");
@@ -216,6 +227,7 @@ pub fn RealPlan(comptime T: type) type {
                 .f = complex_plan.factor(T, n, true, normalization),
             };
             if (self.kind == .half) return self.halfBatch(io, &ctx, true);
+            if (self.threadsInside(layouts.in.count)) return self.eachThrough(io, &ctx, true);
             try self.runBatch(io, layouts.in.count, scratch.len / self.scratch_len, &ctx, Ctx);
         }
 
@@ -281,6 +293,7 @@ pub fn RealPlan(comptime T: type) type {
                 .f = complex_plan.factor(T, n, false, normalization),
             };
             if (self.kind == .half) return self.halfBatch(io, &ctx, false);
+            if (self.threadsInside(layouts.in.count)) return self.eachThrough(io, &ctx, false);
             try self.runBatch(io, layouts.in.count, scratch.len / self.scratch_len, &ctx, Ctx);
         }
 
@@ -292,6 +305,23 @@ pub fn RealPlan(comptime T: type) type {
                 try self.kind.half.exec(io, buf, ctx.scratch[self.n..self.scratch_len], ctx.f, fwd);
                 ctx.store(k, buf);
             }
+        }
+
+        /// A batch a transform at a time, pffft's passes through `io`
+        /// (`threadsInside`).
+        fn eachThrough(self: *const Self, io: Io, ctx: anytype, fwd: bool) Io.Cancelable!void {
+            const buf = ctx.scratch[0..self.n];
+            for (0..ctx.lin.count) |k| {
+                ctx.load(k, buf);
+                try self.runOn(io, buf, ctx.scratch[self.n..self.scratch_len], ctx.f, fwd);
+                ctx.store(k, buf);
+            }
+        }
+
+        /// Whether a batch of `count` takes its threads inside each transform:
+        /// pffft's from `insideMin`, with fewer transforms than cores (N174).
+        fn threadsInside(self: *const Self, count: usize) bool {
+            return self.kind == .simd and self.n >= insideMin(T) and count < threading.cpuCount();
         }
 
         /// A batch through `io` (`batch.zig`), `lanes()` transforms a pass
@@ -377,6 +407,12 @@ pub fn RealPlan(comptime T: type) type {
         /// by `f`, `rest` (at least `scratchLen() - n`) its space; for the
         /// transforms built on it too (`trig_plan.zig`).
         pub fn run(self: *const Self, buf: []T, rest: []T, f: T, fwd: bool) void {
+            // no `io`, so never `Canceled`
+            self.runOn(null, buf, rest, f, fwd) catch unreachable;
+        }
+
+        /// `run`, pffft's passes through `io` if given.
+        fn runOn(self: *const Self, io: ?Io, buf: []T, rest: []T, f: T, fwd: bool) Io.Cancelable!void {
             switch (self.kind) {
                 .pack => |*p| p.exec(buf, rest[0..self.n], f, fwd),
                 .blue => |*b| {
@@ -388,7 +424,7 @@ pub fn RealPlan(comptime T: type) type {
                 .simd => |*s| if (comptime pffft.takes(T)) {
                     const n = self.n;
                     if (fwd) {
-                        s.transform(buf.ptr, buf.ptr, rest.ptr, true, true);
+                        try pffftTransform(s, io, buf.ptr, rest.ptr, true);
                         // pffft's `r0, r(n/2), r1, i1, ...` to the halfcomplex order
                         const nyquist = buf[1];
                         @memmove(buf[1 .. n - 1], buf[2..n]);
@@ -397,16 +433,22 @@ pub fn RealPlan(comptime T: type) type {
                         const nyquist = buf[n - 1];
                         @memmove(buf[2..n], buf[1 .. n - 1]);
                         buf[1] = nyquist;
-                        s.transform(buf.ptr, buf.ptr, rest.ptr, false, true);
+                        try pffftTransform(s, io, buf.ptr, rest.ptr, false);
                     }
                     if (f != 1) for (buf) |*x| {
                         x.* *= f;
                     };
                 } else unreachable,
                 .vdsp => |*r| r.v.runReal(buf, rest, fwd, f),
-                // no `io`, so never `Canceled`
-                .half => |h| h.exec(null, buf, rest, f, fwd) catch unreachable,
+                .half => |h| try h.exec(io, buf, rest, f, fwd),
             }
+        }
+
+        /// pffft's ordered transform of `buf` in place, through `io` if given.
+        fn pffftTransform(s: *const pffft.Simd(T), io: ?Io, buf: [*]T, rest: [*]T, fwd: bool) Io.Cancelable!void {
+            const x = io orelse return s.transform(buf, buf, rest, fwd, true);
+            const w: u32 = @intCast(@min(threading.fastCpuCount(), threading.chunks_max));
+            return s.transformThrough(x, w, w, buf, buf, rest, fwd, true);
         }
 
         /// pffft's setup, which alone has the unordered forms.
