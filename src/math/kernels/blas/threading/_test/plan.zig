@@ -277,6 +277,7 @@ test "the worker count is the least of the CPUs, the ceiling and the size" {
     cfg = .{ .cpu_count = 2, .num_threads = 16 };
     try expect(&cfg, std.math.maxInt(u32), 2);
     try zigstd.testExpectTrue(cpuCount() >= 1);
+    try zigstd.testExpectTrue(threading.fastCpuCount() >= 1 and threading.fastCpuCount() <= cpuCount());
 }
 
 test "chunks follow the size and the core, never the CPU count or the ceiling" {

@@ -39,7 +39,9 @@ const Vdsp = vdsp.Vdsp;
 /// it has fewer transforms than cores (N164, #918): on the Intel Mac (one
 /// transform, 6 workers against one thread) `f32` ran at 0.86 of one thread
 /// at 2^13 and 1.26 at 2^14, `f64` at 0.84 at 2^12 and 1.26 at 2^13; past
-/// L3 (2^20 `f32`) 1.1.
+/// L3 (2^20 `f32`) 1.1. The M6 agrees (N176, #1058): its 6 fastest cores
+/// ran `f32` at 0.88 to 1.54 of one thread at 2^13 and 1.23 to 1.79 at 2^14,
+/// `f64` at 1.18 to 1.65 at 2^13.
 pub fn insideMin(comptime T: type) usize {
     return if (T == f32) 1 << 14 else 1 << 13;
 }
@@ -312,14 +314,16 @@ pub fn Plan(comptime T: type) type {
         }
 
         /// `exec` through `io`: a split plan's steps take its threads, and
-        /// pffft's passes from `insideMin` (`threadsInside`).
+        /// pffft's passes from `insideMin` (`threadsInside`), on the fastest
+        /// cores only (`fastCpuCount`): on the M6 all 12 ran at 0.01 to 0.5 of
+        /// its 6 fastest from 2^12 to 2^16 in one run of two (#1058).
         pub fn execThrough(self: *const Self, io: Io, c: []C(T), rest: []C(T), f: T, fwd: bool) Io.Cancelable!void {
             switch (self.kind) {
                 .split => |s| try s.exec(io, c, rest, f, fwd),
                 .simd => |*s| if (comptime pffft.takes(T)) {
                     if (!self.threadsInside(1)) return self.exec(c, rest, f, fwd);
                     const fl: [*]T = @ptrCast(c.ptr);
-                    const w: u32 = @intCast(@min(threading.cpuCount(), threading.chunks_max));
+                    const w: u32 = @intCast(@min(threading.fastCpuCount(), threading.chunks_max));
                     try s.transformThrough(io, w, w, fl, fl, @ptrCast(rest.ptr), fwd, true);
                     scale(T, c, f);
                 } else unreachable,
