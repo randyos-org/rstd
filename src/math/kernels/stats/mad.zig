@@ -12,7 +12,7 @@ const Nan = deviation.Nan;
 pub const MadError = error{ EmptyInput, OutOfMemory };
 
 /// `median(|x − median(x)|)` of real `x`, a median of an even count the
-/// midpoint of the middle two (`rstd.math.stats.median`'s); NaN if `x`
+/// `midpoint` of the middle two, as `rstd.math.stats.median`; NaN if `x`
 /// holds one, unless `nan` omits them (NaN then if all are), and NaN where
 /// the median is infinite, as its deviations hold `inf − inf`. Sorts a
 /// copy, so `x` is untouched; the deviations are then two sorted runs, and
@@ -39,10 +39,11 @@ fn middle(comptime T: type, s: []const T) T {
     return if (n % 2 == 1) s[n / 2] else midpoint(T, s[n / 2 - 1], s[n / 2]);
 }
 
-/// `a` and `b`'s midpoint, taken in `f64` or wider as `rstd.math.stats`'
-/// `lerp` at 1/2; it lies between them, as rounding is monotonic. With an
-/// infinity, their mean, as NumPy's and MATLAB's `median`.
-fn midpoint(comptime T: type, a: T, b: T) T {
+/// `a` and `b`'s midpoint, taken in `f64` or wider, as NumPy's `_lerp` at
+/// 1/2; it lies between them, as rounding is monotonic. With an infinity,
+/// their mean, as NumPy's and MATLAB's `median` (#1149). `rstd.math.stats`'
+/// medians take it too.
+pub fn midpoint(comptime T: type, a: T, b: T) T {
     const W = if (@bitSizeOf(T) < 64) f64 else T;
     const aw: W = a;
     const bw: W = b;

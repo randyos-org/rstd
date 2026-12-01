@@ -6,6 +6,7 @@ const scalar = @import("../scalar.zig");
 const sort = @import("../../sort.zig");
 const util = @import("util.zig");
 const kernels_stats = @import("../kernels/stats/__root__.zig");
+const mad = @import("../kernels/stats/mad.zig");
 
 const Allocator = std.mem.Allocator;
 const Wide = util.Wide;
@@ -17,6 +18,7 @@ const checkPair = util.checkPair;
 const checkReal = util.checkReal;
 const checkFloat = util.checkFloat;
 const isNan = util.isNan;
+const midpoint = mad.midpoint;
 
 pub const MedianError = error{ EmptyInput, OutOfMemory };
 
@@ -27,8 +29,9 @@ const Nan = kernels_stats.Nan;
 pub const MedianOptions = struct { nan: Nan = .include };
 
 /// The median of `xs` as `R` (a `Complex` for complex `xs`, in MATLAB's
-/// order, `rstd.sort`'s). Sorts a copy; `xs` is untouched. NaN if `xs`
-/// holds one, as MATLAB's.
+/// order, `rstd.sort`'s); of an even count, the middle two's midpoint,
+/// their mean where one is infinite, as NumPy's and MATLAB's. Sorts a copy;
+/// `xs` is untouched. NaN if `xs` holds one, as MATLAB's.
 pub fn median(allocator: Allocator, comptime R: type, xs: anytype) MedianError!R {
     return medianWith(allocator, R, xs, .{});
 }
@@ -52,12 +55,11 @@ pub fn medianWith(allocator: Allocator, comptime R: type, xs: anytype, options: 
         const hi = s[n / 2];
         if (n % 2 == 1) return .{ .re = to(F, hi.re), .im = to(F, hi.im) };
         const lo = s[n / 2 - 1];
-        const t = @as(Wide(F), 0.5);
-        return .{ .re = lerp(F, to(F, lo.re), to(F, hi.re), t), .im = lerp(F, to(F, lo.im), to(F, hi.im), t) };
+        return .{ .re = midpoint(F, to(F, lo.re), to(F, hi.re)), .im = midpoint(F, to(F, lo.im), to(F, hi.im)) };
     }
     if (comptime @typeInfo(E) == .float) if (std.math.isNan(s[n - 1])) return to(R, s[n - 1]);
     if (n % 2 == 1) return to(R, s[n / 2]);
-    return lerp(R, to(R, s[n / 2 - 1]), to(R, s[n / 2]), @as(Wide(R), 0.5));
+    return midpoint(R, to(R, s[n / 2 - 1]), to(R, s[n / 2]));
 }
 
 /// The median absolute deviation of real `xs`, `median(|x − median(x)|)`,
