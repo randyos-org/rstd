@@ -1,8 +1,8 @@
 //! `rstd.math.stats` (`../design.md`, #613): descriptive statistics over
 //! slices: the moments to skewness, kurtosis and the mean absolute deviation
-//! through the kernel layer, `RunningMoments`, the median, median absolute
-//! deviation and quantiles, histograms, `cov` and `corrcoef`, and random
-//! samples.
+//! through the kernel layer, `zscore`, `RunningMoments`, the median, median
+//! absolute deviation and quantiles, histograms, `cov` and `corrcoef`, and
+//! random samples.
 //!
 //! NaN propagates, as in MATLAB, unless a `*With` function's options omit
 //! it (`Nan`). `cov` and `corrcoef` take the public layer's views; the
@@ -14,6 +14,7 @@ const quantiles = @import("quantile.zig");
 const histograms = @import("histogram.zig");
 const covariance = @import("cov.zig");
 const randoms = @import("random.zig");
+const zscores = @import("zscore.zig");
 
 pub const Normalize = moments.Normalize;
 pub const MomentError = moments.MomentError;
@@ -32,6 +33,13 @@ pub const skewness = moments.skewness;
 pub const skewnessWith = moments.skewnessWith;
 pub const kurtosis = moments.kurtosis;
 pub const kurtosisWith = moments.kurtosisWith;
+
+pub const ZscoreError = zscores.ZscoreError;
+pub const ZscoreIntoError = zscores.ZscoreIntoError;
+pub const zscore = zscores.zscore;
+pub const zscoreWith = zscores.zscoreWith;
+pub const zscoreInto = zscores.zscoreInto;
+pub const zscoreIntoWith = zscores.zscoreIntoWith;
 
 pub const RunningMoments = kernels_stats.RunningMoments;
 

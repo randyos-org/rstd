@@ -74,6 +74,7 @@ pub fn stdDev(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F
 pub fn meanAbsDeviation(io, xs) error{ EmptyInput, Canceled }!F // MATLAB's mad(x)
 pub fn skewness(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F // SciPy's skew
 pub fn kurtosis(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F // excess, SciPy's
+pub fn zscore(allocator, io, xs, normalize: Normalize) error{ ... }![]F // SciPy's, MATLAB's
 // meanWith, varianceWith, stdDevWith, meanAbsDeviationWith, skewnessWith, kurtosisWith: with options
 pub const MomentOptions = struct { summation: Summation = .plain }; // blas.Summation
 pub fn RunningMoments(comptime F: type) type; // streaming mean and variance (Welford's update)

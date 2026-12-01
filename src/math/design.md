@@ -141,7 +141,7 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `Bins(F)`, `Histogram(F)` | `union(enum) { count: usize, edges: []const F }`; `struct { counts: []u64, edges: []F }` | same | `kernels.stats` | yes |
 | `RandomStream` | `struct { state: std.Random.Xoshiro256 }`: one stream; a chunk's stream is the seed's jumped by its index, and a call's chunks follow from its length alone, so the bits depend on neither the worker count nor the core | none | `kernels.stats` | yes (#1154) |
 | `Fraction(F)` | `struct { numerator: F, denominator: F }` | same | `rstd.math` | yes |
-| `MomentOptions` | `struct { summation: Summation = .plain, nan: Nan = .include }`: `meanWith`, `varianceWith`, `stdDevWith`, `meanAbsDeviationWith`, `skewnessWith`, `kurtosisWith` | same | `rstd.math.stats` | yes (#605, #160, #1145) |
+| `MomentOptions` | `struct { summation: Summation = .plain, nan: Nan = .include }`: `meanWith`, `varianceWith`, `stdDevWith`, `meanAbsDeviationWith`, `skewnessWith`, `kurtosisWith`, `zscoreWith`, `zscoreIntoWith` | same | `rstd.math.stats` | yes (#605, #160, #1145) |
 | `QuantileOptions` | `struct { method: QuantileMethod = .linear, nan: Nan = .include }`: `quantileWith`; `QuantileMethod` NumPy's nine | same | `rstd.math.stats` | yes (#613, #160) |
 | `MedianOptions` | `struct { nan: Nan = .include }`: `medianWith`, `medianAbsDeviationWith` | same | `rstd.math.stats` | yes (#160, #1148) |
 | `FftOptions` | `struct { normalization: Normalization = .backward }`: the `*With` transforms | same | `rstd.math.fft` | yes (#611) |
@@ -710,7 +710,7 @@ The plans (`Plan`, `RealPlan` and the stubs) are in `kernels.fft`; this layer, n
 | `kurtosis(io, R: type, xs: anytype, normalize: Normalize) MomentError!R`, `kurtosisWith(..., options: MomentOptions)` | SciPy's excess `kurtosis`, biased (`.population`) or adjusted (`.sample`) | yes (#1145) |
 | `meanAbsDeviation(io, R: type, xs: anytype) MomentError!R`, `meanAbsDeviationWith(..., options: MomentOptions)` | MATLAB's `mad(x)`: `mean(\|x − mean(x)\|)`, real or complex | yes (#1152) |
 | `medianAbsDeviation(allocator, R: type, xs: anytype) MedianError!R`, `medianAbsDeviationWith(..., options: MedianOptions)` | SciPy's `median_abs_deviation` (`scale=1.0`), MATLAB's `mad(x, 1)` | yes (#1148) |
-| `zscore` | over `kernels.stats` | named; backlog (#628) |
+| `zscore(allocator, io, R: type, xs: anytype, normalize: Normalize) ZscoreError![]R`, `zscoreInto(io, R: type, out: []R, xs: anytype, normalize: Normalize) ZscoreIntoError!void`, and their `*With` siblings (`MomentOptions`) | `(x − mean) / stdDev`, SciPy's and MATLAB's `zscore`; NaN where the elements are all equal | yes (#1156) |
 | `uniform(io, R: type, rng: *RandomStream, lo: R, hi: R, out: []R) Io.Cancelable!void`, `normal(io, R: type, rng: *RandomStream, mean: R, sd: R, out: []R) Io.Cancelable!void` | random samples into a slice, over `kernels.stats.RandomStream`; `RandomStream` re-exported | yes (#1154) |
 
 - Weighted statistics, and statistics along a dimension of a matrix or N-d array. Spec to be decided.

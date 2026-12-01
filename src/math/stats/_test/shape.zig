@@ -1,5 +1,5 @@
-//! Tests of `rstd.math.stats`' skewness, kurtosis and the mean and median
-//! absolute deviations: SciPy's values, an `f128` reference in every summation mode,
+//! Tests of `rstd.math.stats`' skewness, kurtosis, the mean and median
+//! absolute deviations and `zscore`: SciPy's values, an `f128` reference in every summation mode,
 //! and the edge cases.
 
 const std = @import("std");
@@ -154,4 +154,38 @@ test "meanAbsDeviation: floats, complex, integers, every mode, NaN omitted" {
     try testing.expectEqual(2.5, try stats.meanAbsDeviation(io, f64, &[_]Cd{ .init(0, 0), .init(-3, -4) }));
     try testing.expect(std.math.isNan(try stats.meanAbsDeviation(io, f64, &[_]f64{ 1, std.math.nan(f64) })));
     try testing.expectError(error.EmptyInput, stats.meanAbsDeviation(io, f64, &[_]f64{}));
+}
+
+test "zscore: SciPy's values, both normalizations, all equal, NaN" {
+    const al = testing.allocator;
+    const io = testing.io;
+    const z = try stats.zscore(al, io, f64, &sample, .population);
+    defer al.free(z);
+    try testing.expectEqualSlices(f64, &.{ -1.5, -0.5, -0.5, -0.5, 0, 0, 1, 2 }, z);
+    // SciPy's `zscore` docstring input; its printout, to four places, has
+    // -0.0552 for -0.0554, so these are from Python's `statistics.pstdev`
+    const a = [_]f64{ 0.7972, 0.0767, 0.4383, 0.7866, 0.8091, 0.1954, 0.6307, 0.6599, 0.1065, 0.0508 };
+    const want = [_]f64{ 1.127246, -1.246996, -0.055426, 1.092316, 1.166459, -0.855847, 0.578583, 0.674805, -1.148797, -1.332343 };
+    var out: [10]f64 = undefined;
+    try stats.zscoreInto(io, f64, &out, &a, .population);
+    for (want, out) |w, g| try testing.expectApproxEqAbs(w, g, 1e-6);
+    // its `ddof=1` example's first row
+    const b = [_]f32{ 0.3148, 0.0478, 0.6243, 0.4608 };
+    var zb: [4]f32 = undefined;
+    try stats.zscoreInto(io, f32, &zb, &b, .sample);
+    for ([_]f32{ -0.19264823, -1.28415119, 1.07259584, 0.40420358 }, zb) |w, g| try testing.expectApproxEqAbs(w, g, 1e-6);
+    // its `nan_policy="omit"` example's first row
+    const x = [_]f64{ 25.11, 30.10, std.math.nan(f64), 32.02, 43.15 };
+    var zx: [5]f64 = undefined;
+    try stats.zscoreIntoWith(io, f64, &zx, &x, .population, .{ .nan = .omit });
+    for ([_]f64{ -1.13490897, -0.37830299, 0, -0.08718406, 1.60039602 }, zx, 0..) |w, g, i| {
+        if (i == 2) try testing.expect(std.math.isNan(g)) else try testing.expectApproxEqAbs(w, g, 1e-8);
+    }
+    try stats.zscoreInto(io, f64, &zx, &x, .population);
+    for (zx) |g| try testing.expect(std.math.isNan(g));
+    // all equal: NaN everywhere
+    try stats.zscoreInto(io, f64, zx[0..3], &[_]i32{ 4, 4, 4 }, .sample);
+    for (zx[0..3]) |g| try testing.expect(std.math.isNan(g));
+    try testing.expectError(error.SliceTooShort, stats.zscoreInto(io, f64, zx[0..2], &[_]i32{ 1, 2, 3 }, .sample));
+    try testing.expectError(error.EmptyInput, stats.zscore(al, io, f64, &[_]f64{}, .sample));
 }
