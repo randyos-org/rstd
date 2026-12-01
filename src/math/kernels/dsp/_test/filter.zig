@@ -84,3 +84,36 @@ test "decimate: a direct sum for several factors, lengths and strides" {
     try testing.expectError(error.EmptyFilter, dsp.decimate(check.io, f64, 2, &.{}, .of(&x), .of(&y)));
     try testing.expectError(error.LengthMismatch, dsp.decimate(check.io, f64, 2, &.{ 1, 1 }, .of(&x), .of(&y)));
 }
+
+/// `upfirdn(h, x, up, down)` by its definition, in `f128`.
+fn upDirect(h: []const f64, x: []const f64, up: usize, down: usize, k: usize) f128 {
+    var s: f128 = 0;
+    const t = k * down;
+    for (x, 0..) |xv, j| {
+        if (j * up > t or t - j * up >= h.len) continue;
+        s += @as(f128, xv) * h[t - j * up];
+    }
+    return s;
+}
+
+test "upfirdn: a direct sum for several up and down rates, lengths and strides" {
+    var h: [7]f64 = undefined;
+    check.fill(f64, &h, 15);
+    var bx: [3 * 30]f64 = undefined;
+    check.fill(f64, &bx, 16);
+    var by: [3 * 100]f64 = undefined;
+    for ([_]usize{ 1, 2, 3 }) |up| for ([_]usize{ 1, 2, 5 }) |down| for ([_]usize{ 1, 5, 30 }) |n| for ([_]usize{ 1, 4, 7 }) |m| for ([_][2]isize{ .{ 1, 1 }, .{ -2, 3 } }) |s| {
+        const x = try ConstStrided(f64).init(bx[0 .. (n - 1) * @abs(s[0]) + 1], n, s[0]);
+        const len = dsp.upfirdnOutputs(n, m, up, down);
+        const y = try Strided(f64).init(by[0 .. (len - 1) * @abs(s[1]) + 1], len, s[1]);
+        try dsp.upfirdn(check.io, f64, up, down, h[0..m], x, y);
+        var xs: [30]f64 = undefined;
+        for (0..n) |i| xs[i] = x.get(i);
+        for (0..len) |k| try testing.expectApproxEqAbs(@as(f64, @floatCast(upDirect(h[0..m], xs[0..n], up, down, k))), y.get(k), 1e-14);
+    };
+    var y: [4]f64 = undefined;
+    // [1, 2] up 2 is 1 0 2 0; with [1, 1]: 1 1 2 2 0, every other: 1 2 0
+    try dsp.upfirdn(check.io, f64, 2, 2, &.{ 1, 1 }, .of(&[_]f64{ 1, 2 }), .of(y[0..2]));
+    try testing.expectEqualSlices(f64, &.{ 1, 2 }, y[0..2]);
+    try testing.expectError(error.ZeroFactor, dsp.upfirdn(check.io, f64, 0, 1, &.{1}, .of(&[_]f64{1}), .of(y[0..1])));
+}

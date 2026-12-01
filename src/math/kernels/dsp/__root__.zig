@@ -43,6 +43,9 @@ pub const biquad = filter.biquad;
 pub const DecimateError = filter.DecimateError;
 pub const decimate = filter.decimate;
 pub const decimateOutputs = filter.outputs;
+pub const UpfirdnError = filter.UpfirdnError;
+pub const upfirdn = filter.upfirdn;
+pub const upfirdnOutputs = filter.upfirdnOutputs;
 
 pub const ConvolutionMode = convolution.ConvolutionMode;
 pub const ConvolveError = convolution.ConvolveError;

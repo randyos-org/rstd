@@ -541,6 +541,7 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `correlate(io, T, mode: ConvolutionMode, x: ConstStrided(T), h: ConstStrided(T), y: Strided(T)) ConvolveError!void` | cross-correlation, NumPy's conjugation of `h` | `vDSP_conv` | `vslsCorrExec` | NumPy `correlate` | yes (#1188) |
 | `biquad(T, sections: []const BiquadSection(T), state: []T, x: []const T, y: []T) BiquadError!void` | cascaded second-order sections, direct form II transposed; `state` two per section, kept across calls | `vDSP_biquad` | none | SciPy `sosfilt` | yes (#1186) |
 | `decimate(io, T, factor: usize, filter: []const T, x: ConstStrided(T), y: Strided(T)) DecimateError!void`, `decimateOutputs(n, m, factor) usize` | FIR filter, then every `factor`th sample | `vDSP_desamp` | none | SciPy `upfirdn` | yes (#1186) |
+| `upfirdn(io, T, up: usize, down: usize, filter: []const T, x: ConstStrided(T), y: Strided(T)) UpfirdnError!void`, `upfirdnOutputs(n, m, up, down) usize` | upsample, FIR filter, downsample; `decimate` is its `up = 1` | none | none | SciPy `upfirdn` | yes (#1198) |
 | `cumulativeSum(T, x: []const T, y: []T) LengthError!void` | running sums, in order | `vDSP_vrsum` | none | NumPy `cumsum`, MATLAB `cumsum` | yes (#1184) |
 | `evaluatePolynomial(io, T, coeffs: []const T, x: ConstStrided(T), y: Strided(T)) Error!void` | polynomial at each `x`, coefficients highest first, by Horner | `vDSP_vpoly` | none | NumPy `polyval`; num.zig `poly.val` | yes (#1184) |
 | `interpolateLinear(io, T, xp: []const T, fp: []const T, x: ConstStrided(T), y: Strided(T)) InterpolateError!void` | linear interpolation of `(xp, fp)` at `x`, ends held | none | `dfdInterpolate1D` | NumPy `interp` | yes (#1184) |
@@ -687,7 +688,7 @@ The plans (`Plan`, `RealPlan` and the stubs) are in `kernels.fft`; this layer, n
 | `convolve(allocator, io, T, x: []const T, h: []const T) ConvolveError![]T`, `correlate`, and `convolveWith`, `correlateWith` (`ConvolveOptions`: `.mode`, default `.full`) | whole-signal convolution and correlation, allocating, over `kernels.dsp.convolve` and `correlate`: direct sums, FFT products by size with #1189 | yes (#1191) |
 | `filter(allocator, T, sections: []const BiquadSection(T), x: []const T) FilterError![]T`, `filterWith(..., options: FilterOptions(T))` (`.state`, SciPy's `zi` and `zf`) | IIR filtering by second-order sections (SciPy's `sosfilt`, over `kernels.dsp.biquad`) | yes (#1196) |
 | `spectrogram` | power spectra of a short-time Fourier transform, in decibels | named; backlog (#627) |
-| `resample` | rational resampling (SciPy's `resample_poly`) | named; backlog (#627) |
+| `resample(allocator, io, T, x: []const T, up: usize, down: usize) ResampleError![]T` | rational resampling, SciPy's `resample_poly` with its defaults (a Kaiser-windowed `firwin` low-pass, kept private), over `kernels.dsp.upfirdn` | yes (#1198) |
 
 - Filter design (Butterworth, Chebyshev, FIR windows: SciPy's `butter`, `firwin`). Spec to be decided.
 
