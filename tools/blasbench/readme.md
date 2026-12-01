@@ -23,7 +23,7 @@ Races rstd's BLAS and LAPACK against other libraries, and its kernels against Op
 
 Adding a routine to `lib2`, `lib3` or `lapack` is adding an entry to `ext_l2`, `ext_l3` or `lapack_ops`: a struct naming its operands, FLOP count, Fortran-ABI call, rstd's call and a residual (the comment above `Level` in `ext.zig`). An entry written before rstd has the routine gates rstd's call on `@hasDecl`, so it joins the race when the routine lands.
 
-Every contestant is checked once on fresh data before timing (its residual, in eps of the type relative to the size of its terms); rstd's output is hashed (`rstd bits`) and compared with each library's (`rstd-<lib>`). Rates are the best of several batches, the contestants' batches taken in turn.
+Every contestant is checked once on fresh data before timing (its residual, in eps of the type relative to the size of its terms); rstd's output is hashed (`rstd bits`) and compared with each library's (`rstd-<lib>`). Rates are the best of several batches, the contestants' batches taken in turn; a contestant whose batches have run 5 s in all takes no more (`bench.max_batch_ns`), so a call that collapsed costs seconds, not hours ([#1123](https://github.com/randyos-org/rstd/issues/1123)).
 
 ## Options
 
