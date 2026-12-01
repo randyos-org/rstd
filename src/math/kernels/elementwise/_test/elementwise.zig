@@ -17,14 +17,14 @@ const Strided = strided.Strided;
 const Complex32 = types.Complex32;
 const Complex64 = types.Complex64;
 
-const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt };
-const Binary = enum { add, sub, mul, div, hypot };
+const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p };
+const Binary = enum { add, sub, mul, div, hypot, pow };
 
 /// Whether `op` takes complex operands.
 fn complexOk(comptime op: Binary) bool {
     return switch (op) {
         .add, .sub, .mul, .div => true,
-        .hypot => false,
+        .hypot, .pow => false,
     };
 }
 
@@ -47,6 +47,8 @@ fn want1(comptime op: Unary, v: anytype) @TypeOf(v) {
         .inverseSqrt => 1 / @sqrt(v),
         .reciprocal => 1 / v,
         .cbrt => std.math.cbrt(v),
+        .expm1 => std.math.expm1(v),
+        .log1p => std.math.log1p(v),
     };
 }
 
@@ -64,6 +66,7 @@ fn want2(comptime T: type, comptime op: Binary, a: T, b: T) T {
         .mul => a * b,
         .div => a / b,
         .hypot => std.math.hypot(a, b),
+        .pow => std.math.pow(T, a, b),
     };
 }
 
@@ -197,4 +200,38 @@ test "elementwise: one worker's bits at any worker count" {
         try ew.div(io, f64, .of(x), .of(o[0..n]), .of(o[n..]));
     }
     try test_io.expectSameBytes(outs);
+}
+
+test "powScalar: each element to one exponent, at any stride; pow's special cases" {
+    const al = testing.allocator;
+    inline for (.{ f32, f64 }) |T| {
+        const bx = try al.alloc(T, 3 * 3001);
+        defer al.free(bx);
+        const by = try al.alloc(T, 3 * 3001);
+        defer al.free(by);
+        check.fill(T, bx, 6);
+        for ([_]T{ 2, 0.5, -1.5, 3 }) |b| for (sizes) |n| for (strides) |s| {
+            const x = try ConstStrided(T).init(bx[0..span(n, s[0])], n, s[0]);
+            const y = try Strided(T).init(by[0..span(n, s[1])], n, s[1]);
+            try ew.powScalar(check.io, T, b, x, y);
+            for (0..n) |i| try testing.expectEqual(bits(T, std.math.pow(T, x.get(i), b)), bits(T, y.get(i)));
+        };
+    }
+    const inf = std.math.inf(f64);
+    const x = [_]f64{ -8, 0, -0.0, inf, -inf, 1, -2 };
+    const e = [_]f64{ 1.0 / 3.0, -1, -1, -2, 3, std.math.nan(f64), 3 };
+    var z: [7]f64 = undefined;
+    try ew.pow(check.io, f64, .of(&x), .of(&e), .of(&z));
+    for (x, e, z) |a, b, g| try testing.expectEqual(bits(f64, std.math.pow(f64, a, b)), bits(f64, g));
+    try testing.expectEqual(-8, z[6]);
+    try testing.expect(std.math.isNan(z[0]));
+}
+
+test "expm1, log1p: accurate near 0" {
+    const x = [_]f64{ 1e-10, -1e-12, 0x1p-60, 0 };
+    var y: [4]f64 = undefined;
+    try ew.expm1(check.io, f64, .of(&x), .of(&y));
+    for (x, y) |a, g| try testing.expectApproxEqRel(a + a * a / 2, g, 1e-15);
+    try ew.log1p(check.io, f64, .of(&x), .of(&y));
+    for (x, y) |a, g| try testing.expectApproxEqRel(a - a * a / 2, g, 1e-15);
 }

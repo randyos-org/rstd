@@ -21,22 +21,22 @@ const Strided = strided.Strided;
 pub const Error = strided.LengthError || Io.Cancelable;
 
 /// The one-input functions.
-pub const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt };
+pub const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p };
 
 /// The two-input functions.
-pub const Binary = enum { add, sub, mul, div, hypot };
+pub const Binary = enum { add, sub, mul, div, hypot, pow };
 
 /// Whether `op` has a `@Vector` form; the others go element by element.
 fn vectorUnary(comptime op: Unary) bool {
     return switch (op) {
-        .cbrt => false,
+        .cbrt, .expm1, .log1p => false,
         else => true,
     };
 }
 
 fn vectorBinary(comptime op: Binary) bool {
     return switch (op) {
-        .hypot => false,
+        .hypot, .pow => false,
         else => true,
     };
 }
@@ -77,6 +77,8 @@ inline fn unaryReal(comptime op: Unary, v: anytype) @TypeOf(v) {
         .inverseSqrt => one(@TypeOf(v)) / @sqrt(v),
         .reciprocal => one(@TypeOf(v)) / v,
         .cbrt => std.math.cbrt(v),
+        .expm1 => std.math.expm1(v),
+        .log1p => std.math.log1p(v),
     };
 }
 
@@ -104,6 +106,7 @@ inline fn binaryReal(comptime op: Binary, a: anytype, b: @TypeOf(a)) @TypeOf(a) 
         .mul => a * b,
         .div => a / b,
         .hypot => std.math.hypot(a, b),
+        .pow => std.math.pow(@TypeOf(a), a, b),
     };
 }
 
@@ -166,6 +169,30 @@ pub fn binary(io: Io, comptime T: type, comptime op: Binary, x: ConstStrided(T),
         }
     };
     return run(io, T, x.n, Ctx{ .x = x, .y = y, .z = z }, Ctx.run);
+}
+
+/// `y[i] = op(x[i], b)` for one scalar `b`; `y` may be `x`.
+pub fn withScalar(io: Io, comptime T: type, comptime op: Binary, b: T, x: ConstStrided(T), y: Strided(T)) Error!void {
+    try x.sameLength(y);
+    const Ctx = struct {
+        x: ConstStrided(T),
+        b: T,
+        y: Strided(T),
+
+        fn run(c: @This(), ch: threading.Chunk) void {
+            var i = ch.start;
+            if (comptime vectorized(T) and !isComplex(T) and vectorBinary(op)) if (unit(c.x) and unit(c.y)) {
+                const L = shared.lanes(T);
+                const v: @Vector(L, T) = @splat(c.b);
+                while (i + L <= ch.end) : (i += L) {
+                    const a: @Vector(L, T) = c.x.data[i..][0..L].*;
+                    c.y.data[i..][0..L].* = binaryReal(op, a, v);
+                }
+            };
+            while (i < ch.end) : (i += 1) ref(c.y, i).* = binaryOne(T, op, c.x.get(i), c.b);
+        }
+    };
+    return run(io, T, x.n, Ctx{ .x = x, .b = b, .y = y }, Ctx.run);
 }
 
 /// `f` over `n` elements' chunks, on `axpy`'s thresholds.
