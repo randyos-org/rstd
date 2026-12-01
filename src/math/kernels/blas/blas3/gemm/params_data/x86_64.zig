@@ -1,11 +1,17 @@
 //! `x86_64`'s gemm blocking parameters, from OpenBLAS `v0.3.34-794-gdbf2c24c9`'s `param.h`; converted by `tools/blas_asm` (retired: issue #618) and maintained by hand. How to read it: `__root__.zig`.
 
+const sysinfo = @import("builtin");
 const coretypes = @import("../../../cpu/coretypes.zig");
 const params = @import("../params.zig");
 const Table = params.Table;
 
 /// `BUFFER_SIZE` of a core with no table of its own.
 pub const x86_64_buffer_size: i64 = 128 << 20;
+
+/// Haswell's and Zen's `DGEMM_DEFAULT_Q`: 128 under `WINDOWS_ABI`, else 256
+/// (`param.h`, OpenBLAS 47b22763f). On Zen 3 128 also lifted `trmm` at n = 256
+/// from 0.62 to 1.03 of OpenBLAS (#719).
+const haswell_zen_d_q: i32 = if (sysinfo.target.os.tag == .windows) 128 else 256;
 
 pub fn x86_64(core: coretypes.X86CoreType) ?Table {
     return switch (core) {
@@ -250,7 +256,7 @@ pub fn x86_64(core: coretypes.X86CoreType) ?Table {
         },
         .haswell, .zen => .{
             .s = .{ .unroll_m = 8, .unroll_n = 4, .p = .{ .fixed = 320 }, .q = .{ .fixed = 320 } },
-            .d = .{ .unroll_m = 4, .unroll_n = 8, .p = .{ .fixed = 512 }, .q = .{ .fixed = 256 }, .r = .{ .fixed = 13824 } },
+            .d = .{ .unroll_m = 4, .unroll_n = 8, .p = .{ .fixed = 512 }, .q = .{ .fixed = haswell_zen_d_q }, .r = .{ .fixed = 13824 } },
             .q = .{ .unroll_m = 2, .unroll_n = 2, .p = .{ .fixed = 504 }, .q = .{ .fixed = 128 } },
             .c = .{ .unroll_m = 8, .unroll_n = 2, .p = .{ .fixed = 256 }, .q = .{ .fixed = 256 } },
             .z = .{ .unroll_m = 4, .unroll_n = 2, .p = .{ .fixed = 192 }, .q = .{ .fixed = 192 } },

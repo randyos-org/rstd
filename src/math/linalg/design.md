@@ -684,11 +684,12 @@ complex, for every float type, through the same code.
   OpenBLAS ignores it in dynamic builds, which do not link `parameter.c`
   (`driver/others/Makefile:44`).
   Haswell's and Zen's `dgemm` `q` is 128 under `WINDOWS_ABI`, 256 otherwise (`param.h:1614-1620`,
-  `:705-711`); `params_data/` takes 256 on every OS. The cut is for the stack, not tuning:
+  `:705-711`), and `params_data/` follows it (#719). The cut was for the stack:
   `dgemm_kernel_4x8_haswell.S:54-70` keeps a `q * 8 * 12`-byte buffer on the stack and touches
   its pages on Windows (`:82-106`), and 47b22763f ("reduced stack usage on windows to 16K")
   halved `q` to hold it near 16 KiB; Zen took Haswell's values in 832a27278. The Zig kernels
-  keep no such buffer.
+  keep no such buffer, but on Zen 3 under Windows 128 lifted `trmm` at n = 256 from 0.62 to 1.03
+  of OpenBLAS, left `gemm` level, and gives OpenBLAS's `dgemm` bits.
   The packing buffer each core's `r` derives from is its `BUFFER_SIZE` (`common_<arch>.h`),
   preprocessed with `-DDYNAMIC_ARCH` like the kernels (Preprocessing, below), so every POWER
   core takes the dynamic build's 256 MiB (`common_power.h:923-926`), not its static size.
