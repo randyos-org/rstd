@@ -1,0 +1,120 @@
+//! Tests of `rstd.math.stats`' skewness and kurtosis: SciPy's values, an
+//! `f128` reference in every summation mode, and the edge cases.
+
+const std = @import("std");
+const stats = @import("../__root__.zig");
+
+const testing = std.testing;
+const Io = std.Io;
+
+const sample = [_]f64{ 2, 4, 4, 4, 5, 5, 7, 9 };
+
+test "skewness, kurtosis: SciPy's values, both normalizations" {
+    const io = testing.io;
+    // SciPy's `skew` docstring
+    try testing.expectEqual(0, try stats.skewness(io, f64, &[_]f64{ 1, 2, 3, 4, 5 }, .population));
+    const doc = [_]f64{ 2, 8, 0, 4, 1, 9, 9, 0 };
+    try testing.expectApproxEqRel(0.2650554122698573, try stats.skewness(io, f64, &doc, .population), 1e-15);
+    try testing.expectApproxEqRel(0.3305821804079746, try stats.skewness(io, f64, &doc, .sample), 1e-15);
+    try testing.expectApproxEqRel(-1.6660010752838508, try stats.kurtosis(io, f64, &doc, .population), 1e-15);
+    try testing.expectApproxEqRel(-2.098602258096087, try stats.kurtosis(io, f64, &doc, .sample), 1e-15);
+    // m2 = 4, m3 = 21/4, m4 = 89/2
+    try testing.expectEqual(0.65625, try stats.skewness(io, f64, &sample, .population));
+    try testing.expectApproxEqRel(0.8184875533567996, try stats.skewness(io, f64, &sample, .sample), 1e-15);
+    try testing.expectEqual(-0.21875, try stats.kurtosis(io, f64, &sample, .population));
+    try testing.expectApproxEqRel(0.940625, try stats.kurtosis(io, f64, &sample, .sample), 1e-15);
+    // integers and f16 take the loops here
+    const ints = [_]i32{ 1, 2, 3, 4, 10 };
+    try testing.expectApproxEqRel(1.1384199576606167, try stats.skewness(io, f64, &ints, .population), 1e-15);
+    try testing.expectApproxEqRel(1.6970562748477143, try stats.skewness(io, f64, &ints, .sample), 1e-15);
+    try testing.expectApproxEqRel(-0.212, try stats.kurtosis(io, f64, &ints, .population), 1e-14);
+    try testing.expectApproxEqRel(3.152, try stats.kurtosis(io, f64, &ints, .sample), 1e-15);
+    const h = [_]f16{ 2, 4, 4, 4, 5, 5, 7, 9 };
+    try testing.expectEqual(0.65625, try stats.skewness(io, f32, &h, .population));
+    try testing.expectEqual(-0.21875, try stats.kurtosis(io, f32, &h, .population));
+}
+
+test "skewness, kurtosis: the edge cases" {
+    const io = testing.io;
+    try testing.expectError(error.EmptyInput, stats.skewness(io, f64, &[_]f64{}, .sample));
+    try testing.expectError(error.EmptyInput, stats.kurtosis(io, f32, &[_]f32{}, .sample));
+    // all equal, or one element: NaN, as SciPy
+    const flat = [_]f64{ 0.1, 0.1, 0.1, 0.1, 0.1 };
+    for ([_]stats.Normalize{ .sample, .population }) |nz| {
+        try testing.expect(std.math.isNan(try stats.skewness(io, f64, &flat, nz)));
+        try testing.expect(std.math.isNan(try stats.kurtosis(io, f64, &flat, nz)));
+        try testing.expect(std.math.isNan(try stats.skewness(io, f64, flat[0..1], nz)));
+        try testing.expect(std.math.isNan(try stats.kurtosis(io, f64, &[_]f64{ 0, 0 }, nz)));
+    }
+    // too few to adjust: the biased value, as SciPy
+    const three = [_]f64{ 1, 2, 7 };
+    try testing.expectEqual(try stats.skewness(io, f64, three[0..2], .population), try stats.skewness(io, f64, three[0..2], .sample));
+    try testing.expectEqual(try stats.kurtosis(io, f64, &three, .population), try stats.kurtosis(io, f64, &three, .sample));
+    // NaN propagates unless omitted
+    const nan = std.math.nan(f64);
+    const with_nans = [_]f64{ nan, 2, 4, 4, nan, 4, 5, 5, 7, 9, nan };
+    try testing.expect(std.math.isNan(try stats.skewness(io, f64, &with_nans, .sample)));
+    try testing.expect(std.math.isNan(try stats.kurtosis(io, f64, &with_nans, .sample)));
+    for ([_]stats.Summation{ .plain, .compensated, .fast, .reproducible }) |s| {
+        const omit: stats.MomentOptions = .{ .summation = s, .nan = .omit };
+        try testing.expectApproxEqRel(0.65625, try stats.skewnessWith(io, f64, &with_nans, .population, omit), 1e-15);
+        try testing.expectApproxEqRel(0.940625, try stats.kurtosisWith(io, f64, &with_nans, .sample, omit), 1e-15);
+        try testing.expect(std.math.isNan(try stats.skewnessWith(io, f64, &[_]f64{ nan, nan }, .sample, omit)));
+    }
+}
+
+/// Skewness and excess kurtosis in `f128`, both normalizations.
+fn reference(comptime T: type, x: []const T) [4]f128 {
+    var sum: f128 = 0;
+    for (x) |v| sum += v;
+    const n: f128 = @floatFromInt(x.len);
+    const m = sum / n;
+    var m2: f128 = 0;
+    var m3: f128 = 0;
+    var m4: f128 = 0;
+    for (x) |v| {
+        const d = @as(f128, v) - m;
+        m2 += d * d;
+        m3 += d * d * d;
+        m4 += d * d * d * d;
+    }
+    m2 /= n;
+    m3 /= n;
+    m4 /= n;
+    const g = m3 / (m2 * @sqrt(m2));
+    const b = m4 / (m2 * m2);
+    return .{ g, @sqrt((n - 1) * n) / (n - 2) * g, b - 3, ((n * n - 1) * b - 3 * (n - 1) * (n - 1)) / ((n - 2) * (n - 3)) };
+}
+
+test "skewness, kurtosis: an f128 reference in every mode, the mean's rounding removed" {
+    const io = testing.io;
+    const al = testing.allocator;
+    inline for (.{ f32, f64 }) |T| {
+        const x = try al.alloc(T, 5000);
+        defer al.free(x);
+        var prng: std.Random.DefaultPrng = .init(7);
+        const r = prng.random();
+        // skewed, and far from 0, so the mean rounds
+        for (x) |*v| v.* = @floatCast(1000 + std.math.exp(r.floatNorm(f64)));
+        for ([_]usize{ 4, 50, 5000 }) |n| {
+            const want = reference(T, x[0..n]);
+            for ([_]stats.Summation{ .plain, .compensated, .fast, .reproducible }) |s| {
+                const o: stats.MomentOptions = .{ .summation = s };
+                const got = [4]T{
+                    try stats.skewnessWith(io, T, x[0..n], .population, o),
+                    try stats.skewnessWith(io, T, x[0..n], .sample, o),
+                    try stats.kurtosisWith(io, T, x[0..n], .population, o),
+                    try stats.kurtosisWith(io, T, x[0..n], .sample, o),
+                };
+                // f32 sums in f64, but `.fast` in f32 lanes
+                const tol: f128 = if (T == f64) 1e-9 else if (s == .fast) 1e-2 else 1e-5;
+                for (got, want, 0..) |g, w, k| {
+                    if (!(@abs(g - w) <= tol * (1 + @abs(w)))) {
+                        std.debug.print("{s} {t} n={d} statistic {d}: {d}, want {d}\n", .{ @typeName(T), s, n, k, g, @as(f64, @floatCast(w)) });
+                        return error.TestUnexpectedResult;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,6 +1,7 @@
 //! `rstd.math.stats` (`../design.md`, #613): descriptive statistics over
-//! slices: the moments through the kernel layer, `RunningMoments`, the
-//! median and quantiles, histograms, and `cov` and `corrcoef`.
+//! slices: the moments to skewness and kurtosis through the kernel layer,
+//! `RunningMoments`, the median and quantiles, histograms, and `cov` and
+//! `corrcoef`.
 //!
 //! NaN propagates, as in MATLAB, unless a `*With` function's options omit
 //! it (`Nan`). `cov` and `corrcoef` take the public layer's views; the
@@ -23,6 +24,10 @@ pub const variance = moments.variance;
 pub const varianceWith = moments.varianceWith;
 pub const stdDev = moments.stdDev;
 pub const stdDevWith = moments.stdDevWith;
+pub const skewness = moments.skewness;
+pub const skewnessWith = moments.skewnessWith;
+pub const kurtosis = moments.kurtosis;
+pub const kurtosisWith = moments.kurtosisWith;
 
 pub const RunningMoments = kernels_stats.RunningMoments;
 
@@ -53,4 +58,5 @@ pub const corrcoef = covariance.corrcoef;
 test {
     _ = @import("_test/stats.zig");
     _ = @import("_test/nan.zig");
+    _ = @import("_test/shape.zig");
 }
