@@ -21,7 +21,7 @@ const Strided = strided.Strided;
 pub const Error = strided.LengthError || Io.Cancelable;
 
 /// The one-input functions.
-pub const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p, asin, acos, atan, sinh, cosh, tanh, asinh, acosh, atanh };
+pub const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p, asin, acos, atan, sinh, cosh, tanh, asinh, acosh, atanh, lgamma, tgamma };
 
 /// The two-input functions.
 pub const Binary = enum { add, sub, mul, div, hypot, pow, atan2 };
@@ -29,7 +29,7 @@ pub const Binary = enum { add, sub, mul, div, hypot, pow, atan2 };
 /// Whether `op` has a `@Vector` form; the others go element by element.
 fn vectorUnary(comptime op: Unary) bool {
     return switch (op) {
-        .cbrt, .expm1, .log1p, .asin, .acos, .atan, .sinh, .cosh, .tanh, .asinh, .acosh, .atanh => false,
+        .cbrt, .expm1, .log1p, .asin, .acos, .atan, .sinh, .cosh, .tanh, .asinh, .acosh, .atanh, .lgamma, .tgamma => false,
         else => true,
     };
 }
@@ -88,6 +88,8 @@ inline fn unaryReal(comptime op: Unary, v: anytype) @TypeOf(v) {
         .asinh => std.math.asinh(v),
         .acosh => std.math.acosh(v),
         .atanh => std.math.atanh(v),
+        .lgamma => std.math.lgamma(@TypeOf(v), v),
+        .tgamma => std.math.gamma(@TypeOf(v), v),
     };
 }
 

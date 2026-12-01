@@ -17,7 +17,7 @@ const Strided = strided.Strided;
 const Complex32 = types.Complex32;
 const Complex64 = types.Complex64;
 
-const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p, asin, acos, atan, sinh, cosh, tanh, asinh, acosh, atanh };
+const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p, asin, acos, atan, sinh, cosh, tanh, asinh, acosh, atanh, lgamma, tgamma };
 const Binary = enum { add, sub, mul, div, hypot, pow, atan2 };
 
 /// Whether `op` takes complex operands.
@@ -58,6 +58,8 @@ fn want1(comptime op: Unary, v: anytype) @TypeOf(v) {
         .asinh => std.math.asinh(v),
         .acosh => std.math.acosh(v),
         .atanh => std.math.atanh(v),
+        .lgamma => std.math.lgamma(@TypeOf(v), v),
+        .tgamma => std.math.gamma(@TypeOf(v), v),
     };
 }
 
@@ -309,4 +311,26 @@ test "hyperbolic: odd symmetry, domains and infinities" {
     try testing.expect(std.math.isNan(e[0]) and e[1] == 0 and std.math.isNan(e[3]));
     try ew.atanh(check.io, f64, .of(&d), .of(&e));
     try testing.expect(e[1] == inf and std.math.isNan(e[2]) and e[3] == -inf);
+}
+
+test "lgamma, tgamma: factorials, half-integers, poles and signs" {
+    const x = [_]f64{ 1, 2, 5, 0.5, -0.5, -2, 0, -0.0, 172.5 };
+    var y: [9]f64 = undefined;
+    try ew.tgamma(check.io, f64, .of(&x), .of(&y));
+    try testing.expectEqual(1, y[0]);
+    try testing.expectEqual(1, y[1]);
+    try testing.expectEqual(24, y[2]);
+    try testing.expectApproxEqRel(@sqrt(std.math.pi), y[3], 1e-15);
+    try testing.expectApproxEqRel(-2 * @sqrt(std.math.pi), y[4], 1e-15);
+    try testing.expect(std.math.isNan(y[5]));
+    try testing.expectEqual(std.math.inf(f64), y[6]);
+    try testing.expectEqual(-std.math.inf(f64), y[7]);
+    try testing.expectEqual(std.math.inf(f64), y[8]);
+    try ew.lgamma(check.io, f64, .of(&x), .of(&y));
+    try testing.expectEqual(0, y[0]);
+    try testing.expectEqual(0, y[1]);
+    try testing.expectApproxEqRel(@log(24.0), y[2], 1e-15);
+    try testing.expectApproxEqRel(@log(2 * @sqrt(std.math.pi)), y[4], 1e-15);
+    try testing.expectEqual(std.math.inf(f64), y[5]);
+    try testing.expect(std.math.isFinite(y[8]));
 }
