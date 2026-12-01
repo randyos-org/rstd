@@ -60,9 +60,11 @@ pub fn insideMin(comptime T: type) usize {
 /// 1.11 at 1155; from 2^15 4.2 to 5.3. On aarch64, timed on the M6 (6
 /// workers, `barrierCpuCount`; N182, #1111), `f32` agrees (0.84 to 0.95 at 1280,
 /// 1.05 to 1.14 at 1792), but `f64` ran at 0.77 to 0.88 at 1155 and 1280 and
-/// 0.94 to 1.01 at 1792, 1.13 to 1.15 at 2310: 2^11 there.
+/// 0.94 to 1.01 at 1792, 1.13 to 1.15 at 2310: 2^11 there. Zen 3 agrees
+/// (8 workers, `barrierCpuCount`; #1111): `f32` 0.80 to 0.93 at 1280, 1.02
+/// to 1.37 at 1792, `f64` 0.85 to 1.01 at 1155 and 1280, 1.03 to 1.16 at 1792.
 pub fn packInsideMin(comptime T: type) usize {
-    if (T == f32 or sysinfo.cpu.arch.isAarch64()) return 1 << 11;
+    if (T == f32 or sysinfo.cpu.arch.isAarch64() or zen()) return 1 << 11;
     return 1 << 10;
 }
 
