@@ -1,12 +1,13 @@
 //! The median, the median absolute deviation and quantiles (Hyndman and
-//! Fan's nine) of a slice, over a sorted copy.
+//! Fan's nine) of a slice, by selecting the order statistics each reads
+//! from a copy: O(n log k) for k of them (#1163).
 
 const std = @import("std");
 const scalar = @import("../scalar.zig");
-const sort = @import("../../sort.zig");
 const util = @import("util.zig");
 const kernels_stats = @import("../kernels/stats/__root__.zig");
 const mad = @import("../kernels/stats/mad.zig");
+const select = @import("../kernels/stats/select.zig");
 
 const Allocator = std.mem.Allocator;
 const Wide = util.Wide;
@@ -30,7 +31,8 @@ pub const MedianOptions = struct { nan: Nan = .include };
 
 /// The median of `xs` as `R` (a `Complex` for complex `xs`, in MATLAB's
 /// order, `rstd.sort`'s); of an even count, the middle two's midpoint,
-/// their mean where one is infinite, as NumPy's and MATLAB's. Sorts a copy;
+/// their mean where one is infinite, as NumPy's and MATLAB's. Selects the
+/// middle of a copy in O(n), the elements a sort would put there (#1163);
 /// `xs` is untouched. NaN if `xs` holds one, as MATLAB's.
 pub fn median(allocator: Allocator, comptime R: type, xs: anytype) MedianError!R {
     return medianWith(allocator, R, xs, .{});
@@ -42,31 +44,33 @@ pub fn medianWith(allocator: Allocator, comptime R: type, xs: anytype, options: 
     const E = Elem(@TypeOf(xs));
     comptime checkPair(R, E);
     if (xs.len == 0) return error.EmptyInput;
-    const sorted = try sortedCopy(allocator, E, xs);
-    defer allocator.free(sorted);
-    const s = if (options.nan == .omit) withoutNan(E, sorted) else sorted;
+    const copy = try allocator.alloc(E, xs.len);
+    defer allocator.free(copy);
+    const g = gather(E, copy, xs, options.nan);
+    // the last NaN, which a stable sort puts last, is the median
+    if (g.nan) |x| return as(R, E, x);
+    const s = g.values;
     const n = s.len;
     if (n == 0) return nanOf(R);
+    if (n % 2 == 1) {
+        select.selectEach(E, s, &.{n / 2});
+        return as(R, E, s[n / 2]);
+    }
+    select.selectEach(E, s, &.{ n / 2 - 1, n / 2 });
+    const lo = s[n / 2 - 1];
+    const hi = s[n / 2];
     if (comptime isComplex(E)) {
         const F = Real(R);
-        // a NaN, sorted last, is the median
-        const last = s[n - 1];
-        if (std.math.isNan(last.re) or std.math.isNan(last.im)) return .{ .re = to(F, last.re), .im = to(F, last.im) };
-        const hi = s[n / 2];
-        if (n % 2 == 1) return .{ .re = to(F, hi.re), .im = to(F, hi.im) };
-        const lo = s[n / 2 - 1];
         return .{ .re = midpoint(F, to(F, lo.re), to(F, hi.re)), .im = midpoint(F, to(F, lo.im), to(F, hi.im)) };
     }
-    if (comptime @typeInfo(E) == .float) if (std.math.isNan(s[n - 1])) return to(R, s[n - 1]);
-    if (n % 2 == 1) return to(R, s[n / 2]);
-    return midpoint(R, to(R, s[n / 2 - 1]), to(R, s[n / 2]));
+    return midpoint(R, to(R, lo), to(R, hi));
 }
 
 /// The median absolute deviation of real `xs`, `median(|x − median(x)|)`,
 /// as `R` (`kernels.stats.medianAbsDeviation`: SciPy's
 /// `median_abs_deviation`, MATLAB's `mad(x, 1)`). Times `1 / Φ⁻¹(3/4)`,
 /// about 1.4826 (SciPy's `scale="normal"`), it estimates a normal sample's
-/// standard deviation. Sorts a copy; NaN if `xs` holds one.
+/// standard deviation. Selects on a copy; NaN if `xs` holds one.
 pub fn medianAbsDeviation(allocator: Allocator, comptime R: type, xs: anytype) MedianError!R {
     return medianAbsDeviationWith(allocator, R, xs, .{});
 }
@@ -125,7 +129,8 @@ pub fn quantileWith(allocator: Allocator, comptime R: type, xs: anytype, p: []co
     return out;
 }
 
-/// `quantile` into `out[0..p.len]`; the allocator holds the sorted copy.
+/// `quantile` into `out[0..p.len]`; the allocator holds a copy
+/// of `xs` and the picked indices.
 pub fn quantileInto(allocator: Allocator, comptime R: type, out: []R, xs: anytype, p: []const R) QuantileIntoError!void {
     return quantileIntoWith(allocator, R, out, xs, p, .{});
 }
@@ -142,29 +147,53 @@ fn quantiles(allocator: Allocator, comptime R: type, out: []R, xs: anytype, p: [
     comptime checkFloat(R);
     if (xs.len == 0) return error.EmptyInput;
     for (p) |q| if (!(q >= 0 and q <= 1)) return error.ProbabilityOutOfRange;
-    const sorted = try sortedCopy(allocator, E, xs);
-    defer allocator.free(sorted);
-    const s = if (options.nan == .omit) withoutNan(E, sorted) else sorted;
+    const copy = try allocator.alloc(E, xs.len);
+    defer allocator.free(copy);
+    const g = gather(E, copy, xs, options.nan);
+    // a NaN makes every quantile NaN, as NumPy's: the last, as a stable sort
+    if (g.nan) |x| {
+        @memset(out[0..p.len], to(R, x));
+        return;
+    }
+    const s = g.values;
     if (s.len == 0) {
         @memset(out[0..p.len], nanOf(R));
         return;
     }
-    // a NaN, sorted last, makes every quantile NaN, as NumPy's
-    if (comptime @typeInfo(E) == .float) if (std.math.isNan(s[s.len - 1])) {
-        @memset(out[0..p.len], to(R, s[s.len - 1]));
-        return;
-    };
-    for (out[0..p.len], p) |*o, q| o.* = quantileOf(R, E, s, q, options.method);
+    // the order statistics the quantiles read, selected in one pass
+    const ks = try allocator.alloc(usize, 2 * p.len);
+    defer allocator.free(ks);
+    for (p, 0..) |q, i| {
+        const at = pick(R, s.len, q, options.method);
+        ks[2 * i] = at.lo;
+        ks[2 * i + 1] = at.hi;
+    }
+    std.mem.sort(usize, ks, {}, std.sort.asc(usize));
+    var u: usize = 0;
+    for (ks) |k| {
+        if (u > 0 and ks[u - 1] == k) continue;
+        ks[u] = k;
+        u += 1;
+    }
+    select.selectEach(E, s, ks[0..u]);
+    for (out[0..p.len], p) |*o, q| o.* = quantileOf(R, E, s, pick(R, s.len, q, options.method));
 }
 
-/// NumPy's `_quantile` on the sorted `s` (numpy/lib/_function_base_impl.py,
-/// v2.1): the method's virtual index, then the two neighbors and `gamma`.
-/// `scalar.floor`, as `@floor` keeps fractions on x87 (issue #481).
-fn quantileOf(comptime R: type, comptime E: type, s: []const E, p: R, method: QuantileMethod) R {
+/// Where a quantile reads the sorted sample: `s[lo]`, or with `t` the `lerp`
+/// of `s[lo]` and `s[hi]`.
+fn Pick(comptime W: type) type {
+    return struct { lo: usize, hi: usize, t: ?W };
+}
+
+/// NumPy's `_quantile` on `len` sorted elements (numpy/lib/
+/// _function_base_impl.py, v2.1): the method's virtual index, then the two
+/// neighbors and `gamma`. `scalar.floor`, as `@floor` keeps fractions on
+/// x87 (issue #481).
+fn pick(comptime R: type, len: usize, p: R, method: QuantileMethod) Pick(Wide(R)) {
     const W = Wide(R);
-    const n: W = @floatFromInt(s.len);
+    const n: W = @floatFromInt(len);
     const q: W = p;
-    const last = s.len - 1;
+    const last = len - 1;
     switch (method) {
         .inverted_cdf, .closest_observation => {
             // the discontinuous ones pick an order statistic
@@ -172,14 +201,14 @@ fn quantileOf(comptime R: type, comptime E: type, s: []const E, p: R, method: Qu
             const prev = scalar.floor(vi);
             const exact = vi == prev;
             const take_prev = if (method == .inverted_cdf) exact else exact and @mod(prev, 2) == 0;
-            const k = if (take_prev) prev else prev + 1;
-            return to(R, s[index(W, k, last)]);
+            const k = index(W, if (take_prev) prev else prev + 1, last);
+            return .{ .lo = k, .hi = k, .t = null };
         },
         .averaged_inverted_cdf => {
             const vi = n * q - 1;
             const prev = scalar.floor(vi);
             const gamma: W = if (vi == prev) 0.5 else 1;
-            return lerp(R, to(R, s[index(W, prev, last)]), to(R, s[index(W, prev + 1, last)]), gamma);
+            return .{ .lo = index(W, prev, last), .hi = index(W, prev + 1, last), .t = gamma };
         },
         else => {
             const ab: [2]W = switch (method) {
@@ -193,12 +222,18 @@ fn quantileOf(comptime R: type, comptime E: type, s: []const E, p: R, method: Qu
             };
             const vi = n * q + (ab[0] + q * (1 - ab[0] - ab[1])) - 1;
             // `_get_indexes`: past either end, that end
-            if (vi < 0) return to(R, s[0]);
-            if (vi >= @as(W, @floatFromInt(last))) return to(R, s[last]);
+            if (vi < 0) return .{ .lo = 0, .hi = 0, .t = null };
+            if (vi >= @as(W, @floatFromInt(last))) return .{ .lo = last, .hi = last, .t = null };
             const prev = scalar.floor(vi);
-            return lerp(R, to(R, s[index(W, prev, last)]), to(R, s[index(W, prev + 1, last)]), vi - prev);
+            return .{ .lo = index(W, prev, last), .hi = index(W, prev + 1, last), .t = vi - prev };
         },
     }
+}
+
+/// The quantile `at` picks from `s`, whose picked elements are in place.
+fn quantileOf(comptime R: type, comptime E: type, s: []const E, at: Pick(Wide(R))) R {
+    const a = to(R, s[at.lo]);
+    return if (at.t) |t| lerp(R, a, to(R, s[at.hi]), t) else a;
 }
 
 /// A virtual index clamped to `0..last`.
@@ -218,20 +253,34 @@ fn lerp(comptime F: type, a: F, b: F, t: anytype) F {
     return @floatCast(if (t >= 0.5) bw - d * (1 - t) else aw + d * t);
 }
 
-/// `xs` sorted ascending by `rstd.sort` (NaN last, complex in MATLAB's
-/// order), owned by the caller.
-fn sortedCopy(allocator: Allocator, comptime E: type, xs: anytype) Allocator.Error![]E {
-    const s = try allocator.alloc(E, xs.len);
-    for (s, xs) |*d, x| d.* = x;
-    sort.sort(E, s, .ascend);
-    return s;
+fn Gathered(comptime E: type) type {
+    return struct { values: []E, nan: ?E };
 }
 
-/// The sorted `s` without its NaNs, which sort last.
-fn withoutNan(comptime E: type, s: []E) []E {
-    var n = s.len;
-    while (n > 0 and isNan(E, s[n - 1])) n -= 1;
-    return s[0..n];
+/// `xs` copied into `buf` (`xs.len` long), without its NaNs where `nan`
+/// omits them; where it includes them, the last NaN in `xs` if any.
+fn gather(comptime E: type, buf: []E, xs: anytype, nan: Nan) Gathered(E) {
+    var n: usize = 0;
+    var last_nan: ?E = null;
+    for (xs) |x| {
+        const e: E = x;
+        if (isNan(E, e)) {
+            if (nan == .include) last_nan = e;
+            continue;
+        }
+        buf[n] = e;
+        n += 1;
+    }
+    return .{ .values = buf[0..n], .nan = last_nan };
+}
+
+/// `x` as `R`, part by part for complex.
+fn as(comptime R: type, comptime E: type, x: E) R {
+    if (comptime isComplex(E)) {
+        const F = Real(R);
+        return .{ .re = to(F, x.re), .im = to(F, x.im) };
+    }
+    return to(R, x);
 }
 
 fn nanOf(comptime R: type) R {
