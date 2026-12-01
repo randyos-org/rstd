@@ -120,7 +120,7 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `LinearOperator(T)` | `struct { ctx: *const anyopaque, apply: *const fn (ctx: *const anyopaque, io: Io, x: []const T, y: []T) Io.Cancelable!void }`: `y ← Ax` (SciPy's `LinearOperator`) | same | `kernels.sparse` | yes |
 | `SolveReport` | `struct { iterations: usize, residual: f64 }`: the result of an iterative solve | same | `kernels.sparse` | yes |
 | `SparseCholesky(T)`, `SparseLdlt(T)`, `SparseLu(T)`, `SparseQr(T)` | `struct { perm: []u32, parent: []u32, l: CompressedColumns(T) }` (fill-reducing order, elimination tree, factor); `SparseLdlt` adds `d: []T`; `SparseLu`: `struct { row_perm: []u32, col_perm: []u32, l: CompressedColumns(T), u: CompressedColumns(T) }`; `SparseQr`: `struct { col_perm: []u32, v: CompressedColumns(T), tau: []T, r: CompressedColumns(T) }`. Analyzed once from the pattern, refactored per values | none | `kernels.sparse` | backlog (#624) |
-| `JacobiPreconditioner(T)`, `IncompleteLu(T)` | `struct { inv_diag: []T }`; `struct { lu: CompressedRows(T) }`: each with `operator(self) LinearOperator(T)` | none | `kernels.sparse` | `JacobiPreconditioner` yes (#1134), `IncompleteLu` backlog (#1135) |
+| `JacobiPreconditioner(T)`, `IncompleteLu(T)` | `struct { inv_diag: []T }`; `struct { lu: CompressedRows(T), diag: []u32 }`: each with `operator(self) LinearOperator(T)` | none | `kernels.sparse` | yes (#1134, #1135) |
 | `Direction` | `enum { forward, backward }` | same | `kernels.fft` | yes |
 | `Normalization` | `enum { backward, ortho, forward }`: which direction scales by `1/n`; `ortho` scales both by `1/√n` | same | `kernels.fft` | yes |
 | `BatchLayout`, `BatchLayouts` | `struct { count: usize = 1, stride: usize = 1, distance: ?usize = null }`; `struct { in: BatchLayout = .{}, out: BatchLayout = .{} }`: a batch's shape in memory | same | `kernels.fft` | yes |
@@ -446,7 +446,7 @@ The routines are methods of the formats. Since [#610](https://github.com/randyos
 | `SparseQr(T)`: as `SparseLu(T)`, `solve` minimizing `‖Ax − b‖₂` | sparse `AP = QR` | `SparseFactorizationQR` | `mkl_sparse_?_qr` | faer v0.24.4 `sparse/linalg/qr.rs` (MIT) | backlog |
 | `lsmr(allocator, io, T, a: LinearOperator(T), at: LinearOperator(T), damp: Float(T), atol: Float(T), btol: Float(T), max_iterations: usize, b: []const T, x: []T) SolveError!SolveReport` | the least-squares solution by LSMR | `SparseLSMR` | none | SciPy `sparse/linalg/_isolve/lsmr.py` (BSD-3) | yes (#1132) |
 | `JacobiPreconditioner(T)`: `init(allocator, a: CompressedColumns(T)) JacobiError!Self`, `operator(self: *const Self) LinearOperator(T)`, `deinit(self: *Self, allocator) void` | diagonal preconditioner | `SparsePreconditionerDiagonal` | none | Saad, *Iterative Methods for Sparse Linear Systems*, 10.2 | yes (#1134) |
-| `IncompleteLu(T)`: as `JacobiPreconditioner(T)` | incomplete LU without fill | none | `dcsrilu0` | Saad, algorithm 10.4 | backlog |
+| `IncompleteLu(T)`: as `JacobiPreconditioner(T)` | incomplete LU without fill | none | `dcsrilu0` | Saad, algorithm 10.4 | yes (#1135) |
 
 ### `kernels.fft`
 

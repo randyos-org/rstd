@@ -5,7 +5,7 @@
 //! extraction, Gustavson `spgemm` and triangular solves (T150, #84), and
 //! `αA + βB` (#1128). The iterative solvers: conjugate gradients, restarted
 //! GMRES, BiCGSTAB and MINRES; for least squares, LSMR. Preconditioners:
-//! Jacobi.
+//! Jacobi and ILU(0).
 
 const csc = @import("csc.zig");
 const csr = @import("csr.zig");
@@ -18,6 +18,7 @@ const bicgstab_solver = @import("bicgstab.zig");
 const minres_solver = @import("minres.zig");
 const lsmr_solver = @import("lsmr.zig");
 const jacobi = @import("jacobi.zig");
+const ilu = @import("ilu.zig");
 const zigstd = @import("../../../zigstd.zig");
 
 pub const CompressedColumns = csc.CompressedColumns;
@@ -47,6 +48,8 @@ pub const minres = minres_solver.minres;
 pub const lsmr = lsmr_solver.lsmr;
 pub const JacobiPreconditioner = jacobi.JacobiPreconditioner;
 pub const JacobiError = jacobi.JacobiError;
+pub const IncompleteLu = ilu.IncompleteLu;
+pub const IluError = ilu.IluError;
 
 test {
     zigstd.testRefAllDecls(@This());
@@ -56,6 +59,7 @@ test {
     _ = @import("_test/add.zig");
     _ = @import("_test/bicgstab.zig");
     _ = @import("_test/build.zig");
+    _ = @import("_test/ilu.zig");
     _ = @import("_test/iterative.zig");
     _ = @import("_test/jacobi.zig");
     _ = @import("_test/lsmr.zig");
