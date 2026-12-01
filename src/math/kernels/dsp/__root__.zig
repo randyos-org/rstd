@@ -1,12 +1,14 @@
 //! `rstd.math.kernels.dsp` (`../../design.md`, #612): vector and signal
 //! primitives, vDSP's: the window functions, scalar operations on vectors
-//! (#1178, #1180), spectra (#1182), series (#1184) and filters (#1186).
+//! (#1178, #1180), spectra (#1182), series (#1184), filters (#1186) and
+//! direct convolution (#1188).
 
 const window_ = @import("window.zig");
 const vector = @import("vector.zig");
 const spectrum = @import("spectrum.zig");
 const series = @import("series.zig");
 const filter = @import("filter.zig");
+const convolution = @import("convolve.zig");
 
 pub const Symmetry = window_.Symmetry;
 pub const Window = window_.Window;
@@ -42,10 +44,17 @@ pub const DecimateError = filter.DecimateError;
 pub const decimate = filter.decimate;
 pub const decimateOutputs = filter.outputs;
 
+pub const ConvolutionMode = convolution.ConvolutionMode;
+pub const ConvolveError = convolution.ConvolveError;
+pub const convolutionLength = convolution.convolutionLength;
+pub const convolve = convolution.convolve;
+pub const correlate = convolution.correlate;
+
 test {
     _ = window_;
     _ = @import("_test/vector.zig");
     _ = @import("_test/spectrum.zig");
     _ = @import("_test/series.zig");
     _ = @import("_test/filter.zig");
+    _ = @import("_test/convolve.zig");
 }
