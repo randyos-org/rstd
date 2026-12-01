@@ -131,3 +131,17 @@ pub fn scale(a: anytype, x: anytype) void {
         e.* = eMul(e.*, alpha);
     };
 }
+
+pub const TraceError = error{NotSquare};
+
+/// The diagonal's sum (MATLAB's `trace`), in order from the first, as
+/// `linalg.matrix.trace` at every size; 0 for 0 by 0.
+pub fn trace(a: anytype) TraceError!ElementOf(@TypeOf(a)) {
+    const T = ElementOf(@TypeOf(a));
+    const ca = constOf(a);
+    if (ca.rows != ca.cols) return error.NotSquare;
+    if (ca.rows == 0) return ops.zero(T);
+    var acc = ca.at(0, 0);
+    for (1..ca.rows) |i| acc = ops.add(T, acc, ca.at(i, i));
+    return acc;
+}
