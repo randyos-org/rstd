@@ -64,6 +64,9 @@ prep: ?[]const u8 = null,
 /// Big-endian FWords.
 cvt: ?[]const u8 = null,
 hdmx: ?[]const u8 = null,
+/// Vertical metrics, raw (`hint/truetype/load/vmtx.zig`).
+vhea: ?[]const u8 = null,
+vmtx: ?[]const u8 = null,
 
 // Variable fonts.
 
@@ -176,6 +179,8 @@ pub fn init(alloc: Allocator, font_data: []const u8, options: InitOptions) SfntE
             .prep => self.prep = table_data,
             .cvt => self.cvt = table_data,
             .hdmx => self.hdmx = table_data,
+            .vhea => self.vhea = table_data,
+            .vmtx => self.vmtx = table_data,
             else => {},
         }
     }
