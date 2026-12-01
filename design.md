@@ -63,7 +63,7 @@ For sparse matrices, SuiteSparse's orderings (AMD, COLAMD) are BSD-3, but its fa
 
 ### Statistics: `rstd.math.stats`
 
-[`src/math/stats/`](src/math/stats/__root__.zig), over slices, on the kernels of [`src/math/kernels/stats/`](src/math/kernels/stats/__root__.zig) (`deviationSums`, `RunningMoments`, `histogramInto`; #613). The forms along a dimension are planned with N-d
+[`src/math/stats/`](src/math/stats/__root__.zig), over slices, on the kernels of [`src/math/kernels/stats/`](src/math/kernels/stats/__root__.zig) (`deviationSums`, `centralMoments`, `RunningMoments`, `histogramInto`; #613, #1145). The forms along a dimension are planned with N-d
 arrays; `cov` and `corrcoef` with the public layer's `ConstView` and `Mat`.
 
 ```zig
@@ -71,7 +71,9 @@ pub const Normalize = enum { sample, population }; // n - 1 (MATLAB's default) o
 pub fn mean(io, xs: []const F) error{ EmptyInput, Canceled }!F
 pub fn variance(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F
 pub fn stdDev(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F
-// meanWith, varianceWith, stdDevWith: the same, with options: MomentOptions last
+pub fn skewness(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F // SciPy's skew
+pub fn kurtosis(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F // excess, SciPy's
+// meanWith, varianceWith, stdDevWith, skewnessWith, kurtosisWith: with options: MomentOptions last
 pub const MomentOptions = struct { summation: Summation = .plain }; // blas.Summation
 pub fn RunningMoments(comptime F: type) type; // streaming mean and variance (Welford's update)
 pub fn median(allocator, xs) error{ EmptyInput, OutOfMemory }!F // selects on a copy
@@ -101,6 +103,7 @@ pub fn corrcoef(allocator, io, x: ConstView(F)) error{ ... }!Mat(F)
 - **Variance** is the corrected two-pass formula (Chan, Golub and LeVeque), `(Σd² − |Σd|²/n) / (n − 1)` for `d = x − mean`: the mean through the BLAS `sum`, then `kernels.stats.deviationSums` takes `Σd` and `Σd²` in one pass, in every `Summation` mode (#605); integers and mixed types sum in order here. A
   sample of one has variance 0 either way, as MATLAB's `var`. `RunningMoments` is the streaming form;
   its bits differ from `variance`'s. `cov` is `syrk` over the centered columns.
+- **Skewness and kurtosis** are SciPy's `skew` and excess `kurtosis`: `.population` the biased `m3 / m2^1.5` and `m4 / m2² − 3` (SciPy's defaults), `.sample` its `bias=False` adjustment. `kernels.stats.centralMoments` takes `Σd` to `Σd⁴` about the mean in one pass, in every `Summation` mode, and the binomial expansion of `(d − δ)^p`, `δ = Σd / n`, removes the mean's rounding: the higher-order form of the variance's correction (Pébay, SAND2008-6212). Elements all equal give NaN, as in SciPy (#1145).
 - **Histogram:** the last bin includes its right edge, as MATLAB's `histcounts` and NumPy do.
   Values outside the edges, and NaNs, are not counted. Errors include `EdgesNotSorted`,
   `ZeroBins` and `SliceTooShort`.

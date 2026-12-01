@@ -1,6 +1,7 @@
-//! The moments of a slice: mean, variance and standard deviation, through
-//! the kernel layer where it has the sums (`kernels.blas.sumWith`,
-//! `kernels.stats.deviationSums`).
+//! The moments of a slice: mean, variance, standard deviation, skewness and
+//! kurtosis, through the kernel layer where it has the sums
+//! (`kernels.blas.sumWith`, `kernels.stats.deviationSums`,
+//! `kernels.stats.centralMoments`).
 
 const std = @import("std");
 const blas = @import("../kernels/blas/__root__.zig");
@@ -168,6 +169,95 @@ pub fn stdDev(io: Io, comptime R: type, xs: anytype, normalize: Normalize) Momen
 /// `stdDev`, summed as `options` says.
 pub fn stdDevWith(io: Io, comptime R: type, xs: anytype, normalize: Normalize, options: MomentOptions) MomentError!R {
     return @sqrt(try varianceWith(io, R, xs, normalize, options));
+}
+
+/// The skewness of real `xs`, `m3 / m2^1.5` over the central moments
+/// `m_p = Σ(x − x̄)^p / n`: SciPy's `skew` with `bias=True` (its default and
+/// MATLAB's) for `.population`; for `.sample`, where `n > 2`, adjusted by
+/// `√(n (n − 1)) / (n − 2)` (`bias=False`, MATLAB's flag 0). NaN where the
+/// elements are all equal, as SciPy tells: `m2 <= (eps · x̄)²`
+/// (`scipy/stats/_stats_py.py`, v1.18.1). `R` is a float.
+pub fn skewness(io: Io, comptime R: type, xs: anytype, normalize: Normalize) MomentError!R {
+    return skewnessWith(io, R, xs, normalize, .{});
+}
+
+/// `skewness`, summed and with NaNs as `options` says.
+pub fn skewnessWith(io: Io, comptime R: type, xs: anytype, normalize: Normalize, options: MomentOptions) MomentError!R {
+    const c = try central(io, R, xs, options);
+    if (c.flat) return std.math.nan(R);
+    const g = c.m3 / (c.m2 * @sqrt(c.m2));
+    if (normalize == .population or c.n <= 2) return @floatCast(g);
+    const n: Wide(R) = @floatFromInt(c.n);
+    return @floatCast(@sqrt((n - 1) * n) / (n - 2) * g);
+}
+
+/// The excess kurtosis of real `xs`, `m4 / m2² − 3` over the central
+/// moments (SciPy's `kurtosis` with `fisher=True` and `bias=True`, its
+/// defaults; MATLAB's `kurtosis` is 3 more) for `.population`; for
+/// `.sample`, where `n > 3`, SciPy's `bias=False` estimate
+/// `((n² − 1) m4 / m2² − 3 (n − 1)²) / ((n − 2) (n − 3))`. NaN where the
+/// elements are all equal, as `skewness`. `R` is a float.
+pub fn kurtosis(io: Io, comptime R: type, xs: anytype, normalize: Normalize) MomentError!R {
+    return kurtosisWith(io, R, xs, normalize, .{});
+}
+
+/// `kurtosis`, summed and with NaNs as `options` says.
+pub fn kurtosisWith(io: Io, comptime R: type, xs: anytype, normalize: Normalize, options: MomentOptions) MomentError!R {
+    const c = try central(io, R, xs, options);
+    if (c.flat) return std.math.nan(R);
+    const b = c.m4 / (c.m2 * c.m2);
+    if (normalize == .population or c.n <= 3) return @floatCast(b - 3);
+    const n: Wide(R) = @floatFromInt(c.n);
+    return @floatCast(((n * n - 1) * b - 3 * (n - 1) * (n - 1)) / ((n - 2) * (n - 3)));
+}
+
+/// The central moments `m2`, `m3`, `m4` in `W`, over `n` elements, and
+/// whether the elements are all equal.
+fn Central(comptime W: type) type {
+    return struct { m2: W, m3: W, m4: W, n: usize, flat: bool };
+}
+
+/// The mean `x̄`, then the sums of `d = x − x̄` to the fourth power (floats
+/// of `R` through `kernels.stats.centralMoments`, other elements in order
+/// here), then the binomial expansion of `(d − δ)^p`, `δ = Σd / n`, which
+/// removes the mean's rounding: the higher-order form of Chan, Golub and
+/// LeVeque's correction (Pébay, "Formulas for robust, one-pass parallel
+/// computation of covariances and arbitrary-order statistical moments",
+/// Sandia report SAND2008-6212, 2008).
+fn central(io: Io, comptime R: type, xs: anytype, options: MomentOptions) MomentError!Central(Wide(R)) {
+    const E = Elem(@TypeOf(xs));
+    comptime checkFloat(R);
+    const W = Wide(R);
+    const m = try meanWith(io, R, xs, options);
+    const nan: Nan = if (comptime hasNan(E)) options.nan else .include;
+    var s: [4]W = undefined;
+    var count: usize = 0;
+    if (comptime E == R and kernelFloat(R)) {
+        const sl: []const E = xs;
+        const c = try kernels_stats.centralMoments(io, E, options.summation, nan, m, .of(sl));
+        s = .{ c.sum, c.m2, c.m3, c.m4 };
+        count = c.count;
+    } else {
+        var acc: [4]Acc(W) = @splat(.{});
+        for (xs) |x| {
+            if (nan == .omit and isNan(E, x)) continue;
+            count += 1;
+            const d = to(W, x) - @as(W, m);
+            const d2 = d * d;
+            acc[0].add(d, options.summation);
+            acc[1].add(d2, options.summation);
+            acc[2].add(d2 * d, options.summation);
+            acc[3].add(d2 * d2, options.summation);
+        }
+        for (&s, acc) |*v, a| v.* = a.value();
+    }
+    const n: W = @floatFromInt(count);
+    const t = s[0] / n;
+    const m2 = (s[1] - t * s[0]) / n;
+    const m3 = (s[2] - 3 * t * s[1] + 2 * t * t * s[0]) / n;
+    const m4 = (s[3] - 4 * t * s[2] + 6 * t * t * s[1] - 3 * t * t * t * s[0]) / n;
+    const tiny = @as(W, std.math.floatEps(R)) * @as(W, m);
+    return .{ .m2 = m2, .m3 = m3, .m4 = m4, .n = count, .flat = m2 <= tiny * tiny };
 }
 
 /// The float types the kernel layer's sums take.

@@ -1,9 +1,11 @@
 //! `deviationSums`: `Σ(x − m)` and `Σ|x − m|²` in one pass, for the
 //! corrected two-pass variance (Chan, Golub and LeVeque, "Algorithms for
 //! computing the sample variance", The American Statistician 37, 1983):
-//! `(Σd² − |Σd|²/n) / (n − 1)`. Chunked as the BLAS's sums, each chunk's
-//! sums folded in chunk order, so the bits depend on neither the worker
-//! count nor the order (#605).
+//! `(Σd² − |Σd|²/n) / (n − 1)`. `centralMoments`: `Σd` to `Σd⁴` likewise,
+//! for skewness and kurtosis (#1145). Chunked as the BLAS's sums, each
+//! chunk's sums folded in chunk order, so the bits depend on neither the
+//! worker count nor the order (#605). Every chunk sums about the same `m`,
+//! so the sums fold by addition, with no pairwise update of the moments.
 
 const std = @import("std");
 const types = @import("../blas/types.zig");
@@ -35,6 +37,12 @@ pub fn DeviationSums(comptime T: type) type {
     return struct { sum: T, sum_sq: Float(T), count: usize };
 }
 
+/// `Σd`, `Σd²`, `Σd³` and `Σd⁴` for `d = x − m` over `count` elements
+/// (fewer than `x`'s where NaNs are omitted).
+pub fn CentralMomentSums(comptime F: type) type {
+    return struct { sum: F, m2: F, m3: F, m4: F, count: usize };
+}
+
 /// `Σ(x − m)` and `Σ|x − m|²` over `x`, summed as `s` says: `.plain` in
 /// `f64` for `f32` (`Float(T)` for wider types), `.compensated` with
 /// Neumaier's compensation there, `.fast` in `f32` lanes for `f32` and
@@ -43,40 +51,69 @@ pub fn DeviationSums(comptime T: type) type {
 /// `.plain`. Taken in memory order, whatever
 /// the stride's sign.
 pub fn deviationSums(io: Io, comptime T: type, s: Summation, nan: Nan, m: T, x: ConstStrided(T)) Io.Cancelable!DeviationSums(T) {
+    const r = try sums(io, T, .deviation, s, nan, m, x);
+    const sum: T = if (comptime isComplex(T)) .init(@floatCast(r.s[0]), @floatCast(r.s[1])) else @floatCast(r.s[0]);
+    return .{ .sum = sum, .sum_sq = @floatCast(r.s[2]), .count = r.count };
+}
+
+/// `Σd`, `Σd²`, `Σd³` and `Σd⁴` for `d = x − m` over real `x`, summed and
+/// with NaNs as `deviationSums`' (`.fast` in `f32` lanes for `f32`), each
+/// power from `d` rounded to the accumulating type. With `m` the mean, the
+/// central moments follow by the binomial correction `rstd.math.stats`'
+/// `skewness` and `kurtosis` take.
+pub fn centralMoments(io: Io, comptime T: type, s: Summation, nan: Nan, m: T, x: ConstStrided(T)) Io.Cancelable!CentralMomentSums(T) {
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.stats.centralMoments: " ++ @typeName(T) ++ " is not real");
+    const r = try sums(io, T, .powers, s, nan, m, x);
+    return .{ .sum = @floatCast(r.s[0]), .m2 = @floatCast(r.s[1]), .m3 = @floatCast(r.s[2]), .m4 = @floatCast(r.s[3]), .count = r.count };
+}
+
+/// The sums each element adds: `deviation`'s `Σd` (real and imaginary
+/// parts) and `Σ|d|²`; `powers`' `Σd` to `Σd⁴`.
+const Terms = enum {
+    deviation,
+    powers,
+
+    fn count(t: Terms) usize {
+        return switch (t) {
+            .deviation => 3,
+            .powers => 4,
+        };
+    }
+};
+
+fn sums(io: Io, comptime T: type, comptime terms: Terms, s: Summation, nan: Nan, m: T, x: ConstStrided(T)) Io.Cancelable!Result(T, terms.count()) {
     const n = x.n;
     const inc: isize = if (n <= 1) 1 else @intCast(@abs(x.stride));
     const p: [*]const T = x.data.ptr;
     const r = if (nan == .omit) switch (s) {
-        .compensated => try reduce(io, T, n, PlainCtx(T, .compensated, true){ .x = p, .inc = inc, .m = m }),
-        .reproducible => try reduce(io, T, n, PlainCtx(T, .binned, true){ .x = p, .inc = inc, .m = m }),
-        .plain, .fast => try reduce(io, T, n, PlainCtx(T, .plain, true){ .x = p, .inc = inc, .m = m }),
+        .compensated => try reduce(io, T, n, PlainCtx(T, terms, .compensated, true){ .x = p, .inc = inc, .m = m }),
+        .reproducible => try reduce(io, T, n, PlainCtx(T, terms, .binned, true){ .x = p, .inc = inc, .m = m }),
+        .plain, .fast => try reduce(io, T, n, PlainCtx(T, terms, .plain, true){ .x = p, .inc = inc, .m = m }),
     } else switch (s) {
-        .plain => try reduce(io, T, n, PlainCtx(T, .plain, false){ .x = p, .inc = inc, .m = m }),
-        .compensated => try reduce(io, T, n, PlainCtx(T, .compensated, false){ .x = p, .inc = inc, .m = m }),
-        .reproducible => try reduce(io, T, n, PlainCtx(T, .binned, false){ .x = p, .inc = inc, .m = m }),
+        .plain => try reduce(io, T, n, PlainCtx(T, terms, .plain, false){ .x = p, .inc = inc, .m = m }),
+        .compensated => try reduce(io, T, n, PlainCtx(T, terms, .compensated, false){ .x = p, .inc = inc, .m = m }),
+        .reproducible => try reduce(io, T, n, PlainCtx(T, terms, .binned, false){ .x = p, .inc = inc, .m = m }),
         .fast => if (comptime fast.serves(T))
-            try reduce(io, T, n, FastCtx(T){ .x = p, .inc = inc, .m = m })
+            try reduce(io, T, n, FastCtx(T, terms){ .x = p, .inc = inc, .m = m })
         else
-            try reduce(io, T, n, PlainCtx(T, .plain, false){ .x = p, .inc = inc, .m = m }),
+            try reduce(io, T, n, PlainCtx(T, terms, .plain, false){ .x = p, .inc = inc, .m = m }),
     };
-    const sum: T = if (comptime isComplex(T)) .init(@floatCast(r.re), @floatCast(r.im)) else @floatCast(r.re);
-    return .{ .sum = sum, .sum_sq = @floatCast(r.sq), .count = if (nan == .omit) r.count else n };
+    return .{ .s = r.s, .count = if (nan == .omit) r.count else n };
 }
 
 /// How a chunk's sums accumulate.
 const AccKind = enum { plain, compensated, binned };
 
-/// A chunk's sums: `Σd` (`re`, `im`) and `Σ|d|²` (`sq`), accumulated as
-/// `acc` says in `Wide(T)`, and the elements taken where NaNs are omitted.
-fn Part(comptime T: type, comptime acc: AccKind) type {
+/// A chunk's `k` sums, accumulated as `acc` says in `Wide(T)`, and the
+/// elements taken where NaNs are omitted.
+fn Part(comptime T: type, comptime acc: AccKind, comptime len: usize) type {
     const W = Wide(T);
     return struct {
-        re: Acc = .{},
-        im: Acc = .{},
-        sq: Acc = .{},
+        s: [k]Acc = @splat(.{}),
         count: usize = 0,
 
         const Self = @This();
+        const k = len;
         const Acc = switch (acc) {
             .plain => Plain,
             .compensated => compensated.Acc(W),
@@ -100,26 +137,27 @@ fn Part(comptime T: type, comptime acc: AccKind) type {
         };
 
         fn merge(a: Self, b: Self) Self {
-            return .{ .re = a.re.merge(b.re), .im = a.im.merge(b.im), .sq = a.sq.merge(b.sq), .count = a.count + b.count };
+            var r: Self = .{ .count = a.count + b.count };
+            inline for (0..k) |j| r.s[j] = a.s[j].merge(b.s[j]);
+            return r;
         }
     };
 }
 
-/// The folded result, in `Wide(T)`.
-fn Result(comptime T: type) type {
-    const W = Wide(T);
-    return struct { re: W, im: W, sq: W, count: usize };
+/// The folded sums, in `Wide(T)`.
+fn Result(comptime T: type, comptime k: usize) type {
+    return struct { s: [k]Wide(T), count: usize };
 }
 
 /// `x` from element 0 at stride `inc`, and the shift `m`; `.plain`,
 /// `.compensated` and binned element by element, skipping NaNs if `omit`.
-fn PlainCtx(comptime T: type, comptime acc: AccKind, comptime omit: bool) type {
+fn PlainCtx(comptime T: type, comptime terms: Terms, comptime acc: AccKind, comptime omit: bool) type {
     return struct {
         x: [*]const T,
         inc: isize,
         m: T,
 
-        pub const P = Part(T, acc);
+        pub const P = Part(T, acc, terms.count());
 
         pub fn part(c: @This(), ch: threading.Chunk) P {
             const W = Wide(T);
@@ -130,17 +168,27 @@ fn PlainCtx(comptime T: type, comptime acc: AccKind, comptime omit: bool) type {
                     if (isNan(T, a)) continue;
                     r.count += 1;
                 }
-                if (comptime isComplex(T)) {
-                    const dr = util.rounded(W, @as(W, a.re) - @as(W, c.m.re));
-                    const di = util.rounded(W, @as(W, a.im) - @as(W, c.m.im));
-                    r.re.add(dr);
-                    r.im.add(di);
-                    r.sq.add(dr * dr);
-                    r.sq.add(di * di);
-                } else {
-                    const d = util.rounded(W, @as(W, a) - @as(W, c.m));
-                    r.re.add(d);
-                    r.sq.add(d * d);
+                switch (terms) {
+                    .deviation => if (comptime isComplex(T)) {
+                        const dr = util.rounded(W, @as(W, a.re) - @as(W, c.m.re));
+                        const di = util.rounded(W, @as(W, a.im) - @as(W, c.m.im));
+                        r.s[0].add(dr);
+                        r.s[1].add(di);
+                        r.s[2].add(dr * dr);
+                        r.s[2].add(di * di);
+                    } else {
+                        const d = util.rounded(W, @as(W, a) - @as(W, c.m));
+                        r.s[0].add(d);
+                        r.s[2].add(d * d);
+                    },
+                    .powers => {
+                        const d = util.rounded(W, @as(W, a) - @as(W, c.m));
+                        const d2 = util.rounded(W, d * d);
+                        r.s[0].add(d);
+                        r.s[1].add(d2);
+                        r.s[2].add(d2 * d);
+                        r.s[3].add(d2 * d2);
+                    },
                 }
             }
             return r;
@@ -179,9 +227,36 @@ fn Deviations(comptime complex: bool) type {
     };
 }
 
+/// `centralMoments`' terms for `fast.laneSums`: `d = x − m`, then `d` to
+/// `d⁴`, `d²` rounded once and each product fused where an instruction
+/// does it.
+const Powers = struct {
+    m: f32,
+
+    pub const k = 4;
+
+    pub inline fn add(p: Powers, comptime Vt: type, acc: *[k]Vt, v: Vt) void {
+        const e = v - @as(Vt, @splat(p.m));
+        const e2 = e * e;
+        acc[0] += e;
+        acc[1] += e2;
+        acc[2] = shared.mulAdd(Vt, e2, e, acc[2]);
+        acc[3] = shared.mulAdd(Vt, e2, e2, acc[3]);
+    }
+
+    pub inline fn addOne(p: Powers, s: anytype, lane: usize, v: f32) void {
+        const e = v - p.m;
+        const e2 = e * e;
+        s[0][lane] += e;
+        s[1][lane] += e2;
+        s[2][lane] = shared.mulAdd(f32, e2, e, s[2][lane]);
+        s[3][lane] = shared.mulAdd(f32, e2, e2, s[3][lane]);
+    }
+};
+
 /// `x` and `m` for `.fast`, in `f32` lanes; each chunk's sums widened to
 /// `f64` for the fold.
-fn FastCtx(comptime T: type) type {
+fn FastCtx(comptime T: type, comptime terms: Terms) type {
     return struct {
         x: [*]const T,
         inc: isize,
@@ -189,23 +264,32 @@ fn FastCtx(comptime T: type) type {
 
         const complex = isComplex(T);
         const w = if (complex) 2 else 1;
-        pub const P = Part(T, .plain);
+        pub const P = Part(T, .plain, terms.count());
 
         pub fn part(c: @This(), ch: threading.Chunk) P {
             const n = ch.end - ch.start;
             const x: [*]const f32 = @ptrCast(util.at(T, @constCast(c.x), @as(i64, @intCast(ch.start)) * c.inc));
-            const map: Deviations(complex) = if (complex) .{ .re = c.m.re, .im = c.m.im } else .{ .re = c.m, .im = 0 };
-            const s = if (c.inc == 1) fast.laneSums(w, map, w * n, x) else fast.stridedSums(w, w, map, n, x, c.inc);
             var r: P = .{};
-            r.re.s = s[0][0];
-            if (complex) r.im.s = s[0][1];
-            r.sq.s = if (complex) @as(f64, s[1][0]) + @as(f64, s[1][1]) else s[1][0];
+            switch (terms) {
+                .deviation => {
+                    const map: Deviations(complex) = if (complex) .{ .re = c.m.re, .im = c.m.im } else .{ .re = c.m, .im = 0 };
+                    const s = if (c.inc == 1) fast.laneSums(w, map, w * n, x) else fast.stridedSums(w, w, map, n, x, c.inc);
+                    r.s[0].s = s[0][0];
+                    if (complex) r.s[1].s = s[0][1];
+                    r.s[2].s = if (complex) @as(f64, s[1][0]) + @as(f64, s[1][1]) else s[1][0];
+                },
+                .powers => {
+                    const map: Powers = .{ .m = c.m };
+                    const s = if (c.inc == 1) fast.laneSums(1, map, n, x) else fast.stridedSums(1, 1, map, n, x, c.inc);
+                    inline for (0..Powers.k) |j| r.s[j].s = s[j][0];
+                },
+            }
             return r;
         }
     };
 }
 
-fn reduce(io: Io, comptime T: type, n: usize, ctx: anytype) Io.Cancelable!Result(T) {
+fn reduce(io: Io, comptime T: type, n: usize, ctx: anytype) Io.Cancelable!Result(T, @TypeOf(ctx).P.k) {
     const C = @TypeOf(ctx);
     const P = C.P;
     // f32 and f64 thread, as the BLAS's sums; wider types run in one chunk
@@ -215,7 +299,9 @@ fn reduce(io: Io, comptime T: type, n: usize, ctx: anytype) Io.Cancelable!Result
         const p = threading.plan(.dot, T, n, n, .even, core.quantum);
         break :blk try threading.reduce(io, &p, P, ctx, C.part, P.merge);
     };
-    return .{ .re = r.re.value(), .im = r.im.value(), .sq = r.sq.value(), .count = r.count };
+    var out: Result(T, P.k) = .{ .s = undefined, .count = r.count };
+    inline for (0..P.k) |j| out.s[j] = r.s[j].value();
+    return out;
 }
 
 fn isNan(comptime T: type, a: T) bool {
