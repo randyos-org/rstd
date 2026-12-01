@@ -294,7 +294,7 @@ pub fn hintEdges(h: *GlyphHints, m: *const Metrics, mode: Mode, dim: usize, top_
             edge.pos = pixRound(edge.opos);
             anchor = ei;
         } else {
-            var before: isize = @as(isize, ei) - 1;
+            var before: isize = @as(isize, @intCast(ei)) - 1;
             while (before >= 0 and edges[@intCast(before)].flags & ef.done == 0) before -= 1;
             var after: usize = ei + 1;
             while (after < edges.len and edges[after].flags & ef.done == 0) after += 1;
