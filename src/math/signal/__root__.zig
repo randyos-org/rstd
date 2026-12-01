@@ -45,6 +45,7 @@ test {
     _ = stft;
     _ = streaming;
     _ = @import("_test/convolution.zig");
+    _ = @import("_test/fft_convolution.zig");
     _ = @import("_test/filter.zig");
     _ = @import("_test/resample.zig");
 }
