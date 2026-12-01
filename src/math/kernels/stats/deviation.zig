@@ -173,6 +173,10 @@ fn Result(comptime T: type, comptime k: usize) type {
 
 /// `x` from element 0 at stride `inc`, and the shift `m`; `.plain`,
 /// `.compensated` and binned element by element, skipping NaNs if `omit`.
+/// `.plain` takes a chunk's `k`th element summed into lane `k mod 4`, the
+/// lanes folded in order: four add chains, not one, as one chain waits on
+/// each add's latency (#1217). `.compensated` ran slower in four lanes on
+/// Haswell, and binned sums fold exactly in any order: both keep one lane.
 fn PlainCtx(comptime T: type, comptime terms: Terms, comptime acc: AccKind, comptime omit: bool) type {
     return struct {
         x: [*]const T,
@@ -180,47 +184,68 @@ fn PlainCtx(comptime T: type, comptime terms: Terms, comptime acc: AccKind, comp
         m: T,
 
         pub const P = Part(T, acc, terms.count());
+        const lanes = if (acc == .plain) 4 else 1;
 
         pub fn part(c: @This(), ch: threading.Chunk) P {
-            const W = Wide(T);
-            var r: P = .{};
-            for (ch.start..ch.end) |i| {
-                const a = util.at(T, @constCast(c.x), @as(i64, @intCast(i)) * c.inc).*;
-                if (omit) {
-                    if (isNan(T, a)) continue;
-                    r.count += 1;
+            var l: [lanes]P = @splat(.{});
+            if (omit) {
+                // lanes by the elements taken: the rest's sums, as without NaNs
+                var t: usize = 0;
+                for (ch.start..ch.end) |i| {
+                    if (c.take(&l[t % lanes], i)) t += 1;
                 }
-                switch (terms) {
-                    .deviation => if (comptime isComplex(T)) {
-                        const dr = util.rounded(W, @as(W, a.re) - @as(W, c.m.re));
-                        const di = util.rounded(W, @as(W, a.im) - @as(W, c.m.im));
-                        r.s[0].add(dr);
-                        r.s[1].add(di);
-                        r.s[2].add(dr * dr);
-                        r.s[2].add(di * di);
-                    } else {
-                        const d = util.rounded(W, @as(W, a) - @as(W, c.m));
-                        r.s[0].add(d);
-                        r.s[2].add(d * d);
-                    },
-                    .powers => {
-                        const d = util.rounded(W, @as(W, a) - @as(W, c.m));
-                        const d2 = util.rounded(W, d * d);
-                        r.s[0].add(d);
-                        r.s[1].add(d2);
-                        r.s[2].add(d2 * d);
-                        r.s[3].add(d2 * d2);
-                    },
-                    .absolute => if (comptime isComplex(T)) {
-                        const dr = util.rounded(W, @as(W, a.re) - @as(W, c.m.re));
-                        const di = util.rounded(W, @as(W, a.im) - @as(W, c.m.im));
-                        r.s[0].add(std.math.hypot(dr, di));
-                    } else {
-                        r.s[0].add(@abs(@as(W, a) - @as(W, c.m)));
-                    },
+            } else if (lanes == 1) {
+                for (ch.start..ch.end) |i| _ = c.take(&l[0], i);
+            } else {
+                var i = ch.start;
+                while (i + lanes <= ch.end) : (i += lanes) {
+                    inline for (0..lanes) |j| _ = c.take(&l[j], i + j);
                 }
+                for (i..ch.end, 0..) |e, j| _ = c.take(&l[j], e);
             }
+            var r = l[0];
+            inline for (1..lanes) |j| r = P.merge(r, l[j]);
             return r;
+        }
+
+        /// Element `i`'s terms into `r`; false where it is a NaN omitted.
+        inline fn take(c: @This(), r: *P, i: usize) bool {
+            const W = Wide(T);
+            const a = util.at(T, @constCast(c.x), @as(i64, @intCast(i)) * c.inc).*;
+            if (omit) {
+                if (isNan(T, a)) return false;
+                r.count += 1;
+            }
+            switch (terms) {
+                .deviation => if (comptime isComplex(T)) {
+                    const dr = util.rounded(W, @as(W, a.re) - @as(W, c.m.re));
+                    const di = util.rounded(W, @as(W, a.im) - @as(W, c.m.im));
+                    r.s[0].add(dr);
+                    r.s[1].add(di);
+                    r.s[2].add(dr * dr);
+                    r.s[2].add(di * di);
+                } else {
+                    const d = util.rounded(W, @as(W, a) - @as(W, c.m));
+                    r.s[0].add(d);
+                    r.s[2].add(d * d);
+                },
+                .powers => {
+                    const d = util.rounded(W, @as(W, a) - @as(W, c.m));
+                    const d2 = util.rounded(W, d * d);
+                    r.s[0].add(d);
+                    r.s[1].add(d2);
+                    r.s[2].add(d2 * d);
+                    r.s[3].add(d2 * d2);
+                },
+                .absolute => if (comptime isComplex(T)) {
+                    const dr = util.rounded(W, @as(W, a.re) - @as(W, c.m.re));
+                    const di = util.rounded(W, @as(W, a.im) - @as(W, c.m.im));
+                    r.s[0].add(std.math.hypot(dr, di));
+                } else {
+                    r.s[0].add(@abs(@as(W, a) - @as(W, c.m)));
+                },
+            }
+            return true;
         }
     };
 }
