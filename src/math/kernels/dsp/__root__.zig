@@ -50,6 +50,7 @@ pub const upfirdnOutputs = filter.upfirdnOutputs;
 pub const ConvolutionMode = convolution.ConvolutionMode;
 pub const ConvolveError = convolution.ConvolveError;
 pub const convolutionLength = convolution.convolutionLength;
+pub const convolutionStart = convolution.convolutionStart;
 pub const convolve = convolution.convolve;
 pub const correlate = convolution.correlate;
 

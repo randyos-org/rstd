@@ -33,7 +33,8 @@ pub fn convolutionLength(mode: ConvolutionMode, n: usize, m: usize) usize {
 /// `Σ x[j] h[k − j]` (NumPy's `convolve`), cut by `mode`: `same` from
 /// `floor((min − 1) / 2)`, `valid` from `min − 1`. Real or complex.
 pub fn convolve(io: Io, comptime T: type, mode: ConvolutionMode, x: ConstStrided(T), h: ConstStrided(T), y: Strided(T)) ConvolveError!void {
-    const off = try check(mode, x.n, h.n, y.n);
+    try check(mode, x.n, h.n, y.n);
+    const off = convolutionStart(mode, false, x.n, h.n);
     return map.generate(io, T, Direct(T, false){ .x = x, .h = h, .offset = off }, y);
 }
 
@@ -42,15 +43,23 @@ pub fn convolve(io: Io, comptime T: type, mode: ConvolutionMode, x: ConstStrided
 /// except that NumPy's `same` window starts at `floor(min / 2)` where `h`
 /// is the longer.
 pub fn correlate(io: Io, comptime T: type, mode: ConvolutionMode, x: ConstStrided(T), h: ConstStrided(T), y: Strided(T)) ConvolveError!void {
-    var off = try check(mode, x.n, h.n, y.n);
-    if (mode == .same and x.n < h.n) off = x.n / 2;
+    try check(mode, x.n, h.n, y.n);
+    const off = convolutionStart(mode, true, x.n, h.n);
     return map.generate(io, T, Direct(T, true){ .x = x, .h = h, .offset = off }, y);
 }
 
-/// The window's offset into the full result, after the length checks.
-fn check(mode: ConvolutionMode, n: usize, m: usize, len: usize) ConvolveError!usize {
+/// The length checks.
+fn check(mode: ConvolutionMode, n: usize, m: usize, len: usize) ConvolveError!void {
     if (n == 0 or m == 0) return error.EmptyInput;
     if (len != convolutionLength(mode, n, m)) return error.LengthMismatch;
+}
+
+/// Where `mode`'s window starts in the full result of `n` and `m` points
+/// (both nonzero): `same` at `floor((min − 1) / 2)`, `valid` at `min − 1`;
+/// with `corr`, `correlate`'s, whose `same` starts at `floor(n / 2)` where
+/// `m` is the longer.
+pub fn convolutionStart(mode: ConvolutionMode, corr: bool, n: usize, m: usize) usize {
+    if (corr and mode == .same and n < m) return n / 2;
     const s = @min(n, m);
     return switch (mode) {
         .full => 0,
