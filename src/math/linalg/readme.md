@@ -43,7 +43,7 @@ defer r.deinit(allocator);
 | Factorizations | `lu`, `chol`, `qr`, `svd`, `eig`, `hess`, `schur`, `schurComplex` |
 | From the SVD | `pinv`, `rank`, `cond`, `orth`, `nullSpace`, `matrixNorm` (1, inf, Frobenius, 2) |
 | Matrix functions | `expm`, `logm`, `sqrtm`, `powm`, `funm`, `sinm`, `cosm`, `atanm` |
-| Polynomials | `poly.roots`, `poly.poly`, `poly.charPoly` |
+| Polynomials | `poly.roots`, `poly.poly`, `poly.charPoly`, `poly.polyval`, `poly.polyfit` |
 | Test matrices | `gallery.magic`, `gallery.hilbert`, `gallery.invHilbert`, `gallery.uniform`, `gallery.normal` |
 
 A real matrix stays real wherever the result is real: `schur` gives the real Schur form, and `sqrtm`, `logm` and `powm` work on it, returning `NoRealSquareRoot` or `NoRealLogarithm` when the answer is complex (pass the matrix as complex then).

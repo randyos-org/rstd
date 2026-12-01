@@ -655,7 +655,7 @@ The last column is `yes` for what v0.1.0 has, or the release that added the row.
 | `trace`, `logDet`, `cross`, `outer` | `trace`, `log(det)` without overflow, `cross`, `xyᴴ` | named; #615 |
 | `sumWith`, `dotWith`, `normWith` | the reductions with `.{ .summation = ... }` | named; #615 |
 | `svdGeneralized` | `gsvd` over the backlog's `ggsvd3` | named; backlog (#623) |
-| `polyfit`, `polyval` | least-squares fit; evaluation over `kernels.dsp.evaluatePolynomial` | named; backlog (#627) |
+| `poly.polyfit(allocator, io, T, x: []const T, y: []const T, deg: usize) PolyfitError![]T`, `poly.polyval(allocator, io, T, p: []const T, x: []const T) PolyvalError![]T`, `poly.polyvalInto` | NumPy's least-squares `polyfit` (scaled Vandermonde, `lsqminnorm`); evaluation over `kernels.dsp.evaluatePolynomial` | yes (#1193) |
 
 - N-d arrays beyond storage: indexing, broadcasting, reductions along a dimension. Spec to be decided.
 - A sparse matrix type for users over `CompressedColumns`, with `mul`, `solve` and the iterative solvers behind one call. Spec to be decided.
