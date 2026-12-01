@@ -17,8 +17,16 @@ const Strided = strided.Strided;
 const Complex32 = types.Complex32;
 const Complex64 = types.Complex64;
 
-const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round };
-const Binary = enum { add, sub, mul, div };
+const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt };
+const Binary = enum { add, sub, mul, div, hypot };
+
+/// Whether `op` takes complex operands.
+fn complexOk(comptime op: Binary) bool {
+    return switch (op) {
+        .add, .sub, .mul, .div => true,
+        .hypot => false,
+    };
+}
 
 fn want1(comptime op: Unary, v: anytype) @TypeOf(v) {
     return switch (op) {
@@ -36,6 +44,9 @@ fn want1(comptime op: Unary, v: anytype) @TypeOf(v) {
         .ceil => scalar.ceil(v),
         .trunc => @trunc(v),
         .round => scalar.round(v),
+        .inverseSqrt => 1 / @sqrt(v),
+        .reciprocal => 1 / v,
+        .cbrt => std.math.cbrt(v),
     };
 }
 
@@ -45,12 +56,14 @@ fn want2(comptime T: type, comptime op: Binary, a: T, b: T) T {
         .sub => a.sub(b),
         .mul => a.mul(b),
         .div => a.div(b),
+        else => unreachable,
     };
     return switch (op) {
         .add => a + b,
         .sub => a - b,
         .mul => a * b,
         .div => a / b,
+        .hypot => std.math.hypot(a, b),
     };
 }
 
@@ -103,7 +116,7 @@ test "two inputs: exact arithmetic, real and complex, at any stride" {
         defer al.free(bz);
         check.fill(T, bx, 2);
         check.fill(T, by, 3);
-        inline for (comptime std.enums.values(Binary)) |op| {
+        inline for (comptime std.enums.values(Binary)) |op| if (comptime !types.isComplex(T) or complexOk(op)) {
             for (sizes) |n| for (strides) |s| {
                 const x = try ConstStrided(T).init(bx[0..span(n, s[0])], n, s[0]);
                 const y = try ConstStrided(T).init(by[0..span(n, s[1])], n, s[1]);
@@ -111,8 +124,19 @@ test "two inputs: exact arithmetic, real and complex, at any stride" {
                 try @field(ew, @tagName(op))(check.io, T, x, y, z);
                 for (0..n) |i| try testing.expectEqual(bits(T, want2(T, op, x.get(i), y.get(i))), bits(T, z.get(i)));
             };
-        }
+        };
     }
+}
+
+test "hypot: without overflow or underflow" {
+    const big = std.math.floatMax(f64) / 2;
+    const tiny = std.math.floatTrueMin(f64);
+    const x = [_]f64{ 3, big, tiny, -5 };
+    const y = [_]f64{ 4, big, tiny, 12 };
+    var z: [4]f64 = undefined;
+    try ew.hypot(check.io, f64, .of(&x), .of(&y), .of(&z));
+    try testing.expectEqualSlices(f64, &.{ 5, std.math.hypot(big, big), std.math.hypot(tiny, tiny), 13 }, &z);
+    try testing.expect(std.math.isFinite(z[1]) and z[2] > 0);
 }
 
 test "abs of complex: the modulus, without overflow" {

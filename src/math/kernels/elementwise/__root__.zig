@@ -1,9 +1,10 @@
 //! `rstd.math.kernels.elementwise` (`../../design.md`, #614): functions over
 //! arrays, MKL's VM and Accelerate's vForce. One input: `y[i] = f(x[i])`,
 //! `y` may be `x`; two: `z[i] = f(x[i], y[i])`, `z` may be either. The
-//! transcendental functions are Zig's builtins, with the accuracy of Zig's
-//! `std.math` (musl's algorithms) on every lane; the arithmetic, `sqrt`,
-//! `abs` and the roundings are exact (correctly rounded). Real floats, and
+//! transcendental functions are Zig's builtins or `std.math`'s, with the
+//! accuracy of Zig's `std.math` (musl's algorithms) on every lane; the
+//! arithmetic, `sqrt`, `reciprocal`, `abs` and the roundings are exact
+//! (correctly rounded). Real floats, and
 //! complex for the arithmetic and `abs`; the rest is #626.
 
 const std = @import("std");
@@ -108,6 +109,27 @@ pub fn trunc(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!
 /// `x` rounded to nearest, ties away from zero (Fortran's `ANINT`), exact.
 pub fn round(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .round, x, y);
+}
+
+/// `1/√x`, as `1 / @sqrt(x)`: two roundings.
+pub fn inverseSqrt(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .inverseSqrt, x, y);
+}
+
+/// `1/x`, correctly rounded.
+pub fn reciprocal(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .reciprocal, x, y);
+}
+
+/// `∛x`, as `std.math.cbrt` (musl's), element by element.
+pub fn cbrt(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .cbrt, x, y);
+}
+
+/// `√(x² + y²)` without overflow, as `std.math.hypot`, element by element.
+pub fn hypot(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void {
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.hypot: real only");
+    return map.binary(io, T, .hypot, x, y, z);
 }
 
 fn real(io: Io, comptime T: type, comptime op: map.Unary, x: ConstStrided(T), y: Strided(T)) Error!void {

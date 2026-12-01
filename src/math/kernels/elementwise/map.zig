@@ -21,10 +21,30 @@ const Strided = strided.Strided;
 pub const Error = strided.LengthError || Io.Cancelable;
 
 /// The one-input functions.
-pub const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round };
+pub const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt };
 
 /// The two-input functions.
-pub const Binary = enum { add, sub, mul, div };
+pub const Binary = enum { add, sub, mul, div, hypot };
+
+/// Whether `op` has a `@Vector` form; the others go element by element.
+fn vectorUnary(comptime op: Unary) bool {
+    return switch (op) {
+        .cbrt => false,
+        else => true,
+    };
+}
+
+fn vectorBinary(comptime op: Binary) bool {
+    return switch (op) {
+        .hypot => false,
+        else => true,
+    };
+}
+
+/// 1 as `V`, a float or a vector of them.
+inline fn one(comptime V: type) V {
+    return if (@typeInfo(V) == .vector) @splat(1) else 1;
+}
 
 /// Whether `T` goes through `@Vector` blocks: the IEEE types the targets'
 /// vectors hold, not `f64` on the x87.
@@ -54,6 +74,9 @@ inline fn unaryReal(comptime op: Unary, v: anytype) @TypeOf(v) {
         .ceil => if (@typeInfo(@TypeOf(v)) == .vector) @ceil(v) else scalar.ceil(v),
         .trunc => @trunc(v),
         .round => if (@typeInfo(@TypeOf(v)) == .vector) @round(v) else scalar.round(v),
+        .inverseSqrt => one(@TypeOf(v)) / @sqrt(v),
+        .reciprocal => one(@TypeOf(v)) / v,
+        .cbrt => std.math.cbrt(v),
     };
 }
 
@@ -69,6 +92,7 @@ inline fn binaryOne(comptime T: type, comptime op: Binary, a: T, b: T) T {
         .sub => a.sub(b),
         .mul => a.mul(b),
         .div => a.div(b),
+        else => @compileError("rstd.math.kernels.elementwise." ++ @tagName(op) ++ ": real only"),
     };
     return binaryReal(op, a, b);
 }
@@ -79,6 +103,7 @@ inline fn binaryReal(comptime op: Binary, a: anytype, b: @TypeOf(a)) @TypeOf(a) 
         .sub => a - b,
         .mul => a * b,
         .div => a / b,
+        .hypot => std.math.hypot(a, b),
     };
 }
 
@@ -105,7 +130,7 @@ pub fn unary(io: Io, comptime T: type, comptime op: Unary, x: ConstStrided(T), y
 
         fn run(c: @This(), ch: threading.Chunk) void {
             var i = ch.start;
-            if (comptime vectorized(T) and !isComplex(T)) if (unit(c.x) and unit(c.y)) {
+            if (comptime vectorized(T) and !isComplex(T) and vectorUnary(op)) if (unit(c.x) and unit(c.y)) {
                 const L = shared.lanes(T);
                 while (i + L <= ch.end) : (i += L) {
                     const v: @Vector(L, T) = c.x.data[i..][0..L].*;
@@ -129,7 +154,7 @@ pub fn binary(io: Io, comptime T: type, comptime op: Binary, x: ConstStrided(T),
 
         fn run(c: @This(), ch: threading.Chunk) void {
             var i = ch.start;
-            if (comptime vectorized(T) and !isComplex(T)) if (unit(c.x) and unit(c.y) and unit(c.z)) {
+            if (comptime vectorized(T) and !isComplex(T) and vectorBinary(op)) if (unit(c.x) and unit(c.y) and unit(c.z)) {
                 const L = shared.lanes(T);
                 while (i + L <= ch.end) : (i += L) {
                     const a: @Vector(L, T) = c.x.data[i..][0..L].*;
