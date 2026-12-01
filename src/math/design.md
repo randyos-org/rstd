@@ -130,9 +130,9 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `ModifiedCosineTransform(T)` | `struct { n: usize, scratch_len: usize }`: the MDCT of audio codecs | same | `kernels.fft` | done ([#153](https://github.com/randyos-org/rstd/issues/153)) |
 | `MultiDimPlan(T)` | `struct { shape: []const usize, plans: []Plan(T), scratch_len: usize }`: complex transforms over every axis | none | `kernels.fft` | yes (#1141) |
 | `Window`, `Symmetry` | `union(enum) { hann, hamming, blackman, kaiser: f64, sine, kbd: f64 }`; `enum { symmetric, periodic }` | same | `kernels.dsp` | yes |
-| `ConvolutionMode` | `enum { full, same, valid }`: NumPy's `convolve` modes | none | `kernels.dsp` | backlog (#627) |
-| `BiquadSection(T)` | `struct { b0: T, b1: T, b2: T, a1: T, a2: T }`: one second-order section, `a0` 1 (SciPy's `sos` row) | none | `kernels.dsp` | backlog (#627) |
-| `DecibelScale` | `enum { power, amplitude }`: `10·log10` or `20·log10` | none | `kernels.dsp` | backlog (#627) |
+| `ConvolutionMode` | `enum { full, same, valid }`: NumPy's `convolve` modes | none | `kernels.dsp` | yes (#1188) |
+| `BiquadSection(T)` | `struct { b0: T, b1: T, b2: T, a1: T, a2: T }`: one second-order section, `a0` 1 (SciPy's `sos` row) | none | `kernels.dsp` | yes (#1186) |
+| `DecibelScale` | `enum { power, amplitude }`: `10·log10` or `20·log10` | none | `kernels.dsp` | yes (#1182) |
 | `Nan` | `enum { include, omit }`: whether NaNs count, MATLAB's "includenan" and "omitnan" | same | `kernels.stats` | yes (#160) |
 | `DeviationSums(T)` | `struct { sum: T, sum_sq: Float(T), count: usize }`: `Σ(x − m)` and `Σ\|x − m\|²` over `count` elements | same | `kernels.stats` | yes (#605, #160) |
 | `CentralMomentSums(F)` | `struct { sum: F, m2: F, m3: F, m4: F, count: usize }`: `Σ(x − m)`, `Σ(x − m)²`, `Σ(x − m)³`, `Σ(x − m)⁴` over `count` elements | none | `kernels.stats` | yes (#1145) |
@@ -685,7 +685,7 @@ The plans (`Plan`, `RealPlan` and the stubs) are in `kernels.fft`; this layer, n
 | `Stft(T)`: `init(allocator, window: []const T, hop: usize, nfft: usize) InitError!Self`, `deinit(self: *Self, allocator) void`, `bins(self: Self) usize`, `frames(self: Self, len: usize) usize`, `scratchLen(self: Self) usize`, `forward(self: *const Self, io, out: []Complex(T), in: []const T, scratch: []T) Error!void`, `inverse(self: *const Self, io, out: []T, in: []const Complex(T), frame_count: usize, scratch: []T) Error!void` | the short-time Fourier transform and its inverse (overlap-add) | yes |
 | `Convolver(T)`: `init(allocator, filter: []const T, block: usize) InitError!Self`, `deinit(self: *Self, allocator) void`, `reset(self: *Self) void`, `process(self: *Self, out: []T, in: []const T) Error!void` | streaming convolution with a long filter, uniformly partitioned | yes |
 | `convolve(allocator, io, T, x: []const T, h: []const T) ConvolveError![]T`, `correlate`, and `convolveWith`, `correlateWith` (`ConvolveOptions`: `.mode`, default `.full`) | whole-signal convolution and correlation, allocating, over `kernels.dsp.convolve` and `correlate`: direct sums, FFT products by size with #1189 | yes (#1191) |
-| `filter` | IIR filtering by second-order sections (SciPy's `sosfilt`, over `kernels.dsp.biquad`) | named; backlog (#627) |
+| `filter(allocator, T, sections: []const BiquadSection(T), x: []const T) FilterError![]T`, `filterWith(..., options: FilterOptions(T))` (`.state`, SciPy's `zi` and `zf`) | IIR filtering by second-order sections (SciPy's `sosfilt`, over `kernels.dsp.biquad`) | yes (#1196) |
 | `spectrogram` | power spectra of a short-time Fourier transform, in decibels | named; backlog (#627) |
 | `resample` | rational resampling (SciPy's `resample_poly`) | named; backlog (#627) |
 
