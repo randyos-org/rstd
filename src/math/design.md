@@ -27,7 +27,7 @@ rstd.math.signal           windows, STFT, convolvers for users
 rstd.math.stats            mean, variance, quantiles, covariance for users
 ```
 
-Each high-level module calls the kernel layer and nothing below it. Random numbers (MKL's VS RNG) would go in `kernels.stats` and `rstd.math.stats` when wanted; nothing plans them yet.
+Each high-level module calls the kernel layer and nothing below it. Random numbers (MKL's VS RNG) are in `kernels.stats` and `rstd.math.stats` (#1154): `uniform` and `normal` so far.
 
 Where MKL's and Accelerate's domains fall:
 
@@ -139,7 +139,7 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `AbsDeviationSum(T)` | `struct { sum: Float(T), count: usize }`: `Σ\|x − m\|` over `count` elements | none | `kernels.stats` | yes (#1152) |
 | `RunningMoments(F)` | `struct { count: u64 = 0, avg: F = 0, m2: F = 0 }`: Welford's state | same | `kernels.stats` | yes |
 | `Bins(F)`, `Histogram(F)` | `union(enum) { count: usize, edges: []const F }`; `struct { counts: []u64, edges: []F }` | same | `kernels.stats` | yes |
-| `RandomStream` | `struct { state: std.Random.Xoshiro256 }`: one stream; a chunk's stream is the seed's jumped by its index, so the bits do not depend on the worker count | none | `kernels.stats` | backlog (#628) |
+| `RandomStream` | `struct { state: std.Random.Xoshiro256 }`: one stream; a chunk's stream is the seed's jumped by its index, and a call's chunks follow from its length alone, so the bits depend on neither the worker count nor the core | none | `kernels.stats` | yes (#1154) |
 | `Fraction(F)` | `struct { numerator: F, denominator: F }` | same | `rstd.math` | yes |
 | `MomentOptions` | `struct { summation: Summation = .plain, nan: Nan = .include }`: `meanWith`, `varianceWith`, `stdDevWith`, `meanAbsDeviationWith`, `skewnessWith`, `kurtosisWith` | same | `rstd.math.stats` | yes (#605, #160, #1145) |
 | `QuantileOptions` | `struct { method: QuantileMethod = .linear, nan: Nan = .include }`: `quantileWith`; `QuantileMethod` NumPy's nine | same | `rstd.math.stats` | yes (#613, #160) |
@@ -561,9 +561,9 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `histogramInto(T, edges: []const T, x: ConstStrided(T), counts: []u64) HistogramIntoError!void` | counts into the bins `edges` bound, NumPy's half-open bins, the last closed | `vImageHistogramCalculation` in part | none | NumPy `histogram` | yes (#613: `ConstStrided` in place of `anytype`, arguments in the kernel order) |
 | `selectNth(T, x: []T, k: usize) T` | the `k`th smallest, `x` partitioned around it, in O(n); NaNs last | none | `vsldSSCompute` (`VSL_SS_QUANTS`) | NumPy `partition` (introselect); Rust `select_nth_unstable` (MIT) | backlog; `quantile` sorts a copy today |
 | `medianAbsDeviation(allocator, T, nan: Nan, x: []const T) MadError!T` | `median(\|x − median(x)\|)` over one sorted copy, the deviations' median by a merge walk | none | `vsldSSCompute` (`VSL_SS_MDAD`) | SciPy `stats.median_abs_deviation` | yes (#1148) |
-| `RandomStream`: `init(seed: u64) RandomStream`, `jump(self: *RandomStream, chunks: u64) void` | a stream and its chunk's stream | none | `vslNewStream`, `vslSkipAheadStream` | Zig `std.Random.Xoshiro256` (MIT) | backlog |
-| `uniform(io, T, rng: *RandomStream, lo: T, hi: T, y: Strided(T)) Io.Cancelable!void` | uniform on `[lo, hi)` | none | `v?RngUniform` | NumPy `Generator.uniform`; num.zig `random.uniform` | backlog |
-| `normal(io, T, rng: *RandomStream, mean: T, sd: T, y: Strided(T)) Io.Cancelable!void` | normal, by the ziggurat | none | `v?RngGaussian` | Zig `std.Random.floatNorm` (Marsaglia and Tsang) | backlog |
+| `RandomStream`: `init(seed: u64) RandomStream`, `jump(self: *RandomStream, chunks: u64) void`, `random(self: *RandomStream) std.Random` | a stream and its chunk's stream (2^128 draws on) | none | `vslNewStream`, `vslSkipAheadStream` | Zig `std.Random.Xoshiro256` (MIT) | yes (#1154) |
+| `uniform(io, T, rng: *RandomStream, lo: T, hi: T, y: Strided(T)) Io.Cancelable!void` | uniform on `[lo, hi)`, `f32` and `f64`; chunks of at least 2^14 elements | none | `v?RngUniform` | NumPy `Generator.uniform`; num.zig `random.uniform` | yes (#1154) |
+| `normal(io, T, rng: *RandomStream, mean: T, sd: T, y: Strided(T)) Io.Cancelable!void` | normal, by the ziggurat, as `uniform` | none | `v?RngGaussian` | Zig `std.Random.floatNorm` (Marsaglia and Tsang) | yes (#1154) |
 
 ### `rstd.math` (scalar)
 
@@ -711,7 +711,7 @@ The plans (`Plan`, `RealPlan` and the stubs) are in `kernels.fft`; this layer, n
 | `meanAbsDeviation(io, R: type, xs: anytype) MomentError!R`, `meanAbsDeviationWith(..., options: MomentOptions)` | MATLAB's `mad(x)`: `mean(\|x − mean(x)\|)`, real or complex | yes (#1152) |
 | `medianAbsDeviation(allocator, R: type, xs: anytype) MedianError!R`, `medianAbsDeviationWith(..., options: MedianOptions)` | SciPy's `median_abs_deviation` (`scale=1.0`), MATLAB's `mad(x, 1)` | yes (#1148) |
 | `zscore` | over `kernels.stats` | named; backlog (#628) |
-| `uniform`, `normal` | random samples into a slice, over `kernels.stats.RandomStream` | named; backlog (#628) |
+| `uniform(io, R: type, rng: *RandomStream, lo: R, hi: R, out: []R) Io.Cancelable!void`, `normal(io, R: type, rng: *RandomStream, mean: R, sd: R, out: []R) Io.Cancelable!void` | random samples into a slice, over `kernels.stats.RandomStream`; `RandomStream` re-exported | yes (#1154) |
 
 - Weighted statistics, and statistics along a dimension of a matrix or N-d array. Spec to be decided.
 - Distributions (probability densities, cumulative and inverse distribution functions: SciPy's `stats.norm` and the like). Spec to be decided.

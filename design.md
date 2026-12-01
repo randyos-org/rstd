@@ -63,7 +63,7 @@ For sparse matrices, SuiteSparse's orderings (AMD, COLAMD) are BSD-3, but its fa
 
 ### Statistics: `rstd.math.stats`
 
-[`src/math/stats/`](src/math/stats/__root__.zig), over slices, on the kernels of [`src/math/kernels/stats/`](src/math/kernels/stats/__root__.zig) (`deviationSums`, `absDeviationSum`, `centralMoments`, `medianAbsDeviation`, `RunningMoments`, `histogramInto`; #613, #1145, #1148). The forms along a dimension are planned with N-d
+[`src/math/stats/`](src/math/stats/__root__.zig), over slices, on the kernels of [`src/math/kernels/stats/`](src/math/kernels/stats/__root__.zig) (`deviationSums`, `absDeviationSum`, `centralMoments`, `medianAbsDeviation`, `RunningMoments`, `histogramInto`, `uniform`, `normal`; #613, #1145, #1148, #1154). The forms along a dimension are planned with N-d
 arrays; `cov` and `corrcoef` with the public layer's `ConstView` and `Mat`.
 
 ```zig
@@ -90,6 +90,8 @@ pub fn quantileInto(allocator, out: []F, xs, p: []const F) error{ ... }!void
 pub fn Bins(comptime F: type) type; // union(enum) { count: usize, edges: []const F }
 pub fn histogram(allocator, xs, bins: Bins(F)) error{ ... }!Histogram(F) // counts, edges
 pub fn histogramInto(counts: []u64, xs, edges: []const F) error{ ... }!void // adds to counts
+pub fn uniform(io, rng: *RandomStream, lo: F, hi: F, out: []F) error{Canceled}!void // NumPy's
+pub fn normal(io, rng: *RandomStream, mean: F, sd: F, out: []F) error{Canceled}!void
 // planned
 pub fn cov(allocator, io, x: ConstView(F)) error{ ... }!Mat(F) // columns are variables
 pub fn corrcoef(allocator, io, x: ConstView(F)) error{ ... }!Mat(F)
