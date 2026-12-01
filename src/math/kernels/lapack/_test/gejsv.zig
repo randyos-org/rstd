@@ -4,8 +4,8 @@
 //! `JOBA`, `JOBU` and `JOBV` (`.accumulate` with `U`, and complex without),
 //! with and without `JOBR`, `JOBT` and `JOBP`, random, graded,
 //! rank-deficient, row-graded, orthogonal-column, mixed and orthonormally
-//! mixed matrices, real and complex; the estimated route's third branch;
-//! bad arguments.
+//! mixed matrices, real and complex; the estimated route's third branch,
+//! real and complex; bad arguments.
 
 const std = @import("std");
 const types = @import("../../blas/types.zig");
@@ -28,8 +28,9 @@ const isComplex = types.isComplex;
 /// `C`, ill conditioned past any diagonal scaling; `Q₁ Σ Q₂` for orthonormal
 /// `Q₁`, `Q₂` and `σⱼ = eps^(j / 3(n - 1))`, ill conditioned past any
 /// scaling of rows or columns (complex: the estimated route's third
-/// branch, #1045).
-const Kind = enum { random, graded, deficient, rows, orthogonal, mixed, sandwich };
+/// branch, #1045); `climbed_r1`'s leading block, zeros past it (at 12 x 12
+/// the real routine's third branch, #1069).
+const Kind = enum { random, graded, deficient, rows, orthogonal, mixed, sandwich, climbed };
 
 fn fail(comptime T: type, kind: Kind, m: usize, n: usize, what: []const u8, value: anytype) error{TestUnexpectedResult} {
     check.say("gejsv {s} {t} {d}x{d}: {s} {any}\n", .{ @typeName(T), kind, m, n, what, value });
@@ -43,6 +44,13 @@ fn pow2(comptime T: type, x: T, e: usize) T {
 fn matrix(comptime T: type, kind: Kind, a: Mat(T)) !void {
     check.fill(T, a.slice(), a.rows * 17 + a.cols);
     if (kind == .sandwich) return sandwich(T, a, 3);
+    if (kind == .climbed) {
+        for (0..a.cols) |j| for (0..a.rows) |i| {
+            const x: Float(T) = if (i < 12 and j < 12) @floatCast(climbed_r1[i][j]) else 0;
+            a.at(i, j).* = ops.scalar(T, x);
+        };
+        return;
+    }
     if (kind == .mixed) {
         const al = testing.allocator;
         const n = a.cols;
@@ -59,7 +67,7 @@ fn matrix(comptime T: type, kind: Kind, a: Mat(T)) !void {
         return;
     }
     switch (kind) {
-        .random, .mixed, .sandwich => {},
+        .random, .mixed, .sandwich, .climbed => {},
         .graded => for (0..a.cols) |j| for (0..a.rows) |i| {
             a.at(i, j).* = pow2(T, a.get(i, j), 2 * j);
         },
@@ -184,7 +192,8 @@ test "gejsv: the estimated route's third branch, both triangles ill conditioned,
     // both vectors, neither `JRACC` nor `ALMORT`: `zgejsv.f`'s third branch,
     // `condr1` and `condr2` past `sqrt(sqrt(nr))`. `Q₁ Σ Q₂` reaches it at
     // these gradings with 20% to spare (#1045); the real routine's `sqrt(nr)`
-    // it does not: the second pivoted QR leaves `condr2` at 1 to 2.2
+    // it does not (the second pivoted QR leaves `condr2` at 1 to 2.2), so the
+    // real test below takes `climbed_r1`
     const run: Run = .{ .joba = .c, .jobu = .thin, .jobv = .compute, .options = .{} };
     const al = testing.allocator;
     const m = 150;
@@ -207,6 +216,29 @@ test "gejsv: the estimated route's third branch, both triangles ill conditioned,
     }
 }
 
+test "gejsv: the estimated route's third branch, both triangles ill conditioned, real" {
+    // `dgejsv.f`'s third branch, `condr1` and `condr2` past `sqrt(nr)`:
+    // `climbed_r1` reaches it with 25% to spare (#1069)
+    const run: Run = .{ .joba = .c, .jobu = .thin, .jobv = .compute, .options = .{} };
+    const al = testing.allocator;
+    const n = 12;
+    inline for (.{ f32, f64 }) |T| {
+        const a = try ops.alloc(T, al, n, n);
+        defer ops.free(T, al, a);
+        try matrix(T, .climbed, a);
+        const u = try ops.alloc(T, al, n, n);
+        defer ops.free(T, al, u);
+        const v = try ops.alloc(T, al, n, n);
+        defer ops.free(T, al, v);
+        const sva = try al.alloc(T, n);
+        defer al.free(sva);
+        const r = try precond.gejsv(al, check.io, T, run.joba, run.jobu, run.jobv, run.options, n, n, a.slice(), a.ld, sva, u.slice(), u.ld, v.slice(), v.ld);
+        const cond_ok = @sqrt(@as(T, @floatFromInt(r.rank)));
+        if (!(r.condr1 >= cond_ok and r.condr2 >= cond_ok)) return fail(T, .climbed, n, n, "third branch not reached", .{ r.condr1, r.condr2, cond_ok });
+        try case(T, .climbed, n, n, run);
+    }
+}
+
 test "gejsv: zero matrix, bad arguments" {
     const al = testing.allocator;
     var a: [6]f64 = @splat(0);
@@ -221,3 +253,24 @@ test "gejsv: zero matrix, bad arguments" {
     try e(error.AccumulateNeedsU, precond.gejsv(al, check.io, f64, .c, .none, .accumulate, .{}, 3, 2, &a, 3, &sva, &u, 3, &v, 2));
     try e(error.LeadingDimensionTooSmall, precond.gejsv(al, check.io, f64, .c, .none, .none, .{}, 3, 2, &a, 2, &sva, &u, 3, &v, 2));
 }
+
+/// The climbed `R₁` (`Kind.climbed`), row by row: an upper triangle
+/// `geqp3` leaves unpivoted, whose transpose's `geqp3` factor is
+/// ill conditioned too, so real `gejsv` reaches the third branch
+/// (`condr1` 12.5, `condr2` 4.33 against `sqrt(12)`). Found by a scratch hill
+/// climb from a 12 x 12 Kahan matrix (`c` 0.3, #1069); search again rather
+/// than edit it.
+const climbed_r1 = [12][12]f64{
+    .{ 1.18565887209259300e0, -6.89618919370174400e-1, -6.05236079717732400e-1, -5.03210186806470600e-1, -5.48548638390183500e-1, -6.87338163097457500e-1, -2.11163108091050630e-1, -6.90629277010902600e-1, -6.92279500089801900e-1, -3.14632043705005470e-1, -1.38504997584981140e-1, -2.95733808587550800e-1 },
+    .{ 0.00000000000000000e0, 9.63133184753707200e-1, -3.11686914873632650e-1, -3.10845821688342100e-1, -3.47905932352733000e-1, -3.39558537375932700e-1, -2.36437708072564800e-1, -3.33328587440329600e-1, -3.56545277471520870e-1, -4.10788122575493700e-1, -2.26619270410389180e-1, -2.46360488273409030e-1 },
+    .{ 0.00000000000000000e0, 0.00000000000000000e0, 9.09998180000000100e-1, -2.69762046595627000e-1, -2.84848586897168200e-1, -2.46310159111423900e-1, -3.02491010236534300e-1, -2.51395876992946100e-1, -2.57465506999007800e-1, -1.56665685709300800e-1, -3.65771638873313040e-1, 1.57541123414666600e-1 },
+    .{ 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 8.68082069035400700e-1, -1.98410762957633690e-1, -2.60025073798496760e-1, -2.15301488449433250e-1, -2.70977772669078960e-1, -2.19124832167120360e-1, -2.05856902292504030e-1, -1.76331650664437230e-1, -1.84929878746506300e-1 },
+    .{ 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 8.28096687600000100e-1, -2.38284309251942800e-1, -2.53057887518909950e-1, -2.80798804203349700e-1, -2.81167614320670400e-1, -3.17562353983571130e-1, 3.21728533931919800e-1, -1.30717586092233080e-1 },
+    .{ 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 7.87713126226979200e-1, -2.52999091724783400e-1, -2.10810928307300830e-1, -2.37269332666909720e-1, -1.99706314074250160e-1, -7.84720039828454100e-2, -1.23094631366392970e-1 },
+    .{ 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 7.45842371069132200e-1, -2.15702943812370370e-1, -2.03392670353379880e-1, -8.40185479287550300e-2, -1.43507703885496300e-1, -5.30803251786368400e-2 },
+    .{ 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 7.12660870529338100e-1, -2.11142018013876200e-1, -1.79063323487799820e-1, -1.19398087214517720e-1, -1.65402227871678880e-1 },
+    .{ 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 6.79983702954452000e-1, -1.78004585007729230e-1, -1.10938821253784400e-1, -9.77239907388548400e-2 },
+    .{ 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 6.54114495679460300e-1, -1.04893822798529600e-1, -1.21454272555674090e-1 },
+    .{ 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 6.45173634419150500e-1, 1.58012188481819600e-1 },
+    .{ 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 0.00000000000000000e0, 5.94774591477510600e-1 },
+};
