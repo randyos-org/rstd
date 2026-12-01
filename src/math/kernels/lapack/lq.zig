@@ -136,8 +136,7 @@ pub fn orglq(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
 /// `?ORMLQ`, `?UNMLQ`: `C := op(Q) C` (side `l`) or `C op(Q)` (side `r`),
 /// `op` by `trans` (`t` and `c` both `Qᴴ`), for the `m x n` `C` and the
 /// `Q` of `k` reflections in `A`'s first `k` rows (`m` columns for `l`, `n`
-/// for `r`). Only `A`'s strictly upper part is read. A right-side product
-/// works on `Cᴴ`, so takes `m n` elements of workspace.
+/// for `r`). Only `A`'s strictly upper part is read.
 pub fn ormlq(allocator: Allocator, io: Io, comptime T: type, side: Side, trans: Trans, m: usize, n: usize, k: usize, a: []const T, lda: usize, tau: []const T, c: []T, ldc: usize) OrmlqError!void {
     comptime ops.requireFloat(T, "ormlq");
     try interface.takesAdjoint(T, trans);
@@ -153,17 +152,11 @@ pub fn ormlq(allocator: Allocator, io: Io, comptime T: type, side: Side, trans: 
     defer ops.free(T, allocator, v);
     const h = try qr.factorsOf(allocator, io, T, v, tau.ptr);
     defer ops.free(T, allocator, h);
-    // Q = Q_bᴴ; Q C = Q_bᴴ C; C Q = (Q_b Cᴴ)ᴴ
+    // Q = Q_bᴴ; Q C = Q_bᴴ C; C Q = C Q_bᴴ
     const adj = trans != .n;
     switch (side) {
         .l => if (adj) try hh.applySequence(allocator, io, T, v, h, false, cm) else try hh.applySequenceTransposed(allocator, io, T, v, h, true, cm),
-        .r => {
-            const wk = try ops.alloc(T, allocator, cm.cols, cm.rows);
-            defer ops.free(T, allocator, wk);
-            adjoint(T, cm, wk);
-            if (adj) try hh.applySequenceTransposed(allocator, io, T, v, h, true, wk) else try hh.applySequence(allocator, io, T, v, h, false, wk);
-            adjoint(T, wk, cm);
-        },
+        .r => try hh.applySequenceRight(allocator, io, T, v, h, false, !adj, cm),
     }
 }
 
