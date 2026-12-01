@@ -191,6 +191,33 @@ pub fn binary(io: Io, comptime T: type, comptime op: Binary, x: ConstStrided(T),
     return run(io, T, x.n, Ctx{ .x = x, .y = y, .z = z }, Ctx.run);
 }
 
+/// `y[i] = f.one(x[i])` for a function value `f` (a struct whose `one`
+/// maps a `T` to a `U`); where `f` has `vector(f, comptime L, v)`, the
+/// `@Vector` form of `one` with the same bits, stride-1 views go through
+/// it. `y` may be `x`.
+pub fn each(io: Io, comptime T: type, comptime U: type, f: anytype, x: ConstStrided(T), y: Strided(U)) Error!void {
+    try x.sameLength(y);
+    const F = @TypeOf(f);
+    const Ctx = struct {
+        x: ConstStrided(T),
+        y: Strided(U),
+        f: F,
+
+        fn run(c: @This(), ch: threading.Chunk) void {
+            var i = ch.start;
+            if (comptime vectorized(T) and !isComplex(T) and T == U and @hasDecl(F, "vector")) if (unit(c.x) and unit(c.y)) {
+                const L = shared.lanes(T);
+                while (i + L <= ch.end) : (i += L) {
+                    const v: @Vector(L, T) = c.x.data[i..][0..L].*;
+                    c.y.data[i..][0..L].* = c.f.vector(L, v);
+                }
+            };
+            while (i < ch.end) : (i += 1) ref(c.y, i).* = c.f.one(c.x.get(i));
+        }
+    };
+    return run(io, T, x.n, Ctx{ .x = x, .y = y, .f = f }, Ctx.run);
+}
+
 /// `y[i] = op(x[i], b)` for one scalar `b`; `y` may be `x`.
 pub fn withScalar(io: Io, comptime T: type, comptime op: Binary, b: T, x: ConstStrided(T), y: Strided(T)) Error!void {
     try x.sameLength(y);
