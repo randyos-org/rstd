@@ -251,3 +251,18 @@ test "mean and variance of complex elements: strided sums and deviationSums" {
         }
     }
 }
+
+test "uniform, normal: random samples into a slice, the same for the same seed" {
+    const io = testing.io;
+    var a: [1000]f64 = undefined;
+    var b: [1000]f64 = undefined;
+    var r1: stats.RandomStream = .init(11);
+    var r2: stats.RandomStream = .init(11);
+    try stats.uniform(io, f64, &r1, -2, 2, &a);
+    try stats.uniform(io, f64, &r2, -2, 2, &b);
+    try testing.expectEqualSlices(f64, &a, &b);
+    for (a) |v| try testing.expect(v >= -2 and v <= 2);
+    var f: [1000]f32 = undefined;
+    try stats.normal(io, f32, &r1, 100, 0.001, &f);
+    for (f) |v| try testing.expect(@abs(v - 100) < 0.01);
+}

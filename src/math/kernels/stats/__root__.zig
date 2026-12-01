@@ -1,12 +1,13 @@
 //! `rstd.math.kernels.stats` (`../../design.md`): summary-statistics
 //! kernels, MKL's VS: the deviation sums (#605, #1152) and central moments
-//! (#1145), the median absolute deviation (#1148), the running moments and
-//! histogram counts.
+//! (#1145), the median absolute deviation (#1148), the running moments,
+//! histogram counts and random numbers (#1154).
 
 const deviation = @import("deviation.zig");
 const running = @import("running.zig");
 const histogram = @import("histogram.zig");
 const mad = @import("mad.zig");
+const random = @import("random.zig");
 
 pub const Nan = deviation.Nan;
 pub const DeviationSums = deviation.DeviationSums;
@@ -18,6 +19,10 @@ pub const absDeviationSum = deviation.absDeviationSum;
 
 pub const MadError = mad.MadError;
 pub const medianAbsDeviation = mad.medianAbsDeviation;
+
+pub const RandomStream = random.RandomStream;
+pub const uniform = random.uniform;
+pub const normal = random.normal;
 
 pub const Normalize = running.Normalize;
 pub const RunningMoments = running.RunningMoments;
@@ -34,5 +39,6 @@ test {
     _ = @import("_test/central.zig");
     _ = @import("_test/absolute.zig");
     _ = @import("_test/mad.zig");
+    _ = @import("_test/random.zig");
     _ = @import("_test/histogram.zig");
 }

@@ -1,7 +1,8 @@
 //! `rstd.math.stats` (`../design.md`, #613): descriptive statistics over
 //! slices: the moments to skewness, kurtosis and the mean absolute deviation
 //! through the kernel layer, `RunningMoments`, the median, median absolute
-//! deviation and quantiles, histograms, and `cov` and `corrcoef`.
+//! deviation and quantiles, histograms, `cov` and `corrcoef`, and random
+//! samples.
 //!
 //! NaN propagates, as in MATLAB, unless a `*With` function's options omit
 //! it (`Nan`). `cov` and `corrcoef` take the public layer's views; the
@@ -12,6 +13,7 @@ const moments = @import("moments.zig");
 const quantiles = @import("quantile.zig");
 const histograms = @import("histogram.zig");
 const covariance = @import("cov.zig");
+const randoms = @import("random.zig");
 
 pub const Normalize = moments.Normalize;
 pub const MomentError = moments.MomentError;
@@ -58,6 +60,10 @@ pub const histogramInto = histograms.histogramInto;
 pub const CovError = covariance.CovError;
 pub const cov = covariance.cov;
 pub const corrcoef = covariance.corrcoef;
+
+pub const RandomStream = randoms.RandomStream;
+pub const uniform = randoms.uniform;
+pub const normal = randoms.normal;
 
 test {
     _ = @import("_test/stats.zig");
