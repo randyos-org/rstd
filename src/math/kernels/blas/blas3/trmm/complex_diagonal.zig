@@ -14,14 +14,14 @@ pub fn ComplexDiagonal(comptime F: type, comptime geo: gk.Geometry) type {
     const mr = geo.mr();
     return struct {
         /// Half `h` of a tile column: `vl` complex rows, parts interleaved.
-        const H = @Vector(2 * vl, F);
-        const Ix = if (@bitSizeOf(F) == 64) i64 else i32;
-        const IH = @Vector(2 * vl, Ix);
+        pub const H = @Vector(2 * vl, F);
+        pub const Ix = if (@bitSizeOf(F) == 64) i64 else i32;
+        pub const IH = @Vector(2 * vl, Ix);
         const lanes = std.simd.iota(Ix, 2 * vl);
         /// The real lanes.
         const real_lane = @rem(lanes, @as(IH, @splat(2))) == @as(IH, @splat(0));
         /// The tile row each lane is part of, from the half's first.
-        const lane_row = @divTrunc(lanes, @as(IH, @splat(2)));
+        pub const lane_row = @divTrunc(lanes, @as(IH, @splat(2)));
         const pair_swap = blk: {
             var m: [2 * vl]i32 = undefined;
             for (&m, 0..) |*x, l| x.* = @intCast(l ^ 1);
@@ -33,7 +33,7 @@ pub fn ComplexDiagonal(comptime F: type, comptime geo: gk.Geometry) type {
             break :blk m;
         };
 
-        fn swap(x: H) H {
+        pub fn swap(x: H) H {
             return @shuffle(F, x, undefined, pair_swap);
         }
 
@@ -97,7 +97,7 @@ pub fn ComplexDiagonal(comptime F: type, comptime geo: gk.Geometry) type {
             }
         }
 
-        fn clamp(v: isize, lo: usize, hi: usize) usize {
+        pub fn clamp(v: isize, lo: usize, hi: usize) usize {
             return @intCast(std.math.clamp(v, @as(isize, @intCast(lo)), @as(isize, @intCast(hi))));
         }
     };

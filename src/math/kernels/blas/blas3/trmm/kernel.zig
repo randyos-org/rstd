@@ -7,6 +7,7 @@ const types = @import("../../types.zig");
 const util = @import("../../util.zig");
 const gk = @import("../gemm/kernel.zig");
 const complex_diagonal = @import("complex_diagonal.zig");
+const complex_fused = @import("complex_fused.zig");
 
 const BlasLong = types.BlasLong;
 
@@ -111,6 +112,11 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                         r0 += w;
                         continue;
                     }
+                    if (vector_complex_fused and w == mr) {
+                        ComplexFused.fused(left, from, conj, wn, ku, d0, d1, off, @ptrCast(pa), @ptrCast(pb), @ptrCast(pc), ld, alpha);
+                        r0 += w;
+                        continue;
+                    }
                     const rest: [2]usize = if (from) .{ d1, ku } else .{ 0, d0 };
                     for (0..wn) |j| @memset(pc[j * ld ..][0..w], zero);
                     if (rest[1] > rest[0]) gk.sideKernel(G, F, complex, left, conj, w, wn, rest[1] - rest[0], alpha, pa + rest[0] * w, pb + rest[0] * wn, pc, ld);
@@ -160,6 +166,9 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// The complex form of `vector_diag`, in `complex_diagonal.zig`.
         pub const vector_complex_diag = complex and geo.vl > 1 and A == F;
         pub const ComplexDiagonal = complex_diagonal.ComplexDiagonal(F, geo);
+        /// Whole complex tiles in one pass, on contracted geometries (`complex_fused.zig`).
+        pub const vector_complex_fused = complex and geo.contracted;
+        pub const ComplexFused = complex_fused.ComplexFused(T, geo);
         pub const tile_rows = mr;
 
         /// The diagonal block of a whole tile, `mr` rows by `wn` columns, added

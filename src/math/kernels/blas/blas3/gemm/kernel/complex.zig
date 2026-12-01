@@ -173,7 +173,7 @@ pub fn ComplexKernels(comptime T: type, comptime geo: Geometry) type {
         /// `fmaddsub` where `same` (`a b - c` in the real parts, `a b + c` in
         /// the imaginary ones), else `fmsubadd`: LLVM's x86 backend fuses this
         /// shuffle of two fused multiply-adds into one.
-        inline fn addSub(comptime same: bool, comptime lanes: usize, a: @Vector(lanes, F), b: @Vector(lanes, F), c: @Vector(lanes, F)) @Vector(lanes, F) {
+        pub inline fn addSub(comptime same: bool, comptime lanes: usize, a: @Vector(lanes, F), b: @Vector(lanes, F), c: @Vector(lanes, F)) @Vector(lanes, F) {
             const plus = @mulAdd(@Vector(lanes, F), a, b, c);
             const minus = @mulAdd(@Vector(lanes, F), a, b, -c);
             const mask = comptime blk: {
@@ -187,7 +187,7 @@ pub fn ComplexKernels(comptime T: type, comptime geo: Geometry) type {
         /// The signs that make a tile's sums `op(A) op(B)`: with x, y from A
         /// and u, v from B, `vectorTile`'s swapped imaginary sums are (yv, xv),
         /// `contractedTile`'s real parts hold `-(xu - yv)` or `xu + yv`.
-        fn signs(comptime conj: Conj, comptime lanes: usize) @Vector(lanes, F) {
+        pub fn signs(comptime conj: Conj, comptime lanes: usize) @Vector(lanes, F) {
             return switch (conj) {
                 .n => alternate(lanes, -1, 1),
                 .l => alternate(lanes, 1, 1),
@@ -216,7 +216,7 @@ pub fn ComplexKernels(comptime T: type, comptime geo: Geometry) type {
         }
 
         /// `x` in the real parts, `y` in the imaginary ones.
-        fn alternate(comptime len: usize, x: F, y: F) @Vector(len, F) {
+        pub fn alternate(comptime len: usize, x: F, y: F) @Vector(len, F) {
             var s: [len]F = undefined;
             inline for (0..len) |i| s[i] = if (i % 2 == 0) x else y;
             return s;
