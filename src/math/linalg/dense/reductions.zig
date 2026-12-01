@@ -145,3 +145,62 @@ pub fn trace(a: anytype) TraceError!ElementOf(@TypeOf(a)) {
     for (1..ca.rows) |i| acc = ops.add(T, acc, ca.at(i, i));
     return acc;
 }
+
+/// The `*With` reductions' options; the default is the plain functions'.
+pub const ReductionOptions = struct {
+    /// How the sums are taken (`kernels.blas.Summation`, passed through).
+    summation: blas.Summation = .plain,
+};
+
+/// `sum`, summed as `options` says: `.plain` is `sum` exactly, the other
+/// modes the BLAS's `sumWith` at every length, complex by parts.
+pub fn sumWith(io: Io, x: anytype, options: ReductionOptions) VectorError!ElementOf(@TypeOf(x)) {
+    if (options.summation == .plain) return sum(io, x);
+    const T = ElementOf(@TypeOf(x));
+    const s = try strided(constOf(x));
+    if (s.n == 0) return ops.zero(T);
+    if (comptime !isComplex(T)) return blas.sumWith(io, T, view(T, s.ptr, s.n, s.inc), options.summation);
+    const F = Real(T);
+    const parts: [*]const F = @ptrCast(s.ptr);
+    return .{
+        .re = try blas.sumWith(io, F, view(F, parts, s.n, 2 * s.inc), options.summation),
+        .im = try blas.sumWith(io, F, view(F, parts + 1, s.n, 2 * s.inc), options.summation),
+    };
+}
+
+/// `dot` (`xᴴ y`), summed as `options` says: `.plain` is `dot` exactly, the
+/// other modes the BLAS's `dotWith` (`dotcWith` for complex) at every
+/// length.
+pub fn dotWith(io: Io, x: anytype, y: anytype, options: ReductionOptions) VectorError!ElementOf(@TypeOf(x)) {
+    if (options.summation == .plain) return dot(io, x, y);
+    const T = ElementOf(@TypeOf(x));
+    const sx = try strided(constOf(x));
+    const sy = try strided(constOf(y));
+    if (sx.n != sy.n) return error.DimensionMismatch;
+    if (sx.n == 0) return ops.zero(T);
+    const f = if (comptime isComplex(T)) blas.dotcWith else blas.dotWith;
+    return f(io, T, view(T, sx.ptr, sx.n, sx.inc), view(T, sy.ptr, sy.n, sy.inc), options.summation) catch |e| switch (e) {
+        error.Canceled => |c| return c,
+        // the lengths are checked above
+        error.LengthMismatch => unreachable,
+    };
+}
+
+/// `norm`, its sum of squares taken as `options` says: `.plain` is `norm`
+/// exactly; the other modes `√Σ|x|²` through `dotWith`, and `norm`'s
+/// scaled `nrm2` where that sum is not finite or underflows (the kernel
+/// layer has no `nrm2` per summation mode).
+pub fn normWith(io: Io, x: anytype, options: ReductionOptions) VectorError!Real(ElementOf(@TypeOf(x))) {
+    if (options.summation == .plain) return norm(io, x);
+    const F = Real(ElementOf(@TypeOf(x)));
+    const ss = ops.re(ElementOf(@TypeOf(x)), try dotWith(io, x, x, options));
+    if (std.math.isFinite(ss) and ss >= std.math.floatMin(F) / std.math.floatEps(F)) return @sqrt(ss);
+    // overflowed (inf, or NaN where a compensation met it), underflowed, or
+    // NaN or infinite elements: nrm2 sorts them out
+    return norm(io, x);
+}
+
+/// `n` elements `inc` apart from `p`, as the BLAS's views take them.
+fn view(comptime T: type, p: [*]const T, n: usize, inc: usize) blas.ConstStrided(T) {
+    return .{ .data = p[0 .. (n - 1) * inc + 1], .n = n, .stride = toIsize(inc) };
+}

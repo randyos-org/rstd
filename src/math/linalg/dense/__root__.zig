@@ -18,6 +18,10 @@ pub const scale = reductions.scale;
 pub const sum = reductions.sum;
 pub const TraceError = reductions.TraceError;
 pub const trace = reductions.trace;
+pub const ReductionOptions = reductions.ReductionOptions;
+pub const sumWith = reductions.sumWith;
+pub const dotWith = reductions.dotWith;
+pub const normWith = reductions.normWith;
 
 const products = @import("products.zig");
 pub const MulError = products.MulError;
@@ -215,4 +219,5 @@ test {
     _ = @import("sylvester.zig");
     _ = @import("_test/paths.zig");
     _ = @import("_test/trace_outer.zig");
+    _ = @import("_test/with.zig");
 }
