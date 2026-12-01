@@ -42,13 +42,34 @@ const shrink = lu_tests.shrink;
 const solve = lu.solve;
 const unset = lu_tests.unset;
 
+/// `|L| |U|` of `p`'s factor, `n x n`, once per factor: in `f128` it is the
+/// slow part of a case for the wide types (issue #1126).
+fn factorMagnitude(comptime T: type, al: Allocator, p: *const fixtures.LuProblem(T)) ![]f128 {
+    const n = p.n;
+    const abs = try al.alloc(f128, 2 * n * n);
+    defer al.free(abs);
+    const la = abs[0 .. n * n];
+    const ua = abs[n * n ..];
+    for (0..n) |k| for (0..n) |i| {
+        la[i + k * n] = if (i >= k) reference.abs1(p.l(i, k)) else 0;
+        ua[i + k * n] = if (i <= k) reference.abs1(p.u(i, k)) else 0;
+    };
+    const mag = try al.alloc(f128, n * n);
+    for (0..n) |j| for (0..n) |i| {
+        var s: f128 = 0;
+        for (0..@min(i, j) + 1) |k| s += la[i + k * n] * ua[k + j * n];
+        mag[i + j * n] = s;
+    };
+    return mag;
+}
+
 /// `getrs` on `p`'s factor, `nrhs` right-hand sides with `ldb = n + 1` (the
 /// padding row NaN), then the residual in `W(T)` within `8 (n + 2)` ulps of
 /// `L` and `U` times `X` in magnitude: `P (A X - B)` against
-/// `|L| |U| |X|`, or for `op` transposed `op(A) X - B` against
+/// `|L| |U| |X|` (`mag`), or for `op` transposed `op(A) X - B` against
 /// `(|L| |U|)ᵀ P |X|`. With `nan_at`, `B(i, j)` is NaN: column `j` must come
 /// out all NaN, the others as without it, bit for bit.
-fn solveCase(comptime T: type, al: Allocator, p: *const fixtures.LuProblem(T), trans: Trans, nrhs: usize, seed: u64, nan_at: ?[2]usize) !void {
+fn solveCase(comptime T: type, al: Allocator, p: *const fixtures.LuProblem(T), mag: []const f128, trans: Trans, nrhs: usize, seed: u64, nan_at: ?[2]usize) !void {
     const n = p.n;
     const ldb = n + 1;
     const b = try al.alloc(T, ldb * nrhs);
@@ -62,14 +83,6 @@ fn solveCase(comptime T: type, al: Allocator, p: *const fixtures.LuProblem(T), t
     }
     var poison: guard.Poison = .{ .child = al };
     try getrs(poison.allocator(), check.io, T, trans, n, nrhs, p.a, p.lda, p.ipiv, b, ldb);
-    // `|L| |U|`
-    const mag = try al.alloc(f128, n * n);
-    defer al.free(mag);
-    for (0..n) |j| for (0..n) |i| {
-        var s: f128 = 0;
-        for (0..@min(i, j) + 1) |k| s += reference.abs1(p.l(i, k)) * reference.abs1(p.u(k, j));
-        mag[i + j * n] = s;
-    };
     const t = trans.transposed();
     const cj = isComplex(T) and trans.conjA();
     const F = Float(T);
@@ -134,9 +147,11 @@ fn SolveOn(comptime complex: bool) type {
                 var p = try fixtures.LuProblem(T).init(al, n, n, n * 17 + vi);
                 defer p.deinit(al);
                 _ = try p.factorIt(al);
+                const mag = try factorMagnitude(T, al, &p);
+                defer al.free(mag);
                 for ([_]Trans{ .n, .t, .r, .c }) |trans| for ([_]usize{ 1, 3 }) |nrhs| {
                     const nan_at: [2]usize = .{ (n * 7 + nrhs) % n, nrhs / 2 };
-                    solveCase(T, al, &p, trans, nrhs, n + nrhs, nan_at) catch |e| {
+                    solveCase(T, al, &p, mag, trans, nrhs, n + nrhs, nan_at) catch |e| {
                         check.say("{s}, blocking {s}\n", .{ @typeName(T), if (vi == 0) "shrunk" else "own" });
                         return e;
                     };
