@@ -1,7 +1,8 @@
 //! `rstd.math.kernels.fft` (`../../design.md`, #611): PocketFFT's algorithms
 //! in Zig, pffft's SIMD (`pffft/`, f32 and f64 at its sizes): `Plan` and `RealPlan`
 //! (`plan.zig`, `real_plan.zig`), their comptime forms (`static_plan.zig`),
-//! transforms along the axes of N-d views (`axes.zig`),
+//! transforms along the axes of N-d views (`axes.zig`) and over a whole
+//! array (`multidim.zig`),
 //! `TrigTransformPlan` and `ModifiedCosineTransform` (`trig_plan.zig`,
 //! `mdct.zig`), and the spectrum helpers (`spectrum.zig`). A plan depends
 //! only on `n`, the element type and the core; immutable, it serves every
@@ -16,6 +17,7 @@ const mdct = @import("mdct.zig");
 const static_plan = @import("static_plan.zig");
 const axes = @import("axes.zig");
 const spectrum = @import("spectrum.zig");
+const multidim = @import("multidim.zig");
 
 /// `forward` is `exp(-2πi jk/n)`, as NumPy and FFTW.
 pub const Direction = enum { forward, backward };
@@ -87,6 +89,11 @@ pub const transformAxes = axes.transformAxes;
 /// complex along the others (NumPy's `rfftn`; `axes.zig`).
 pub const realForwardAxes = axes.realForwardAxes;
 
+/// The complex DFT over every axis of a column-major array, planned once:
+/// a `Plan` per axis, no allocation past `init` (NumPy's `fftn` over all
+/// axes; `multidim.zig`).
+pub const MultiDimPlan = multidim.MultiDimPlan;
+
 /// DCT and DST types 1 to 4, as SciPy's `dct` and `dst`: `.backward` leaves
 /// the forward unscaled, `.ortho` makes the matrix orthogonal. A type 2's
 /// inverse is the type 3, and the reverse.
@@ -135,4 +142,5 @@ test {
     _ = @import("_test/vdsp.zig");
     _ = @import("_test/split.zig");
     _ = @import("_test/spectrum.zig");
+    _ = @import("_test/multidim.zig");
 }
