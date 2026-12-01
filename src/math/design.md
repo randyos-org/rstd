@@ -473,7 +473,7 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 
 ### `kernels.elementwise`
 
-`Error = LengthError || Io.Cancelable` for all. One input: `y[i] = f(x[i])`, `y` may be `x`; two: `z[i] = f(x[i], y[i])`, `z` may be either. Each states its accuracy: the v0.1.0 set ([#614](https://github.com/randyos-org/rstd/issues/614)) is Zig's vector builtins, the accuracy of Zig's `std.math` (musl's algorithms), or exact. Real floats throughout; complex for the arithmetic and `abs`, the other functions' complex forms with the rest in [#626](https://github.com/randyos-org/rstd/issues/626).
+`Error = LengthError || Io.Cancelable` for all. One input: `y[i] = f(x[i])`, `y` may be `x`; two: `z[i] = f(x[i], y[i])`, `z` may be either. Each states its accuracy: the v0.1.0 set ([#614](https://github.com/randyos-org/rstd/issues/614)) is Zig's vector builtins, the accuracy of Zig's `std.math` (musl's algorithms), or exact. Real floats throughout; complex for the arithmetic, `abs`, `angle`, `conjugate` and `exp` ([#1175](https://github.com/randyos-org/rstd/issues/1175)).
 
 | Signature | Computes | Accelerate | MKL | Source | v0.1.0 |
 | --- | --- | --- | --- | --- | --- |
@@ -482,7 +482,7 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `mul(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `x · y` | `vDSP_vmul`, `vDSP_zvmul` | `v?Mul` | `@Vector` | yes (#614) |
 | `div(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `x / y` | `vvdiv`, `vDSP_zvdiv` | `v?Div` | `@Vector` | yes (#614) |
 | `sqrt(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `√x`, correctly rounded | `vvsqrt` | `v?Sqrt` | `@sqrt` | yes (#614) |
-| `exp(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `eˣ` | `vvexp` | `v?Exp` | `@exp` | yes (#614) |
+| `exp(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `eˣ`; complex as `std.math.complex.exp` (#1175) | `vvexp` | `v?Exp` | `@exp` | yes (#614) |
 | `exp2(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `2ˣ` | `vvexp2` | `v?Exp2` | `@exp2` | yes (#614) |
 | `log(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln x` | `vvlog` | `v?Ln` | `@log` | yes (#614) |
 | `log2(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `log₂ x` | `vvlog2` | `v?Log2` | `@log2` | yes (#614) |
@@ -518,8 +518,8 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `erfc(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `1 − erf x`, accurate for large `x` | none | `v?Erfc` | openlibm `s_erf.c` | backlog; the source's license awaits #1173 |
 | `lgamma(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln \|Γ(x)\|` | none | `v?LGamma` | `std.math.lgamma` (musl's `lgamma_r.c`) | yes (#1172) |
 | `tgamma(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `Γ(x)` | none | `v?TGamma` | `std.math.gamma` (musl's `tgamma.c`; Fortran's `GAMMA`) | yes (#1172) |
-| `angle(io, T, x: ConstStrided(T), y: Strided(Float(T))) Error!void` | complex `x`'s angle | `vDSP_zvphas` | `v?Arg` | `std.math.atan2(im, re)` | backlog |
-| `conjugate(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | complex conjugate | `vDSP_zvconj` | `v?Conj` | `@Vector` | backlog |
+| `angle(io, T, x: ConstStrided(T), y: Strided(Float(T))) Error!void` | complex `x`'s angle | `vDSP_zvphas` | `v?Arg` | `std.math.complex.arg`, `atan2(im, re)` | yes (#1175) |
+| `conjugate(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | complex conjugate, exact | `vDSP_zvconj` | `v?Conj` | `std.math.Complex.conjugate` | yes (#1175) |
 
 ### `kernels.dsp`
 
