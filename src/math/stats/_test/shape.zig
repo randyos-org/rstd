@@ -1,5 +1,5 @@
-//! Tests of `rstd.math.stats`' skewness, kurtosis and median absolute
-//! deviation: SciPy's values, an `f128` reference in every summation mode,
+//! Tests of `rstd.math.stats`' skewness, kurtosis and the mean and median
+//! absolute deviations: SciPy's values, an `f128` reference in every summation mode,
 //! and the edge cases.
 
 const std = @import("std");
@@ -132,4 +132,26 @@ test "medianAbsDeviation: floats, integers, NaN omitted" {
     try testing.expectEqual(1, try stats.medianAbsDeviationWith(al, f32, &x, .{ .nan = .omit }));
     // f32 elements as f64
     try testing.expectEqual(1, try stats.medianAbsDeviationWith(al, f64, &x, .{ .nan = .omit }));
+}
+
+test "meanAbsDeviation: floats, complex, integers, every mode, NaN omitted" {
+    const io = testing.io;
+    for ([_]stats.Summation{ .plain, .compensated, .fast, .reproducible }) |s| {
+        const o: stats.MomentOptions = .{ .summation = s };
+        try testing.expectEqual(1.5, try stats.meanAbsDeviationWith(io, f64, &sample, o));
+        try testing.expectEqual(1.5, try stats.meanAbsDeviationWith(io, f32, &[_]f32{ 2, 4, 4, 4, 5, 5, 7, 9 }, o));
+        const C = std.math.Complex(f32);
+        try testing.expectEqual(2.5, try stats.meanAbsDeviationWith(io, f32, &[_]C{ .init(0, 0), .init(3, 4) }, o));
+        const nan = std.math.nan(f64);
+        const omit: stats.MomentOptions = .{ .summation = s, .nan = .omit };
+        try testing.expectEqual(1.5, try stats.meanAbsDeviationWith(io, f64, &[_]f64{ nan, 2, 4, 4, 4, nan, 5, 5, 7, 9 }, omit));
+        try testing.expect(std.math.isNan(try stats.meanAbsDeviationWith(io, f64, &[_]f64{ nan, nan }, omit)));
+    }
+    try testing.expectEqual(1, try stats.meanAbsDeviation(io, f64, &[_]i32{ 1, 2, 3, 4 }));
+    const Cd = std.math.Complex(f64);
+    // f16 parts through the loop here
+    try testing.expectEqual(2.5, try stats.meanAbsDeviation(io, f64, &[_]std.math.Complex(f16){ .init(0, 0), .init(3, 4) }));
+    try testing.expectEqual(2.5, try stats.meanAbsDeviation(io, f64, &[_]Cd{ .init(0, 0), .init(-3, -4) }));
+    try testing.expect(std.math.isNan(try stats.meanAbsDeviation(io, f64, &[_]f64{ 1, std.math.nan(f64) })));
+    try testing.expectError(error.EmptyInput, stats.meanAbsDeviation(io, f64, &[_]f64{}));
 }

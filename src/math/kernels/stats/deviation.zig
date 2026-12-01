@@ -2,7 +2,8 @@
 //! corrected two-pass variance (Chan, Golub and LeVeque, "Algorithms for
 //! computing the sample variance", The American Statistician 37, 1983):
 //! `(Σd² − |Σd|²/n) / (n − 1)`. `centralMoments`: `Σd` to `Σd⁴` likewise,
-//! for skewness and kurtosis (#1145). Chunked as the BLAS's sums, each
+//! for skewness and kurtosis (#1145); `absDeviationSum`: `Σ|d|`, for the
+//! mean absolute deviation (#1152). Chunked as the BLAS's sums, each
 //! chunk's sums folded in chunk order, so the bits depend on neither the
 //! worker count nor the order (#605). Every chunk sums about the same `m`,
 //! so the sums fold by addition, with no pairwise update of the moments.
@@ -43,6 +44,12 @@ pub fn CentralMomentSums(comptime F: type) type {
     return struct { sum: F, m2: F, m3: F, m4: F, count: usize };
 }
 
+/// `Σ|x − m|` over `count` elements (fewer than `x`'s where NaNs are
+/// omitted).
+pub fn AbsDeviationSum(comptime T: type) type {
+    return struct { sum: Float(T), count: usize };
+}
+
 /// `Σ(x − m)` and `Σ|x − m|²` over `x`, summed as `s` says: `.plain` in
 /// `f64` for `f32` (`Float(T)` for wider types), `.compensated` with
 /// Neumaier's compensation there, `.fast` in `f32` lanes for `f32` and
@@ -67,17 +74,32 @@ pub fn centralMoments(io: Io, comptime T: type, s: Summation, nan: Nan, m: T, x:
     return .{ .sum = @floatCast(r.s[0]), .m2 = @floatCast(r.s[1]), .m3 = @floatCast(r.s[2]), .m4 = @floatCast(r.s[3]), .count = r.count };
 }
 
+/// `Σ|x − m|` over `x`, `|d|` a complex element's magnitude
+/// (`std.math.hypot`), summed and with NaNs as `deviationSums`' (`.fast` in
+/// `f32` lanes for real `f32`, complex as `.plain`).
+pub fn absDeviationSum(io: Io, comptime T: type, s: Summation, nan: Nan, m: T, x: ConstStrided(T)) Io.Cancelable!AbsDeviationSum(T) {
+    const r = try sums(io, T, .absolute, s, nan, m, x);
+    return .{ .sum = @floatCast(r.s[0]), .count = r.count };
+}
+
 /// The sums each element adds: `deviation`'s `Σd` (real and imaginary
-/// parts) and `Σ|d|²`; `powers`' `Σd` to `Σd⁴`.
+/// parts) and `Σ|d|²`; `powers`' `Σd` to `Σd⁴`; `absolute`'s `Σ|d|`.
 const Terms = enum {
     deviation,
     powers,
+    absolute,
 
     fn count(t: Terms) usize {
         return switch (t) {
             .deviation => 3,
             .powers => 4,
+            .absolute => 1,
         };
+    }
+
+    /// Whether `.fast` sums `T`'s terms in `f32` lanes.
+    fn inLanes(t: Terms, comptime T: type) bool {
+        return fast.serves(T) and !(t == .absolute and isComplex(T));
     }
 };
 
@@ -93,7 +115,7 @@ fn sums(io: Io, comptime T: type, comptime terms: Terms, s: Summation, nan: Nan,
         .plain => try reduce(io, T, n, PlainCtx(T, terms, .plain, false){ .x = p, .inc = inc, .m = m }),
         .compensated => try reduce(io, T, n, PlainCtx(T, terms, .compensated, false){ .x = p, .inc = inc, .m = m }),
         .reproducible => try reduce(io, T, n, PlainCtx(T, terms, .binned, false){ .x = p, .inc = inc, .m = m }),
-        .fast => if (comptime fast.serves(T))
+        .fast => if (comptime terms.inLanes(T))
             try reduce(io, T, n, FastCtx(T, terms){ .x = p, .inc = inc, .m = m })
         else
             try reduce(io, T, n, PlainCtx(T, terms, .plain, false){ .x = p, .inc = inc, .m = m }),
@@ -189,6 +211,13 @@ fn PlainCtx(comptime T: type, comptime terms: Terms, comptime acc: AccKind, comp
                         r.s[2].add(d2 * d);
                         r.s[3].add(d2 * d2);
                     },
+                    .absolute => if (comptime isComplex(T)) {
+                        const dr = util.rounded(W, @as(W, a.re) - @as(W, c.m.re));
+                        const di = util.rounded(W, @as(W, a.im) - @as(W, c.m.im));
+                        r.s[0].add(std.math.hypot(dr, di));
+                    } else {
+                        r.s[0].add(@abs(@as(W, a) - @as(W, c.m)));
+                    },
                 }
             }
             return r;
@@ -254,6 +283,21 @@ const Powers = struct {
     }
 };
 
+/// `absDeviationSum`'s terms for `fast.laneSums`: `|x − m|`.
+const Absolute = struct {
+    m: f32,
+
+    pub const k = 1;
+
+    pub inline fn add(p: Absolute, comptime Vt: type, acc: *[k]Vt, v: Vt) void {
+        acc[0] += @abs(v - @as(Vt, @splat(p.m)));
+    }
+
+    pub inline fn addOne(p: Absolute, s: anytype, lane: usize, v: f32) void {
+        s[0][lane] += @abs(v - p.m);
+    }
+};
+
 /// `x` and `m` for `.fast`, in `f32` lanes; each chunk's sums widened to
 /// `f64` for the fold.
 fn FastCtx(comptime T: type, comptime terms: Terms) type {
@@ -278,10 +322,10 @@ fn FastCtx(comptime T: type, comptime terms: Terms) type {
                     if (complex) r.s[1].s = s[0][1];
                     r.s[2].s = if (complex) @as(f64, s[1][0]) + @as(f64, s[1][1]) else s[1][0];
                 },
-                .powers => {
-                    const map: Powers = .{ .m = c.m };
+                inline .powers, .absolute => |t| {
+                    const map = if (t == .powers) Powers{ .m = c.m } else Absolute{ .m = c.m };
                     const s = if (c.inc == 1) fast.laneSums(1, map, n, x) else fast.stridedSums(1, 1, map, n, x, c.inc);
-                    inline for (0..Powers.k) |j| r.s[j].s = s[j][0];
+                    inline for (0..@TypeOf(map).k) |j| r.s[j].s = s[j][0];
                 },
             }
             return r;

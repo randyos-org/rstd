@@ -63,7 +63,7 @@ For sparse matrices, SuiteSparse's orderings (AMD, COLAMD) are BSD-3, but its fa
 
 ### Statistics: `rstd.math.stats`
 
-[`src/math/stats/`](src/math/stats/__root__.zig), over slices, on the kernels of [`src/math/kernels/stats/`](src/math/kernels/stats/__root__.zig) (`deviationSums`, `centralMoments`, `medianAbsDeviation`, `RunningMoments`, `histogramInto`; #613, #1145, #1148). The forms along a dimension are planned with N-d
+[`src/math/stats/`](src/math/stats/__root__.zig), over slices, on the kernels of [`src/math/kernels/stats/`](src/math/kernels/stats/__root__.zig) (`deviationSums`, `absDeviationSum`, `centralMoments`, `medianAbsDeviation`, `RunningMoments`, `histogramInto`; #613, #1145, #1148). The forms along a dimension are planned with N-d
 arrays; `cov` and `corrcoef` with the public layer's `ConstView` and `Mat`.
 
 ```zig
@@ -71,9 +71,10 @@ pub const Normalize = enum { sample, population }; // n - 1 (MATLAB's default) o
 pub fn mean(io, xs: []const F) error{ EmptyInput, Canceled }!F
 pub fn variance(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F
 pub fn stdDev(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F
+pub fn meanAbsDeviation(io, xs) error{ EmptyInput, Canceled }!F // MATLAB's mad(x)
 pub fn skewness(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F // SciPy's skew
 pub fn kurtosis(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F // excess, SciPy's
-// meanWith, varianceWith, stdDevWith, skewnessWith, kurtosisWith: with options: MomentOptions last
+// meanWith, varianceWith, stdDevWith, meanAbsDeviationWith, skewnessWith, kurtosisWith: with options
 pub const MomentOptions = struct { summation: Summation = .plain }; // blas.Summation
 pub fn RunningMoments(comptime F: type) type; // streaming mean and variance (Welford's update)
 pub fn median(allocator, xs) error{ EmptyInput, OutOfMemory }!F // selects on a copy

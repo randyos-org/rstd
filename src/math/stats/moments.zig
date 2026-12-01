@@ -1,7 +1,7 @@
-//! The moments of a slice: mean, variance, standard deviation, skewness and
-//! kurtosis, through the kernel layer where it has the sums
-//! (`kernels.blas.sumWith`, `kernels.stats.deviationSums`,
-//! `kernels.stats.centralMoments`).
+//! The moments of a slice: mean, variance, standard deviation, mean
+//! absolute deviation, skewness and kurtosis, through the kernel layer where
+//! it has the sums (`kernels.blas.sumWith`, `kernels.stats.deviationSums`,
+//! `absDeviationSum`, `centralMoments`).
 
 const std = @import("std");
 const blas = @import("../kernels/blas/__root__.zig");
@@ -169,6 +169,46 @@ pub fn stdDev(io: Io, comptime R: type, xs: anytype, normalize: Normalize) Momen
 /// `stdDev`, summed as `options` says.
 pub fn stdDevWith(io: Io, comptime R: type, xs: anytype, normalize: Normalize, options: MomentOptions) MomentError!R {
     return @sqrt(try varianceWith(io, R, xs, normalize, options));
+}
+
+/// The mean absolute deviation of `xs`, `mean(|x − mean(x)|)` (MATLAB's
+/// `mad(x)`), `|·|` a complex element's magnitude. `R` is a float.
+pub fn meanAbsDeviation(io: Io, comptime R: type, xs: anytype) MomentError!R {
+    return meanAbsDeviationWith(io, R, xs, .{});
+}
+
+/// `meanAbsDeviation`, both passes summed and with NaNs as `options` says:
+/// floats of `R` (or `Complex(R)`) through `kernels.stats.absDeviationSum`,
+/// other elements in order here, in `f64` or wider.
+pub fn meanAbsDeviationWith(io: Io, comptime R: type, xs: anytype, options: MomentOptions) MomentError!R {
+    const E = Elem(@TypeOf(xs));
+    comptime checkFloat(R);
+    const W = Wide(R);
+    const M = if (comptime isComplex(E)) Complex(R) else R;
+    const m = try meanWith(io, M, xs, options);
+    const nan: Nan = if (comptime hasNan(E)) options.nan else .include;
+    var sum: W = undefined;
+    var n: usize = 0;
+    if (comptime E == M and kernelFloat(R)) {
+        const sl: []const E = xs;
+        const d = try kernels_stats.absDeviationSum(io, E, options.summation, nan, m, .of(sl));
+        sum = d.sum;
+        n = d.count;
+    } else {
+        var acc: Acc(W) = .{};
+        for (xs) |x| {
+            if (nan == .omit and isNan(E, x)) continue;
+            n += 1;
+            const a = if (comptime isComplex(E))
+                std.math.hypot(to(W, x.re) - @as(W, m.re), to(W, x.im) - @as(W, m.im))
+            else
+                @abs(to(W, x) - @as(W, m));
+            acc.add(a, options.summation);
+        }
+        sum = acc.value();
+    }
+    // of none, NaN
+    return @floatCast(sum / @as(W, @floatFromInt(n)));
 }
 
 /// The skewness of real `xs`, `m3 / m2^1.5` over the central moments

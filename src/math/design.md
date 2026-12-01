@@ -136,11 +136,12 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `Nan` | `enum { include, omit }`: whether NaNs count, MATLAB's "includenan" and "omitnan" | same | `kernels.stats` | yes (#160) |
 | `DeviationSums(T)` | `struct { sum: T, sum_sq: Float(T), count: usize }`: `Σ(x − m)` and `Σ\|x − m\|²` over `count` elements | same | `kernels.stats` | yes (#605, #160) |
 | `CentralMomentSums(F)` | `struct { sum: F, m2: F, m3: F, m4: F, count: usize }`: `Σ(x − m)`, `Σ(x − m)²`, `Σ(x − m)³`, `Σ(x − m)⁴` over `count` elements | none | `kernels.stats` | yes (#1145) |
+| `AbsDeviationSum(T)` | `struct { sum: Float(T), count: usize }`: `Σ\|x − m\|` over `count` elements | none | `kernels.stats` | yes (#1152) |
 | `RunningMoments(F)` | `struct { count: u64 = 0, avg: F = 0, m2: F = 0 }`: Welford's state | same | `kernels.stats` | yes |
 | `Bins(F)`, `Histogram(F)` | `union(enum) { count: usize, edges: []const F }`; `struct { counts: []u64, edges: []F }` | same | `kernels.stats` | yes |
 | `RandomStream` | `struct { state: std.Random.Xoshiro256 }`: one stream; a chunk's stream is the seed's jumped by its index, so the bits do not depend on the worker count | none | `kernels.stats` | backlog (#628) |
 | `Fraction(F)` | `struct { numerator: F, denominator: F }` | same | `rstd.math` | yes |
-| `MomentOptions` | `struct { summation: Summation = .plain, nan: Nan = .include }`: `meanWith`, `varianceWith`, `stdDevWith`, `skewnessWith`, `kurtosisWith` | same | `rstd.math.stats` | yes (#605, #160, #1145) |
+| `MomentOptions` | `struct { summation: Summation = .plain, nan: Nan = .include }`: `meanWith`, `varianceWith`, `stdDevWith`, `meanAbsDeviationWith`, `skewnessWith`, `kurtosisWith` | same | `rstd.math.stats` | yes (#605, #160, #1145) |
 | `QuantileOptions` | `struct { method: QuantileMethod = .linear, nan: Nan = .include }`: `quantileWith`; `QuantileMethod` NumPy's nine | same | `rstd.math.stats` | yes (#613, #160) |
 | `MedianOptions` | `struct { nan: Nan = .include }`: `medianWith`, `medianAbsDeviationWith` | same | `rstd.math.stats` | yes (#160, #1148) |
 | `FftOptions` | `struct { normalization: Normalization = .backward }`: the `*With` transforms | same | `rstd.math.fft` | yes (#611) |
@@ -554,6 +555,7 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `kernels.blas.sum`, `sumWith`, `index`, `extreme` | sums and extremes: the BLAS's, not copies | `vDSP_sve`, `vDSP_maxv`, `vDSP_minv` | VS | rstd | yes |
 | `deviationSums(io, T, s: Summation, nan: Nan, m: T, x: ConstStrided(T)) Io.Cancelable!DeviationSums(T)` | `Σ(x − m)` and `Σ\|x − m\|²` in one pass, NaNs counted or omitted; the same bits at any worker count | none | `vsldSSCompute` (`VSL_SS_2C_MOM`) | Chan, Golub and LeVeque's corrected two-pass; rstd's `fast.zig` lanes | yes (#605) |
 | `centralMoments(io, T, s: Summation, nan: Nan, m: T, x: ConstStrided(T)) Io.Cancelable!CentralMomentSums(T)` | `Σ(x − m)` to `Σ(x − m)⁴` of real `x` in one pass, for skewness and kurtosis, NaNs counted or omitted; the same bits at any worker count | none | `vsldSSCompute` (`VSL_SS_4C_MOM`) | SciPy `stats.moment`; StatsBase `moment`; rstd's `fast.zig` lanes | yes (#1145) |
+| `absDeviationSum(io, T, s: Summation, nan: Nan, m: T, x: ConstStrided(T)) Io.Cancelable!AbsDeviationSum(T)` | `Σ\|x − m\|` in one pass, the complex magnitude by `hypot`, NaNs counted or omitted; the same bits at any worker count | none | `vsldSSCompute` (`VSL_SS_MNAD`) | MATLAB `mad(x, 0)`; rstd's `fast.zig` lanes | yes (#1152) |
 | `RunningMoments(F)`: `push(self: *Self, x: F) void`, `mean(self: Self) error{EmptyInput}!F`, `variance(self: Self, normalize: Normalize) error{EmptyInput}!F` | Welford's running mean and variance | none | VS streaming | Welford 1962 | yes (#613) |
 | `RunningMoments(F)`: `merge(self: *Self, other: Self) void` | combines two runs (Chan's formula), for threads | none | none | Chan, Golub and LeVeque 1979 | backlog |
 | `histogramInto(T, edges: []const T, x: ConstStrided(T), counts: []u64) HistogramIntoError!void` | counts into the bins `edges` bound, NumPy's half-open bins, the last closed | `vImageHistogramCalculation` in part | none | NumPy `histogram` | yes (#613: `ConstStrided` in place of `anytype`, arguments in the kernel order) |
@@ -706,6 +708,7 @@ The plans (`Plan`, `RealPlan` and the stubs) are in `kernels.fft`; this layer, n
 | `cov(allocator, io, x: anytype) CovError!Mat(...)`, `corrcoef(allocator, io, x: anytype) CovError!Mat(...)` | covariance and correlation of a matrix's columns (MATLAB's `cov`, `corrcoef`) | yes |
 | `skewness(io, R: type, xs: anytype, normalize: Normalize) MomentError!R`, `skewnessWith(..., options: MomentOptions)` | SciPy's `skew`: biased (`.population`, its default) or adjusted (`.sample`), over the central moments corrected for the mean's rounding (Pébay) | yes (#1145) |
 | `kurtosis(io, R: type, xs: anytype, normalize: Normalize) MomentError!R`, `kurtosisWith(..., options: MomentOptions)` | SciPy's excess `kurtosis`, biased (`.population`) or adjusted (`.sample`) | yes (#1145) |
+| `meanAbsDeviation(io, R: type, xs: anytype) MomentError!R`, `meanAbsDeviationWith(..., options: MomentOptions)` | MATLAB's `mad(x)`: `mean(\|x − mean(x)\|)`, real or complex | yes (#1152) |
 | `medianAbsDeviation(allocator, R: type, xs: anytype) MedianError!R`, `medianAbsDeviationWith(..., options: MedianOptions)` | SciPy's `median_abs_deviation` (`scale=1.0`), MATLAB's `mad(x, 1)` | yes (#1148) |
 | `zscore` | over `kernels.stats` | named; backlog (#628) |
 | `uniform`, `normal` | random samples into a slice, over `kernels.stats.RandomStream` | named; backlog (#628) |
