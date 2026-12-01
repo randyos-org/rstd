@@ -40,5 +40,6 @@ test {
     _ = @import("_test/absolute.zig");
     _ = @import("_test/mad.zig");
     _ = @import("_test/random.zig");
+    _ = @import("_test/running.zig");
     _ = @import("_test/histogram.zig");
 }
