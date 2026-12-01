@@ -243,16 +243,24 @@ pub fn ormqr(allocator: Allocator, io: Io, comptime T: type, side: Side, trans: 
     if (m == 0 or n == 0 or k == 0) return;
     const v: Mat(T) = .{ .ptr = @constCast(a.ptr), .rows = nq, .cols = k, .ld = lda };
     const cm: Mat(T) = .{ .ptr = c.ptr, .rows = m, .cols = n, .ld = ldc };
-    try scratch_block.call(allocator, multiplyBytes(T, nq, k, m, n), Error!void, multiply, .{ io, T, side, trans != .n, v, tau.ptr, cm });
+    try scratch_block.call(allocator, multiplyBytes(T, side, nq, k, m, n), Error!void, multiply, .{ io, T, side, trans != .n, v, tau.ptr, cm });
 }
 
 /// `ormqr`'s and `ormlq`'s scratch for `k` reflections of length `nq` on
-/// `m x n` (`scratch.zig`, #1125): the reflections' copy (`ormlq`), their
-/// factors, a block's explicit `V`, `T⁻¹` and panels, and the level 3
-/// packing.
-pub fn multiplyBytes(comptime T: type, nq: usize, k: usize, m: usize, n: usize) usize {
+/// `m x n` from `side` (`scratch.zig`, #1125): the reflections' copy
+/// (`ormlq`), their factors, a block's explicit `V`, `T⁻¹` and panels, and
+/// the largest level 3 packing of the factors' Gram products and a block's
+/// three products, which on the right side is `m x nq`.
+pub fn multiplyBytes(comptime T: type, side: Side, nq: usize, k: usize, m: usize, n: usize) usize {
     const bs = blockSize(nq, k);
-    return (nq * k + bs * (k + nq + 4 * (m + n)) + 2 * bs * bs) * @sizeOf(T);
+    const w = if (side == .l) n else m;
+    const products: [3][3]usize = if (side == .l)
+        .{ .{ bs, w, nq }, .{ bs, w, bs }, .{ nq, w, bs } }
+    else
+        .{ .{ w, bs, nq }, .{ w, bs, bs }, .{ w, nq, bs } };
+    var pack = blas_calls.gemmBytes(T, bs, bs, nq);
+    for (products) |p| pack = @max(pack, blas_calls.gemmBytes(T, p[0], p[1], p[2]));
+    return (nq * k + bs * k + nq * bs + bs * bs + 2 * bs * w) * @sizeOf(T) + pack + 8 * 64;
 }
 
 /// `ormqr` after its checks: `adjoint` takes `Qᴴ`.
