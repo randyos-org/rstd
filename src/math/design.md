@@ -60,7 +60,7 @@ Every routine and type of `rstd.math.kernels`, with its literal signature ([#607
 
 **Errors.** Each routine returns an exact error set named for it (`PotrfError`) or its level (`blas2.Error`): bad input (`SliceTooShort`, `CountMismatch`, `LeadingDimensionTooSmall`) is an error, `error.OutOfMemory` where it allocates, `error.Canceled` where it threads; it panics only for a broken invariant.
 
-**Columns.** "Accelerate" and "MKL" name the vendor routine a wrapper maps to; "(routed)" marks the calls rstd sends to Accelerate today, the rest are mapped when that backend comes ([#617](https://github.com/randyos-org/rstd/issues/617) for MKL). "Source" names what rstd's implementation is ported from, or will be. "v0.1.0": "yes" exists; "stub" has its API and returns `error.NotImplemented`; an issue number is planned for v0.1.0; "backlog" is named here, so the API has room for it, each domain's backlog in one issue: `lapack` [#623](https://github.com/randyos-org/rstd/issues/623), `sparse` [#624](https://github.com/randyos-org/rstd/issues/624), `fft` [#625](https://github.com/randyos-org/rstd/issues/625), `elementwise` [#626](https://github.com/randyos-org/rstd/issues/626), `dsp` [#627](https://github.com/randyos-org/rstd/issues/627), `stats` [#628](https://github.com/randyos-org/rstd/issues/628).
+**Columns.** "Accelerate" and "MKL" name the vendor routine a wrapper maps to; "(routed)" marks the calls rstd sends to Accelerate today, the rest are mapped when that backend comes ([#617](https://github.com/randyos-org/rstd/issues/617) for MKL). "Source" names what rstd's implementation is ported from, or will be. "v0.1.0": "yes" exists; "stub" has its API and returns `error.NotImplemented`; an issue number is planned for v0.1.0; "backlog" is named here, so the API has room for it; a backlog row names its own issue once one takes it (the per-domain lists, #623 to #628, are done or split into such issues, `sparse` [#624](https://github.com/randyos-org/rstd/issues/624) and `fft` [#625](https://github.com/randyos-org/rstd/issues/625) still open).
 
 **References for what is new:** NumPy and SciPy (names, modes, defaults), MATLAB (argument order), Julia's `LinearAlgebra`, `Statistics`, `StatsBase`, `DSP.jl` and `SpecialFunctions.jl` (algorithms, MIT), Fortran's intrinsics, Accelerate's vDSP and vForce, MKL's VM and VS, faer (sparse solvers, MIT), and muhammad-fiaz's num.zig ([github.com/muhammad-fiaz/num.zig](https://github.com/muhammad-fiaz/num.zig), MIT: a starting point for some backlog routines, its algorithms unoptimized).
 
@@ -589,7 +589,7 @@ What users call: plain functions with the best defaults, and `*With` siblings ta
 
 ### `rstd.math.linalg`
 
-MATLAB's names and argument order where MATLAB has the routine; NumPy's where it does not. Today's `dense` helpers named `*With` (`detWith`, `mulWith`, `sumWith` and the rest) take an execution path, not options; they are internal, and [#615](https://github.com/randyos-org/rstd/issues/615) renames them so `*With` means only the options siblings.
+MATLAB's names and argument order where MATLAB has the routine; NumPy's where it does not.
 
 #### The `linalg` types
 
@@ -655,7 +655,7 @@ The last column is `yes` for what v0.1.0 has, or the release that added the row.
 | `magic(allocator, T, n: usize) Allocator.Error!Mat(T)`, `hilbert`, `invHilbert`; `uniform(allocator, T, rows: usize, cols: usize, rnd: std.Random) Allocator.Error!Mat(T)`, `normal`, `fillUniform(T, v: View(T), rnd: std.Random) void`, `fillNormal` | MATLAB's gallery and random matrices | yes |
 | `trace(a: anytype) TraceError!T`, `logDet(allocator, io, a: anytype) DetError!LogDet(T)`, `cross(a: anytype, b: anytype) CrossError![3]T`, `outer(allocator, a: anytype, b: anytype) OuterError!Mat(T)` | `trace`; `log(det)` without overflow as NumPy's `slogdet` (`{ sign, log_abs }`); `cross` of 3-vectors; `abᴴ` | yes (#1201) |
 | `sumWith(io, x: anytype, options: ReductionOptions) VectorError!T`, `dotWith(io, x, y, options)`, `normWith(io, x, options) VectorError!Real(T)` | the reductions with `.{ .summation = ... }`: `.plain` the plain functions' bits, the other modes the BLAS's `sumWith` and `dotcWith`; `normWith` falls back to `nrm2` where `Σ\|x\|²` leaves the range | yes (#1203) |
-| `svdGeneralized` | `gsvd` over the backlog's `ggsvd3` | named; backlog (#623) |
+| `svdGeneralized` | the generalized SVD over `kernels.lapack.ggsvd3`; its result's shape awaits [#1205](https://github.com/randyos-org/rstd/issues/1205) | named |
 | `poly.polyfit(allocator, io, T, x: []const T, y: []const T, deg: usize) PolyfitError![]T`, `poly.polyval(allocator, io, T, p: []const T, x: []const T) PolyvalError![]T`, `poly.polyvalInto` | NumPy's least-squares `polyfit` (scaled Vandermonde, `lsqminnorm`); evaluation over `kernels.dsp.evaluatePolynomial` | yes (#1193) |
 
 - N-d arrays beyond storage: indexing, broadcasting, reductions along a dimension. Spec to be decided.
@@ -687,7 +687,7 @@ The plans (`Plan`, `RealPlan` and the stubs) are in `kernels.fft`; this layer, n
 | `Convolver(T)`: `init(allocator, filter: []const T, block: usize) InitError!Self`, `deinit(self: *Self, allocator) void`, `reset(self: *Self) void`, `process(self: *Self, out: []T, in: []const T) Error!void` | streaming convolution with a long filter, uniformly partitioned | yes |
 | `convolve(allocator, io, T, x: []const T, h: []const T) ConvolveError![]T`, `correlate`, and `convolveWith`, `correlateWith` (`ConvolveOptions`: `.mode`, default `.full`) | whole-signal convolution and correlation, allocating, over `kernels.dsp.convolve` and `correlate`: direct sums, FFT products by size with #1189 | yes (#1191) |
 | `filter(allocator, T, sections: []const BiquadSection(T), x: []const T) FilterError![]T`, `filterWith(..., options: FilterOptions(T))` (`.state`, SciPy's `zi` and `zf`) | IIR filtering by second-order sections (SciPy's `sosfilt`, over `kernels.dsp.biquad`) | yes (#1196) |
-| `spectrogram` | power spectra of a short-time Fourier transform, in decibels | named; backlog (#627) |
+| `spectrogram` | power spectra of a short-time Fourier transform, in decibels; its scaling awaits [#1200](https://github.com/randyos-org/rstd/issues/1200) | named |
 | `resample(allocator, io, T, x: []const T, up: usize, down: usize) ResampleError![]T` | rational resampling, SciPy's `resample_poly` with its defaults (a Kaiser-windowed `firwin` low-pass, kept private), over `kernels.dsp.upfirdn` | yes (#1198) |
 
 - Filter design (Butterworth, Chebyshev, FIR windows: SciPy's `butter`, `firwin`). Spec to be decided.
