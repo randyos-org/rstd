@@ -102,3 +102,41 @@ pub fn expectSolves(comptime T: type, solver: Solver, d: *const Dense(T), m: ?sp
     try testing.expect(rep.iterations > 0);
     return rep;
 }
+
+/// A dense column-major `m x n` matrix, `A` and `Aᴴ` as operators.
+pub fn Rect(comptime T: type) type {
+    return struct {
+        m: usize,
+        n: usize,
+        a: []const T,
+
+        const Self = @This();
+
+        pub fn apply(ctx: *const anyopaque, io: Io, x: []const T, y: []T) Io.Cancelable!void {
+            _ = io;
+            const d: *const Self = @ptrCast(@alignCast(ctx));
+            @memset(y, ops.zero(T));
+            for (0..d.n) |j| for (0..d.m) |i| {
+                y[i] = ops.add(T, y[i], ops.mul(T, d.a[j * d.m + i], x[j]));
+            };
+        }
+
+        pub fn applyH(ctx: *const anyopaque, io: Io, x: []const T, y: []T) Io.Cancelable!void {
+            _ = io;
+            const d: *const Self = @ptrCast(@alignCast(ctx));
+            for (0..d.n) |j| {
+                var s = ops.zero(T);
+                for (0..d.m) |i| s = ops.add(T, s, ops.mul(T, ops.conj(T, d.a[j * d.m + i]), x[i]));
+                y[j] = s;
+            }
+        }
+
+        pub fn op(d: *const Self) sparse.LinearOperator(T) {
+            return .{ .ctx = d, .apply = apply };
+        }
+
+        pub fn opH(d: *const Self) sparse.LinearOperator(T) {
+            return .{ .ctx = d, .apply = applyH };
+        }
+    };
+}

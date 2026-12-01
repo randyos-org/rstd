@@ -4,7 +4,7 @@
 //! sparse SQP solver needs: `A x`, `Aᵀ y`, sparse `axpy` and `dot`, `scal`,
 //! extraction, Gustavson `spgemm` and triangular solves (T150, #84), and
 //! `αA + βB` (#1128). The iterative solvers: conjugate gradients, restarted
-//! GMRES, BiCGSTAB and MINRES.
+//! GMRES, BiCGSTAB and MINRES; for least squares, LSMR.
 
 const csc = @import("csc.zig");
 const csr = @import("csr.zig");
@@ -15,6 +15,7 @@ const cg_solver = @import("cg.zig");
 const gmres_solver = @import("gmres.zig");
 const bicgstab_solver = @import("bicgstab.zig");
 const minres_solver = @import("minres.zig");
+const lsmr_solver = @import("lsmr.zig");
 const zigstd = @import("../../../zigstd.zig");
 
 pub const CompressedColumns = csc.CompressedColumns;
@@ -41,6 +42,7 @@ pub const cg = cg_solver.cg;
 pub const gmres = gmres_solver.gmres;
 pub const bicgstab = bicgstab_solver.bicgstab;
 pub const minres = minres_solver.minres;
+pub const lsmr = lsmr_solver.lsmr;
 
 test {
     zigstd.testRefAllDecls(@This());
@@ -51,6 +53,7 @@ test {
     _ = @import("_test/bicgstab.zig");
     _ = @import("_test/build.zig");
     _ = @import("_test/iterative.zig");
+    _ = @import("_test/lsmr.zig");
     _ = @import("_test/minres.zig");
     _ = @import("_test/mul.zig");
     _ = @import("_test/spgemm.zig");

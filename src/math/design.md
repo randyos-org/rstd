@@ -444,7 +444,7 @@ The routines are methods of the formats. Since [#610](https://github.com/randyos
 | `SparseLdlt(T)`: as `SparseCholesky(T)` | sparse `A = L·D·Lᴴ` | `SparseFactorizationLDLT` | PARDISO (`mtype` -2) | faer v0.24.4 (MIT) | backlog |
 | `SparseLu(T)`: as `SparseCholesky(T)`, `analyze` without `uplo` | sparse `PAQ = LU` | none | PARDISO (`mtype` 11, 13) | faer v0.24.4 `sparse/linalg/lu.rs` (MIT) | backlog |
 | `SparseQr(T)`: as `SparseLu(T)`, `solve` minimizing `‖Ax − b‖₂` | sparse `AP = QR` | `SparseFactorizationQR` | `mkl_sparse_?_qr` | faer v0.24.4 `sparse/linalg/qr.rs` (MIT) | backlog |
-| `lsmr(allocator, io, T, a: LinearOperator(T), at: LinearOperator(T), damp: Float(T), atol: Float(T), btol: Float(T), max_iterations: usize, b: []const T, x: []T) SolveError!SolveReport` | the least-squares solution by LSMR | `SparseLSMR` | none | SciPy `sparse/linalg/_isolve/lsmr.py` (BSD-3) | backlog |
+| `lsmr(allocator, io, T, a: LinearOperator(T), at: LinearOperator(T), damp: Float(T), atol: Float(T), btol: Float(T), max_iterations: usize, b: []const T, x: []T) SolveError!SolveReport` | the least-squares solution by LSMR | `SparseLSMR` | none | SciPy `sparse/linalg/_isolve/lsmr.py` (BSD-3) | yes (#1132) |
 | `JacobiPreconditioner(T)`: `init(allocator, a: CompressedColumns(T)) JacobiError!Self`, `operator(self: *const Self) LinearOperator(T)`, `deinit(self: *Self, allocator) void` | diagonal preconditioner | `SparsePreconditionerDiagonal` | none | Saad, *Iterative Methods for Sparse Linear Systems*, 10.2 | backlog |
 | `IncompleteLu(T)`: as `JacobiPreconditioner(T)` | incomplete LU without fill | none | `dcsrilu0` | Saad, algorithm 10.4 | backlog |
 
