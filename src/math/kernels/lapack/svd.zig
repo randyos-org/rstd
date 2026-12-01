@@ -15,6 +15,7 @@ const bsvd = @import("bidiag_svd.zig");
 const lasq = @import("lasq.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
+const scratch_block = @import("scratch.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -103,20 +104,14 @@ pub fn gesdd(allocator: Allocator, io: Io, comptime T: type, jobz: SingularVecto
 
 const RunError = error{ NanInA, NoConvergence } || ops.Error;
 
-/// `runIn` on scratch from one block, taken and given back in order: its
-/// many blocks, each freed on its own, cost more than the work at small
-/// sizes where the allocator returns their pages as it frees them (macOS's
-/// medium blocks, #1130). The block holds their peak: about `6 max(m, n)`
-/// by `min(m, n)` elements of `T` (`A`'s copies, `U`'s and `V`'s, the
-/// level 3 packing) and `9 min(m, n)²` of its real type (the bidiagonal's
-/// vectors and divide and conquer); past it, `al` serves.
+/// `runIn` on scratch from one block (`scratch.zig`, #1130), holding its
+/// peak: about `6 max(m, n)` by `min(m, n)` elements of `T` (`A`'s copies,
+/// `U`'s and `V`'s, the level 3 packing) and `9 min(m, n)²` of its real
+/// type (the bidiagonal's vectors and divide and conquer).
 fn run(al: Allocator, io: Io, comptime T: type, jobu: SingularVectorJob, jobvt: SingularVectorJob, m: usize, n: usize, a: [*]T, lda: usize, s: [*]Float(T), u: [*]T, ldu: usize, vt: [*]T, ldvt: usize, threshold: usize, unconverged: ?*usize) RunError!void {
     const k = @min(m, n) + 2;
     const bytes = 6 * (@max(m, n) + 2) * k * @sizeOf(T) + 9 * k * k * @sizeOf(Float(T)) + 64 * k * @sizeOf(usize);
-    const block = al.alignedAlloc(u8, .@"64", bytes) catch return runIn(al, io, T, jobu, jobvt, m, n, a, lda, s, u, ldu, vt, ldvt, threshold, unconverged);
-    defer al.free(block);
-    var stack: std.heap.BufferFirstAllocator = .init(block, al);
-    return runIn(stack.allocator(), io, T, jobu, jobvt, m, n, a, lda, s, u, ldu, vt, ldvt, threshold, unconverged);
+    return scratch_block.call(al, bytes, RunError!void, runIn, .{ io, T, jobu, jobvt, m, n, a, lda, s, u, ldu, vt, ldvt, threshold, unconverged });
 }
 
 /// Both drivers after their checks: the scaling of `dgesvd.f:652-667` and

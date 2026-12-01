@@ -12,6 +12,7 @@ const hh = @import("householder.zig");
 const bdsqr = @import("bdsqr.zig");
 const bidiag_secular = @import("bidiag_secular.zig");
 const bidiag_deflate = @import("bidiag_deflate.zig");
+const scratch_block = @import("scratch.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -45,15 +46,12 @@ pub fn MatU(comptime F: type) type {
 /// `divide_and_conquer`: the SVD of the `(n + 1) x n` lower bidiagonal
 /// matrix, singular values into `diag`, nonincreasing; `subdiag` is
 /// scratch. `v`, when given, is `n x n`. The recursion's scratch comes from
-/// one block, taken and given back in order, as faer's `MemStack` (#900).
+/// one block (`scratch.zig`), as faer's `MemStack` (#900).
 pub fn divideAndConquer(al: Allocator, io: Io, comptime F: type, diag: []F, subdiag: []F, u: MatU(F), v: ?Mat(F), threshold: usize) Error!void {
     const m = diag.len + 1;
     // the top merge's `Um`, `Vm`, `U`'s copy and `sparseProduct`'s blocks, and slack
     const bytes = 7 * m * m * @sizeOf(F) + 64 * m * @sizeOf(usize);
-    const block = al.alignedAlloc(u8, .of(F), bytes) catch return recurse(al, io, F, diag, subdiag, u, v, threshold);
-    defer al.free(block);
-    var stack: std.heap.BufferFirstAllocator = .init(block, al);
-    return recurse(stack.allocator(), io, F, diag, subdiag, u, v, threshold);
+    return scratch_block.call(al, bytes, Error!void, recurse, .{ io, F, diag, subdiag, u, v, threshold });
 }
 
 fn recurse(al: Allocator, io: Io, comptime F: type, diag: []F, subdiag: []F, u: MatU(F), v: ?Mat(F), threshold: usize) Error!void {
