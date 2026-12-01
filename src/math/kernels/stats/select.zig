@@ -1,4 +1,5 @@
-//! `selectNth`: the `k`th smallest in O(n), as a sort would place it (#1158).
+//! `selectNth`: the `k`th smallest in O(n), as a sort would place it (#1158);
+//! `selectEach`, several at once (#1163).
 //! Rust's introselect, ported as an algorithm from Rust 1.100.1 (commit
 //! cb66036c61403d002f3e093b9952d660eab7892c, MIT): `library/core/src/slice/
 //! select.rs` (quickselect with a fast deterministic fallback, Alexandrescu's
@@ -28,13 +29,36 @@ const pseudo_median_min = 64;
 /// before it greater and nothing after it less. O(n) at worst.
 pub fn selectNth(comptime T: type, x: []T, k: usize) SelectError!T {
     if (k >= x.len) return error.IndexOutOfRange;
-    const O = Order(T);
+    place(T, x, k);
+    return x[k];
+}
+
+/// `selectNth` at each of the indices `ks`, strictly ascending and each
+/// below `x.len` (asserted): `x[k]` is what a sort would put there for
+/// every `k` in `ks`. Selects the middle index, then recurses into the
+/// parts on either side of it, O(n log ks.len).
+pub fn selectEach(comptime T: type, x: []T, ks: []const usize) void {
+    for (ks, 0..) |k, i| std.debug.assert(k < x.len and (i == 0 or ks[i - 1] < k));
+    placeEach(T, x, 0, ks);
+}
+
+/// `selectEach` on `x`, the part of the whole from `base` on.
+fn placeEach(comptime T: type, x: []T, base: usize, ks: []const usize) void {
+    if (ks.len == 0) return;
+    const mid = ks.len / 2;
+    const k = ks[mid] - base;
+    place(T, x, k);
+    placeEach(T, x[0..k], base, ks[0..mid]);
+    placeEach(T, x[k + 1 ..], base + k + 1, ks[mid + 1 ..]);
+}
+
+/// `selectNth` after its check.
+fn place(comptime T: type, x: []T, k: usize) void {
     if (k == x.len - 1) {
         std.mem.swap(T, &x[maxIndex(T, x)], &x[k]);
     } else if (k == 0) {
         std.mem.swap(T, &x[minIndex(T, x)], &x[k]);
-    } else introselect(T, x, k, O.less);
-    return x[k];
+    } else introselect(T, x, k, Order(T).less);
 }
 
 fn Order(comptime T: type) type {

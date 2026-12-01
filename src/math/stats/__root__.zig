@@ -77,4 +77,5 @@ test {
     _ = @import("_test/stats.zig");
     _ = @import("_test/nan.zig");
     _ = @import("_test/shape.zig");
+    _ = @import("_test/order.zig");
 }

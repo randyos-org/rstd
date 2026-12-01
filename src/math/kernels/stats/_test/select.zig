@@ -128,3 +128,47 @@ test "selectNth: the deterministic fallback from the start" {
         try expectSelect(i32, y, sorted, k);
     }
 }
+
+/// `selectEach(x, ks)` against `sorted` at every index of `ks`.
+fn expectEach(comptime T: type, data: []const T, sorted: []const T, ks: []const usize) !void {
+    const al = testing.allocator;
+    const x = try al.dupe(T, data);
+    defer al.free(x);
+    select.selectEach(T, x, ks);
+    for (ks) |k| try testing.expectEqualSlices(u8, std.mem.asBytes(&sorted[k]), std.mem.asBytes(&x[k]));
+}
+
+test "selectEach: index sets against a sort" {
+    const al = testing.allocator;
+    var prng: std.Random.DefaultPrng = .init(11);
+    const r = prng.random();
+    var ks: [40]usize = undefined;
+    for ([_]usize{ 1, 2, 5, 17, 64, 300, 2000 }) |n| {
+        const x = try al.alloc(f64, n);
+        defer al.free(x);
+        for (0..2) |seed| {
+            if (seed == 0) check.fill(f64, x, n) else check.fillSeq(f64, x, n);
+            const sorted = try al.dupe(f64, x);
+            defer al.free(sorted);
+            sort.sort(f64, sorted, .ascend);
+            // every index, the ends, neighbors, and random sets
+            const all = try al.alloc(usize, n);
+            defer al.free(all);
+            for (all, 0..) |*k, i| k.* = i;
+            try expectEach(f64, x, sorted, all);
+            try expectEach(f64, x, sorted, if (n > 1) &.{ 0, n - 1 } else &.{0});
+            if (n > 2) try expectEach(f64, x, sorted, &.{ n / 2 - 1, n / 2 });
+            for (0..20) |_| {
+                var m: usize = 0;
+                for (0..n) |i| {
+                    if (m == ks.len) break;
+                    if (r.uintLessThan(usize, n) < ks.len / 2) {
+                        ks[m] = i;
+                        m += 1;
+                    }
+                }
+                try expectEach(f64, x, sorted, ks[0..m]);
+            }
+        }
+    }
+}
