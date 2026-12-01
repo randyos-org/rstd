@@ -67,6 +67,21 @@ test "median" {
     try testing.expect(std.math.isNan(try median(testing.allocator, f64, &[_]f64{ 1, std.math.nan(f64), 2 })));
 }
 
+test "median of an even count with an infinity in the middle: their mean (#1149)" {
+    const al = testing.allocator;
+    const inf = std.math.inf(f64);
+    try testing.expectEqual(inf, try median(al, f64, &[_]f64{ 1, inf }));
+    try testing.expectEqual(-inf, try median(al, f32, &[_]f64{ -inf, 1, -inf, 2 }));
+    try testing.expectEqual(inf, try median(al, f64, &[_]f64{ inf, inf }));
+    try testing.expectEqual(inf, try median(al, f64, &[_]f64{ -inf, 1, 2, inf, inf, inf }));
+    try testing.expect(std.math.isNan(try median(al, f64, &[_]f64{ -inf, inf })));
+    try testing.expect(std.math.isNan(try stats.medianWith(al, f64, &[_]f64{ -inf, std.math.nan(f64), inf }, .{ .nan = .omit })));
+    const C = std.math.Complex(f64);
+    const m = try median(al, C, &[_]C{ .init(1, 0), .init(inf, 2) });
+    try testing.expectEqual(inf, m.re);
+    try testing.expectEqual(1, m.im);
+}
+
 test "quantile methods" {
     // design.md's worked example: [1, 2, 3, 4] at 0.25
     const xs = [_]f64{ 4, 2, 1, 3 };
