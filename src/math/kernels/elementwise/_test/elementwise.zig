@@ -17,7 +17,7 @@ const Strided = strided.Strided;
 const Complex32 = types.Complex32;
 const Complex64 = types.Complex64;
 
-const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p, asin, acos, atan };
+const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p, asin, acos, atan, sinh, cosh, tanh, asinh, acosh, atanh };
 const Binary = enum { add, sub, mul, div, hypot, pow, atan2 };
 
 /// Whether `op` takes complex operands.
@@ -52,6 +52,12 @@ fn want1(comptime op: Unary, v: anytype) @TypeOf(v) {
         .asin => std.math.asin(v),
         .acos => std.math.acos(v),
         .atan => std.math.atan(v),
+        .sinh => std.math.sinh(v),
+        .cosh => std.math.cosh(v),
+        .tanh => std.math.tanh(v),
+        .asinh => std.math.asinh(v),
+        .acosh => std.math.acosh(v),
+        .atanh => std.math.atanh(v),
     };
 }
 
@@ -279,4 +285,28 @@ test "atan2: quadrants and signed zeros, y first" {
     const pi = std.math.pi;
     try testing.expectEqualSlices(f64, &.{ pi / 4.0, 3.0 * pi / 4.0, -3.0 * pi / 4.0, -pi / 4.0, pi, -pi, 0, -0.0 }, &z);
     try testing.expect(std.math.signbit(z[7]));
+}
+
+test "hyperbolic: odd symmetry, domains and infinities" {
+    const inf = std.math.inf(f64);
+    const x = [_]f64{ 0.75, -0.75, inf, -inf, 0, -0.0 };
+    var y: [6]f64 = undefined;
+    inline for (.{ "sinh", "tanh", "asinh", "atanh" }) |name| {
+        try @field(ew, name)(check.io, f64, .of(&x), .of(&y));
+        try testing.expectEqual(-y[0], y[1]);
+        try testing.expect(std.math.signbit(y[5]));
+    }
+    try ew.sinh(check.io, f64, .of(&x), .of(&y));
+    try testing.expectEqualSlices(f64, &.{ inf, -inf }, y[2..4]);
+    try ew.tanh(check.io, f64, .of(&x), .of(&y));
+    try testing.expectEqualSlices(f64, &.{ 1, -1 }, y[2..4]);
+    try ew.cosh(check.io, f64, .of(&x), .of(&y));
+    try testing.expectEqual(y[0], y[1]);
+    try testing.expectEqualSlices(f64, &.{ inf, inf, 1, 1 }, y[2..6]);
+    const d = [_]f64{ 0.5, 1, 2, -1 };
+    var e: [4]f64 = undefined;
+    try ew.acosh(check.io, f64, .of(&d), .of(&e));
+    try testing.expect(std.math.isNan(e[0]) and e[1] == 0 and std.math.isNan(e[3]));
+    try ew.atanh(check.io, f64, .of(&d), .of(&e));
+    try testing.expect(e[1] == inf and std.math.isNan(e[2]) and e[3] == -inf);
 }
