@@ -1,10 +1,11 @@
 //! `rstd.math.kernels.dsp` (`../../design.md`, #612): vector and signal
 //! primitives, vDSP's: the window functions, scalar operations on vectors
-//! (#1178, #1180) and spectra (#1182).
+//! (#1178, #1180), spectra (#1182) and series (#1184).
 
 const window_ = @import("window.zig");
 const vector = @import("vector.zig");
 const spectrum = @import("spectrum.zig");
+const series = @import("series.zig");
 
 pub const Symmetry = window_.Symmetry;
 pub const Window = window_.Window;
@@ -28,8 +29,14 @@ pub const toDecibels = spectrum.toDecibels;
 pub const splitComplex = spectrum.splitComplex;
 pub const joinComplex = spectrum.joinComplex;
 
+pub const InterpolateError = series.InterpolateError;
+pub const cumulativeSum = series.cumulativeSum;
+pub const evaluatePolynomial = series.evaluatePolynomial;
+pub const interpolateLinear = series.interpolateLinear;
+
 test {
     _ = window_;
     _ = @import("_test/vector.zig");
     _ = @import("_test/spectrum.zig");
+    _ = @import("_test/series.zig");
 }
