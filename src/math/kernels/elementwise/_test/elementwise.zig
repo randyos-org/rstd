@@ -17,14 +17,14 @@ const Strided = strided.Strided;
 const Complex32 = types.Complex32;
 const Complex64 = types.Complex64;
 
-const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p };
-const Binary = enum { add, sub, mul, div, hypot, pow };
+const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p, asin, acos, atan };
+const Binary = enum { add, sub, mul, div, hypot, pow, atan2 };
 
 /// Whether `op` takes complex operands.
 fn complexOk(comptime op: Binary) bool {
     return switch (op) {
         .add, .sub, .mul, .div => true,
-        .hypot, .pow => false,
+        .hypot, .pow, .atan2 => false,
     };
 }
 
@@ -49,6 +49,9 @@ fn want1(comptime op: Unary, v: anytype) @TypeOf(v) {
         .cbrt => std.math.cbrt(v),
         .expm1 => std.math.expm1(v),
         .log1p => std.math.log1p(v),
+        .asin => std.math.asin(v),
+        .acos => std.math.acos(v),
+        .atan => std.math.atan(v),
     };
 }
 
@@ -67,6 +70,7 @@ fn want2(comptime T: type, comptime op: Binary, a: T, b: T) T {
         .div => a / b,
         .hypot => std.math.hypot(a, b),
         .pow => std.math.pow(T, a, b),
+        .atan2 => std.math.atan2(a, b),
     };
 }
 
@@ -234,4 +238,45 @@ test "expm1, log1p: accurate near 0" {
     for (x, y) |a, g| try testing.expectApproxEqRel(a + a * a / 2, g, 1e-15);
     try ew.log1p(check.io, f64, .of(&x), .of(&y));
     for (x, y) |a, g| try testing.expectApproxEqRel(a - a * a / 2, g, 1e-15);
+}
+
+test "sincos: sin's and cos's bits at any stride, in place on either output" {
+    const al = testing.allocator;
+    inline for (.{ f32, f64 }) |T| {
+        const bx = try al.alloc(T, 3 * 3001);
+        defer al.free(bx);
+        const bs = try al.alloc(T, 3 * 3001);
+        defer al.free(bs);
+        const bc = try al.alloc(T, 3 * 3001);
+        defer al.free(bc);
+        check.fill(T, bx, 8);
+        for (sizes) |n| for (strides) |st| {
+            const x = try ConstStrided(T).init(bx[0..span(n, st[0])], n, st[0]);
+            const s = try Strided(T).init(bs[0..span(n, st[1])], n, st[1]);
+            const c = try Strided(T).init(bc[0..span(n, st[1])], n, st[1]);
+            try ew.sincos(check.io, T, x, s, c);
+            for (0..n) |i| {
+                try testing.expectEqual(bits(T, @sin(x.get(i))), bits(T, s.get(i)));
+                try testing.expectEqual(bits(T, @cos(x.get(i))), bits(T, c.get(i)));
+            }
+        };
+    }
+    var x = [_]f64{ 0, 0.5, 1, 2, -3, 4, 5, 6, 7, 8 };
+    const x0 = x;
+    var c: [10]f64 = undefined;
+    try ew.sincos(check.io, f64, .of(&x), .of(&x), .of(&c));
+    for (x0, x, c) |a, s, k| {
+        try testing.expectEqual(@sin(a), s);
+        try testing.expectEqual(@cos(a), k);
+    }
+}
+
+test "atan2: quadrants and signed zeros, y first" {
+    const y = [_]f64{ 1, 1, -1, -1, 0.0, -0.0, 0.0, -0.0 };
+    const x = [_]f64{ 1, -1, -1, 1, -0.0, -0.0, 1, 1 };
+    var z: [8]f64 = undefined;
+    try ew.atan2(check.io, f64, .of(&y), .of(&x), .of(&z));
+    const pi = std.math.pi;
+    try testing.expectEqualSlices(f64, &.{ pi / 4.0, 3.0 * pi / 4.0, -3.0 * pi / 4.0, -pi / 4.0, pi, -pi, 0, -0.0 }, &z);
+    try testing.expect(std.math.signbit(z[7]));
 }
