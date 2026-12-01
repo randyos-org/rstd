@@ -1,7 +1,7 @@
 //! `rstd.math.stats` (`../design.md`, #613): descriptive statistics over
 //! slices: the moments to skewness and kurtosis through the kernel layer,
-//! `RunningMoments`, the median and quantiles, histograms, and `cov` and
-//! `corrcoef`.
+//! `RunningMoments`, the median, median absolute deviation and quantiles,
+//! histograms, and `cov` and `corrcoef`.
 //!
 //! NaN propagates, as in MATLAB, unless a `*With` function's options omit
 //! it (`Nan`). `cov` and `corrcoef` take the public layer's views; the
@@ -35,6 +35,8 @@ pub const MedianError = quantiles.MedianError;
 pub const median = quantiles.median;
 pub const MedianOptions = quantiles.MedianOptions;
 pub const medianWith = quantiles.medianWith;
+pub const medianAbsDeviation = quantiles.medianAbsDeviation;
+pub const medianAbsDeviationWith = quantiles.medianAbsDeviationWith;
 pub const QuantileMethod = quantiles.QuantileMethod;
 pub const QuantileOptions = quantiles.QuantileOptions;
 pub const QuantileError = quantiles.QuantileError;

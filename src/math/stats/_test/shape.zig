@@ -1,5 +1,6 @@
-//! Tests of `rstd.math.stats`' skewness and kurtosis: SciPy's values, an
-//! `f128` reference in every summation mode, and the edge cases.
+//! Tests of `rstd.math.stats`' skewness, kurtosis and median absolute
+//! deviation: SciPy's values, an `f128` reference in every summation mode,
+//! and the edge cases.
 
 const std = @import("std");
 const stats = @import("../__root__.zig");
@@ -117,4 +118,18 @@ test "skewness, kurtosis: an f128 reference in every mode, the mean's rounding r
             }
         }
     }
+}
+
+test "medianAbsDeviation: floats, integers, NaN omitted" {
+    const al = testing.allocator;
+    try testing.expectEqual(1, try stats.medianAbsDeviation(al, f64, &[_]f64{ 1, 1, 2, 2, 4, 6, 9 }));
+    try testing.expectEqual(1, try stats.medianAbsDeviation(al, f32, &[_]i32{ 1, 1, 2, 2, 4, 6, 9 }));
+    try testing.expectEqual(2, try stats.medianAbsDeviation(al, f64, &[_]u8{ 1, 2, 5, 9 }));
+    try testing.expectError(error.EmptyInput, stats.medianAbsDeviation(al, f64, &[_]i32{}));
+    const nan = std.math.nan(f32);
+    const x = [_]f32{ nan, 1, 1, 2, 2, nan, 4, 6, 9 };
+    try testing.expect(std.math.isNan(try stats.medianAbsDeviation(al, f32, &x)));
+    try testing.expectEqual(1, try stats.medianAbsDeviationWith(al, f32, &x, .{ .nan = .omit }));
+    // f32 elements as f64
+    try testing.expectEqual(1, try stats.medianAbsDeviationWith(al, f64, &x, .{ .nan = .omit }));
 }

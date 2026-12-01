@@ -63,7 +63,7 @@ For sparse matrices, SuiteSparse's orderings (AMD, COLAMD) are BSD-3, but its fa
 
 ### Statistics: `rstd.math.stats`
 
-[`src/math/stats/`](src/math/stats/__root__.zig), over slices, on the kernels of [`src/math/kernels/stats/`](src/math/kernels/stats/__root__.zig) (`deviationSums`, `centralMoments`, `RunningMoments`, `histogramInto`; #613, #1145). The forms along a dimension are planned with N-d
+[`src/math/stats/`](src/math/stats/__root__.zig), over slices, on the kernels of [`src/math/kernels/stats/`](src/math/kernels/stats/__root__.zig) (`deviationSums`, `centralMoments`, `medianAbsDeviation`, `RunningMoments`, `histogramInto`; #613, #1145, #1148). The forms along a dimension are planned with N-d
 arrays; `cov` and `corrcoef` with the public layer's `ConstView` and `Mat`.
 
 ```zig
@@ -77,6 +77,7 @@ pub fn kurtosis(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F //
 pub const MomentOptions = struct { summation: Summation = .plain }; // blas.Summation
 pub fn RunningMoments(comptime F: type) type; // streaming mean and variance (Welford's update)
 pub fn median(allocator, xs) error{ EmptyInput, OutOfMemory }!F // selects on a copy
+pub fn medianAbsDeviation(allocator, xs) error{ EmptyInput, OutOfMemory }!F // SciPy's, scale 1
 pub const QuantileMethod = enum {
     inverted_cdf, averaged_inverted_cdf, closest_observation, interpolated_inverted_cdf,
     hazen, weibull, linear, median_unbiased, normal_unbiased,

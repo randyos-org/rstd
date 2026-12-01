@@ -1,5 +1,5 @@
-//! The median and quantiles (Hyndman and Fan's nine) of a slice, over a
-//! sorted copy.
+//! The median, the median absolute deviation and quantiles (Hyndman and
+//! Fan's nine) of a slice, over a sorted copy.
 
 const std = @import("std");
 const scalar = @import("../scalar.zig");
@@ -58,6 +58,30 @@ pub fn medianWith(allocator: Allocator, comptime R: type, xs: anytype, options: 
     if (comptime @typeInfo(E) == .float) if (std.math.isNan(s[n - 1])) return to(R, s[n - 1]);
     if (n % 2 == 1) return to(R, s[n / 2]);
     return lerp(R, to(R, s[n / 2 - 1]), to(R, s[n / 2]), @as(Wide(R), 0.5));
+}
+
+/// The median absolute deviation of real `xs`, `median(|x − median(x)|)`,
+/// as `R` (`kernels.stats.medianAbsDeviation`: SciPy's
+/// `median_abs_deviation`, MATLAB's `mad(x, 1)`). Times `1 / Φ⁻¹(3/4)`,
+/// about 1.4826 (SciPy's `scale="normal"`), it estimates a normal sample's
+/// standard deviation. Sorts a copy; NaN if `xs` holds one.
+pub fn medianAbsDeviation(allocator: Allocator, comptime R: type, xs: anytype) MedianError!R {
+    return medianAbsDeviationWith(allocator, R, xs, .{});
+}
+
+/// `medianAbsDeviation`, with NaNs as `options` says: omitted, that of the
+/// rest, NaN if there is none. Elements other than `R` are copied as `R`
+/// first.
+pub fn medianAbsDeviationWith(allocator: Allocator, comptime R: type, xs: anytype, options: MedianOptions) MedianError!R {
+    const E = Elem(@TypeOf(xs));
+    comptime checkOrdered(E);
+    comptime checkFloat(R);
+    if (comptime E == R) return kernels_stats.medianAbsDeviation(allocator, R, options.nan, xs);
+    if (xs.len == 0) return error.EmptyInput;
+    const c = try allocator.alloc(R, xs.len);
+    defer allocator.free(c);
+    for (c, xs) |*d, x| d.* = to(R, x);
+    return kernels_stats.medianAbsDeviation(allocator, R, options.nan, c);
 }
 
 /// Hyndman and Fan's nine (The American Statistician 50(4), 1996), in their

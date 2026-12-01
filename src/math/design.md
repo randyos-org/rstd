@@ -142,7 +142,7 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `Fraction(F)` | `struct { numerator: F, denominator: F }` | same | `rstd.math` | yes |
 | `MomentOptions` | `struct { summation: Summation = .plain, nan: Nan = .include }`: `meanWith`, `varianceWith`, `stdDevWith`, `skewnessWith`, `kurtosisWith` | same | `rstd.math.stats` | yes (#605, #160, #1145) |
 | `QuantileOptions` | `struct { method: QuantileMethod = .linear, nan: Nan = .include }`: `quantileWith`; `QuantileMethod` NumPy's nine | same | `rstd.math.stats` | yes (#613, #160) |
-| `MedianOptions` | `struct { nan: Nan = .include }`: `medianWith` | same | `rstd.math.stats` | yes (#160) |
+| `MedianOptions` | `struct { nan: Nan = .include }`: `medianWith`, `medianAbsDeviationWith` | same | `rstd.math.stats` | yes (#160, #1148) |
 | `FftOptions` | `struct { normalization: Normalization = .backward }`: the `*With` transforms | same | `rstd.math.fft` | yes (#611) |
 
 ### `kernels.blas`
@@ -558,7 +558,7 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `RunningMoments(F)`: `merge(self: *Self, other: Self) void` | combines two runs (Chan's formula), for threads | none | none | Chan, Golub and LeVeque 1979 | backlog |
 | `histogramInto(T, edges: []const T, x: ConstStrided(T), counts: []u64) HistogramIntoError!void` | counts into the bins `edges` bound, NumPy's half-open bins, the last closed | `vImageHistogramCalculation` in part | none | NumPy `histogram` | yes (#613: `ConstStrided` in place of `anytype`, arguments in the kernel order) |
 | `selectNth(T, x: []T, k: usize) T` | the `k`th smallest, `x` partitioned around it, in O(n); NaNs last | none | `vsldSSCompute` (`VSL_SS_QUANTS`) | NumPy `partition` (introselect); Rust `select_nth_unstable` (MIT) | backlog; `quantile` sorts a copy today |
-| `medianAbsDeviation(allocator, T, x: []const T) MadError!T` | `median(\|x − median(x)\|)` | none | `vsldSSCompute` (`VSL_SS_MDAD`) | SciPy `stats.median_abs_deviation` | backlog |
+| `medianAbsDeviation(allocator, T, nan: Nan, x: []const T) MadError!T` | `median(\|x − median(x)\|)` over one sorted copy, the deviations' median by a merge walk | none | `vsldSSCompute` (`VSL_SS_MDAD`) | SciPy `stats.median_abs_deviation` | yes (#1148) |
 | `RandomStream`: `init(seed: u64) RandomStream`, `jump(self: *RandomStream, chunks: u64) void` | a stream and its chunk's stream | none | `vslNewStream`, `vslSkipAheadStream` | Zig `std.Random.Xoshiro256` (MIT) | backlog |
 | `uniform(io, T, rng: *RandomStream, lo: T, hi: T, y: Strided(T)) Io.Cancelable!void` | uniform on `[lo, hi)` | none | `v?RngUniform` | NumPy `Generator.uniform`; num.zig `random.uniform` | backlog |
 | `normal(io, T, rng: *RandomStream, mean: T, sd: T, y: Strided(T)) Io.Cancelable!void` | normal, by the ziggurat | none | `v?RngGaussian` | Zig `std.Random.floatNorm` (Marsaglia and Tsang) | backlog |
@@ -706,7 +706,8 @@ The plans (`Plan`, `RealPlan` and the stubs) are in `kernels.fft`; this layer, n
 | `cov(allocator, io, x: anytype) CovError!Mat(...)`, `corrcoef(allocator, io, x: anytype) CovError!Mat(...)` | covariance and correlation of a matrix's columns (MATLAB's `cov`, `corrcoef`) | yes |
 | `skewness(io, R: type, xs: anytype, normalize: Normalize) MomentError!R`, `skewnessWith(..., options: MomentOptions)` | SciPy's `skew`: biased (`.population`, its default) or adjusted (`.sample`), over the central moments corrected for the mean's rounding (Pébay) | yes (#1145) |
 | `kurtosis(io, R: type, xs: anytype, normalize: Normalize) MomentError!R`, `kurtosisWith(..., options: MomentOptions)` | SciPy's excess `kurtosis`, biased (`.population`) or adjusted (`.sample`) | yes (#1145) |
-| `medianAbsDeviation`, `zscore` | over `kernels.stats` | named; backlog (#628) |
+| `medianAbsDeviation(allocator, R: type, xs: anytype) MedianError!R`, `medianAbsDeviationWith(..., options: MedianOptions)` | SciPy's `median_abs_deviation` (`scale=1.0`), MATLAB's `mad(x, 1)` | yes (#1148) |
+| `zscore` | over `kernels.stats` | named; backlog (#628) |
 | `uniform`, `normal` | random samples into a slice, over `kernels.stats.RandomStream` | named; backlog (#628) |
 
 - Weighted statistics, and statistics along a dimension of a matrix or N-d array. Spec to be decided.
