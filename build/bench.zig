@@ -9,6 +9,7 @@ const buildroot = @import("__root__.zig");
 const qemutest = @import("qemu/__root__.zig");
 const machines = @import("qemu/machines.zig");
 const tools = @import("tools.zig");
+const darwin_labels = @import("darwin_labels.zig");
 
 const Machine = machines.Machine;
 const TestHost = qemutest.TestHost;
@@ -261,8 +262,13 @@ fn addX86Level1(b: *Build, mod: *rstdbuild.Module, checkout: []const u8, os: std
                 },
                 else => {},
             }
+            // Mach-O: `.L` labels made local first (#1221)
+            const source: std.Build.LazyPath = if (assembly and os == .macos)
+                try darwin_labels.rewritten(b, inc, kernel_dir, file, core)
+            else
+                .{ .cwd_relative = b.pathJoin(&.{ kernel_dir, file }) };
             mod.addCSourceFile(.{
-                .file = .{ .cwd_relative = b.pathJoin(&.{ kernel_dir, file }) },
+                .file = source,
                 .flags = flags.items,
                 .language = if (assembly) .assembly_with_preprocessor else .c,
             });
