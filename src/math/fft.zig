@@ -1,7 +1,7 @@
 //! `rstd.math.fft` (`design.md`, #611): transforms of whole vectors, as
 //! NumPy's `fft`, `ifft`, `rfft` and `irfft`. Each plans per call over
 //! `kernels.fft` and allocates its result; the `*With` siblings take
-//! `FftOptions`.
+//! `FftOptions`. Also its spectrum helpers, `fftfreq` to `ifftshift`.
 
 const std = @import("std");
 const kernels_fft = @import("kernels/fft/__root__.zig");
@@ -20,6 +20,14 @@ pub const FftOptions = struct {
 
 pub const FftError = error{ OutOfMemory, ZeroLength, Canceled };
 pub const IrfftError = FftError || error{LengthMismatch};
+
+/// The spectrum helpers, `kernels.fft`'s: NumPy's `fftfreq`, `rfftfreq`,
+/// `fftshift` and `ifftshift`.
+pub const LengthError = kernels_fft.LengthError;
+pub const binFrequencies = kernels_fft.binFrequencies;
+pub const realBinFrequencies = kernels_fft.realBinFrequencies;
+pub const centerZeroFrequency = kernels_fft.centerZeroFrequency;
+pub const uncenterZeroFrequency = kernels_fft.uncenterZeroFrequency;
 
 /// The DFT of `x`, `exp(-2πi jk/n)`.
 pub fn fft(allocator: Allocator, io: Io, comptime T: type, x: []const Complex(T)) FftError![]Complex(T) {

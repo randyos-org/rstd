@@ -467,8 +467,8 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `MultiDimPlan(T)`: `init(allocator, shape: []const usize) InitError!Self`, `deinit(self: *Self, allocator) void`, `scratchLen(self: Self) usize`, `transform(self: *const Self, io, data: []Complex(T), scratch: []Complex(T), direction: Direction, normalization: Normalization) TransformError!void` | complex transform over every axis, column-major | `vDSP_fft2d_zip` (powers of two) | DFTI, multidimensional | PocketFFT C++ `c2c` over axes (BSD-3) | backlog |
 | `transformAxes(allocator, io, v: ArrayView(Complex(T)), axes: []const u8, direction: Direction, normalization: Normalization) AxesError!void` | complex transform along several axes of an N-d view, in place | none | DFTI, multidimensional | PocketFFT C++ `c2c` over `general_nd` (BSD-3) | done ([#158](https://github.com/randyos-org/rstd/issues/158)) |
 | `realForwardAxes(allocator, io, out: ArrayView(Complex(T)), in: ConstArrayView(T), axes: []const u8, normalization: Normalization) RealAxesError!void` | real transform along the last of `axes`, then complex along the others | none | DFTI, multidimensional | PocketFFT C++ `r2c` over `general_r2c` (BSD-3) | done ([#158](https://github.com/randyos-org/rstd/issues/158)) |
-| `binFrequencies(T, n: usize, d: T, out: []T) LengthError!void`, `realBinFrequencies(T, n: usize, d: T, out: []T) LengthError!void` | the frequencies of the bins | none | none | NumPy `numpy.fft.fftfreq`, `rfftfreq` | backlog |
-| `centerZeroFrequency(T, x: []T) void`, `uncenterZeroFrequency(T, x: []T) void` | moves the zero frequency to the middle and back | none | none | NumPy `numpy.fft.fftshift` | backlog |
+| `binFrequencies(T, n: usize, d: T, out: []T) LengthError!void`, `realBinFrequencies(T, n: usize, d: T, out: []T) LengthError!void` | the frequencies of the bins | none | none | NumPy `numpy.fft.fftfreq`, `rfftfreq` | yes (#1139) |
+| `centerZeroFrequency(T, x: []T) void`, `uncenterZeroFrequency(T, x: []T) void` | moves the zero frequency to the middle and back | none | none | NumPy `numpy.fft.fftshift` | yes (#1139) |
 
 ### `kernels.elementwise`
 
@@ -669,7 +669,7 @@ The plans (`Plan`, `RealPlan` and the stubs) are in `kernels.fft`; this layer, n
 | `fft(allocator, io, T, x: []const Complex(T)) FftError![]Complex(T)`, `ifft` the same | complex transform of a vector and its inverse, allocating the result (NumPy's `fft.fft`, MATLAB's `fft`) | yes |
 | `rfft(allocator, io, T, x: []const T) FftError![]Complex(T)`, `irfft(allocator, io, T, n: usize, x: []const Complex(T)) IrfftError![]T` | real input to the `n / 2 + 1` values of the half spectrum and back | yes |
 | `fftWith`, `ifftWith`, `rfftWith`, `irfftWith` | the same with `options: FftOptions` last (`.normalization`) | yes |
-| `binFrequencies`, `realBinFrequencies`, `centerZeroFrequency`, `uncenterZeroFrequency` | `fftfreq`, `rfftfreq`, `fftshift`, `ifftshift` | named; backlog (#625) |
+| `binFrequencies`, `realBinFrequencies`, `centerZeroFrequency`, `uncenterZeroFrequency` | `fftfreq`, `rfftfreq`, `fftshift`, `ifftshift` | yes (#1139) |
 | `dct`, `idct`, `dst`, `idst`, `mdct`, `imdct` | the trigonometric transforms, over the stubs | named; backlog (#625) |
 
 - Whether the plain functions plan each call or keep a plan per length (a cache, or a plan the caller holds) for speed. Spec to be decided.

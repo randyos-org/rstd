@@ -3,9 +3,10 @@
 //! (`plan.zig`, `real_plan.zig`), their comptime forms (`static_plan.zig`),
 //! transforms along the axes of N-d views (`axes.zig`),
 //! `TrigTransformPlan` and `ModifiedCosineTransform` (`trig_plan.zig`,
-//! `mdct.zig`). A plan depends only on `n`, the element type and the core;
-//! immutable, it serves every thread. A plan's transforms allocate nothing;
-//! the axes' plan and allocate their scratch.
+//! `mdct.zig`), and the spectrum helpers (`spectrum.zig`). A plan depends
+//! only on `n`, the element type and the core; immutable, it serves every
+//! thread. A plan's transforms allocate nothing; the axes' plan and
+//! allocate their scratch.
 
 const complex_plan = @import("plan.zig");
 const real_plan = @import("real_plan.zig");
@@ -14,6 +15,7 @@ const trig_plan = @import("trig_plan.zig");
 const mdct = @import("mdct.zig");
 const static_plan = @import("static_plan.zig");
 const axes = @import("axes.zig");
+const spectrum = @import("spectrum.zig");
 
 /// `forward` is `exp(-2πi jk/n)`, as NumPy and FFTW.
 pub const Direction = enum { forward, backward };
@@ -105,6 +107,21 @@ pub const MdctInitError = mdct.InitError;
 /// `mdct.zig`).
 pub const ModifiedCosineTransform = mdct.ModifiedCosineTransform;
 
+/// `binFrequencies` and `realBinFrequencies`'s errors.
+pub const LengthError = spectrum.LengthError;
+
+/// The frequencies of a transform's bins (NumPy's `fftfreq`; `spectrum.zig`).
+pub const binFrequencies = spectrum.binFrequencies;
+
+/// The frequencies of a real transform's bins (NumPy's `rfftfreq`).
+pub const realBinFrequencies = spectrum.realBinFrequencies;
+
+/// The zero frequency moved to the middle (NumPy's `fftshift`).
+pub const centerZeroFrequency = spectrum.centerZeroFrequency;
+
+/// The zero frequency moved back to the start (NumPy's `ifftshift`).
+pub const uncenterZeroFrequency = spectrum.uncenterZeroFrequency;
+
 test {
     _ = @import("util.zig");
     _ = @import("pffft/__root__.zig");
@@ -117,4 +134,5 @@ test {
     _ = @import("_test/trig.zig");
     _ = @import("_test/vdsp.zig");
     _ = @import("_test/split.zig");
+    _ = @import("_test/spectrum.zig");
 }
