@@ -1,12 +1,13 @@
 //! `rstd.math.signal` (`../design.md`, #612), for audio first: window
 //! functions (`kernels.dsp`'s), the STFT and uniformly partitioned
 //! convolution over `kernels.fft`, and whole-signal convolution and
-//! correlation over `kernels.dsp` (#1191).
+//! correlation (#1191) and IIR filtering (#1196) over `kernels.dsp`.
 
 const dsp = @import("../kernels/dsp/__root__.zig");
 const stft = @import("stft.zig");
 const streaming = @import("convolve.zig");
 const convolution = @import("convolution.zig");
+const filtering = @import("filter.zig");
 
 pub const Symmetry = dsp.Symmetry;
 pub const Window = dsp.Window;
@@ -29,8 +30,15 @@ pub const convolveWith = convolution.convolveWith;
 pub const correlate = convolution.correlate;
 pub const correlateWith = convolution.correlateWith;
 
+pub const BiquadSection = filtering.BiquadSection;
+pub const FilterError = filtering.FilterError;
+pub const FilterOptions = filtering.FilterOptions;
+pub const filter = filtering.filter;
+pub const filterWith = filtering.filterWith;
+
 test {
     _ = stft;
     _ = streaming;
     _ = @import("_test/convolution.zig");
+    _ = @import("_test/filter.zig");
 }
