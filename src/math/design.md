@@ -670,7 +670,7 @@ The plans (`Plan`, `RealPlan` and the stubs) are in `kernels.fft`; this layer, n
 | `rfft(allocator, io, T, x: []const T) FftError![]Complex(T)`, `irfft(allocator, io, T, n: usize, x: []const Complex(T)) IrfftError![]T` | real input to the `n / 2 + 1` values of the half spectrum and back | yes |
 | `fftWith`, `ifftWith`, `rfftWith`, `irfftWith` | the same with `options: FftOptions` last (`.normalization`) | yes |
 | `binFrequencies`, `realBinFrequencies`, `centerZeroFrequency`, `uncenterZeroFrequency` | `fftfreq`, `rfftfreq`, `fftshift`, `ifftshift` | yes (#1139) |
-| `dct`, `idct`, `dst`, `idst`, `mdct`, `imdct` | the trigonometric transforms, over the stubs | named; backlog (#625) |
+| `dct`, `idct`, `dst`, `idst`, `mdct`, `imdct`, `dctWith`, `idctWith`, `dstWith`, `idstWith` | the trigonometric transforms over `TrigTransformPlan` and `ModifiedCosineTransform`, SciPy's defaults; the `*With` siblings take `TrigOptions` (`.type`, `.normalization`) | yes (#1143) |
 
 - Whether the plain functions plan each call or keep a plan per length (a cache, or a plan the caller holds) for speed. Spec to be decided.
 - 2-D and N-d transforms (`fft2`, `fftn`) over `kernels.fft.MultiDimPlan`. Spec to be decided (#625).
