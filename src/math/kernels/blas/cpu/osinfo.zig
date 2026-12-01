@@ -102,6 +102,52 @@ pub fn fastCores() ?u64 {
     return null;
 }
 
+/// Physical cores among the first `logical` CPUs: Windows' processor-core
+/// records (`GetLogicalProcessorInformation`, the caller's processor group),
+/// Darwin's `hw.physicalcpu`, Linux's CPUs that lead their
+/// `thread_siblings_list`. Null where the OS does not say.
+pub fn physicalCores(logical: usize) ?u64 {
+    return switch (comptime sysinfo.target.os.tag) {
+        .windows => windowsCores(),
+        .linux => linuxCores(logical),
+        else => sysctlInt("hw.physicalcpu"),
+    };
+}
+
+fn windowsCores() ?u64 {
+    // SYSTEM_LOGICAL_PROCESSOR_INFORMATION: the union is 16 bytes, 8-aligned
+    const Info = extern struct { mask: usize, relationship: u32, rest: [2]u64 };
+    const k32 = struct {
+        extern "kernel32" fn GetLogicalProcessorInformation(buf: [*]Info, len: *u32) callconv(.winapi) i32;
+    };
+    var buf: [256]Info = undefined;
+    var len: u32 = @sizeOf(@TypeOf(buf));
+    if (k32.GetLogicalProcessorInformation(&buf, &len) == 0) return null;
+    var cores: u64 = 0;
+    // RelationProcessorCore is 0
+    for (buf[0 .. len / @sizeOf(Info)]) |r| cores += @intFromBool(r.relationship == 0);
+    return if (cores == 0) null else cores;
+}
+
+fn linuxCores(logical: usize) ?u64 {
+    var cores: u64 = 0;
+    for (0..logical) |i| {
+        var path_buf: [96]u8 = undefined;
+        const path = std.mem.printSentinel(&path_buf, "/sys/devices/system/cpu/cpu{d}/topology/thread_siblings_list", .{i}, 0) catch return null;
+        var buf: [64]u8 = undefined;
+        const first = firstCpu(readFile(path.ptr, &buf)) orelse return null;
+        cores += @intFromBool(first == i);
+    }
+    return if (cores == 0) null else cores;
+}
+
+/// The first CPU a sysfs CPU list ("0,8", "2-3") names.
+pub fn firstCpu(text: []const u8) ?usize {
+    var end: usize = 0;
+    while (end < text.len and std.ascii.isDigit(text[end])) end += 1;
+    return std.fmt.parseInt(usize, text[0..end], 10) catch null;
+}
+
 /// A numeric sysctl (`hw.optional.arm.FEAT_SME` on Darwin), where the OS has
 /// one and libc is linked. Null when it does not exist.
 pub fn sysctlInt(comptime name: [:0]const u8) ?u64 {
@@ -185,6 +231,22 @@ test "auxv access is safe to call on any target" {
 test "readFile of a missing file is empty" {
     var buf: [16]u8 = undefined;
     try std.testing.expectEqual(@as(usize, 0), readFile("/definitely/not/here", &buf).len);
+}
+
+test "firstCpu reads a sysfs CPU list's first entry" {
+    try std.testing.expectEqual(@as(?usize, 0), firstCpu("0,8\n"));
+    try std.testing.expectEqual(@as(?usize, 12), firstCpu("12-13\n"));
+    try std.testing.expectEqual(@as(?usize, null), firstCpu(""));
+}
+
+test "physicalCores is at most the logical CPUs where the OS says" {
+    switch (comptime sysinfo.target.os.tag) {
+        .windows, .linux, .macos => if (comptime sysinfo.single_threaded) return error.SkipZigTest,
+        else => return error.SkipZigTest,
+    }
+    const logical = std.Thread.getCpuCount() catch return error.SkipZigTest;
+    const cores = physicalCores(logical) orelse return;
+    try std.testing.expect(cores >= 1 and cores <= logical);
 }
 
 test "cpuinfoField takes the first matching line" {

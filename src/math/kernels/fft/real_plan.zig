@@ -447,7 +447,7 @@ pub fn RealPlan(comptime T: type) type {
         /// pffft's ordered transform of `buf` in place, through `io` if given.
         fn pffftTransform(s: *const pffft.Simd(T), io: ?Io, buf: [*]T, rest: [*]T, fwd: bool) Io.Cancelable!void {
             const x = io orelse return s.transform(buf, buf, rest, fwd, true);
-            const w: u32 = @intCast(@min(threading.fastCpuCount(), threading.chunks_max));
+            const w: u32 = @intCast(@min(threading.barrierCpuCount(), threading.chunks_max));
             return s.transformThrough(x, w, w, buf, buf, rest, fwd, true);
         }
 

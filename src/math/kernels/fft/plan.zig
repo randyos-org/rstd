@@ -58,7 +58,7 @@ pub fn insideMin(comptime T: type) usize {
 /// on the Intel Mac (one transform, 6 workers against one thread) `f32` ran
 /// at 0.96 of one thread at 1155 and 1.26 at 1792, `f64` at 0.80 at 896 and
 /// 1.11 at 1155; from 2^15 4.2 to 5.3. On aarch64, timed on the M6 (6
-/// workers, `fastCpuCount`; N182, #1111), `f32` agrees (0.84 to 0.95 at 1280,
+/// workers, `barrierCpuCount`; N182, #1111), `f32` agrees (0.84 to 0.95 at 1280,
 /// 1.05 to 1.14 at 1792), but `f64` ran at 0.77 to 0.88 at 1155 and 1280 and
 /// 0.94 to 1.01 at 1792, 1.13 to 1.15 at 2310: 2^11 there.
 pub fn packInsideMin(comptime T: type) usize {
@@ -341,22 +341,22 @@ pub fn Plan(comptime T: type) type {
         }
 
         /// `exec` through `io`: a split plan's steps take its threads, and
-        /// pffft's passes from `insideMin` (`threadsInside`), on the fastest
-        /// cores only (`fastCpuCount`): on the M6 all 12 ran at 0.01 to 0.5 of
-        /// its 6 fastest from 2^12 to 2^16 in one run of two (#1058).
+        /// pffft's passes from `insideMin` (`threadsInside`), on one worker per
+        /// fast physical core (`barrierCpuCount`): on the M6 all 12 ran at 0.01
+        /// to 0.5 of its 6 fastest from 2^12 to 2^16 in one run of two (#1058).
         pub fn execThrough(self: *const Self, io: Io, c: []C(T), rest: []C(T), f: T, fwd: bool) Io.Cancelable!void {
             switch (self.kind) {
                 .split => |s| try s.exec(io, c, rest, f, fwd),
                 .simd => |*s| if (comptime pffft.takes(T)) {
                     if (!self.threadsInside(1)) return self.exec(c, rest, f, fwd);
                     const fl: [*]T = @ptrCast(c.ptr);
-                    const w: u32 = @intCast(@min(threading.fastCpuCount(), threading.chunks_max));
+                    const w: u32 = @intCast(@min(threading.barrierCpuCount(), threading.chunks_max));
                     try s.transformThrough(io, w, w, fl, fl, @ptrCast(rest.ptr), fwd, true);
                     scale(T, c, f);
                 } else unreachable,
                 .pack => |*q| {
                     if (!self.threadsInside(1)) return self.exec(c, rest, f, fwd);
-                    const w: u32 = @intCast(@min(threading.fastCpuCount(), threading.chunks_max));
+                    const w: u32 = @intCast(@min(threading.barrierCpuCount(), threading.chunks_max));
                     try q.execThrough(io, w, w, c, rest, f, fwd);
                 },
                 .blue, .vdsp => self.exec(c, rest, f, fwd),

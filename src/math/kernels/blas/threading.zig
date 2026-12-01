@@ -70,18 +70,22 @@ pub fn cpuCount() u32 {
 }
 
 /// 0 unknown, else the count.
-var fast_cpus: std.atomic.Value(u32) = .init(0);
+var barrier_cpus: std.atomic.Value(u32) = .init(0);
 
-/// `cpuCount()` without the slowest cores where the OS ranks them
-/// (`osinfo.fastCores`: Apple's efficiency cores), for work whose every pass
-/// ends at a barrier, which they pace (issue #1058); asked of the OS once.
-pub fn fastCpuCount() u32 {
-    const known = fast_cpus.load(.monotonic);
+/// Workers for work whose every pass ends at a barrier: `cpuCount()` without
+/// the slowest cores where the OS ranks them (`osinfo.fastCores`: Apple's
+/// efficiency cores, which pace each pass; issue #1058), and at most one per
+/// physical core (`osinfo.physicalCores`), as a preempted worker stalls the
+/// pass: Zen 3 at 16 and 12 of 16 fell to 0.08 to 0.5 of one thread, never
+/// at 8 (#1082). Asked of the OS once.
+pub fn barrierCpuCount() u32 {
+    const known = barrier_cpus.load(.monotonic);
     if (known != 0) return known;
     const all = cpuCount();
-    const fast: u32 = if (osinfo.fastCores()) |f| @intCast(std.math.clamp(f, 1, all)) else all;
-    fast_cpus.store(fast, .monotonic);
-    return fast;
+    var w: u32 = if (osinfo.fastCores()) |f| @intCast(std.math.clamp(f, 1, all)) else all;
+    if (osinfo.physicalCores(all)) |p| w = @intCast(std.math.clamp(p, 1, w));
+    barrier_cpus.store(w, .monotonic);
+    return w;
 }
 
 /// `min(cpu_count, ceiling, size_max)`, at least 1; 1 in `single_threaded` builds.
