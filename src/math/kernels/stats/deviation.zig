@@ -173,10 +173,13 @@ fn Result(comptime T: type, comptime k: usize) type {
 
 /// `x` from element 0 at stride `inc`, and the shift `m`; `.plain`,
 /// `.compensated` and binned element by element, skipping NaNs if `omit`.
-/// `.plain` takes a chunk's `k`th element summed into lane `k mod 4`, the
-/// lanes folded in order: four add chains, not one, as one chain waits on
-/// each add's latency (#1217). `.compensated` ran slower in four lanes on
-/// Haswell, and binned sums fold exactly in any order: both keep one lane.
+/// `.plain` over `f32` and `f64` where the target has `f64` vectors runs in
+/// two `@Vector`s of `f64` lanes per sum (#1217, #1219): the elements taken
+/// (NaNs skipped) fill the lanes in order, the vectors fold in a fixed
+/// order at the chunk's end, and the elements past the last whole block
+/// go one by one, so the sums are those of the elements taken alone, at
+/// any worker count. Complex `absolute` (a `hypot` each) and the other modes go
+/// element by element.
 fn PlainCtx(comptime T: type, comptime terms: Terms, comptime acc: AccKind, comptime omit: bool) type {
     return struct {
         x: [*]const T,
@@ -184,40 +187,78 @@ fn PlainCtx(comptime T: type, comptime terms: Terms, comptime acc: AccKind, comp
         m: T,
 
         pub const P = Part(T, acc, terms.count());
-        const lanes = if (acc == .plain) 4 else 1;
+        const Self = @This();
+        const F = Float(T);
+        const complex = isComplex(T);
+        const vectored = acc == .plain and (F == f32 or F == f64) and !(terms == .absolute and complex) and shared.lanes(f64) >= 2;
+        /// Floats per element.
+        const w = if (complex) 2 else 1;
+        const L = shared.lanes(f64);
+        const V = @Vector(L, f64);
+        /// Floats per block: two vectors, whole elements as `L` is even.
+        const block = 2 * L;
+        const Lanes = [2][terms.count()]V;
 
-        pub fn part(c: @This(), ch: threading.Chunk) P {
-            var l: [lanes]P = @splat(.{});
-            if (omit) {
-                // lanes by the elements taken: the rest's sums, as without NaNs
-                var t: usize = 0;
-                for (ch.start..ch.end) |i| {
-                    if (c.take(&l[t % lanes], i)) t += 1;
-                }
-            } else if (lanes == 1) {
-                for (ch.start..ch.end) |i| _ = c.take(&l[0], i);
-            } else {
-                var i = ch.start;
-                while (i + lanes <= ch.end) : (i += lanes) {
-                    inline for (0..lanes) |j| _ = c.take(&l[j], i + j);
-                }
-                for (i..ch.end, 0..) |e, j| _ = c.take(&l[j], e);
+        pub fn part(c: Self, ch: threading.Chunk) P {
+            var r: P = .{};
+            if (comptime !vectored) {
+                for (ch.start..ch.end) |i| c.addAt(&r, i);
+                return r;
             }
-            var r = l[0];
-            inline for (1..lanes) |j| r = P.merge(r, l[j]);
+            var lanes: Lanes = @splat(@splat(@splat(0)));
+            if (!omit and c.inc == 1) {
+                const x: [*]const F = @ptrCast(c.x + ch.start);
+                const len = w * (ch.end - ch.start);
+                var i: usize = 0;
+                while (i + block <= len) : (i += block) c.addBlock(&lanes, x[i..][0..block]);
+                c.fold(&r, lanes);
+                for (ch.start + i / w..ch.end) |e| c.addAt(&r, e);
+                return r;
+            }
+            // strided, or NaNs skipped: the elements taken staged in order
+            var stage: [block]F = undefined;
+            var s: usize = 0;
+            for (ch.start..ch.end) |e| {
+                const a = c.load(e);
+                if (omit) {
+                    if (isNan(T, a)) continue;
+                    r.count += 1;
+                }
+                if (comptime complex) {
+                    stage[s] = a.re;
+                    stage[s + 1] = a.im;
+                } else stage[s] = a;
+                s += w;
+                if (s == block) {
+                    c.addBlock(&lanes, &stage);
+                    s = 0;
+                }
+            }
+            c.fold(&r, lanes);
+            var j: usize = 0;
+            while (j < s) : (j += w) c.add(&r, if (comptime complex) .init(stage[j], stage[j + 1]) else stage[j]);
             return r;
         }
 
-        /// Element `i`'s terms into `r`; false where it is a NaN omitted.
-        inline fn take(c: @This(), r: *P, i: usize) bool {
-            const W = Wide(T);
-            const a = util.at(T, @constCast(c.x), @as(i64, @intCast(i)) * c.inc).*;
+        fn load(c: Self, i: usize) T {
+            return util.at(T, @constCast(c.x), @as(i64, @intCast(i)) * c.inc).*;
+        }
+
+        /// Element `i`'s terms into `r`, unless it is a NaN omitted.
+        inline fn addAt(c: Self, r: *P, i: usize) void {
+            const a = c.load(i);
             if (omit) {
-                if (isNan(T, a)) return false;
+                if (isNan(T, a)) return;
                 r.count += 1;
             }
+            c.add(r, a);
+        }
+
+        /// `a`'s terms into `r`.
+        inline fn add(c: Self, r: *P, a: T) void {
+            const W = Wide(T);
             switch (terms) {
-                .deviation => if (comptime isComplex(T)) {
+                .deviation => if (comptime complex) {
                     const dr = util.rounded(W, @as(W, a.re) - @as(W, c.m.re));
                     const di = util.rounded(W, @as(W, a.im) - @as(W, c.m.im));
                     r.s[0].add(dr);
@@ -237,7 +278,7 @@ fn PlainCtx(comptime T: type, comptime terms: Terms, comptime acc: AccKind, comp
                     r.s[2].add(d2 * d);
                     r.s[3].add(d2 * d2);
                 },
-                .absolute => if (comptime isComplex(T)) {
+                .absolute => if (comptime complex) {
                     const dr = util.rounded(W, @as(W, a.re) - @as(W, c.m.re));
                     const di = util.rounded(W, @as(W, a.im) - @as(W, c.m.im));
                     r.s[0].add(std.math.hypot(dr, di));
@@ -245,7 +286,58 @@ fn PlainCtx(comptime T: type, comptime terms: Terms, comptime acc: AccKind, comp
                     r.s[0].add(@abs(@as(W, a) - @as(W, c.m)));
                 },
             }
-            return true;
+        }
+
+        /// `m` over a block's lanes: a complex element's parts alternate.
+        fn shift(c: Self) V {
+            if (comptime !complex) return @splat(c.m);
+            const even = std.simd.iota(u32, L) % @as(@Vector(L, u32), @splat(2)) == @as(@Vector(L, u32), @splat(0));
+            return @select(f64, even, @as(V, @splat(c.m.re)), @as(V, @splat(c.m.im)));
+        }
+
+        /// A block's terms into the lanes.
+        inline fn addBlock(c: Self, lanes: *Lanes, x: *const [block]F) void {
+            const mv = c.shift();
+            inline for (0..2) |u| {
+                const vf: @Vector(L, F) = x[u * L ..][0..L].*;
+                const v: V = if (F == f64) vf else @floatCast(vf);
+                const d = v - mv;
+                const l = &lanes[u];
+                switch (terms) {
+                    .deviation => {
+                        l[0] += d;
+                        l[2] += d * d;
+                    },
+                    .powers => {
+                        const d2 = d * d;
+                        l[0] += d;
+                        l[1] += d2;
+                        l[2] += d2 * d;
+                        l[3] += d2 * d2;
+                    },
+                    .absolute => l[0] += @abs(d),
+                }
+            }
+        }
+
+        /// The lanes into `r`'s sums: the two vectors added, then the lanes
+        /// in order; a complex `Σd`'s parts from the even and odd lanes.
+        fn fold(_: Self, r: *P, lanes: Lanes) void {
+            inline for (0..comptime terms.count()) |j| {
+                const t = lanes[0][j] + lanes[1][j];
+                if (complex and terms == .deviation and j == 0) {
+                    // `Σd`'s real part from the even lanes, imaginary the odd
+                    inline for (0..2) |half| {
+                        var s: f64 = 0;
+                        inline for (0..L / 2) |q| s += t[2 * q + half];
+                        r.s[half].s = s;
+                    }
+                } else if (!(terms == .deviation and j == 1)) {
+                    var s: f64 = 0;
+                    inline for (0..L) |q| s += t[q];
+                    r.s[j].s = s;
+                }
+            }
         }
     };
 }
