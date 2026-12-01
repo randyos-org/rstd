@@ -36,9 +36,9 @@ pub const GesvdError = error{ConflictingJobs} || interface.ShapeError || error{N
 /// NaN, `NoConvergence`.
 pub const GesddError = interface.ShapeError || interface.NanError || error{NoConvergence} || Allocator.Error || Io.Cancelable;
 
-/// `SvdParams::auto`'s `recursion_threshold`: below it, divide and conquer
-/// is QR iteration.
-pub const dc_threshold = 128;
+/// Below it, divide and conquer is QR iteration: LAPACK's `SMLSIZ` (25), not
+/// faer's `recursion_threshold` (128), whose larger leaves cost more (#900).
+pub const dc_threshold = 25;
 
 /// `SvdParams::auto`'s `qr_ratio_threshold`.
 pub const qr_ratio = 11.0 / 6.0;
