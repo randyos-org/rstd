@@ -408,7 +408,7 @@ pub const Gehrd = struct {
     }
 };
 
-/// faer's QR; rstd's call waits on issue #120. `tau` in `s`.
+/// faer's QR (issue #120). `tau` in `s`.
 pub const Geqrf = struct {
     pub const name = "geqrf";
     pub const shape: Shape = .mm;
@@ -424,6 +424,11 @@ pub const Geqrf = struct {
         const n = w.ni();
         const lw = w.lw();
         f(&n, &n, w.a.ptr, &n, w.s.ptr, w.work.ptr, &lw, &w.info);
+    }
+    pub const has_rstd = @hasDecl(lapack, "geqrf");
+    pub fn rstd(comptime p: Prec, w: *Work(p)) !void {
+        const n = w.in();
+        try lapack.geqrf(rstd_alloc, libs.rstd_io, Num(p), w.n, w.n, libs.matrix(Num(p), cast(p, w.a.ptr), n, n, n), w.n, cast(p, w.s.ptr)[0..w.n]);
     }
 };
 
