@@ -514,10 +514,10 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `asinh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arsinh x` | `vvasinh` | `v?Asinh` | `std.math.asinh` | yes (#1170) |
 | `acosh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arcosh x` | `vvacosh` | `v?Acosh` | `std.math.acosh` | yes (#1170) |
 | `atanh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `artanh x` | `vvatanh` | `v?Atanh` | `std.math.atanh` | yes (#1170) |
-| `erf(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | the error function | none | `v?Erf` | openlibm `s_erf.c` (BSD), as SpecialFunctions.jl calls it; num.zig `erf` | backlog |
-| `erfc(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `1 − erf x`, accurate for large `x` | none | `v?Erfc` | openlibm `s_erf.c` | backlog |
-| `lgamma(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln \|Γ(x)\|` | none | `v?LGamma` | openlibm `e_lgamma_r.c`; SpecialFunctions.jl (MIT) | backlog |
-| `tgamma(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `Γ(x)` | none | `v?TGamma` | openlibm `e_tgamma.c` (Fortran's `GAMMA`) | backlog |
+| `erf(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | the error function | none | `v?Erf` | openlibm `s_erf.c` (BSD), as SpecialFunctions.jl calls it; num.zig `erf` | backlog; the source's license awaits #1173 |
+| `erfc(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `1 − erf x`, accurate for large `x` | none | `v?Erfc` | openlibm `s_erf.c` | backlog; the source's license awaits #1173 |
+| `lgamma(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln \|Γ(x)\|` | none | `v?LGamma` | `std.math.lgamma` (musl's `lgamma_r.c`) | yes (#1172) |
+| `tgamma(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `Γ(x)` | none | `v?TGamma` | `std.math.gamma` (musl's `tgamma.c`; Fortran's `GAMMA`) | yes (#1172) |
 | `angle(io, T, x: ConstStrided(T), y: Strided(Float(T))) Error!void` | complex `x`'s angle | `vDSP_zvphas` | `v?Arg` | `std.math.atan2(im, re)` | backlog |
 | `conjugate(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | complex conjugate | `vDSP_zvconj` | `v?Conj` | `@Vector` | backlog |
 

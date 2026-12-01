@@ -213,6 +213,17 @@ pub fn atanh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!
     return real(io, T, .atanh, x, y);
 }
 
+/// `ln |Γ(x)|`, as `std.math.lgamma` (musl's); `f32` and `f64`.
+pub fn lgamma(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .lgamma, x, y);
+}
+
+/// `Γ(x)` (Fortran's `GAMMA`), as `std.math.gamma` (musl's `tgamma`); NaN
+/// at the poles, the negative integers; `f32` and `f64`.
+pub fn tgamma(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .tgamma, x, y);
+}
+
 fn real(io: Io, comptime T: type, comptime op: map.Unary, x: ConstStrided(T), y: Strided(T)) Error!void {
     if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise." ++ @tagName(op) ++ ": complex is #626");
     return map.unary(io, T, op, x, y);
