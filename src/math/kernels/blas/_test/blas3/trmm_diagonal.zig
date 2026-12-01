@@ -1,4 +1,4 @@
-//! Tests of `../../blas3/trmm/kernel.zig`'s vector diagonal block (#719).
+//! Tests of `../../blas3/trmm/kernel.zig`'s vector diagonal block and fused tile (#719).
 
 const std = @import("std");
 const gk = @import("../../blas3/gemm/kernel.zig");
@@ -61,6 +61,59 @@ test "trmm's vector diagonal block has the scalar loop's bits, infinities too, a
     inline for (.{ f32, f64 }) |F| {
         checkGeometry(F, gk.geometry(F)) catch |e| if (e != error.SkipZigTest) return e;
         try checkGeometry(F, .{ .vl = 4, .mv = 2, .nr = 3 });
+    }
+}
+
+/// `fused` against each element's kept depths summed in order, then times
+/// `alpha`: depth `d` of row `t` of `op(A)` (left) or column `t` (right) is
+/// kept when `d >= t` (`from`), else when `d <= t`. `C` is not read.
+fn checkFused(comptime F: type, comptime geo: gk.Geometry) !void {
+    const K = tk.Kernels(F, geo);
+    if (comptime !K.vector_diag) return error.SkipZigTest;
+    const mr: usize = K.tile_rows;
+    const nr: usize = geo.nr;
+    const k: usize = mr + nr + 3;
+    const ld = mr + 3;
+    const U = if (F == f32) u32 else u64;
+    var prng: std.Random.DefaultPrng = .init(0x719f);
+    const rand = prng.random();
+    var pa: [k * mr]F = undefined;
+    var pb: [k * nr]F = undefined;
+    var c: [ld * nr]F = undefined;
+    for (0..10) |_| {
+        fill(F, rand, &pa);
+        fill(F, rand, &pb);
+        const alpha: F = if (rand.boolean()) 1 else std.math.ldexp(rand.float(F) + 0.5, rand.intRangeAtMost(i32, -3, 3));
+        for (1..nr + 1) |wn| for ([_]bool{ true, false }) |left| for ([_]bool{ true, false }) |from| {
+            var o: isize = -@as(isize, @intCast(mr));
+            while (o <= @as(isize, @intCast(k))) : (o += 1) {
+                const width: isize = @intCast(if (left) mr else wn);
+                const d0: usize = @intCast(@max(0, @min(o, @as(isize, @intCast(k)))));
+                const d1: usize = @intCast(@max(0, @min(o + width, @as(isize, @intCast(k)))));
+                fill(F, rand, &c);
+                K.fused(left, from, wn, k, d0, d1, o, &pa, &pb, &c, ld, alpha);
+                for (0..wn) |j| for (0..mr) |i| {
+                    const t = o + @as(isize, @intCast(if (left) i else j));
+                    var s: F = 0;
+                    for (0..k) |d| {
+                        const di: isize = @intCast(d);
+                        if (if (from) di < t else di > t) continue;
+                        s = gk.madd(F, 1, pa[d * mr + i], pb[d * wn + j], s);
+                    }
+                    const want = alpha * s;
+                    const got = c[i + j * ld];
+                    if (std.math.isNan(want) and std.math.isNan(got)) continue;
+                    try std.testing.expectEqual(@as(U, @bitCast(want)), @as(U, @bitCast(got)));
+                };
+            }
+        };
+    }
+}
+
+test "trmm's fused tile sums each element's kept depths in order, infinities too" {
+    inline for (.{ f32, f64 }) |F| {
+        checkFused(F, gk.geometry(F)) catch |e| if (e != error.SkipZigTest) return e;
+        try checkFused(F, .{ .vl = 4, .mv = 2, .nr = 3 });
     }
 }
 

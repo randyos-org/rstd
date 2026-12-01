@@ -106,12 +106,15 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                     const width: isize = @intCast(if (left) w else wn);
                     const d0 = clip(off, k);
                     const d1 = clip(off + width, k);
+                    if (vector_diag and w == mr) {
+                        fused(left, from, wn, ku, d0, d1, off, @ptrCast(pa), @ptrCast(pb), @ptrCast(pc), ld, alpha[0]);
+                        r0 += w;
+                        continue;
+                    }
                     const rest: [2]usize = if (from) .{ d1, ku } else .{ 0, d0 };
                     for (0..wn) |j| @memset(pc[j * ld ..][0..w], zero);
                     if (rest[1] > rest[0]) gk.sideKernel(G, F, complex, left, conj, w, wn, rest[1] - rest[0], alpha, pa + rest[0] * w, pb + rest[0] * wn, pc, ld);
-                    if (vector_diag and w == mr) {
-                        diagonal(left, from, wn, d0, d1, off, @ptrCast(pa), @ptrCast(pb), @ptrCast(pc), ld, alpha[0]);
-                    } else if (vector_complex_diag and w == mr) {
+                    if (vector_complex_diag and w == mr) {
                         ComplexDiagonal.diagonal(left, from, conj, wn, d0, d1, off, @ptrCast(pa), @ptrCast(pb), @ptrCast(pc), ld, alpha);
                     } else diagonalScalar(left, from, conj, w, wn, d0, d1, off, pa, pb, pc, ld, alpha);
                     r0 += w;
@@ -159,8 +162,9 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         pub const ComplexDiagonal = complex_diagonal.ComplexDiagonal(F, geo);
         pub const tile_rows = mr;
 
-        /// The diagonal block of a whole tile, `mr` rows by `wn` columns, as
-        /// `run`'s scalar loop sums it: a lane outside the triangle keeps its
+        /// The diagonal block of a whole tile, `mr` rows by `wn` columns, added
+        /// into `pc`: `fused`'s masked depths alone, which `trmm_diagonal.zig`
+        /// checks against `diagonalScalar`. A lane outside the triangle keeps its
         /// sum, so an infinity meets no zero and the bits are its own, a NaN's
         /// sign and payload aside (LLVM keeps neither). Each element sums its
         /// depths in order. Left, the block's depths go in segments of `vl`:
@@ -177,6 +181,50 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                 const c = pc + j * ld + h * vl;
                 c[0..vl].* = @as(H, c[0..vl].*) + @as(H, @splat(alpha)) * s[j][h];
             };
+        }
+
+        /// A whole tile, `mr` rows by `wn` columns: its diagonal block and the
+        /// rest of its depths in one set of sums, in depth order, then `alpha`
+        /// times them into `pc`, which is not read, as upstream's kernels
+        /// store (#719: the memset, a second pass over `C` and the call per
+        /// tile cost `f32` trmm a third at n = 64 on Zen 3).
+        pub fn fused(left: bool, from: bool, wn: usize, k: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, pc: [*]F, ld: usize, alpha: F) void {
+            switch (wn) {
+                inline 1...nr => |cw| switch (left) {
+                    inline else => |l| switch (from) {
+                        inline else => |f| fusedTile(l, f, cw, k, d0, d1, off, pa, pb, pc, ld, alpha),
+                    },
+                },
+                else => unreachable,
+            }
+        }
+
+        fn fusedTile(comptime left: bool, comptime from: bool, comptime wn: usize, k: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, pc: [*]F, ld: usize, alpha: F) void {
+            @setEvalBranchQuota(100_000);
+            var s: [nr][mv]H = @splat(@splat(@splat(0)));
+            const block = if (left) leftBlock else rightBlock;
+            if (from) {
+                @call(.always_inline, block, .{ from, wn, d0, d1, off, pa, pb, &s });
+                plain(wn, d1, k, pa, pb, &s);
+            } else {
+                plain(wn, 0, d0, pa, pb, &s);
+                @call(.always_inline, block, .{ from, wn, d0, d1, off, pa, pb, &s });
+            }
+            inline for (0..wn) |j| inline for (0..mv) |h| {
+                pc[j * ld + h * vl ..][0..vl].* = @as(H, @splat(alpha)) * s[j][h];
+            };
+        }
+
+        /// Depths `lo` to `hi` of a whole tile, every lane kept.
+        inline fn plain(comptime wn: usize, lo: usize, hi: usize, pa: [*]const F, pb: [*]const F, s: *[nr][mv]H) void {
+            for (lo..hi) |d| {
+                var x: [mv]H = undefined;
+                inline for (0..mv) |h| x[h] = pa[d * mr + h * vl ..][0..vl].*;
+                inline for (0..wn) |j| {
+                    const y: H = @splat(pb[d * wn + j]);
+                    inline for (0..mv) |h| s[j][h] = madd(x[h], y, s[j][h]);
+                }
+            }
         }
 
         const vl = geo.vl;
