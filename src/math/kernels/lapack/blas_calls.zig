@@ -64,6 +64,13 @@ pub fn gemm(al: Allocator, io: Io, comptime T: type, ta: Op, tb: Op, alpha: T, a
     try driver.gemm(al, io, T, table(T), ta.transposed(), tb.transposed(), .of(ta.conjugated(T), tb.conjugated(T)), c.rows, c.cols, k, alpha, a.ptr, a.ld, b.ptr, b.ld, beta, c.ptr, c.ld, w);
 }
 
+/// The packing `gemm` takes on one worker for an `m x n` `C` at depth `k`,
+/// in bytes, with a cache line of slack for each buffer and a tile.
+pub fn gemmBytes(comptime T: type, m: usize, n: usize, k: usize) usize {
+    const W = driver.Work(T);
+    return W.total(W.lens(.of(T, table(T)), m, n, k, true)) * @sizeOf(T) + 3 * W.alignment;
+}
+
 /// `B := alpha op(A) B` (`solve`: `alpha op(A)⁻¹ B`) from the left, `A`
 /// triangular.
 pub fn tri(al: Allocator, io: Io, comptime T: type, comptime solve: bool, upper: bool, op: Op, unit: bool, alpha: T, a: Mat(T), b: Mat(T)) Error!void {

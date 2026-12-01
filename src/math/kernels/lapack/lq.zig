@@ -149,7 +149,7 @@ pub fn ormlq(allocator: Allocator, io: Io, comptime T: type, side: Side, trans: 
     if (m == 0 or n == 0 or k == 0) return;
     const am: Mat(T) = .{ .ptr = @constCast(a.ptr), .rows = k, .cols = nq, .ld = lda };
     const cm: Mat(T) = .{ .ptr = c.ptr, .rows = m, .cols = n, .ld = ldc };
-    try scratch_block.call(allocator, qr.multiplyBytes(T, nq, k, m, n), Error!void, multiply, .{ io, T, side, trans != .n, am, tau.ptr, cm });
+    try scratch_block.call(allocator, qr.multiplyBytes(T, side, nq, k, m, n), Error!void, multiply, .{ io, T, side, trans != .n, am, tau.ptr, cm });
 }
 
 /// `ormlq` after its checks: `adjoint` takes `Qᴴ`.
