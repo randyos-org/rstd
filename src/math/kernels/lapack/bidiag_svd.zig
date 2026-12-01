@@ -44,8 +44,19 @@ pub fn MatU(comptime F: type) type {
 
 /// `divide_and_conquer`: the SVD of the `(n + 1) x n` lower bidiagonal
 /// matrix, singular values into `diag`, nonincreasing; `subdiag` is
-/// scratch. `v`, when given, is `n x n`.
+/// scratch. `v`, when given, is `n x n`. The recursion's scratch comes from
+/// one block, taken and given back in order, as faer's `MemStack` (#900).
 pub fn divideAndConquer(al: Allocator, io: Io, comptime F: type, diag: []F, subdiag: []F, u: MatU(F), v: ?Mat(F), threshold: usize) Error!void {
+    const m = diag.len + 1;
+    // the top merge's `Um`, `Vm`, `U`'s copy and `sparseProduct`'s blocks, and slack
+    const bytes = 7 * m * m * @sizeOf(F) + 64 * m * @sizeOf(usize);
+    const block = al.alignedAlloc(u8, .of(F), bytes) catch return recurse(al, io, F, diag, subdiag, u, v, threshold);
+    defer al.free(block);
+    var stack: std.heap.BufferFirstAllocator = .init(block, al);
+    return recurse(stack.allocator(), io, F, diag, subdiag, u, v, threshold);
+}
+
+fn recurse(al: Allocator, io: Io, comptime F: type, diag: []F, subdiag: []F, u: MatU(F), v: ?Mat(F), threshold: usize) Error!void {
     const R = hh.Rotation(F);
     const thr = @max(threshold, 4);
     const n = diag.len;
@@ -106,8 +117,8 @@ pub fn divideAndConquer(al: Allocator, io: Io, comptime F: type, diag: []F, subd
         };
         const v_top: ?Mat(F) = if (v) |vm| vm.sub(0, 1, k, k) else null;
         const v_bot: ?Mat(F) = if (v) |vm| vm.sub(k + 1, k + 1, rem, rem) else null;
-        try divideAndConquer(al, io, F, diag[0..k], subdiag[0..k], u_top, v_top, threshold);
-        try divideAndConquer(al, io, F, diag[k + 1 ..], subdiag[k + 1 ..], u_bot, v_bot, threshold);
+        try recurse(al, io, F, diag[0..k], subdiag[0..k], u_top, v_top, threshold);
+        try recurse(al, io, F, diag[k + 1 ..], subdiag[k + 1 ..], u_bot, v_bot, threshold);
         switch (u_top) {
             .two_rows => |um| {
                 var i = k;
