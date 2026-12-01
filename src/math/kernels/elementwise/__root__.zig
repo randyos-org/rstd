@@ -132,6 +132,28 @@ pub fn hypot(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z
     return map.binary(io, T, .hypot, x, y, z);
 }
 
+/// `eˣ − 1`, accurate near 0, as `std.math.expm1` (musl's).
+pub fn expm1(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .expm1, x, y);
+}
+
+/// `ln(1 + x)`, accurate near 0, as `std.math.log1p` (musl's).
+pub fn log1p(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .log1p, x, y);
+}
+
+/// `xʸ`, as `std.math.pow`, with its special cases (C99's `pow`).
+pub fn pow(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void {
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.pow: real only");
+    return map.binary(io, T, .pow, x, y, z);
+}
+
+/// `xᵇ` for one exponent `b`, as `pow`.
+pub fn powScalar(io: Io, comptime T: type, b: T, x: ConstStrided(T), y: Strided(T)) Error!void {
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.powScalar: real only");
+    return map.withScalar(io, T, .pow, b, x, y);
+}
+
 fn real(io: Io, comptime T: type, comptime op: map.Unary, x: ConstStrided(T), y: Strided(T)) Error!void {
     if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise." ++ @tagName(op) ++ ": complex is #626");
     return map.unary(io, T, op, x, y);
