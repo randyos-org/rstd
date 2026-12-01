@@ -21,7 +21,7 @@ const Strided = strided.Strided;
 pub const Error = strided.LengthError || Io.Cancelable;
 
 /// The one-input functions.
-pub const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p, asin, acos, atan, sinh, cosh, tanh, asinh, acosh, atanh, lgamma, tgamma };
+pub const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p, asin, acos, atan, sinh, cosh, tanh, asinh, acosh, atanh, lgamma, tgamma, angle, conjugate };
 
 /// The two-input functions.
 pub const Binary = enum { add, sub, mul, div, hypot, pow, atan2 };
@@ -90,12 +90,20 @@ inline fn unaryReal(comptime op: Unary, v: anytype) @TypeOf(v) {
         .atanh => std.math.atanh(v),
         .lgamma => std.math.lgamma(@TypeOf(v), v),
         .tgamma => std.math.gamma(@TypeOf(v), v),
+        .angle, .conjugate => @compileError("rstd.math.kernels.elementwise." ++ @tagName(op) ++ ": complex only"),
     };
 }
 
-/// `op` of one element: complex `abs` by `std.math.hypot`, no overflow.
+/// `op` of one element; complex: `abs` by `std.math.hypot`, no overflow,
+/// `angle`, `conjugate` and `exp` by `std.math.complex`.
 inline fn unaryOne(comptime T: type, comptime op: Unary, v: T) Out(T, op) {
-    if (comptime isComplex(T)) return std.math.hypot(v.re, v.im);
+    if (comptime isComplex(T)) return switch (op) {
+        .abs => std.math.hypot(v.re, v.im),
+        .angle => std.math.complex.arg(v),
+        .conjugate => v.conjugate(),
+        .exp => std.math.complex.exp(v),
+        else => @compileError("rstd.math.kernels.elementwise." ++ @tagName(op) ++ ": real only"),
+    };
     return unaryReal(op, v);
 }
 
@@ -124,7 +132,7 @@ inline fn binaryReal(comptime op: Binary, a: anytype, b: @TypeOf(a)) @TypeOf(a) 
 
 /// `op`'s output element: `Float(T)` for `abs`, else `T`.
 pub fn Out(comptime T: type, comptime op: Unary) type {
-    return if (op == .abs) Float(T) else T;
+    return if (op == .abs or op == .angle) Float(T) else T;
 }
 
 /// Element `i` of a view, through `index` for any stride's sign.

@@ -4,8 +4,8 @@
 //! transcendental functions are Zig's builtins or `std.math`'s, with the
 //! accuracy of Zig's `std.math` (musl's algorithms) on every lane; the
 //! arithmetic, `sqrt`, `reciprocal`, `abs` and the roundings are exact
-//! (correctly rounded). Real floats, and
-//! complex for the arithmetic and `abs`; the rest is #626.
+//! (correctly rounded). Real floats, and complex for the arithmetic, `abs`,
+//! `angle`, `conjugate` and `exp` (#1175).
 
 const std = @import("std");
 const types = @import("../blas/types.zig");
@@ -46,9 +46,9 @@ pub fn sqrt(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!v
     return real(io, T, .sqrt, x, y);
 }
 
-/// `eˣ`, as `@exp`.
+/// `eˣ`, as `@exp`; complex as `std.math.complex.exp` (musl's `cexp`).
 pub fn exp(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
-    return real(io, T, .exp, x, y);
+    return map.unary(io, T, .exp, x, y);
 }
 
 /// `2ˣ`, as `@exp2`.
@@ -157,7 +157,7 @@ pub fn powScalar(io: Io, comptime T: type, b: T, x: ConstStrided(T), y: Strided(
 /// `sin x` into `s` and `cos x` into `c`, as `@sin` and `@cos`, the bits
 /// of `sin` and `cos`; `s` or `c` may be `x`.
 pub fn sincos(io: Io, comptime T: type, x: ConstStrided(T), s: Strided(T), c: Strided(T)) Error!void {
-    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.sincos: complex is #626");
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.sincos: real only");
     return map.sinCos(io, T, x, s, c);
 }
 
@@ -224,8 +224,21 @@ pub fn tgamma(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error
     return real(io, T, .tgamma, x, y);
 }
 
+/// Complex `x`'s angle in `(-π, π]`, as `std.math.complex.arg`
+/// (`atan2(im, re)`).
+pub fn angle(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(Float(T))) Error!void {
+    if (comptime !isComplex(T)) @compileError("rstd.math.kernels.elementwise.angle: complex only");
+    return map.unary(io, T, .angle, x, y);
+}
+
+/// Complex `x`'s conjugate, exact.
+pub fn conjugate(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    if (comptime !isComplex(T)) @compileError("rstd.math.kernels.elementwise.conjugate: complex only");
+    return map.unary(io, T, .conjugate, x, y);
+}
+
 fn real(io: Io, comptime T: type, comptime op: map.Unary, x: ConstStrided(T), y: Strided(T)) Error!void {
-    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise." ++ @tagName(op) ++ ": complex is #626");
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise." ++ @tagName(op) ++ ": real only");
     return map.unary(io, T, op, x, y);
 }
 

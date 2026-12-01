@@ -334,3 +334,44 @@ test "lgamma, tgamma: factorials, half-integers, poles and signs" {
     try testing.expectEqual(std.math.inf(f64), y[5]);
     try testing.expect(std.math.isFinite(y[8]));
 }
+
+test "complex abs, angle, conjugate, exp: std.math's bits at any stride, in place" {
+    const al = testing.allocator;
+    inline for (.{ Complex32, Complex64 }) |T| {
+        const F = @FieldType(T, "re");
+        const bx = try al.alloc(T, 3 * 3001);
+        defer al.free(bx);
+        const by = try al.alloc(T, 3 * 3001);
+        defer al.free(by);
+        const bf = try al.alloc(F, 3 * 3001);
+        defer al.free(bf);
+        check.fill(T, bx, 10);
+        for (sizes) |n| for (strides) |s| {
+            const x = try ConstStrided(T).init(bx[0..span(n, s[0])], n, s[0]);
+            const y = try Strided(T).init(by[0..span(n, s[1])], n, s[1]);
+            const f = try Strided(F).init(bf[0..span(n, s[1])], n, s[1]);
+            try ew.angle(check.io, T, x, f);
+            for (0..n) |i| try testing.expectEqual(bits(F, std.math.complex.arg(x.get(i))), bits(F, f.get(i)));
+            try ew.abs(check.io, T, x, f);
+            for (0..n) |i| try testing.expectEqual(bits(F, std.math.hypot(x.get(i).re, x.get(i).im)), bits(F, f.get(i)));
+            try ew.conjugate(check.io, T, x, y);
+            for (0..n) |i| try testing.expectEqual(bits(T, x.get(i).conjugate()), bits(T, y.get(i)));
+            try ew.exp(check.io, T, x, y);
+            for (0..n) |i| try testing.expectEqual(bits(T, std.math.complex.exp(x.get(i))), bits(T, y.get(i)));
+        };
+    }
+    const C = Complex64;
+    const pi = std.math.pi;
+    var z = [_]C{ .init(1, 0), .init(0, 1), .init(-1, 0), .init(-1, -0.0), .init(0, -1), .init(0, pi) };
+    var a: [6]f64 = undefined;
+    try ew.angle(check.io, C, .of(&z), .of(&a));
+    try testing.expectEqualSlices(f64, &.{ 0, pi / 2.0, pi, -pi, -pi / 2.0, pi / 2.0 }, &a);
+    try ew.conjugate(check.io, C, .of(&z), .of(&z));
+    try testing.expect(std.math.signbit(z[0].im) and z[1].im == -1 and z[3].im == 0);
+    // e^(iπ) = -1, to rounding
+    var w = [_]C{ .init(0, pi), .init(-std.math.inf(f64), 1) };
+    try ew.exp(check.io, C, .of(&w), .of(&w));
+    try testing.expectApproxEqAbs(-1, w[0].re, 1e-15);
+    try testing.expectApproxEqAbs(0, w[0].im, 1e-15);
+    try testing.expectEqual(0, w[1].re);
+}
