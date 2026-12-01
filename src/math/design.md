@@ -495,10 +495,10 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `ceil(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `⌈x⌉` | `vvceil` | `v?Ceil` | `@ceil` | yes (#614) |
 | `trunc(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | toward zero | `vvint` | `v?Trunc` | `@trunc` | yes (#614) |
 | `round(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | to nearest, ties away from zero (Fortran's `ANINT`) | none (`vvnint` ties to even) | `v?Round` | `@round` | yes (#614) |
-| `inverseSqrt(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `1/√x` | `vvrsqrt` | `v?InvSqrt` | `1 / @sqrt` | backlog |
-| `reciprocal(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `1/x` | `vvrec` | `v?Inv` | `@Vector` | backlog |
-| `cbrt(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `∛x` | none | `v?Cbrt` | `std.math.cbrt`; Julia `Base.Math.cbrt` (MIT) | backlog |
-| `hypot(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `√(x² + y²)`, without overflow | none | `v?Hypot` | Julia `Base.Math.hypot` (MIT) | backlog |
+| `inverseSqrt(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `1/√x` | `vvrsqrt` | `v?InvSqrt` | `1 / @sqrt` | yes (#1164) |
+| `reciprocal(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `1/x` | `vvrec` | `v?Inv` | `@Vector` | yes (#1164) |
+| `cbrt(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `∛x` | none | `v?Cbrt` | `std.math.cbrt` (musl's) | yes (#1164) |
+| `hypot(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `√(x² + y²)`, without overflow | none | `v?Hypot` | `std.math.hypot` | yes (#1164) |
 | `expm1(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `eˣ − 1`, accurate near 0 | `vvexpm1` | `v?Expm1` | `std.math.expm1`; Julia `Base.Math.expm1` | backlog |
 | `log1p(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln(1 + x)`, accurate near 0 | `vvlog1p` | `v?Log1p` | `std.math.log1p` | backlog |
 | `pow(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `xʸ` | `vvpow` | `v?Pow` | `std.math.pow`; Julia `Base.Math.pow` | backlog |
