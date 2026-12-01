@@ -154,6 +154,35 @@ pub fn powScalar(io: Io, comptime T: type, b: T, x: ConstStrided(T), y: Strided(
     return map.withScalar(io, T, .pow, b, x, y);
 }
 
+/// `sin x` into `s` and `cos x` into `c`, as `@sin` and `@cos`, the bits
+/// of `sin` and `cos`; `s` or `c` may be `x`.
+pub fn sincos(io: Io, comptime T: type, x: ConstStrided(T), s: Strided(T), c: Strided(T)) Error!void {
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.sincos: complex is #626");
+    return map.sinCos(io, T, x, s, c);
+}
+
+/// `arcsin x`, as `std.math.asin` (musl's); NaN past `[-1, 1]`.
+pub fn asin(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .asin, x, y);
+}
+
+/// `arccos x`, as `std.math.acos` (musl's); NaN past `[-1, 1]`.
+pub fn acos(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .acos, x, y);
+}
+
+/// `arctan x`, as `std.math.atan` (musl's).
+pub fn atan(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .atan, x, y);
+}
+
+/// The angle of `(x, y)` in `(-π, π]`, Fortran's `ATAN2(Y, X)` order, as
+/// `std.math.atan2`.
+pub fn atan2(io: Io, comptime T: type, y: ConstStrided(T), x: ConstStrided(T), z: Strided(T)) Error!void {
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.atan2: real only");
+    return map.binary(io, T, .atan2, y, x, z);
+}
+
 fn real(io: Io, comptime T: type, comptime op: map.Unary, x: ConstStrided(T), y: Strided(T)) Error!void {
     if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise." ++ @tagName(op) ++ ": complex is #626");
     return map.unary(io, T, op, x, y);

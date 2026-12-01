@@ -21,22 +21,22 @@ const Strided = strided.Strided;
 pub const Error = strided.LengthError || Io.Cancelable;
 
 /// The one-input functions.
-pub const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p };
+pub const Unary = enum { sqrt, exp, exp2, log, log2, log10, sin, cos, tan, abs, floor, ceil, trunc, round, inverseSqrt, reciprocal, cbrt, expm1, log1p, asin, acos, atan };
 
 /// The two-input functions.
-pub const Binary = enum { add, sub, mul, div, hypot, pow };
+pub const Binary = enum { add, sub, mul, div, hypot, pow, atan2 };
 
 /// Whether `op` has a `@Vector` form; the others go element by element.
 fn vectorUnary(comptime op: Unary) bool {
     return switch (op) {
-        .cbrt, .expm1, .log1p => false,
+        .cbrt, .expm1, .log1p, .asin, .acos, .atan => false,
         else => true,
     };
 }
 
 fn vectorBinary(comptime op: Binary) bool {
     return switch (op) {
-        .hypot, .pow => false,
+        .hypot, .pow, .atan2 => false,
         else => true,
     };
 }
@@ -79,6 +79,9 @@ inline fn unaryReal(comptime op: Unary, v: anytype) @TypeOf(v) {
         .cbrt => std.math.cbrt(v),
         .expm1 => std.math.expm1(v),
         .log1p => std.math.log1p(v),
+        .asin => std.math.asin(v),
+        .acos => std.math.acos(v),
+        .atan => std.math.atan(v),
     };
 }
 
@@ -107,6 +110,7 @@ inline fn binaryReal(comptime op: Binary, a: anytype, b: @TypeOf(a)) @TypeOf(a) 
         .div => a / b,
         .hypot => std.math.hypot(a, b),
         .pow => std.math.pow(@TypeOf(a), a, b),
+        .atan2 => std.math.atan2(a, b),
     };
 }
 
@@ -193,6 +197,38 @@ pub fn withScalar(io: Io, comptime T: type, comptime op: Binary, b: T, x: ConstS
         }
     };
     return run(io, T, x.n, Ctx{ .x = x, .b = b, .y = y }, Ctx.run);
+}
+
+/// `s[i] = sin(x[i])` and `c[i] = cos(x[i])`, `sin`'s and `cos`'s bits;
+/// either output may be `x`.
+pub fn sinCos(io: Io, comptime T: type, x: ConstStrided(T), s: Strided(T), c: Strided(T)) Error!void {
+    try x.sameLength(s);
+    try x.sameLength(c);
+    const Ctx = struct {
+        x: ConstStrided(T),
+        s: Strided(T),
+        c: Strided(T),
+
+        fn run(k: @This(), ch: threading.Chunk) void {
+            var i = ch.start;
+            if (comptime vectorized(T)) if (unit(k.x) and unit(k.s) and unit(k.c)) {
+                const L = shared.lanes(T);
+                while (i + L <= ch.end) : (i += L) {
+                    const v: @Vector(L, T) = k.x.data[i..][0..L].*;
+                    const sv: @Vector(L, T) = @sin(v);
+                    const cv: @Vector(L, T) = @cos(v);
+                    k.s.data[i..][0..L].* = sv;
+                    k.c.data[i..][0..L].* = cv;
+                }
+            };
+            while (i < ch.end) : (i += 1) {
+                const v = k.x.get(i);
+                ref(k.s, i).* = @sin(v);
+                ref(k.c, i).* = @cos(v);
+            }
+        }
+    };
+    return run(io, T, x.n, Ctx{ .x = x, .s = s, .c = c }, Ctx.run);
 }
 
 /// `f` over `n` elements' chunks, on `axpy`'s thresholds.
