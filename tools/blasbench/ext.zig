@@ -13,6 +13,7 @@ const sk = @import("ext/skinny.zig");
 const sg = @import("ext/skinny_gemm.zig");
 const el = @import("ext/lapack.zig");
 const en = @import("ext/nonsym.zig");
+const eu = @import("ext/unm.zig");
 
 const Io = std.Io;
 const lapack = rstd.math.kernels.lapack;
@@ -59,6 +60,8 @@ const Sytrd = el.Sytrd;
 const Sytrf = el.Sytrf;
 const Tgsyl = el.Tgsyl;
 const Trtri = el.Trtri;
+const Unmlq = eu.Unm(true);
+const Unmqr = eu.Unm(false);
 
 // ---- table-driven races ------------------------------------------------------
 //
@@ -179,7 +182,7 @@ pub const ext_l3 = .{ Gemm3, Symm, Syrk, Trmm, Trsm } ++ panels[0..panels.len].*
 /// rstd's LAPACK. An entry gates rstd's call on `@hasDecl`, so it races
 /// once the routine lands; `Geqrf` races the libraries alone until its rstd
 /// call is added (issue #120).
-pub const lapack_ops = .{ Potrf, Getrf, Getrs, Gesv, Trtri, Potri, Lauum, Gesvd, Gesdd, Geqrf, Gehrd, Geev, GeevN, Gees, Hseqr, Syevd, SyevdN, Sytrd, Sytrf, Gbtrf, Tgsyl };
+pub const lapack_ops = .{ Potrf, Getrf, Getrs, Gesv, Trtri, Potri, Lauum, Gesvd, Gesdd, Geqrf, Unmqr, Unmlq, Gehrd, Geev, GeevN, Gees, Hseqr, Syevd, SyevdN, Sytrd, Sytrf, Gbtrf, Tgsyl };
 
 pub fn libLapack(io: Io, gpa: std.mem.Allocator) !void {
     sectionMark("lapack");
@@ -200,7 +203,7 @@ pub fn extTable(io: Io, gpa: std.mem.Allocator, comptime lv: Level, comptime ops
 pub const ext_leads = [_][]const u8{
     "Level 2 beyond `gemv`, each library's Fortran-ABI routine, unit strides, n as `gemv`'s (`A` of 32 KiB, 4 MiB, 64 MiB): `ger` `A += 1e-6 x yᵀ` (`geru` complex), `symv` `y += 1e-3 S x` (upper), `trsv` upper, no transpose, non-unit on a diagonally dominant `A`, `x` restored before each call (counted), `gbmv` `y += 1e-3 A x` with kl = ku = 32 (`A`'s band of the same bytes); rates by 2n², 2n², n², 2n (kl + ku + 1), four times as many complex.",
     "Level 3 beyond `gemm`, each library's Fortran-ABI routine, square n, `alpha` and `beta` 1: `gemm` NN, `symm` left upper, `syrk` upper NN, `trmm` and `trsm` left upper NN non-unit (`trsm` on a diagonally dominant `A`), `B` restored before each `trmm` and `trsm` call (an n² copy, counted); rates by 2n³, 2n³, n²(n + 1), n³, n³, four times as many complex; `reference` to n = 1024. Named only, `trmm` and `trsm` on a panel, `trmm32n` to `trsm48c`: left, upper, non-unit, `A`'s leading m x m (m = 32, 48) on an m x n `B` (an mn copy, counted), no transpose (`n`) or (conjugate) transposed (`c`); rates by m²n. Named only, `gemv` on a skinny panel, `gemv1n` to `gemv32c`: `y = A x` on `A`'s leading n x k (k = 1, 2, 4, 8, 16, 32), untransposed (`n`) or (conjugate) transposed (`c`), `beta` 0; rates by 2nk. Named only, `gemm` on a back-transform's panel, `gemm32ct` to `gemm64nn`: `C(0..k, :) += Aᴴ B` (`ct`) or `C += A B` (`nn`) with `A` `n x k` or `B` `k x n` (k = 32, 48, 64); rates by 2kn².",
-    "LAPACK, square n, upper where it matters: rates by LAPACK's counts, `potrf` n³/3, `getrf` 2n³/3, `getrs` 2n³ (n right-hand sides), `gesv` 2n³/3 + 2n² (one), `trtri` n³/3, `potri` 2n³/3, and nominal ones: `gesvd` and `gesdd` 22n³ (thin `U` and `Vᵀ`, Golub and Van Loan's Golub-Reinsch count), `geqrf` 4n³/3, `gehrd` 10n³/3 (the whole of `A`), `geev` 10n³ with right vectors and `geevN` without, `gees` 10n³ (Schur vectors, unsorted), `hseqr` 10n³ (`S` and `I` on an upper Hessenberg `H`), `syevd` (`heevd` complex) 9n³ with vectors and `syevdN` 4n³/3 without (the reduction's), `sytrf` n³/3, `gbtrf` 4nk² (kl = ku = k = 32, at `gemv`'s band sizes), `tgsyl` 4n³ (`2mn(m + n)`, m = n, on upper triangular pencils whose eigenvalues stay near 1 and -1); four times as many complex. `A` is diagonally dominant for `getrf`, `getrs`, `gesv` and `trtri` (no row exchanges, so pivots agree), Hermitian positive definite for `potrf`, `potri`, `syevd` and `sytrf`; `getrs` and `potri` start from a factorization made here in f64. Each call restores what it overwrites first (an n² copy, counted). `gesvd`, `gesdd`, `geqrf`, `syevd`, `sytrf` and `gbtrf` race the libraries until rstd has them.",
+    "LAPACK, square n, upper where it matters: rates by LAPACK's counts, `potrf` n³/3, `getrf` 2n³/3, `getrs` 2n³ (n right-hand sides), `gesv` 2n³/3 + 2n² (one), `trtri` n³/3, `potri` 2n³/3, and nominal ones: `gesvd` and `gesdd` 22n³ (thin `U` and `Vᵀ`, Golub and Van Loan's Golub-Reinsch count), `geqrf` 4n³/3, `unmqr` and `unmlq` (`ormqr`, `ormlq` real) 2n³ (n reflectors on an n x n `C`, `gesdd`'s back-transforms: `Q C` and `C Qᴴ`), `gehrd` 10n³/3 (the whole of `A`), `geev` 10n³ with right vectors and `geevN` without, `gees` 10n³ (Schur vectors, unsorted), `hseqr` 10n³ (`S` and `I` on an upper Hessenberg `H`), `syevd` (`heevd` complex) 9n³ with vectors and `syevdN` 4n³/3 without (the reduction's), `sytrf` n³/3, `gbtrf` 4nk² (kl = ku = k = 32, at `gemv`'s band sizes), `tgsyl` 4n³ (`2mn(m + n)`, m = n, on upper triangular pencils whose eigenvalues stay near 1 and -1); four times as many complex. `A` is diagonally dominant for `getrf`, `getrs`, `gesv` and `trtri` (no row exchanges, so pivots agree), Hermitian positive definite for `potrf`, `potri`, `syevd` and `sytrf`; `getrs` and `potri` start from a factorization made here in f64. Each call restores what it overwrites first (an n² copy, counted). `gesvd`, `gesdd`, `geqrf`, `syevd`, `sytrf` and `gbtrf` race the libraries until rstd has them.",
 };
 
 pub const ext_note = "`rstd err` is rstd's largest residual at the checked entries (all, or 256 sampled), in eps of the type relative to the size of its terms; `rstd-<lib>` is rstd's largest difference from that library's output in eps relative to the output's largest entry, `!` past 2 (terms + 8). `rstd bits` hashes rstd's output. Eigen runs one thread; `-` where a library lacks the routine";
