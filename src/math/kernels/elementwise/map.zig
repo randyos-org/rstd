@@ -303,20 +303,32 @@ pub fn sinCos(io: Io, comptime T: type, x: ConstStrided(T), s: Strided(T), c: St
                 const L = shared.lanes(T);
                 while (i + L <= ch.end) : (i += L) {
                     const v: @Vector(L, T) = k.x.data[i..][0..L].*;
-                    const sv: @Vector(L, T) = @sin(v);
-                    const cv: @Vector(L, T) = @cos(v);
+                    const sv = sinOf(@Vector(L, T), v);
+                    const cv = cosOf(@Vector(L, T), v);
                     k.s.data[i..][0..L].* = sv;
                     k.c.data[i..][0..L].* = cv;
                 }
             };
             while (i < ch.end) : (i += 1) {
                 const v = k.x.get(i);
-                ref(k.s, i).* = @sin(v);
-                ref(k.c, i).* = @cos(v);
+                ref(k.s, i).* = sinOf(T, v);
+                ref(k.c, i).* = cosOf(T, v);
             }
         }
     };
     return run(io, T, x.n, Ctx{ .x = x, .s = s, .c = c }, Ctx.run);
+}
+
+/// `@sin` alone in a call: LLVM merges `@sin` and `@cos` of one value into
+/// Darwin's `__sincos_stret`, whose bits differ from `@sin`'s on
+/// x86_64-macos (#1210, #1211).
+noinline fn sinOf(comptime V: type, v: V) V {
+    return @sin(v);
+}
+
+/// `@cos` alone in a call, as `sinOf`.
+noinline fn cosOf(comptime V: type, v: V) V {
+    return @cos(v);
 }
 
 /// `f` over `n` elements' chunks, on `axpy`'s thresholds.
