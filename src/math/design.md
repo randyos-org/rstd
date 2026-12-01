@@ -653,7 +653,7 @@ The last column is `yes` for what v0.1.0 has, or the release that added the row.
 | `rref(allocator, T, a: ConstView(T), tol: ?Real(T)) Allocator.Error!Rref(T)` | reduced row echelon form | yes |
 | `roots(allocator, io, T, c: []const T) RootsError![]Complex(T)`, `poly(allocator, T, r: []const T) Allocator.Error![]T`, `charPoly(allocator, io, T, a: ConstView(T)) CharPolyError![]T` | polynomial roots, the polynomial of given roots, the characteristic polynomial | yes |
 | `magic(allocator, T, n: usize) Allocator.Error!Mat(T)`, `hilbert`, `invHilbert`; `uniform(allocator, T, rows: usize, cols: usize, rnd: std.Random) Allocator.Error!Mat(T)`, `normal`, `fillUniform(T, v: View(T), rnd: std.Random) void`, `fillNormal` | MATLAB's gallery and random matrices | yes |
-| `trace`, `logDet`, `cross`, `outer` | `trace`, `log(det)` without overflow, `cross`, `xyᴴ` | named; #615 |
+| `trace(a: anytype) TraceError!T`, `logDet(allocator, io, a: anytype) DetError!LogDet(T)`, `cross(a: anytype, b: anytype) CrossError![3]T`, `outer(allocator, a: anytype, b: anytype) OuterError!Mat(T)` | `trace`; `log(det)` without overflow as NumPy's `slogdet` (`{ sign, log_abs }`); `cross` of 3-vectors; `abᴴ` | yes (#1201) |
 | `sumWith`, `dotWith`, `normWith` | the reductions with `.{ .summation = ... }` | named; #615 |
 | `svdGeneralized` | `gsvd` over the backlog's `ggsvd3` | named; backlog (#623) |
 | `poly.polyfit(allocator, io, T, x: []const T, y: []const T, deg: usize) PolyfitError![]T`, `poly.polyval(allocator, io, T, p: []const T, x: []const T) PolyvalError![]T`, `poly.polyvalInto` | NumPy's least-squares `polyfit` (scaled Vandermonde, `lsqminnorm`); evaluation over `kernels.dsp.evaluatePolynomial` | yes (#1193) |

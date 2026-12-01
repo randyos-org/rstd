@@ -16,6 +16,8 @@ pub const min = reductions.min;
 pub const norm = reductions.norm;
 pub const scale = reductions.scale;
 pub const sum = reductions.sum;
+pub const TraceError = reductions.TraceError;
+pub const trace = reductions.trace;
 
 const products = @import("products.zig");
 pub const MulError = products.MulError;
@@ -26,12 +28,18 @@ pub const mul = products.mul;
 pub const mulInto = products.mulInto;
 pub const transpose = products.transpose;
 pub const transposeInto = products.transposeInto;
+pub const CrossError = products.CrossError;
+pub const OuterError = products.OuterError;
+pub const cross = products.cross;
+pub const outer = products.outer;
 
 const inverse = @import("inverse.zig");
 pub const DetError = inverse.DetError;
 pub const InvError = inverse.InvError;
 pub const SolveError = inverse.SolveError;
 pub const det = inverse.det;
+pub const LogDet = inverse.LogDet;
+pub const logDet = inverse.logDet;
 pub const inv = inverse.inv;
 pub const invInto = inverse.invInto;
 pub const solve = inverse.solve;
@@ -206,4 +214,5 @@ test {
     _ = @import("_test/sylvester.zig");
     _ = @import("sylvester.zig");
     _ = @import("_test/paths.zig");
+    _ = @import("_test/trace_outer.zig");
 }

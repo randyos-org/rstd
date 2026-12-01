@@ -72,6 +72,39 @@ pub fn detOn(path: Path, allocator: Allocator, io: Io, ca: anytype) (Allocator.E
     return scaleBy(d, @intCast(std.math.clamp(exp, -1 << 16, 1 << 16)));
 }
 
+/// `logDet`'s result: `det = sign · exp(log_abs)`.
+pub fn LogDet(comptime T: type) type {
+    return struct { sign: T, log_abs: Real(T) };
+}
+
+/// The determinant's sign and log magnitude (NumPy's `slogdet`), finite
+/// where the determinant itself overflows or underflows: `getrf`'s pivots,
+/// `log_abs = Σ log|u_ii|` and `sign` their phases times the swaps' signs.
+/// Singular: `sign` 0, `log_abs` -inf; 0 by 0: `{ 1, 0 }`.
+pub fn logDet(allocator: Allocator, io: Io, a: anytype) DetError!LogDet(ElementOf(@TypeOf(a))) {
+    const T = ElementOf(@TypeOf(a));
+    const ca = constOf(a);
+    if (ca.rows != ca.cols) return error.NotSquare;
+    const n = ca.rows;
+    if (n == 0) return .{ .sign = ops.one(T), .log_abs = 0 };
+    const f = try copyOf(T, allocator, ca);
+    defer f.deinit(allocator);
+    const ipiv = try allocator.alloc(usize, n);
+    defer allocator.free(ipiv);
+    if (lapack.getrf(allocator, io, T, n, n, f.data, n, ipiv) catch |e| return narrow(Error, e)) |_|
+        return .{ .sign = ops.zero(T), .log_abs = -std.math.inf(Real(T)) };
+    var sign = ops.one(T);
+    var log_abs: Real(T) = 0;
+    for (ipiv, 0..) |p, i| {
+        const u = f.at(i, i);
+        const m = ops.abs(T, u);
+        sign = ops.mul(T, sign, ops.divReal(T, u, m));
+        if (p != i) sign = ops.neg(T, sign);
+        log_abs += @log(m);
+    }
+    return .{ .sign = sign, .log_abs = log_abs };
+}
+
 /// `x 2^e`.
 pub fn scaleBy(x: anytype, e: i32) @TypeOf(x) {
     if (comptime !isComplex(@TypeOf(x))) return std.math.ldexp(x, e);
