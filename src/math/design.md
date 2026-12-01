@@ -530,13 +530,13 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `window(T, out: []T, kind: Window, symmetry: Symmetry) WindowError!void` | a window of `out.len` points | `vDSP_hann_window`, `vDSP_hamm_window`, `vDSP_blkman_window` | none | MATLAB `hann`, `hamming`, `blackman`, `kaiser` | yes |
 | `addScalar(io, T, alpha: T, x: ConstStrided(T), y: Strided(T)) Error!void` | `x + α` | `vDSP_vsadd` | none | `@Vector` | yes (#1178) |
 | `divideByScalar(io, T, alpha: T, x: ConstStrided(T), y: Strided(T)) Error!void` | `x / α` | `vDSP_vsdiv` | none | `@Vector` | yes (#1178) |
-| `multiplyAdd(io, T, a: ConstStrided(T), b: ConstStrided(T), c: ConstStrided(T), d: Strided(T)) Error!void` | `a·b + c`, fused where the core has an instruction | `vDSP_vma` | `v?Fma` | `@mulAdd` | backlog |
-| `fill(io, T, alpha: T, y: Strided(T)) Io.Cancelable!void` | every element `α` | `vDSP_vfill` | none | NumPy `full` | backlog |
-| `ramp(io, T, start: T, step: T, y: Strided(T)) Io.Cancelable!void` | `start + i·step`, each computed, not accumulated | `vDSP_vramp` | none | NumPy `arange` | backlog |
-| `linspace(io, T, start: T, stop: T, y: Strided(T)) Io.Cancelable!void` | `y.n` points from `start` to `stop`, both included | `vDSP_vgen` | none | NumPy `linspace` | backlog |
+| `multiplyAdd(io, T, a: ConstStrided(T), b: ConstStrided(T), c: ConstStrided(T), d: Strided(T)) Error!void` | `a·b + c`, fused where the core has an instruction | `vDSP_vma` | `v?Fma` | `@mulAdd` | yes (#1180) |
+| `fill(io, T, alpha: T, y: Strided(T)) Io.Cancelable!void` | every element `α` | `vDSP_vfill` | none | NumPy `full` | yes (#1180) |
+| `ramp(io, T, start: T, step: T, y: Strided(T)) Io.Cancelable!void` | `start + i·step`, each computed, not accumulated | `vDSP_vramp` | none | NumPy `arange` | yes (#1180) |
+| `linspace(io, T, start: T, stop: T, y: Strided(T)) Io.Cancelable!void` | `y.n` points from `start` to `stop`, both included | `vDSP_vgen` | none | NumPy `linspace` (2.3.5) | yes (#1180) |
 | `negate(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `−x` | `vDSP_vneg` | none | `@Vector` | yes (#1178) |
 | `clip(io, T, lo: T, hi: T, x: ConstStrided(T), y: Strided(T)) Error!void` | `x` held to `[lo, hi]`; NaN stays NaN | `vDSP_vclip` | none | NumPy `clip` | yes (#1178) |
-| `reverse(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `y[i] = x[n − 1 − i]` | `vDSP_vrvrs` | none | NumPy `flip` | backlog |
+| `reverse(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `y[i] = x[n − 1 − i]`; in place when `y` is `x` | `vDSP_vrvrs` | none | NumPy `flip` | yes (#1180) |
 | `convolve(io, T, mode: ConvolutionMode, x: ConstStrided(T), h: ConstStrided(T), y: Strided(T)) Error!void` | `y = x ∗ h`, `y.n` by `mode`: `n + m − 1`, `max(n, m)`, `max(n, m) − min(n, m) + 1` | `vDSP_conv` (`h` reversed) | `vslsConvExec` | NumPy `convolve`; direct, `RealPlan` products past a size | backlog |
 | `correlate(io, T, mode: ConvolutionMode, x: ConstStrided(T), h: ConstStrided(T), y: Strided(T)) Error!void` | cross-correlation, NumPy's conjugation of `h` | `vDSP_conv` | `vslsCorrExec` | NumPy `correlate` | backlog |
 | `biquad(T, sections: []const BiquadSection(T), state: []T, x: []const T, y: []T) Error!void` | cascaded second-order sections, direct form II transposed; `state` two per section, kept across calls | `vDSP_biquad` | none | SciPy `sosfilt` | backlog |
