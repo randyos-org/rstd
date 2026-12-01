@@ -11,6 +11,7 @@ const blas_calls = @import("blas_calls.zig");
 const hh = @import("householder.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
+const scratch_block = @import("scratch.zig");
 const types = @import("../blas/types.zig");
 
 const Allocator = std.mem.Allocator;
@@ -242,7 +243,16 @@ pub fn ormqr(allocator: Allocator, io: Io, comptime T: type, side: Side, trans: 
     if (m == 0 or n == 0 or k == 0) return;
     const v: Mat(T) = .{ .ptr = @constCast(a.ptr), .rows = nq, .cols = k, .ld = lda };
     const cm: Mat(T) = .{ .ptr = c.ptr, .rows = m, .cols = n, .ld = ldc };
-    try multiply(allocator, io, T, side, trans != .n, v, tau.ptr, cm);
+    try scratch_block.call(allocator, multiplyBytes(T, nq, k, m, n), Error!void, multiply, .{ io, T, side, trans != .n, v, tau.ptr, cm });
+}
+
+/// `ormqr`'s and `ormlq`'s scratch for `k` reflections of length `nq` on
+/// `m x n` (`scratch.zig`, #1125): the reflections' copy (`ormlq`), their
+/// factors, a block's explicit `V`, `T⁻¹` and panels, and the level 3
+/// packing.
+pub fn multiplyBytes(comptime T: type, nq: usize, k: usize, m: usize, n: usize) usize {
+    const bs = blockSize(nq, k);
+    return (nq * k + bs * (k + nq + 4 * (m + n)) + 2 * bs * bs) * @sizeOf(T);
 }
 
 /// `ormqr` after its checks: `adjoint` takes `Qᴴ`.

@@ -12,6 +12,7 @@ const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const hh = @import("householder.zig");
 const qr = @import("qr.zig");
+const scratch_block = @import("scratch.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -148,15 +149,19 @@ pub fn ormlq(allocator: Allocator, io: Io, comptime T: type, side: Side, trans: 
     if (m == 0 or n == 0 or k == 0) return;
     const am: Mat(T) = .{ .ptr = @constCast(a.ptr), .rows = k, .cols = nq, .ld = lda };
     const cm: Mat(T) = .{ .ptr = c.ptr, .rows = m, .cols = n, .ld = ldc };
-    const v = try basisOf(allocator, T, am, k);
-    defer ops.free(T, allocator, v);
-    const h = try qr.factorsOf(allocator, io, T, v, tau.ptr);
-    defer ops.free(T, allocator, h);
+    try scratch_block.call(allocator, qr.multiplyBytes(T, nq, k, m, n), Error!void, multiply, .{ io, T, side, trans != .n, am, tau.ptr, cm });
+}
+
+/// `ormlq` after its checks: `adjoint` takes `Qᴴ`.
+fn multiply(al: Allocator, io: Io, comptime T: type, side: Side, adjoint_q: bool, am: Mat(T), tau: [*]const T, cm: Mat(T)) Error!void {
+    const v = try basisOf(al, T, am, am.rows);
+    defer ops.free(T, al, v);
+    const h = try qr.factorsOf(al, io, T, v, tau);
+    defer ops.free(T, al, h);
     // Q = Q_bᴴ; Q C = Q_bᴴ C; C Q = C Q_bᴴ
-    const adj = trans != .n;
     switch (side) {
-        .l => if (adj) try hh.applySequence(allocator, io, T, v, h, false, cm) else try hh.applySequenceTransposed(allocator, io, T, v, h, true, cm),
-        .r => try hh.applySequenceRight(allocator, io, T, v, h, false, !adj, cm),
+        .l => if (adjoint_q) try hh.applySequence(al, io, T, v, h, false, cm) else try hh.applySequenceTransposed(al, io, T, v, h, true, cm),
+        .r => try hh.applySequenceRight(al, io, T, v, h, false, !adjoint_q, cm),
     }
 }
 
