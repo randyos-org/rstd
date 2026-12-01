@@ -3,7 +3,7 @@
 //! `src/truetype/ttgxvar.c` `TT_Get_MM_Var`, `TT_Set_Var_Design`,
 //! `ft_var_to_normalized`, `ft_var_load_avar`, `tt_set_mm_blend`): each
 //! axis normalized to -1..1 in 16.16, then mapped through `avar`, with the
-//! `gvar` and `HVAR` data its glyphs vary by.
+//! `gvar`, `HVAR`, `VVAR` and `MVAR` data its glyphs and metrics vary by.
 
 const std = @import("std");
 const fixed = @import("../fixed.zig");
@@ -12,6 +12,8 @@ const packed_data = @import("packed.zig");
 const ItemStore = @import("ItemStore.zig");
 const Gvar = @import("Gvar.zig");
 const Hvar = @import("Hvar.zig");
+const Mvar = @import("Mvar.zig");
+const vmtx = @import("../truetype/load/vmtx.zig");
 
 const Allocator = std.mem.Allocator;
 const Cursor = packed_data.Cursor;
@@ -30,6 +32,11 @@ coords: []i32,
 gvar: ?Gvar,
 /// Null without a valid `HVAR`; the phantom points' deltas give the advance then.
 hvar: ?Hvar,
+/// `VVAR`, read only with vertical metrics, as FreeType reads it with
+/// them; null as `hvar` is.
+vvar: ?Hvar,
+/// Null without a valid `MVAR`.
+mvar: ?Mvar,
 
 /// The instance at `design` (16.16 axis values in `fvar` order; missing
 /// ones at their defaults), or null at the default instance, which
@@ -50,10 +57,16 @@ pub fn init(allocator: Allocator, sfnt: *const Sfnt, design: []const i32) Error!
     errdefer if (gvar) |*g| g.deinit(allocator);
     var hvar: ?Hvar = if (sfnt.hvar) |h| try Hvar.init(allocator, h.table_data, @intCast(axes.len)) else null;
     errdefer if (hvar) |*h| h.deinit(allocator);
-    return .{ .allocator = allocator, .coords = coords, .gvar = gvar, .hvar = hvar };
+    var vvar: ?Hvar = if (sfnt.vvar != null and vmtx.tables(sfnt.vhea, sfnt.vmtx) != null) try Hvar.init(allocator, sfnt.vvar.?.table_data, @intCast(axes.len)) else null;
+    errdefer if (vvar) |*v| v.deinit(allocator);
+    var mvar: ?Mvar = if (sfnt.mvar) |m| try Mvar.init(allocator, m.table_data, @intCast(axes.len)) else null;
+    errdefer if (mvar) |*m| m.deinit(allocator);
+    return .{ .allocator = allocator, .coords = coords, .gvar = gvar, .hvar = hvar, .vvar = vvar, .mvar = mvar };
 }
 
 pub fn deinit(b: *Blend) void {
+    if (b.mvar) |*m| m.deinit(b.allocator);
+    if (b.vvar) |*v| v.deinit(b.allocator);
     if (b.hvar) |*h| h.deinit(b.allocator);
     if (b.gvar) |*g| g.deinit(b.allocator);
     b.allocator.free(b.coords);

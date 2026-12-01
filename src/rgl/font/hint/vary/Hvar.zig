@@ -1,7 +1,8 @@
-//! `HVAR`'s advance width deltas, as FreeType 2.14.3 reads and applies
-//! them (`src/truetype/ttgxvar.c` `ft_var_load_hvvar`,
-//! `tt_hvadvance_adjust`): an invalid table is not used, and the phantom
-//! points' `gvar` deltas give the advance instead.
+//! `HVAR`'s advance width deltas, or `VVAR`'s advance height ones (the
+//! same layout), as FreeType 2.14.3 reads and applies them
+//! (`src/truetype/ttgxvar.c` `ft_var_load_hvvar`, `tt_hvadvance_adjust`):
+//! an invalid table is not used, and the phantom points' `gvar` deltas
+//! give the advance instead.
 
 const std = @import("std");
 const ItemStore = @import("ItemStore.zig");
@@ -41,7 +42,8 @@ pub fn deinit(h: *Hvar, allocator: Allocator) void {
     h.store.deinit(allocator);
 }
 
-/// Glyph `gid`'s advance delta at `coords`, in font units.
+/// Glyph `gid`'s advance width (`HVAR`) or height (`VVAR`) delta at
+/// `coords`, in font units.
 pub fn advanceDelta(h: *const Hvar, gid: u16, coords: []const i32) i32 {
     const direct: ItemStore.Index = .{ .outer = 0, .inner = gid };
     const idx = if (h.widths) |w| w.get(gid) orelse direct else direct;

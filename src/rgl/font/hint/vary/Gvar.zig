@@ -60,9 +60,9 @@ pub fn deinit(g: *Gvar, allocator: Allocator) void {
 /// `TT_Vary_Apply_Glyph_Deltas`: glyph `gid`'s deltas at `coords` added to
 /// `points` (font units: its points, then the four phantom points) rounded
 /// to whole units, and to `unrounded` (26.6 font units, set from `points`
-/// first). `ends` are the contours' last points; with `hvar` the phantom
-/// points stay put.
-pub fn apply(g: *const Gvar, allocator: Allocator, gid: u16, coords: []const i32, points: []Point, ends: []const u16, hvar: bool, unrounded: []Point) Error!void {
+/// first). `ends` are the contours' last points; with `hvar` the
+/// horizontal phantom points stay put, with `vvar` the vertical ones.
+pub fn apply(g: *const Gvar, allocator: Allocator, gid: u16, coords: []const i32, points: []Point, ends: []const u16, hvar: bool, vvar: bool, unrounded: []Point) Error!void {
     for (unrounded, points) |*u, p| u.* = .{ p[0] * 64, p[1] * 64 };
     if (@as(usize, gid) + 1 >= g.offsets.len) return;
     const frame = g.table[g.offsets[gid]..g.offsets[gid + 1]];
@@ -117,6 +117,7 @@ pub fn apply(g: *const Gvar, allocator: Allocator, gid: u16, coords: []const i32
         }
     }
     if (hvar) @memset(acc[n - 4 .. n - 2], .{ 0, 0 });
+    if (vvar) @memset(acc[n - 2 ..], .{ 0, 0 });
     for (acc, points, unrounded) |a, *p, *u| for (0..2) |k| {
         // FT_fixedToFdot6 and FT_fixedToInt
         u[k] +%= (a[k] +% 0x200) >> 10;

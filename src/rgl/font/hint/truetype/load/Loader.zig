@@ -11,6 +11,7 @@ const std = @import("std");
 const fixed = @import("../../fixed.zig");
 const trig = @import("../../trig.zig");
 const glyf = @import("glyf.zig");
+const vmtx = @import("vmtx.zig");
 const zone = @import("../zone.zig");
 const Instance = @import("../Instance.zig");
 const Engine = @import("../Engine.zig");
@@ -121,8 +122,15 @@ fn hvar(l: *const Loader) ?*const vary.Hvar {
     return if (b.hvar) |*h| h else null;
 }
 
+/// The blend's `VVAR`, if FreeType uses one.
+fn vvar(l: *const Loader) ?*const vary.Hvar {
+    const b = l.inst.options.blend orelse return null;
+    return if (b.vvar) |*v| v else null;
+}
+
 /// `TT_Vary_Apply_Glyph_Deltas` on `points` (font units, the last four
-/// the phantoms), which then give the phantoms but with `HVAR`.
+/// the phantoms), which then give the phantoms but with `HVAR` (the
+/// horizontal ones) or `VVAR` (the vertical ones).
 fn applyDeltas(l: *Loader, gid: u16, points: []Point, ends: []const u16, unrounded: []Point) Error!void {
     const b = l.inst.options.blend.?;
     const g = if (b.gvar) |*g| g else {
@@ -130,14 +138,15 @@ fn applyDeltas(l: *Loader, gid: u16, points: []Point, ends: []const u16, unround
         return;
     };
     const has_hvar = l.hvar() != null;
-    try g.apply(l.allocator, gid, b.coords, points, ends, has_hvar, unrounded);
+    const has_vvar = l.vvar() != null;
+    try g.apply(l.allocator, gid, b.coords, points, ends, has_hvar, has_vvar, unrounded);
     const n = points.len;
     if (!has_hvar) l.pp[0..2].* = points[n - 4 ..][0..2].*;
-    l.pp[2..4].* = points[n - 2 ..][0..2].*;
+    if (!has_vvar) l.pp[2..4].* = points[n - 2 ..][0..2].*;
 }
 
-/// `tt_get_metrics`: `hmtx`, then the vertical metrics from `OS/2`'s typo
-/// values or `hhea` (no font here has `vmtx`).
+/// `tt_get_metrics`: `hmtx`, then `TT_Get_VMetrics`: `vmtx`, else `OS/2`'s
+/// typo values (with `MVAR`) or `hhea`.
 fn metrics(l: *Loader, gid: u16) void {
     const s = l.inst.sfnt;
     if (s.hmtx) |h| {
@@ -147,9 +156,24 @@ fn metrics(l: *Loader, gid: u16) void {
     }
     // `HVAR` varies the advance, not the bearing (`tt_face_get_metrics`)
     if (l.hvar()) |h| l.advance = @truncate(@as(u32, @bitCast(@as(i32, l.advance) +% h.advanceDelta(gid, l.inst.options.blend.?.coords))));
-    const asc: i32, const desc: i32 = if (s.os2) |o| .{ o.sTypoAscender(), o.sTypoDescender() } else if (s.hhea) |h| .{ h.ascent(), h.descent() } else .{ 0, 0 };
+    if (vmtx.tables(s.vhea, s.vmtx)) |t| {
+        const m = vmtx.get(t[0], t[1], gid);
+        l.top_bearing = m.bearing;
+        l.vadvance = m.advance;
+        // `VVAR` varies the advance, not the bearing
+        if (l.vvar()) |v| l.vadvance = @truncate(@as(u32, @bitCast(@as(i32, l.vadvance) +% v.advanceDelta(gid, l.inst.options.blend.?.coords))));
+        return;
+    }
+    const asc: i32, const desc: i32 = if (s.os2) |o| .{ l.mvar(.hasc, o.sTypoAscender()), l.mvar(.hdsc, o.sTypoDescender()) } else if (s.hhea) |h| .{ h.ascent(), h.descent() } else .{ 0, 0 };
     l.top_bearing = @truncate(asc - l.y_max);
     l.vadvance = @truncate(@abs(asc - desc));
+}
+
+/// `tt_apply_mvar`'s value of `OS/2`'s `t`.
+fn mvar(l: *const Loader, t: vary.Mvar.Tag, unmodified: i16) i16 {
+    const b = l.inst.options.blend orelse return unmodified;
+    const m = if (b.mvar) |*m| m else return unmodified;
+    return m.value(t, unmodified, b.coords);
 }
 
 /// `tt_loader_set_pp`; v40 centers the vertical phantoms but for mono
@@ -209,8 +233,11 @@ fn simple(l: *Loader, gid: u16, data: []const u8, n_contours: usize) Error!void 
         // the `HVAR` advance, scaled as is
         l.pp[0][0] = fixed.mul(l.pp[0][0], sc);
         l.pp[1][0] = fixed.mul(l.pp[1][0], sc);
-        l.pp[2..4].* = z.cur[n + 2 ..][0..2].*;
-    } else l.pp = z.cur[n..][0..4].*;
+    } else l.pp[0..2].* = z.cur[n..][0..2].*;
+    if (l.vvar() != null and l.hinted) {
+        // the `VVAR` advance, scaled as is
+        for (l.pp[2..4]) |*p| p.* = .{ fixed.mul(p[0], sc), fixed.mul(p[1], sc) };
+    } else l.pp[2..4].* = z.cur[n + 2 ..][0..2].*;
     if (l.run) try l.hint(z, g.contours, g.instructions, false);
     const base: u16 = @intCast(l.points.items.len);
     try l.points.appendSlice(l.allocator, z.cur[0..n]);
