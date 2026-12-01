@@ -2,9 +2,9 @@
 //! columns first, as MATLAB and SuiteSparse, with 0-based `u32` indices;
 //! compressed rows its row-major twin over the same arrays. The kernels a
 //! sparse SQP solver needs: `A x`, `Aᵀ y`, sparse `axpy` and `dot`, `scal`,
-//! extraction, Gustavson `spgemm` and triangular solves (T150, #84). The
-//! iterative solvers: conjugate gradients, restarted GMRES, BiCGSTAB and
-//! MINRES.
+//! extraction, Gustavson `spgemm` and triangular solves (T150, #84), and
+//! `αA + βB` (#1128). The iterative solvers: conjugate gradients, restarted
+//! GMRES, BiCGSTAB and MINRES.
 
 const csc = @import("csc.zig");
 const csr = @import("csr.zig");
@@ -30,6 +30,7 @@ pub const SelectError = csc.SelectError;
 pub const MulError = csc.MulError;
 pub const SpgemmError = csc.SpgemmError;
 pub const NumericError = csc.NumericError;
+pub const AddError = csc.AddError;
 pub const TriSolveError = csc.TriSolveError;
 pub const VectorError = vector.VectorError;
 
@@ -46,6 +47,7 @@ test {
     _ = @import("mul.zig");
     _ = @import("spgemm.zig");
     _ = @import("triangular.zig");
+    _ = @import("_test/add.zig");
     _ = @import("_test/bicgstab.zig");
     _ = @import("_test/build.zig");
     _ = @import("_test/iterative.zig");
