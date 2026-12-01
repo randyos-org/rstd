@@ -46,7 +46,7 @@ and complex, has since landed on `review` (`0f0bcde`, `ada0a2e`, `078049e`).
 | 5 | Rank updates skip zero columns (`ger`, `syr`, `her`, ...) | **Keep** the reference's skip (decided 2026-10-29); `ger`'s copies fixed | Done |
 | 8 | Reproducibility rule | **Keep**, but close the pitfalls listed | Medium |
 | 7 | Level 3: Goto/OpenBLAS driver, `level3_thread.c` protocol | **Keep driver**; BLIS-style threading and fused `beta` done; investigate a small-matrix path | Medium |
-| 9 | `@Vector` kernels, unroll, accumulators, prefetch | **Keep**; try C-tile prefetch and Apple `KC` | Low-medium |
+| 9 | `@Vector` kernels, unroll, accumulators, prefetch | **Keep**; C-tile prefetch and a larger Apple `KC` tried, no gain ([#126](https://github.com/randyos-org/rstd/issues/126)) | Low-medium |
 | 1 | `sdot` in f64 | **Keep** (more accurate than all references by the error bound in 1; not measured), measure cost | Low |
 | 6 | alpha = 0 / beta = 0 semantics, `scal` flag | **Keep** | Low |
 | 4 | Zero strides | **Keep** | Low |
@@ -596,13 +596,10 @@ Apple cores dot
 is load-bound before it is FMA-bound. BLIS's lack of level-1 prefetch agrees with rstd's finding
 that OpenBLAS's prefetch-heavy arm64 kernels are slower on M6.
 
-**Recommendation: keep.** Two experiments are worth their small cost:
+**Recommendation: keep.** The two experiments this section suggested, both run on the M6 on `vortex`'s kernels ([#126](https://github.com/randyos-org/rstd/issues/126), `kern3` racing the kernel alone and the whole `gemm` in turn), gained nothing:
 
-1. `@prefetch` the `C` tile (one line per column) at tile entry, as BLIS does; `notes.md`
-   attributes part of the gemm loss to the `C` update.
-2. Blocking on Apple cores: BLIS Firestorm uses `KC` 4096 (`s`) and 3072 (`d`),
-   `MC` 480/256 (`config/firestorm/bli_cntx_init_firestorm.c:96-100`), against OpenBLAS's VORTEX
-   `Q` 1024/512, `P` 512/256 (`param.h`, VORTEX block). Sweep `Q` upward on M6.
+1. `@prefetch` of the `C` tile (one line per column) at tile entry, as BLIS does: the whole `gemm` kept the same 0.96 to 0.98 (`s`, `d`) of the kernel alone with and without it, and the rates moved only with the clock.
+2. Blocking on Apple cores (BLIS Firestorm uses `KC` 4096 for `s` and 3072 for `d`, `MC` 480/256, `config/firestorm/bli_cntx_init_firestorm.c:96-100`, against OpenBLAS's VORTEX `Q` 1024/512, `P` 512/256, `param.h`'s VORTEX block): `Q` at 1.25 and 1.5 times tied or trailed OpenBLAS's, and the kernel alone slowed with depth (`s`: 87, 80 and 74 GFLOP/s at `Q` 1024, 1280, 1536). An M1 to M3, with smaller caches, could differ.
 
 OpenBLAS's `param.h` block shared by VORTEX chooses `P`/`Q` by `NUM_CORES > 8` at build time,
 but VORTEX and VORTEXM4 always take the large set (`param.h:3625`), as `params_data/arm64.zig` has it.
