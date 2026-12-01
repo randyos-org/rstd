@@ -218,6 +218,51 @@ pub fn each(io: Io, comptime T: type, comptime U: type, f: anytype, x: ConstStri
     return run(io, T, x.n, Ctx{ .x = x, .y = y, .f = f }, Ctx.run);
 }
 
+/// `d[i] = f.one(a[i], b[i], c[i])`, as `each` with three inputs, the
+/// `@Vector` form `f.vector(L, a, b, c)` where `f` has one; `d` may be
+/// any input.
+pub fn each3(io: Io, comptime T: type, f: anytype, a: ConstStrided(T), b: ConstStrided(T), c: ConstStrided(T), d: Strided(T)) Error!void {
+    try a.sameLength(b);
+    try a.sameLength(c);
+    try a.sameLength(d);
+    const F = @TypeOf(f);
+    const Ctx = struct {
+        a: ConstStrided(T),
+        b: ConstStrided(T),
+        c: ConstStrided(T),
+        d: Strided(T),
+        f: F,
+
+        fn run(k: @This(), ch: threading.Chunk) void {
+            var i = ch.start;
+            if (comptime vectorized(T) and !isComplex(T) and @hasDecl(F, "vector")) if (unit(k.a) and unit(k.b) and unit(k.c) and unit(k.d)) {
+                const L = shared.lanes(T);
+                while (i + L <= ch.end) : (i += L) {
+                    const va: @Vector(L, T) = k.a.data[i..][0..L].*;
+                    const vb: @Vector(L, T) = k.b.data[i..][0..L].*;
+                    const vc: @Vector(L, T) = k.c.data[i..][0..L].*;
+                    k.d.data[i..][0..L].* = k.f.vector(L, va, vb, vc);
+                }
+            };
+            while (i < ch.end) : (i += 1) ref(k.d, i).* = k.f.one(k.a.get(i), k.b.get(i), k.c.get(i));
+        }
+    };
+    return run(io, T, a.n, Ctx{ .a = a, .b = b, .c = c, .d = d, .f = f }, Ctx.run);
+}
+
+/// `y[i] = f.at(i)` for a function value `f` of the index.
+pub fn generate(io: Io, comptime T: type, f: anytype, y: Strided(T)) Io.Cancelable!void {
+    const Ctx = struct {
+        y: Strided(T),
+        f: @TypeOf(f),
+
+        fn run(c: @This(), ch: threading.Chunk) void {
+            for (ch.start..ch.end) |i| ref(c.y, i).* = c.f.at(i);
+        }
+    };
+    return run(io, T, y.n, Ctx{ .y = y, .f = f }, Ctx.run);
+}
+
 /// `y[i] = op(x[i], b)` for one scalar `b`; `y` may be `x`.
 pub fn withScalar(io: Io, comptime T: type, comptime op: Binary, b: T, x: ConstStrided(T), y: Strided(T)) Error!void {
     try x.sameLength(y);
