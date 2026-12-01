@@ -544,9 +544,9 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `cumulativeSum(T, x: []const T, y: []T) LengthError!void` | running sums, in order | `vDSP_vrsum` | none | NumPy `cumsum`, MATLAB `cumsum` | backlog |
 | `evaluatePolynomial(io, T, coeffs: []const T, x: ConstStrided(T), y: Strided(T)) Error!void` | polynomial at each `x`, coefficients highest first, by Horner | `vDSP_vpoly` | none | NumPy `polyval`; num.zig `poly.val` | backlog |
 | `interpolateLinear(io, T, xp: []const T, fp: []const T, x: ConstStrided(T), y: Strided(T)) Error!void` | linear interpolation of `(xp, fp)` at `x`, ends held | none | `dfdInterpolate1D` | NumPy `interp` | backlog |
-| `absSquared(io, T, x: ConstStrided(Complex(T)), y: Strided(T)) Error!void` | `\|x\|²`, a power spectrum | `vDSP_zvmags` | none | Julia `abs2` | backlog |
-| `toDecibels(io, T, scale: DecibelScale, reference: T, x: ConstStrided(T), y: Strided(T)) Error!void` | `10·log10(x/ref)` or `20·log10(x/ref)` | `vDSP_vdbcon` | none | librosa `power_to_db` | backlog |
-| `splitComplex(io, T, z: ConstStrided(Complex(T)), re: Strided(T), im: Strided(T)) Error!void`, `joinComplex(io, T, re: ConstStrided(T), im: ConstStrided(T), z: Strided(Complex(T))) Error!void` | interleaved complex to split and back | `vDSP_ctoz`, `vDSP_ztoc` | none | `@Vector` shuffles | backlog |
+| `absSquared(io, T, x: ConstStrided(Complex(T)), y: Strided(T)) Error!void` | `\|x\|²`, a power spectrum; phases are `elementwise.angle` | `vDSP_zvmags` | none | Julia `abs2` | yes (#1182) |
+| `toDecibels(io, T, scale: DecibelScale, reference: T, x: ConstStrided(T), y: Strided(T)) Error!void` | `10·log10(x/ref)` or `20·log10(x/ref)` | `vDSP_vdbcon` | none | librosa `power_to_db` | yes (#1182) |
+| `splitComplex(io, T, z: ConstStrided(Complex(T)), re: Strided(T), im: Strided(T)) Error!void`, `joinComplex(io, T, re: ConstStrided(T), im: ConstStrided(T), z: Strided(Complex(T))) Error!void` | interleaved complex to split and back | `vDSP_ctoz`, `vDSP_ztoc` | none | element by element | yes (#1182) |
 
 ### `kernels.stats`
 
