@@ -183,6 +183,36 @@ pub fn atan2(io: Io, comptime T: type, y: ConstStrided(T), x: ConstStrided(T), z
     return map.binary(io, T, .atan2, y, x, z);
 }
 
+/// `sinh x`, as `std.math.sinh` (musl's).
+pub fn sinh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .sinh, x, y);
+}
+
+/// `cosh x`, as `std.math.cosh` (musl's).
+pub fn cosh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .cosh, x, y);
+}
+
+/// `tanh x`, as `std.math.tanh` (musl's).
+pub fn tanh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .tanh, x, y);
+}
+
+/// `arsinh x`, as `std.math.asinh` (musl's).
+pub fn asinh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .asinh, x, y);
+}
+
+/// `arcosh x`; NaN below 1, as `std.math.acosh` (musl's).
+pub fn acosh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .acosh, x, y);
+}
+
+/// `artanh x`; NaN past `[-1, 1]`, as `std.math.atanh` (musl's).
+pub fn atanh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .atanh, x, y);
+}
+
 fn real(io: Io, comptime T: type, comptime op: map.Unary, x: ConstStrided(T), y: Strided(T)) Error!void {
     if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise." ++ @tagName(op) ++ ": complex is #626");
     return map.unary(io, T, op, x, y);
