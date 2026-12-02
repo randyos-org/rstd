@@ -19,6 +19,7 @@ const Error = droot.Error;
 const Matrix = droot.Matrix;
 const Pack = droot.Pack;
 const Region = droot.Region;
+const Uses = droot.Uses;
 const isOne = droot.isOne;
 const isZero = droot.isZero;
 const raw = droot.raw;
@@ -87,7 +88,9 @@ pub fn symm(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, c
     const g: Matrix(T) = .{ .p = @constCast(b), .ld = ldb };
     const t: Pack = if (upper) .upper else .lower;
     // `hemm`'s right side packs `S^T`: the kernel conjugates it (`NC`)
-    const d: Desc = if (left) .{ .rows = t, .cols = .n, .herm = herm } else .{ .rows = .n, .cols = t, .herm = herm, .conj = if (herm) .r else .n };
+    // `symm` has a kernel and copies of its own; `hemm` takes gemm's (`zhemm_k.c`)
+    const uses: Uses = if (herm) .gemm else .symm;
+    const d: Desc = if (left) .{ .rows = t, .cols = .n, .herm = herm, .uses = uses } else .{ .rows = .n, .cols = t, .herm = herm, .conj = if (herm) .r else .n, .uses = uses };
     try run(allocator, io, T, vt, d, m, n, if (left) m else n, alpha, if (left) s else g, if (left) g else s, null, unlessOne(T, beta), c, ldc, want);
 }
 

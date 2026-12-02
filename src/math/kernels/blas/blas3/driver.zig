@@ -149,21 +149,84 @@ pub const isOne = util.isOne;
 
 // ---- kernel calls ------------------------------------------------------------
 
-/// `C += alpha * A * B` on packed `A` (`m x k`) and `B` (`k x n`), complex
-/// conjugating as `conj` says.
-pub fn kernel(comptime T: type, vt: *const Vtable, conj: Conj, m: usize, n: usize, k: usize, alpha: T, sa: [*]T, sb: [*]T, c: [*]T, ldc: usize) void {
-    if (comptime isComplex(T)) {
-        const f = switch (conj) {
-            .n => portable.kernel(T, vt, .gemm_kernel_n),
-            .l => portable.kernel(T, vt, .gemm_kernel_l),
-            .r => portable.kernel(T, vt, .gemm_kernel_r),
-            .b => portable.kernel(T, vt, .gemm_kernel_b),
-        };
-        _ = f(@intCast(m), @intCast(n), @intCast(k), alpha.re, alpha.im, raw(T, sa), raw(T, sb), raw(T, c), @intCast(ldc));
-    } else {
-        _ = portable.kernel(T, vt, .gemm_kernel)(@intCast(m), @intCast(n), @intCast(k), alpha, sa, sb, c, @intCast(ldc));
+/// Whose kernel and inner copies a routine takes: gemm's, or the slots of
+/// `symm` and `trmm` (`SYMM_KERNEL`, `TRMM_GEMM_KERNEL`, their `ITCOPY` and
+/// `INCOPY`; issue #528), gemm's own unless a core fills them otherwise.
+pub const Uses = enum { gemm, symm, trmm };
+
+/// `uses`'s slot for gemm's kernel or inner copy `op`; gemm's where `T` has
+/// none (`q` and `x`, as `common_macro.h` maps them, and the types without slots).
+pub fn usesOp(comptime T: type, comptime uses: Uses, comptime op: Op) Op {
+    const own: Op = switch (uses) {
+        .gemm => return op,
+        .symm => switch (op) {
+            .gemm_kernel => .symm_kernel,
+            .gemm_kernel_n => .symm_kernel_n,
+            .gemm_kernel_l => .symm_kernel_l,
+            .gemm_kernel_r => .symm_kernel_r,
+            .gemm_kernel_b => .symm_kernel_b,
+            .gemm_incopy => .symm_incopy,
+            .gemm_itcopy => .symm_itcopy,
+            else => @compileError(@tagName(op) ++ " has no symm slot"),
+        },
+        .trmm => switch (op) {
+            .gemm_kernel => .trmm_gemm_kernel,
+            .gemm_kernel_n => .trmm_gemm_kernel_n,
+            .gemm_kernel_l => .trmm_gemm_kernel_l,
+            .gemm_kernel_r => .trmm_gemm_kernel_r,
+            .gemm_kernel_b => .trmm_gemm_kernel_b,
+            .gemm_incopy => .trmm_incopy,
+            .gemm_itcopy => .trmm_itcopy,
+            else => @compileError(@tagName(op) ++ " has no trmm slot"),
+        },
+    };
+    const l = portable.letter(T) orelse return op;
+    return if (@hasField(Vtable, portable.slotName(.from(l), own))) own else op;
+}
+
+/// `C += alpha * A * B` on packed `A` (`m x k`) and `B` (`k x n`) by
+/// `uses`'s kernel, complex conjugating as `conj` says.
+pub fn kernelOf(comptime T: type, vt: *const Vtable, uses: Uses, conj: Conj, m: usize, n: usize, k: usize, alpha: T, sa: [*]T, sb: [*]T, c: [*]T, ldc: usize) void {
+    switch (uses) {
+        inline else => |u| if (comptime isComplex(T)) {
+            const f = switch (conj) {
+                .n => portable.kernel(T, vt, comptime usesOp(T, u, .gemm_kernel_n)),
+                .l => portable.kernel(T, vt, comptime usesOp(T, u, .gemm_kernel_l)),
+                .r => portable.kernel(T, vt, comptime usesOp(T, u, .gemm_kernel_r)),
+                .b => portable.kernel(T, vt, comptime usesOp(T, u, .gemm_kernel_b)),
+            };
+            _ = f(@intCast(m), @intCast(n), @intCast(k), alpha.re, alpha.im, raw(T, sa), raw(T, sb), raw(T, c), @intCast(ldc));
+        } else {
+            _ = portable.kernel(T, vt, comptime usesOp(T, u, .gemm_kernel))(@intCast(m), @intCast(n), @intCast(k), alpha, sa, sb, c, @intCast(ldc));
+        },
     }
 }
+
+/// Rows of `op(A)` by `uses`'s copy (`gemm_incopy` for `A^T`, else `gemm_itcopy`).
+pub fn rowsCopyOf(comptime T: type, vt: *const Vtable, uses: Uses, trans: bool, m: usize, n: usize, a: [*]T, lda: usize, dst: [*]T) void {
+    switch (uses) {
+        inline else => |u| if (trans)
+            copy(T, vt, comptime usesOp(T, u, .gemm_incopy), m, n, a, lda, dst)
+        else
+            copy(T, vt, comptime usesOp(T, u, .gemm_itcopy), m, n, a, lda, dst),
+    }
+}
+
+/// `kernelOf` and `rowsCopyOf` on `uses`'s slots, for a driver of its own
+/// (`triangular/trmm.zig`).
+pub fn Using(comptime uses: Uses) type {
+    return struct {
+        pub fn kernel(comptime T: type, vt: *const Vtable, conj: Conj, m: usize, n: usize, k: usize, alpha: T, sa: [*]T, sb: [*]T, c: [*]T, ldc: usize) void {
+            kernelOf(T, vt, uses, conj, m, n, k, alpha, sa, sb, c, ldc);
+        }
+        pub fn rowsCopy(comptime T: type, vt: *const Vtable, trans: bool, m: usize, n: usize, a: [*]T, lda: usize, dst: [*]T) void {
+            rowsCopyOf(T, vt, uses, trans, m, n, a, lda, dst);
+        }
+    };
+}
+
+/// `C += alpha * A * B` by gemm's kernel (`kernelOf`).
+pub const kernel = Using(.gemm).kernel;
 
 /// `C := beta*C` on `m x n`, never reading `C` for a zero `beta`.
 pub fn scale(comptime T: type, vt: *const Vtable, m: usize, n: usize, beta: T, c: [*]T, ldc: usize) void {
@@ -215,6 +278,8 @@ pub const Desc = struct {
     region: Region = .full,
     /// Diagonal of `C` real (`herk`, `her2k`).
     real_diag: bool = false,
+    /// Whose kernel and inner copies: `symm` has its own.
+    uses: Uses = .gemm,
 };
 
 /// An operand: a matrix and its leading dimension.
@@ -245,10 +310,8 @@ fn symCopy(comptime T: type, vt: *const Vtable, comptime io: Side, herm: bool, u
     if (upper) placed(T, vt, comptime symCopyOp(false, io, true), m, n, a, lda, x, y, dst) else placed(T, vt, comptime symCopyOp(false, io, false), m, n, a, lda, x, y, dst);
 }
 
-/// Rows of `op(A)` (`gemm_incopy` for `A^T`, else `gemm_itcopy`).
-pub fn rowsCopy(comptime T: type, vt: *const Vtable, trans: bool, m: usize, n: usize, a: [*]T, lda: usize, dst: [*]T) void {
-    if (trans) copy(T, vt, .gemm_incopy, m, n, a, lda, dst) else copy(T, vt, .gemm_itcopy, m, n, a, lda, dst);
-}
+/// Rows of `op(A)` by gemm's copy (`rowsCopyOf`).
+pub const rowsCopy = Using(.gemm).rowsCopy;
 
 /// Columns of `op(B)` (`gemm_otcopy` for `B^T`, else `gemm_oncopy`).
 pub fn colsCopy(comptime T: type, vt: *const Vtable, trans: bool, m: usize, n: usize, a: [*]T, lda: usize, dst: [*]T) void {
@@ -258,8 +321,8 @@ pub fn colsCopy(comptime T: type, vt: *const Vtable, trans: bool, m: usize, n: u
 /// Packs rows `is..` of `op(A)` over depth `ls..` (`ICOPY_OPERATION`).
 pub fn packRows(comptime T: type, vt: *const Vtable, d: Desc, x: Matrix(T), min_l: usize, min_i: usize, ls: usize, is: usize, dst: [*]T) void {
     switch (d.rows) {
-        .n => rowsCopy(T, vt, false, min_l, min_i, x.p + is + ls * x.ld, x.ld, dst),
-        .t => rowsCopy(T, vt, true, min_l, min_i, x.p + ls + is * x.ld, x.ld, dst),
+        .n => rowsCopyOf(T, vt, d.uses, false, min_l, min_i, x.p + is + ls * x.ld, x.ld, dst),
+        .t => rowsCopyOf(T, vt, d.uses, true, min_l, min_i, x.p + ls + is * x.ld, x.ld, dst),
         .upper, .lower => symCopy(T, vt, .i, d.herm, d.rows == .upper, min_l, min_i, x.p, x.ld, is, ls, dst),
     }
 }
@@ -341,24 +404,24 @@ fn outside(region: Region, ib: usize, ie: usize, jb: usize, je: usize) bool {
 pub fn block(comptime T: type, vt: *const Vtable, d: Desc, blk: Blocking, ib: usize, mi: usize, jb: usize, nj: usize, kl: usize, alpha: T, beta: ?T, pa: [*]T, pb: [*]T, c: [*]T, ldc: usize, tmp: [*]T) void {
     const reg = d.region;
     if (beta) |s| scaleBlock(T, vt, reg, d.real_diag, ib, ib + mi, jb, jb + nj, s, c, ldc);
-    if (inside(reg, ib, ib + mi, jb, jb + nj)) return kernel(T, vt, d.conj, mi, nj, kl, alpha, pa, pb, c + ib + jb * ldc, ldc);
+    if (inside(reg, ib, ib + mi, jb, jb + nj)) return kernelOf(T, vt, d.uses, d.conj, mi, nj, kl, alpha, pa, pb, c + ib + jb * ldc, ldc);
     if (outside(reg, ib, ib + mi, jb, jb + nj)) return;
     var r: usize = 0;
     while (r < mi) {
         const w = gemm_kernels.panelWidth(mi - r, blk.um);
         const ri = ib + r;
         if (inside(reg, ri, ri + w, jb, jb + nj)) {
-            kernel(T, vt, d.conj, w, nj, kl, alpha, pa + r * kl, pb, c + ri + jb * ldc, ldc);
+            kernelOf(T, vt, d.uses, d.conj, w, nj, kl, alpha, pa + r * kl, pb, c + ri + jb * ldc, ldc);
         } else if (!outside(reg, ri, ri + w, jb, jb + nj)) {
             var q: usize = 0;
             while (q < nj) {
                 const wq = gemm_kernels.panelWidth(nj - q, blk.un);
                 const qj = jb + q;
                 if (inside(reg, ri, ri + w, qj, qj + wq)) {
-                    kernel(T, vt, d.conj, w, wq, kl, alpha, pa + r * kl, pb + q * kl, c + ri + qj * ldc, ldc);
+                    kernelOf(T, vt, d.uses, d.conj, w, wq, kl, alpha, pa + r * kl, pb + q * kl, c + ri + qj * ldc, ldc);
                 } else if (!outside(reg, ri, ri + w, qj, qj + wq)) {
                     scale(T, vt, w, wq, zero(T), tmp, w);
-                    kernel(T, vt, d.conj, w, wq, kl, alpha, pa + r * kl, pb + q * kl, tmp, w);
+                    kernelOf(T, vt, d.uses, d.conj, w, wq, kl, alpha, pa + r * kl, pb + q * kl, tmp, w);
                     for (0..wq) |jj| for (0..w) |ii| {
                         const gi = ri + ii;
                         const gj = qj + jj;

@@ -7,8 +7,9 @@ const troot = @import("../triangular.zig");
 
 const Blocking = driver.Blocking;
 const Work = driver.Work;
-const kernel = driver.kernel;
-const rowsCopy = driver.rowsCopy;
+// `TRMM_GEMM_KERNEL` and `TRMM_ITCOPY`, `TRMM_INCOPY` (issue #528)
+const kernel = driver.Using(.trmm).kernel;
+const rowsCopy = driver.Using(.trmm).rowsCopy;
 const colsCopy = driver.colsCopy;
 const Tri = troot.Tri;
 const TriCopy = troot.TriCopy;

@@ -55,6 +55,16 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         pub const trmm_oltucopy = Copy(nr, false, true, true).f;
         pub const trmm_oltncopy = Copy(nr, false, true, false).f;
 
+        // `trmm`'s own gemm kernel and inner copies (`TRMM_GEMM_KERNEL`, `TRMM_ITCOPY`):
+        // gemm's, as `kernel/Makefile.L3` builds them unless a core names its own (issue #528)
+        pub const trmm_gemm_kernel = if (complex) {} else G.gemm_kernel;
+        pub const trmm_gemm_kernel_n = if (complex) G.gemm_kernel_n else {};
+        pub const trmm_gemm_kernel_l = if (complex) G.gemm_kernel_l else {};
+        pub const trmm_gemm_kernel_r = if (complex) G.gemm_kernel_r else {};
+        pub const trmm_gemm_kernel_b = if (complex) G.gemm_kernel_b else {};
+        pub const trmm_incopy = G.gemm_incopy;
+        pub const trmm_itcopy = G.gemm_itcopy;
+
         // ---- kernels -------------------------------------------------------
 
         /// The kernel of a side; `from`: depths from the row (or column) on

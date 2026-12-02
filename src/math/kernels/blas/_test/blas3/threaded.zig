@@ -109,14 +109,17 @@ pub const Depths = struct {
         };
     }
 
-    /// `vt` with `T`'s `gemm`, `trsm` and `trmm` kernels noting their depths.
+    /// `vt` with `T`'s `gemm`, `symm`, `trsm` and `trmm` kernels noting their depths.
     pub fn spied(comptime T: type, vt: Vtable) Vtable {
         const l = comptime portable.letter(T).?;
         const complex = comptime types.isComplex(T);
         const sides = .{ "LN", "LT", "RN", "RT" } ++ if (complex) .{ "LR", "LC", "RR", "RC" } else .{};
-        const gemms = if (complex) .{ "gemm_kernel_n", "gemm_kernel_l", "gemm_kernel_r", "gemm_kernel_b" } else .{"gemm_kernel"};
+        const gemms = if (complex) .{ "kernel_n", "kernel_l", "kernel_r", "kernel_b" } else .{"kernel"};
         var out = vt;
-        inline for (gemms) |s| patch(&out, l ++ s);
+        // `symm` and `trmm` have gemm kernels of their own (issue #528)
+        inline for (.{ "gemm_", "symm_", "trmm_gemm_" }) |r| inline for (gemms) |s| {
+            if (comptime @hasField(Vtable, l ++ r ++ s)) patch(&out, l ++ r ++ s);
+        };
         inline for (sides) |s| {
             patch(&out, l ++ "trsm_kernel_" ++ s);
             patch(&out, l ++ "trmm_kernel_" ++ s);
