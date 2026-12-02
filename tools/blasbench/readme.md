@@ -37,6 +37,7 @@ The bench takes `--name=value` options, then section names; with none named ever
 - `--ob-core=<core>`: `OPENBLAS_CORETYPE`, which rstd reads too.
 - `--openblas-prefix=<prefix>`: the prefix on each OpenBLAS symbol, as SciPy's `scipy-openblas32` wheels have (`scipy_`).
 - `--rstd-accelerate=0`: rstd's own kernels on macOS, not Accelerate, in every section from the start (the header's `rstd accelerate:` line says which); `potrf` and `l2thread` turn the routing off and `accroute` races both, whatever it says.
+- `-Drelapack` (a build option): rstd's `potrf`, `getrf`, `trtri` and `lauum` are ReLAPACK's recursive ones, so `lapack` races the first three (`potri` keeps OpenBLAS's algorithms); the header's `rstd relapack:` line says which.
 - `--routines=<name>[,<name>...]`: only those level-1 routines in `l1` and `lib1` (`sum,asum`), for a short run.
 - `--accelerate-alone=1`: only the libraries, rstd never initialized (see the alone run below).
 - `blas_bench --merge <out.md> <log>...` merges runs of one configuration (`merge.zig`, `flyoff.sh`).

@@ -94,6 +94,8 @@ pub const PotrsError = cholesky.PotrsError;
 pub const PotriError = cholesky.PotriError;
 /// `pbtrf`: `error.NotPositiveDefinite`.
 pub const PbtrfError = relapack.PbtrfError;
+/// Whether `potrf`, `getrf`, `trtri` and `lauum` are ReLAPACK's (`-Drelapack`).
+pub const uses_relapack = options.relapack;
 pub const potrf = if (options.relapack) relapack.potrf else cholesky.potrf;
 /// `posv`: `potrf`'s errors, `B` untouched when `A` is not positive definite.
 pub const PosvError = drivers.PosvError;

@@ -170,6 +170,7 @@ pub fn main(init: std.process.Init) !void {
     // every section's calls into rstd take `--rstd-accelerate`, not only the
     // libraries' (issue #903); `potrf`, `l2thread` and `accroute` set their own
     if (!alone) std.debug.print("rstd accelerate: {}\n", .{blas.useAccelerate(opts.rstd_accelerate)});
+    if (!alone) std.debug.print("rstd relapack: {}\n", .{rstd.math.kernels.lapack.uses_relapack});
     // OpenBLAS's workers would spin through rstd's timed calls (issue #690): idle
     // here, its own rates from the alone run; a caller's value stands
     if (!alone and opts.threads != 1 and init.environ_map.get("OPENBLAS_THREAD_TIMEOUT") == null) {
