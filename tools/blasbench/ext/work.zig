@@ -189,23 +189,27 @@ pub fn Work(comptime p: Prec) type {
 }
 
 /// `prep`'s factorization of `orig` into `a0`, unblocked in f64: `potrf`
-/// writes `U` over the upper triangle, `getrf` `L` and `U` over all of it.
+/// writes `U` over the upper triangle, `getrf` `L` and `U` over all of it;
+/// `sygst` writes to `b0` the `U` of `b0`'s upper triangle made positive
+/// definite as `spd` makes `A` (2n added to its diagonal), zero below.
 pub fn prepare(gpa: std.mem.Allocator, comptime p: Prec, w: *Work(p), comptime what: Prep) !void {
     const n = w.n;
     const m = try gpa.alloc(Pair, n * n);
     defer gpa.free(m);
-    for (m, 0..) |*v, k| v.* = w.at(.orig, k);
+    const src: Buf = if (what == .sygst) .b0 else .orig;
+    for (m, 0..) |*v, k| v.* = w.at(src, k);
     switch (what) {
         .none, .tgsyl => return,
         .hessenberg => for (0..n) |j| for (@min(j + 2, n)..n) |i| {
             m[i + j * n] = .{ 0, 0 };
         },
-        .potrf => for (0..n) |j| {
-            for (0..j + 1) |i| {
-                var s = m[i + j * n];
-                for (0..i) |k| s = csub(s, cmul(cconj(m[k + i * n]), m[k + j * n]));
-                m[i + j * n] = if (i < j) cdiv(s, m[i + i * n]) else .{ @sqrt(s[0]), 0 };
-            }
+        .potrf => cholesky(m, n),
+        .sygst => {
+            const two_n: f64 = @floatFromInt(2 * n);
+            for (0..n) |i| m[i + i * n] = .{ m[i + i * n][0] + two_n, 0 };
+            cholesky(m, n);
+            for (0..n) |j| for (0..n) |i| Work(p).set(w.b0, i + j * n, if (i > j) .{ 0, 0 } else m[i + j * n]);
+            return;
         },
         .getrf => for (0..n) |k| {
             const piv = m[k + k * n];
@@ -220,6 +224,17 @@ pub fn prepare(gpa: std.mem.Allocator, comptime p: Prec, w: *Work(p), comptime w
         if (what == .potrf and i > j) continue;
         Work(p).set(w.a0, i + j * n, m[i + j * n]);
     };
+}
+
+/// `U` of `A = Uᴴ U` over the upper triangle of `m` (n by n), in place.
+fn cholesky(m: []Pair, n: usize) void {
+    for (0..n) |j| {
+        for (0..j + 1) |i| {
+            var s = m[i + j * n];
+            for (0..i) |k| s = csub(s, cmul(cconj(m[k + i * n]), m[k + j * n]));
+            m[i + j * n] = if (i < j) cdiv(s, m[i + i * n]) else .{ @sqrt(s[0]), 0 };
+        }
+    }
 }
 
 /// `tgsyl`'s pencils, in generalized Schur form: `A` (`a0`) and `B` (`b0`)
