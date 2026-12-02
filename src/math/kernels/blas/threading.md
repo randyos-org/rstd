@@ -177,7 +177,7 @@ What threads, as landed:
 - **Extremes:** values and indices, every type, folded exactly: the first NaN, else the first
   extreme, as one kernel call finds them. Where a complex key overflows, each chunk's kernel has
   picked by `|re|/4 + |im|/4`, and the fold does too between two such chunks, so the index is
-  the serial one.
+  the serial one. With one worker they make one kernel call, as the element-wise routines do ([#1101](https://github.com/randyos-org/rstd/issues/1101)).
 - **`gemv`:** rows without a transpose, columns with one, each chunk a serial kernel call with a
   buffer of its own. Rows split only on 4096-row blocks on x86_64: its `gemv_n` kernels take rows in
   `NBMAX` blocks and run a block's first `nb & 12` rows apart (Haswell's `sgemv_kernel_4x8`), so a

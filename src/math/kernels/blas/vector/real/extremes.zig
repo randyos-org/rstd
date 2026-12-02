@@ -122,9 +122,10 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
 
         /// Blocks per group: 256 bytes of keys, as `iamax_thunderx2t99.c`
         /// reduces them, on aarch64, where the second pass cost half the rate
-        /// in L1 and L2 (issue #1102); elsewhere every block is one group, and
-        /// the extremes reduce once at the end, as before.
-        const group: usize = if (sysinfo.cpu.arch.isAarch64()) @max(1, 256 / (4 * W * @sizeOf(F))) else 0;
+        /// in L1 and L2 (issue #1102); 4 KB on x86, whose second pass reread
+        /// a long vector from memory (issue #1101); elsewhere every block is
+        /// one group, and the extremes reduce once at the end, as before.
+        const group: usize = if (sysinfo.cpu.arch.isAarch64()) @max(1, 256 / (4 * W * @sizeOf(F))) else if (sysinfo.cpu.arch.isX86()) @max(1, 4096 / (4 * W * @sizeOf(F))) else 0;
 
         inline fn searchAt(len: usize, x: [*]const F, s: usize, comptime find: Find, comptime Key: type) ?struct { usize, F } {
             if (comptime group == 0) return searchTwice(len, x, s, find, Key);
@@ -162,8 +163,17 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
                     at = i;
                 }
             }
-            // its first key; from 0 where the vectors' keys round otherwise than `Key.key`'s
+            // its first block from `at`, then its first key; from 0 where the
+            // vectors' keys round otherwise than `Key.key`'s
             var p = at;
+            if (group > 1 and p < blocks) {
+                const want: V = @splat(best);
+                var chk: [4]V = @splat(@splat(0));
+                while (p < blocks) : (p += B) {
+                    const m = Key.keys(x, s, p, &chk);
+                    if (@reduce(.Or, keep(find, keep(find, m[0], m[1]), keep(find, m[2], m[3])) == want)) break;
+                }
+            }
             while (p < len and Key.key(x, s, p) != best) p += 1;
             if (p == len) {
                 p = 0;

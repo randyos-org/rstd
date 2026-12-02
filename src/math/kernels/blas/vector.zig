@@ -219,14 +219,15 @@ pub fn kernel(comptime k: Kernel, comptime U: comptime_int) util.SlotFn(k.slot) 
 }
 
 /// The vectors a step of `k`'s kernel on `core`: four, but one for the
-/// complex extremes on Zen 3, where the one-vector loop led at every length
-/// (#849). Extremes are exact, so the unroll changes no result.
+/// extremes on Zen 3, where the one-vector loop led at every unit-stride
+/// length (#849, #1101), as their blocks already take four vectors.
+/// Extremes are exact, so the unroll changes no result.
 pub fn unroll(comptime k: Kernel, comptime core: anytype) comptime_int {
     const extreme = switch (k.f) {
-        .amax, .iamax, .amin, .iamin => true,
+        .amax, .iamax, .amin, .iamin, .max, .imax, .min, .imin => true,
         else => false,
     };
-    if (k.complex and extreme and @hasField(@TypeOf(core), "zen")) {
+    if (extreme and @hasField(@TypeOf(core), "zen")) {
         if (core == .zen) return 1;
     }
     return 4;

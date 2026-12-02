@@ -62,7 +62,7 @@ fn checkTie(vt: *const Vtable, comptime r: anytype, comptime i: usize, n: usize,
     const w = extremum.precisions[i][1];
     const find: extremum.Find = r[0];
     const kern = @field(vt, @tagName(r[2][i])).?;
-    var x: [2 * 257]F = undefined;
+    var x: [2 * 2600]F = undefined;
     for (0..n) |k| {
         const t: F = @sin(@as(F, @floatFromInt(k)));
         // keys in [-1, 1] (or [1, 2] in size for `amin`)
@@ -90,7 +90,7 @@ fn checkTie(vt: *const Vtable, comptime r: anytype, comptime i: usize, n: usize,
 fn checkTies(vt: *const Vtable) !void {
     var failed: ?anyerror = null;
     inline for (extremum.routines) |r| if (r[1]) inline for (.{ 0, 1, 3, 4 }) |i| {
-        if (i < r[2].len) for ([_]usize{ 64, 130, 257 }) |n| for ([_][2]usize{ .{ 0, 1 }, .{ 3, 100 }, .{ 70, 129 }, .{ 1, 256 }, .{ 200, 256 } }) |ab| {
+        if (i < r[2].len) for ([_]usize{ 64, 130, 257, 2600 }) |n| for ([_][2]usize{ .{ 0, 1 }, .{ 3, 100 }, .{ 70, 129 }, .{ 1, 256 }, .{ 200, 256 }, .{ 600, 2100 }, .{ 1030, 2590 }, .{ 2500, 2599 } }) |ab| {
             if (ab[1] < n) check.keep(&failed, checkTie(vt, r, i, n, ab[0], ab[1]));
         };
     };
