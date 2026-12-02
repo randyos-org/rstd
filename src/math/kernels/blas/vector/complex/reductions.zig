@@ -51,9 +51,14 @@ pub fn Reductions(comptime F: type, comptime U: comptime_int) type {
             };
         }
 
+        /// Sums an element at a time keeps, element `i` into sum `i % ways`:
+        /// four, as `kernel/x86_64/zasum_sse2.S` keeps for a stride (`.L50`),
+        /// so the adds' latency does not bound the loop (issue #724).
+        const ways = 4;
+
         /// `sum(op(x)*y)`, `x` conjugated for `conj`.
         fn dot(comptime conj: bool, n: BlasLong, x: [*]F, incx: BlasLong, y: [*]F, incy: BlasLong) Result {
-            var d: [2]Dots(conj, false) = .{ .{}, .{} };
+            var d: [ways]Dots(conj, false) = @splat(.{});
             var i: BlasLong = 0;
             if (n > 0 and incx == 1 and incy == 1) {
                 const len: usize = @intCast(2 * n);
@@ -63,11 +68,11 @@ pub fn Reductions(comptime F: type, comptime U: comptime_int) type {
                 }
                 i = @intCast(f / 2);
             }
-            while (i + 2 <= n) : (i += 2) {
-                inline for (0..2) |q| d[q].add2(ld2(x, (i + q) * incx), ld2(y, (i + q) * incy));
+            while (i + ways <= n) : (i += ways) {
+                inline for (0..ways) |q| d[q].add2(ld2(x, (i + q) * incx), ld2(y, (i + q) * incy));
             }
-            if (i < n) d[0].add2(ld2(x, i * incx), ld2(y, i * incy));
-            const s = d[0].finish() + d[1].finish();
+            while (i < n) : (i += 1) d[0].add2(ld2(x, i * incx), ld2(y, i * incy));
+            const s = (d[0].finish() + d[1].finish()) + (d[2].finish() + d[3].finish());
             return .{ .re = s[0], .im = s[1] };
         }
 
@@ -118,7 +123,7 @@ pub fn Reductions(comptime F: type, comptime U: comptime_int) type {
 
         /// `dot`'s order with `WideDots`, rounded once (issue #584).
         fn wideDot(comptime conj: bool, n: BlasLong, x: [*]F, incx: BlasLong, y: [*]F, incy: BlasLong) Result {
-            var d: [2]WideDots(conj) = .{ .{}, .{} };
+            var d: [ways]WideDots(conj) = @splat(.{});
             var i: BlasLong = 0;
             if (n > 0 and incx == 1 and incy == 1) {
                 const len: usize = @intCast(2 * n);
@@ -128,11 +133,11 @@ pub fn Reductions(comptime F: type, comptime U: comptime_int) type {
                 }
                 i = @intCast(f / 2);
             }
-            while (i + 2 <= n) : (i += 2) {
-                inline for (0..2) |q| d[q].add2(ld2(x, (i + q) * incx), ld2(y, (i + q) * incy));
+            while (i + ways <= n) : (i += ways) {
+                inline for (0..ways) |q| d[q].add2(ld2(x, (i + q) * incx), ld2(y, (i + q) * incy));
             }
-            if (i < n) d[0].add2(ld2(x, i * incx), ld2(y, i * incy));
-            const s = d[0].finish() + d[1].finish();
+            while (i < n) : (i += 1) d[0].add2(ld2(x, i * incx), ld2(y, i * incy));
+            const s = (d[0].finish() + d[1].finish()) + (d[2].finish() + d[3].finish());
             return .{ .re = @floatCast(s[0]), .im = @floatCast(s[1]) };
         }
 
@@ -164,25 +169,26 @@ pub fn Reductions(comptime F: type, comptime U: comptime_int) type {
         }
 
         /// The sum of `|re| + |im|` (`absolute`) or of `re + im` in `A`:
-        /// `Real.unitSum`'s over the `2n` floats; strided, element `i` into
-        /// sum `i % 2`, by parts, then those lane by lane and the parts in order.
+        /// `Real.unitSum`'s over the `2n` floats; strided, by parts into
+        /// `ways` sums, then `(s0 + s1) + (s2 + s3)` lane by lane and the
+        /// parts in order, as `zasum_sse2.S`.
         fn sums(comptime A: type, comptime absolute: bool, n: BlasLong, x: [*]F, incx: BlasLong) F {
             if (n <= 0 or incx <= 0) return 0;
             if (incx == 1) return @floatCast(R.unitSum(A, absolute, @intCast(2 * n), x));
             const A2 = @Vector(2, A);
-            var acc: [2]A2 = @splat(@splat(0));
+            var acc: [ways]A2 = @splat(@splat(0));
             var i: BlasLong = 0;
-            while (i + 2 <= n) : (i += 2) {
-                inline for (0..2) |q| {
+            while (i + ways <= n) : (i += ways) {
+                inline for (0..ways) |q| {
                     const v: A2 = ld2(x, (i + q) * incx);
                     acc[q] += if (absolute) abs(v) else v;
                 }
             }
-            if (i < n) {
+            while (i < n) : (i += 1) {
                 const v: A2 = ld2(x, i * incx);
                 acc[0] += if (absolute) abs(v) else v;
             }
-            return @floatCast(@reduce(.Add, acc[0] + acc[1]));
+            return @floatCast(@reduce(.Add, (acc[0] + acc[1]) + (acc[2] + acc[3])));
         }
 
         /// `.fast`'s, in `F`'s lanes.
