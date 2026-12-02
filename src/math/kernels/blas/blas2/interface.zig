@@ -387,30 +387,44 @@ fn mvRun(allocator: Allocator, io: Io, comptime T: type, comptime herm: bool, co
         .m => .hemv_M,
     };
     const lower = comptime uplo == .l or uplo == .m;
-    // the portable kernel on a core without its own gemv runs plain loops,
-    // which need no buffer (`symmetric.Auto`), as does any type without slots
-    const direct = if (comptime portable.slot(T, op)) |s| blk: {
+    const buf: MvBuf = if (comptime portable.slot(T, op)) |s| blk: {
         const kind: sym.Kind = comptime if (!herm) .symmetric else if (rev) .hermitian_rev else .hermitian;
         const auto = sym.Auto(portable.letter(T).?, T, lower, kind);
-        break :blk @field(blas.table().*, s) == (if (complex) &auto.cplx else &auto.real) and !auto.native();
-    } else true;
+        if (@field(blas.table().*, s) != (if (complex) &auto.cplx else &auto.real)) break :blk .kernel;
+        break :blk if (auto.native()) .composed else .none;
+    } else .none;
     const nu: usize = @intCast(n);
     // `symv_thread.c` splits the columns on multiples of 4, balanced by area;
     // a worker per `matrix_grain` of the square
     var p = threading.plan(if (herm) .hemv else .symv, T, nu, nu, if (lower) .falling else .rising, 4);
     p.workers = threading.share(p.workers, threading.matrix_grain, threading.product(&.{ nu, nu, @sizeOf(T) }));
-    if (p.chunks.count > 1) return mvChunks(allocator, io, T, op, lower, direct, &p, n, alpha, a, lda, x, incx, y, incy);
+    if (p.chunks.count > 1) return mvChunks(allocator, io, T, op, lower, buf, &p, n, alpha, a, lda, x, incx, y, incy);
     var none: [1]F = undefined;
-    const sc: Scratch(F) = if (direct) .{ .ptr = &none, .len = 0 } else blk: {
+    const sc: Scratch(F) = if (buf == .none) .{ .ptr = &none, .len = 0 } else blk: {
         const bytes = mvBytes(F, complex, nu, incx == 1, incy == 1);
         break :blk try Scratch(F).heapOnly(allocator, (bytes + @sizeOf(F) - 1) / @sizeOf(F));
     };
     defer sc.deinit(allocator);
-    // x86_64's SSE `symv` and `hemv` read past their copies of `x` and `y`,
-    // and NaN there reaches `y`
-    if (sysinfo.target.cpu.arch == .x86_64) @memset(sc.slice(), 0);
+    if (buf.clear()) @memset(sc.slice(), 0);
     Ops(T).init().mv(op, n, n, alpha, a, lda, x, incx, y, incy, sc.ptr);
 }
+
+/// The buffer the `symv` or `hemv` slot's kernel takes: none for the direct
+/// loops `symmetric.Auto` runs on a core without its own gemv (or a type
+/// without slots), one it clears itself for the composed form, else the
+/// core's own kernel's.
+const MvBuf = enum {
+    none,
+    composed,
+    kernel,
+
+    /// Whether to zero the buffer: x86_64's SSE `symv` and `hemv` read past
+    /// their copies of `x` and `y`, and NaN there reaches `y`; the composed
+    /// form clears what it reads (zeroing it cost `c` at n = 64 a tenth, #723).
+    fn clear(b: MvBuf) bool {
+        return b == .kernel and sysinfo.target.cpu.arch == .x86_64;
+    }
+};
 
 /// Bytes of buffer the core's `symv` or `hemv` kernel of `m` needs, whichever
 /// it is (`buffers.md`).
@@ -423,7 +437,7 @@ fn mvBytes(comptime F: type, comptime complex: bool, m: usize, unit_x: bool, uni
 /// through the kernel into a partial vector of its own (rows `0..end` of the
 /// upper triangle, `start..n` of the lower), with a page-aligned buffer of its
 /// own, then the partials added to `y` in chunk order (`threading.Partials`).
-fn mvChunks(allocator: Allocator, io: Io, comptime T: type, comptime op: Op, comptime lower: bool, direct: bool, p: *const threading.Plan, n: isize, alpha: T, a: [*]T, lda: isize, x: [*]T, incx: isize, y: [*]T, incy: isize) (Allocator.Error || Io.Cancelable)!void {
+fn mvChunks(allocator: Allocator, io: Io, comptime T: type, comptime op: Op, comptime lower: bool, buf: MvBuf, p: *const threading.Plan, n: isize, alpha: T, a: [*]T, lda: isize, x: [*]T, incx: isize, y: [*]T, incy: isize) (Allocator.Error || Io.Cancelable)!void {
     const F = Float(T);
     const nu: usize = @intCast(n);
     const G = struct {
@@ -433,7 +447,7 @@ fn mvChunks(allocator: Allocator, io: Io, comptime T: type, comptime op: Op, com
         lda: isize,
         x: [*]T,
         incx: isize,
-        direct: bool,
+        buf: MvBuf,
         parts: *const threading.Partials(T),
 
         fn rows(g: *const @This(), c: threading.Chunk) threading.Rows {
@@ -447,19 +461,19 @@ fn mvChunks(allocator: Allocator, io: Io, comptime T: type, comptime op: Op, com
 
         /// Bytes of the chunk's buffer.
         fn len(g: *const @This(), c: threading.Chunk) usize {
-            const bytes = if (g.direct) 0 else mvBytes(F, comptime isComplex(T), g.m(c), g.incx == 1, true);
+            const bytes = if (g.buf == .none) 0 else mvBytes(F, comptime isComplex(T), g.m(c), g.incx == 1, true);
             return std.mem.alignForward(usize, bytes, heap_align);
         }
 
         fn one(g: *const @This(), c: threading.Chunk, b: []u8) void {
             const part = g.parts.take(c.index);
-            if (sysinfo.target.cpu.arch == .x86_64) @memset(b, 0);
+            if (g.buf.clear()) @memset(b, 0);
             const c0: isize = @intCast(c.start);
             const off: isize = if (lower) c0 else 0;
             Ops(T).init().mv(op, @intCast(g.m(c)), @intCast(c.end - c.start), g.alpha, @ptrCast(util.at(T, g.a, off * (g.lda + 1))), g.lda, @ptrCast(util.at(T, g.x, off * g.incx)), g.incx, part.ptr, 1, @ptrCast(@alignCast(b.ptr)));
         }
     };
-    var g: G = .{ .n = nu, .alpha = alpha, .a = a, .lda = lda, .x = x, .incx = incx, .direct = direct, .parts = undefined };
+    var g: G = .{ .n = nu, .alpha = alpha, .a = a, .lda = lda, .x = x, .incx = incx, .buf = buf, .parts = undefined };
     const parts: threading.Partials(T) = try .init(allocator, p, @as(*const G, &g), G.rows);
     defer parts.deinit(allocator);
     g.parts = &parts;
