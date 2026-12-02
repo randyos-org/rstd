@@ -2,6 +2,7 @@
 //! panels of `mr` and `B` in panels of `nr`, shared by the real kernel and
 //! 3M's (`../gemm3m/kernel.zig`), which differ only in how a sum meets `C`.
 
+const sysinfo = @import("builtin");
 const types = @import("../../types.zig");
 const gk = @import("kernel.zig");
 
@@ -108,6 +109,9 @@ pub fn Loops(comptime T: type, comptime geo: Geometry, comptime Out: type) type 
             var b = pb;
             for (0..k) |_| {
                 var av: [nv]V = undefined;
+                // x86: `A` fetched 512 bytes ahead, as OpenBLAS's
+                // `dgemm_kernel_4x8_haswell.S` does (`A_PR1`; #1231)
+                if (comptime sysinfo.target.cpu.arch.isX86()) @prefetch(a + 512 / @sizeOf(T), .{ .locality = 3 });
                 inline for (0..nv) |v| av[v] = wide(lanes, a + v * lanes);
                 inline for (0..wn) |j| {
                     const bv = splat(A, lanes, b[j]);
