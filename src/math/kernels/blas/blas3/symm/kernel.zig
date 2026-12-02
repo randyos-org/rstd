@@ -39,10 +39,21 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
     const cc = types.kernelCc(F);
     // one element as the copies move it
     const E = if (complex) [2]F else F;
+    const G = gk.Kernels(T, geo);
     const mr = geo.mr();
     const nr = geo.nr;
     return struct {
         const Src = Source(E);
+
+        // `symm`'s own kernel and inner copies (`SYMM_KERNEL`, `SYMM_ITCOPY`):
+        // gemm's, as `kernel/Makefile.L3` builds them unless a core names its own (issue #528)
+        pub const symm_kernel = if (complex) {} else G.gemm_kernel;
+        pub const symm_kernel_n = if (complex) G.gemm_kernel_n else {};
+        pub const symm_kernel_l = if (complex) G.gemm_kernel_l else {};
+        pub const symm_kernel_r = if (complex) G.gemm_kernel_r else {};
+        pub const symm_kernel_b = if (complex) G.gemm_kernel_b else {};
+        pub const symm_incopy = G.gemm_incopy;
+        pub const symm_itcopy = G.gemm_itcopy;
 
         /// One function for every copy of a precision: the options are values.
         fn copy(u: usize, upper: bool, herm: bool, m: BlasLong, n: BlasLong, a: [*]F, lda: BlasLong, posX: BlasLong, posY: BlasLong, b: [*]F) i32 {
