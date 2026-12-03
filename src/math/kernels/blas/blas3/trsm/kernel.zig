@@ -3,6 +3,7 @@
 //! by the diagonal, where upstream packs its reciprocal (`comparisons.md`, 10).
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const types = @import("../../types.zig");
 const util = @import("../../util.zig");
 const gk = @import("../gemm/kernel.zig");
@@ -250,19 +251,23 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// that keep denormals (`geo.vl`). Each element takes the scalar
         /// solve's operations in its order, so the bits are the same (#720).
         pub const vector_solve = !complex and geo.vl > 1;
+        /// Whether a whole `nr`-wide left tile solves by rows (`solveLeftRows`):
+        /// `f32` on x86 only. Zen 3 and Haswell gain there; Haswell `f64` and the
+        /// M6 lose (#720).
+        const row_solve = vector_solve and F == f32 and sysinfo.target.cpu.arch.isX86();
         pub const tile_rows = mr;
         const V = @Vector(mr, F);
         const Lane = std.math.IntFittingRange(0, mr);
 
         /// `solveLeft` on a whole tile (`mr` rows): by rows (`solveLeftRows`)
-        /// when `nr` wide, else `C`'s columns in vector
+        /// when `nr` wide and `row_solve`, else `C`'s columns in vector
         /// registers, the solved row's element taken by lane and put back by
         /// a select, the rows past it updated under a mask (a scalar store
         /// into a column reloaded as a vector stalled: 0.34 to 0.11 of
         /// OpenBLAS at n = 64).
         pub fn solveLeftVector(comptime forward: bool, unit: bool, n: usize, a: [*]const F, b: [*]F, c: [*]F, ldc: usize) void {
             @setEvalBranchQuota(100_000);
-            if (n == nr) return solveLeftRows(forward, unit, a, b, c, ldc);
+            if (comptime row_solve) if (n == nr) return solveLeftRows(forward, unit, a, b, c, ldc);
             var cols: [nr]V = undefined;
             inline for (0..nr) |j| if (j < n) {
                 cols[j] = c[j * ldc ..][0..mr].*;
