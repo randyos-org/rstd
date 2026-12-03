@@ -259,6 +259,8 @@ pub fn potri(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     try interface.holdsTriangle(uplo, n, a.len, lda);
     if (n == 0) return;
     if (tri.firstZero(T, n, a.ptr, lda) != null) return error.Singular;
+    // its `INFO` is 0: the arguments and the diagonal are checked
+    if (accel.potri(T, uplo, @intCast(n), a.ptr, @intCast(lda)) != null) return;
     // upstream runs both parallel algorithms, or both single ones
     const w = interface.threads(.potri, T, n);
     try tri.inverse(allocator, io, T, uplo == .u, false, n, a.ptr, lda, w);

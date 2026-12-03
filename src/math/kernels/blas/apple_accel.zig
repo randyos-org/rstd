@@ -91,6 +91,10 @@ pub const getrf = lapack.getrf;
 pub const getrs = lapack.getrs;
 pub const lauum = lapack.lauum;
 pub const lauumFrom = lapack.lauumFrom;
+pub const trtri = lapack.trtri;
+pub const trtriFrom = lapack.trtriFrom;
+pub const potri = lapack.potri;
+pub const potriFrom = lapack.potriFrom;
 
 // ---- routing -----------------------------------------------------------------
 //

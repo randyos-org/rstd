@@ -58,3 +58,10 @@ pub inline fn potrfFollows(comptime T: type, upper: bool) bool {
 pub inline fn lauumFollows(upper: bool) bool {
     return !upper;
 }
+
+/// Whether `potri` on the upper triangle if `upper` follows the address: on
+/// arm64 a real lower one at 4 to 6 of 8 element offsets, `d` from n = 7
+/// (issue #1243; `?lauum_`'s lower form inside, as #1119), so every lower one.
+pub inline fn potriFollows(upper: bool) bool {
+    return !upper;
+}

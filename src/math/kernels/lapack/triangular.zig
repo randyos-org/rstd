@@ -55,6 +55,8 @@ pub fn trtri(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, diag: D
     try interface.holdsTriangle(uplo, n, a.len, lda);
     if (n == 0) return;
     if (diag == .n and firstZero(T, n, a.ptr, lda) != null) return error.Singular;
+    // its `INFO` is 0: the arguments and the diagonal are checked
+    if (accel.trtri(T, uplo, diag, @intCast(n), a.ptr, @intCast(lda)) != null) return;
     return inverse(allocator, io, T, uplo == .u, diag == .u, n, a.ptr, lda, interface.threads(.trtri, T, n));
 }
 
