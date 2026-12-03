@@ -1,15 +1,15 @@
 //! `divide_and_conquer`'s two halves at once, as faer v0.24.4's
-//! `bidiag_svd.rs` runs them through `join_raw` (#780): the first on the
-//! caller, the second on a team worker if one starts. Each half takes its
-//! scratch from a block of its own, cut before either starts (faer splits
-//! its `MemStack`), and past it the caller's allocator through `Locked`.
-//! Each half computes what it computes serially, and level 3 gives the same
-//! bits for any worker count, so the result does not depend on the split.
+//! `bidiag_svd.rs` runs them through `join_raw` (#780, `pair.zig`). Each
+//! half takes its scratch from a block of its own, cut before either starts
+//! (faer splits its `MemStack`), and past it the caller's allocator through
+//! `Locked`. Each half computes what it computes serially, and level 3
+//! gives the same bits for any worker count, so the result does not depend
+//! on the split.
 
 const std = @import("std");
-const threading = @import("../blas/threading.zig");
 const ops = @import("ops.zig");
 const bsvd = @import("bidiag_svd.zig");
+const pair = @import("pair.zig");
 const Locked = @import("Locked.zig");
 
 const Allocator = std.mem.Allocator;
@@ -26,11 +26,7 @@ pub fn Half(comptime F: type) type {
     };
 }
 
-/// Both halves, on `want` workers: faer's `join_raw` gives each half
-/// `want - want / 2`; here they share `want` (the first takes the odd one),
-/// as a level-3 team worker preempted by a thread past the cores stalls
-/// its barriers (#1082). The first error wins, the first half's before the
-/// second's, as faer's `r1?; r2?`.
+/// Both halves, on `want` workers (`pair.split`).
 pub fn both(al: Allocator, io: Io, comptime F: type, halves: [2]Half(F), threshold: usize, want: u32) bsvd.Error!void {
     var bytes: [2]usize = undefined;
     for (halves, &bytes) |h, *b| b.* = std.mem.alignForward(usize, bsvd.blockBytes(F, h.diag.len + 1), 64);
@@ -41,47 +37,25 @@ pub fn both(al: Allocator, io: Io, comptime F: type, halves: [2]Half(F), thresho
     const cut = @min(bytes[0], space.len);
     var locked: Locked = .init(al);
     const shared = locked.allocator();
-    var job: Job(F) = .{
+    var ctx: Ctx(F) = .{
         .halves = halves,
         .stacks = .{ .init(space[0..cut], shared), .init(space[cut..], shared) },
         .threshold = threshold,
-        .wants = .{ want - want / 2, want / 2 },
+        .wants = pair.split(want),
     };
-    try threading.team(io, &job, 2);
-    for (job.errs) |e| if (e) |x| return x;
+    return pair.both(io, bsvd.Error, &ctx, Ctx(F).half);
 }
 
-fn Job(comptime F: type) type {
+fn Ctx(comptime F: type) type {
     return struct {
-        const Self = @This();
-
         halves: [2]Half(F),
         stacks: [2]std.heap.BufferFirstAllocator,
         threshold: usize,
         wants: [2]u32,
-        /// Each half's failure but `Canceled`, which ends the team.
-        errs: [2]?bsvd.Error = .{ null, null },
-        started: u32 = 1,
 
-        /// `team`'s plan: both halves when a worker started, else the caller
-        /// runs them in turn.
-        pub fn plan(s: *Self, started: u32) u32 {
-            s.started = started;
-            return started;
-        }
-
-        pub fn work(s: *Self, io: Io, i: u32, lent: ?*threading.Lent) Io.Cancelable!void {
-            _ = lent;
-            try s.half(io, i);
-            if (s.started == 1) try s.half(io, 1);
-        }
-
-        fn half(s: *Self, io: Io, i: usize) Io.Cancelable!void {
-            const h = s.halves[i];
-            bsvd.recurse(s.stacks[i].allocator(), io, F, h.diag, h.subdiag, h.u, h.v, s.threshold, s.wants[i]) catch |e| switch (e) {
-                error.Canceled => return error.Canceled,
-                else => s.errs[i] = e,
-            };
+        fn half(c: *@This(), io: Io, i: usize) bsvd.Error!void {
+            const h = c.halves[i];
+            return bsvd.recurse(c.stacks[i].allocator(), io, F, h.diag, h.subdiag, h.u, h.v, c.threshold, c.wants[i]);
         }
     };
 }
