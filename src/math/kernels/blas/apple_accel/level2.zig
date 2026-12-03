@@ -173,6 +173,7 @@ pub inline fn tri(comptime T: type, comptime kind: TriKind, ul: types.Uplo, tran
         .tpmv => .tpmv,
         .tpsv => .tpsv,
     }, T)) return false else {
+        if (kind == .trsv and isComplex(T) and n < speed.complex_trsv_from) return false;
         const b = use(T) orelse return false;
         const u = uplo(ul) orelse return false;
         const t = transpose(T, trans) orelse return false;

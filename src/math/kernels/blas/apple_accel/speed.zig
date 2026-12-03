@@ -128,6 +128,12 @@ const kept: std.enums.EnumFieldStruct(L23, Kept, .{}) = if (x86_64) .{
     .tpmv = complex,
 };
 
+/// The order from which complex `trsv` goes to Accelerate where `kept`
+/// routes it: on the M6, one thread, Accelerate's took 1.01 to 5.0 times
+/// rstd's time from n = 24 to 362 (`c` 1.01 to 2.06, `z` 1.33 to 5.03), and
+/// 0.70 (`c`) and 0.96 (`z`) of it at 512 (issue #1120).
+pub const complex_trsv_from: isize = 512;
+
 /// Whether `kept` lets `r` over `T` go to Accelerate.
 pub inline fn routes(comptime r: L23, comptime T: type) bool {
     return comptime !@field(@field(kept, @tagName(r)), portable.letter(T).?);

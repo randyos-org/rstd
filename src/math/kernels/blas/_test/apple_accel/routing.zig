@@ -179,7 +179,7 @@ pub fn everyRoutine(comptime T: type, on_: bool) !void {
     try l2.trmv(al, io, T, .u, .r, .n, n, &a, n, &x, 1);
     try p.saw(real and routes(.trmv, T), "trmv r");
     try l2.trsv(al, io, T, .l, .n, .u, n, &a, n, &x, -1);
-    try p.saw(routes(.trsv, T), "trsv");
+    try p.saw(routes(.trsv, T) and !(cx and n < accel.complex_trsv_from), "trsv");
     try l2.tbmv(al, io, T, .u, .n, .n, n, 1, &a, 2, &x, 1);
     try p.saw(routes(.tbmv, T), "tbmv");
     try l2.tbsv(al, io, T, .l, .c, .n, n, 1, &a, 2, &x, 1);
