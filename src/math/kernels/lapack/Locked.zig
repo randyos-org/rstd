@@ -1,7 +1,8 @@
 //! An allocator whose calls take turns on a spin lock: the fallback that
 //! concurrent tasks share, over an allocator that need not be thread safe
-//! (`bidiag_halves.zig`). The lock is held only for the child's call, which
-//! waits on no task, so a waiter spins for one allocation at most.
+//! (`pair.zig`'s divide and conquer halves). The lock is held only for
+//! the child's call, which waits on no task, so a waiter spins for one
+//! allocation at most.
 
 const std = @import("std");
 
