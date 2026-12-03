@@ -1015,8 +1015,8 @@ allows.
 - **`syevd`, `heevd`, `syev`, `heev`** (`evd.zig`): `dsyevd.f`'s and `dsyev.f`'s
   arguments and scaling into `[sqrt(SMLNUM), sqrt(BIGNUM)]`, over faer's
   `self_adjoint_evd`: tridiagonalize, take the real tridiagonal (a complex subdiagonal's
-  phases moved into the vectors), decompose it by divide and conquer from 128 up (`syevd`, as
-  the reference's `xSTEDC`) or by QR iteration (`syev`, as `xSTEQR`), apply the reflections.
+  phases moved into the vectors), decompose it by divide and conquer from LAPACK's `SMLSIZ` (25) up, not faer's 128
+  ([#1118](https://github.com/randyos-org/rstd/issues/1118); `syevd`, as the reference's `xSTEDC`) or by QR iteration (`syev`, as `xSTEQR`), apply the reflections.
   Values alone, in both drivers, come from Reference-LAPACK's `xSTEBR` (`stebr.zig`, T186,
   [#508](https://github.com/randyos-org/rstd/issues/508)) from `evd.stebr_crossover` up and
   from QR iteration below it: a divide and conquer that carries only the first and last rows
