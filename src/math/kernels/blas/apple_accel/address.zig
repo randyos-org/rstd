@@ -2,8 +2,9 @@
 //! call (design.md, Apple Accelerate, "No address dependence"; issue #1055).
 //! arm64, macOS 27 on the M6 (2026-11-29), each call at element offsets 0 to
 //! 8 against offset 0: the unit-stride calls below differ; their strided
-//! calls, the rest of level 1, levels 2 and 3, `potrf`, `getrf` and `getrs`
-//! do not. x86_64, macOS 15.8 on the Intel Mac (2026-11-29), each operand
+//! calls, the rest of level 1, levels 2 and 3, `potrf`, `getrf`, `getrs`
+//! and the upper `lauum` do not, a lower `lauum` does (#1119). x86_64,
+//! macOS 15.8 on the Intel Mac (2026-11-29), each operand
 //! placed on purpose at element offsets 0 to 15 and on to a page's end
 //! against offset 0 (#1063, #1070): unit-stride `ddot`, `dasum`, `dzasum`
 //! and `caxpby` differ, and so does the partial factor a real upper `potrf`
@@ -49,4 +50,11 @@ pub inline fn sent(comptime r: L1, comptime T: type, unit: bool) bool {
 /// address: on x86_64 a real upper one that fails, so every real upper one.
 pub inline fn potrfFollows(comptime T: type, upper: bool) bool {
     return binding.x86_64 and upper and !types.isComplex(T);
+}
+
+/// Whether `lauum` on the upper triangle if `upper` follows the address: on
+/// arm64 a lower one with `A` one element off (`s` at n = 64, `d` at 130;
+/// issue #1119), so every lower one.
+pub inline fn lauumFollows(upper: bool) bool {
+    return !upper;
 }

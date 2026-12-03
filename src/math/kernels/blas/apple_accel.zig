@@ -88,6 +88,8 @@ pub const trmm = level3.trmm;
 pub const potrf = lapack.potrf;
 pub const getrf = lapack.getrf;
 pub const getrs = lapack.getrs;
+pub const lauum = lapack.lauum;
+pub const lauumFrom = lapack.lauumFrom;
 
 // ---- routing -----------------------------------------------------------------
 //
