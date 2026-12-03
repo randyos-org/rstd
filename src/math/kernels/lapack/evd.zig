@@ -41,9 +41,11 @@ pub const VectorJob = interface.VectorJob;
 /// small; `NoConvergence`, also for a NaN or infinity in `A`.
 pub const SyevError = interface.TriangleError || error{NoConvergence} || Allocator.Error || Io.Cancelable;
 
-/// `SelfAdjointEvdParams::auto`'s `recursion_threshold`: below it, divide
-/// and conquer is QR iteration.
-pub const dc_threshold = 128;
+/// Below it, divide and conquer is QR iteration: LAPACK's `SMLSIZ`
+/// (`stebr.smlsiz`), not faer's `recursion_threshold` (128). On the M6 the
+/// tridiagonal's vectors took 1.1 to 2.1 times as long with 128 from n = 64
+/// to 1024 in `f64`, at a larger residual (#1118), as in `svd` (#900).
+pub const dc_threshold = stebr_dc.smlsiz;
 
 /// `?SYEVD`, `?HEEVD`: the eigenvalues of the `n x n` symmetric (Hermitian)
 /// `A`, from its `uplo` triangle, into `w` (`n`, nondecreasing); with
