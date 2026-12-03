@@ -13,6 +13,8 @@ const bdsqr = @import("bdsqr.zig");
 const bidiag_secular = @import("bidiag_secular.zig");
 const bidiag_deflate = @import("bidiag_deflate.zig");
 const scratch_block = @import("scratch.zig");
+const interface = @import("interface.zig");
+const halves = @import("bidiag_halves.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -46,15 +48,21 @@ pub fn MatU(comptime F: type) type {
 /// `divide_and_conquer`: the SVD of the `(n + 1) x n` lower bidiagonal
 /// matrix, singular values into `diag`, nonincreasing; `subdiag` is
 /// scratch. `v`, when given, is `n x n`. The recursion's scratch comes from
-/// one block (`scratch.zig`), as faer's `MemStack` (#900).
+/// one block (`scratch.zig`), as faer's `MemStack` (#900); the halves run
+/// at once on the BLAS's workers (`bidiag_halves.zig`).
 pub fn divideAndConquer(al: Allocator, io: Io, comptime F: type, diag: []F, subdiag: []F, u: MatU(F), v: ?Mat(F), threshold: usize) Error!void {
-    const m = diag.len + 1;
-    // the top merge's `Um`, `Vm`, `U`'s copy and `sparseProduct`'s blocks, and slack
-    const bytes = 7 * m * m * @sizeOf(F) + 64 * m * @sizeOf(usize);
-    return scratch_block.call(al, bytes, Error!void, recurse, .{ io, F, diag, subdiag, u, v, threshold });
+    const want = interface.workers(std.math.maxInt(u64));
+    return scratch_block.call(al, blockBytes(F, diag.len + 1), Error!void, recurse, .{ io, F, diag, subdiag, u, v, threshold, want });
 }
 
-fn recurse(al: Allocator, io: Io, comptime F: type, diag: []F, subdiag: []F, u: MatU(F), v: ?Mat(F), threshold: usize) Error!void {
+/// The block for `m` rows: the top merge's `Um`, `Vm`, `U`'s copy and
+/// `sparseProduct`'s blocks, and slack.
+pub fn blockBytes(comptime F: type, m: usize) usize {
+    return 7 * m * m * @sizeOf(F) + 64 * m * @sizeOf(usize);
+}
+
+/// The recursion, its halves and level-3 calls on up to `want` workers.
+pub fn recurse(al: Allocator, io: Io, comptime F: type, diag: []F, subdiag: []F, u: MatU(F), v: ?Mat(F), threshold: usize, want: u32) Error!void {
     const R = hh.Rotation(F);
     const thr = @max(threshold, 4);
     const n = diag.len;
@@ -115,8 +123,15 @@ fn recurse(al: Allocator, io: Io, comptime F: type, diag: []F, subdiag: []F, u: 
         };
         const v_top: ?Mat(F) = if (v) |vm| vm.sub(0, 1, k, k) else null;
         const v_bot: ?Mat(F) = if (v) |vm| vm.sub(k + 1, k + 1, rem, rem) else null;
-        try recurse(al, io, F, diag[0..k], subdiag[0..k], u_top, v_top, threshold);
-        try recurse(al, io, F, diag[k + 1 ..], subdiag[k + 1 ..], u_bot, v_bot, threshold);
+        if (want > 1) {
+            try halves.both(al, io, F, .{
+                .{ .diag = diag[0..k], .subdiag = subdiag[0..k], .u = u_top, .v = v_top },
+                .{ .diag = diag[k + 1 ..], .subdiag = subdiag[k + 1 ..], .u = u_bot, .v = v_bot },
+            }, threshold, want);
+        } else {
+            try recurse(al, io, F, diag[0..k], subdiag[0..k], u_top, v_top, threshold, 1);
+            try recurse(al, io, F, diag[k + 1 ..], subdiag[k + 1 ..], u_bot, v_bot, threshold, 1);
+        }
         switch (u_top) {
             .two_rows => |um| {
                 var i = k;
@@ -241,35 +256,35 @@ fn recurse(al: Allocator, io: Io, comptime F: type, diag: []F, subdiag: []F, u: 
         const ii = jacobi_idx[jacobi_0i + t];
         jacobi_coeff[jacobi_0i + t].right(n, vl.col(perm[ii]), vl.col(perm[ii - 1]));
     };
-    if (v) |vl| try updateV(al, io, F, vl, vm.?, k);
+    if (v) |vl| try updateV(al, io, F, vl, vm.?, k, want);
     switch (u) {
         .two_rows_storage => {},
         .two_rows => |ul| {
             const cu = try ops.alloc(F, al, 2, n + 1);
             defer ops.free(F, al, cu);
-            try blas_calls.gemm(al, io, F, .n, .n, 1, ul, um, 0, cu);
+            try blas_calls.gemmUpTo(al, io, F, .n, .n, 1, ul, um, 0, cu, want);
             ul.copyFrom(cu);
         },
-        .full => |ul| try updateU(al, io, F, ul, um, k),
+        .full => |ul| try updateU(al, io, F, ul, um, k, want),
     }
     for (diag) |*x| x.* *= max;
 }
 
 /// `update_v`: `V := V Vm`, the children's rows `0..k` and `k + 1..` apart.
-fn updateV(al: Allocator, io: Io, comptime F: type, v: Mat(F), vm: Mat(F), k: usize) ops.Error!void {
+fn updateV(al: Allocator, io: Io, comptime F: type, v: Mat(F), vm: Mat(F), k: usize, want: u32) ops.Error!void {
     const n = v.rows;
     const cv = try ops.alloc(F, al, n, n);
     defer ops.free(F, al, cv);
-    try sparseProduct(al, io, F, v, vm, k + 1, cv);
+    try sparseProduct(al, io, F, v, vm, k + 1, cv, want);
     v.copyFrom(cv);
 }
 
 /// `update_u`: `U := U Um`, the children's rows `0..k` and `k + 1..` apart.
-fn updateU(al: Allocator, io: Io, comptime F: type, u: Mat(F), um: Mat(F), k: usize) ops.Error!void {
+fn updateU(al: Allocator, io: Io, comptime F: type, u: Mat(F), um: Mat(F), k: usize, want: u32) ops.Error!void {
     const n = u.rows - 1;
     const cu = try ops.alloc(F, al, n + 1, n + 1);
     defer ops.free(F, al, cu);
-    try sparseProduct(al, io, F, u, um, k + 1, cu);
+    try sparseProduct(al, io, F, u, um, k + 1, cu, want);
     u.copyFrom(cu);
 }
 
@@ -294,8 +309,8 @@ fn zeroOffBlocks(comptime F: type, x: Mat(F), top: usize, cols: []const [2]usize
 /// undeflated block (issue #1064): a unit column of `b` (a deflated vector)
 /// copies a column of `a`; the others take one `gemm` for each of `a`'s row
 /// blocks `0..split` and `split..`, over the rows of `b` they use and, of
-/// those, the columns of `a` nonzero in that block.
-fn sparseProduct(al: Allocator, io: Io, comptime F: type, a: Mat(F), b: Mat(F), split: usize, c: Mat(F)) ops.Error!void {
+/// those, the columns of `a` nonzero in that block; on up to `want` workers.
+fn sparseProduct(al: Allocator, io: Io, comptime F: type, a: Mat(F), b: Mat(F), split: usize, c: Mat(F), want: u32) ops.Error!void {
     const inner = b.rows;
     const idx = try al.alloc(usize, b.cols + 2 * inner);
     defer al.free(idx);
@@ -358,7 +373,7 @@ fn sparseProduct(al: Allocator, io: Io, comptime F: type, a: Mat(F), b: Mat(F), 
             @memcpy(ga.col(q)[0..rows], a.col(i)[lo..blk[1]]);
             for (dense, 0..) |j, r| gb.at(q, r).* = b.get(i, j);
         }
-        try blas_calls.gemm(al, io, F, .n, .n, 1, ga, gb, 0, gc);
+        try blas_calls.gemmUpTo(al, io, F, .n, .n, 1, ga, gb, 0, gc, want);
         for (dense, 0..) |j, r| @memcpy(c.col(j)[lo..blk[1]], gc.col(r)[0..rows]);
     }
 }

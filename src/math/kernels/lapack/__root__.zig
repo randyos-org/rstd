@@ -564,6 +564,7 @@ test {
     _ = norm_tests;
     _ = trexc_tests;
     _ = bidiag_svd_tests;
+    _ = @import("_test/bidiag_halves.zig");
     _ = lu_tests;
     _ = lu_solve_tests;
     _ = svd_tests;

@@ -58,9 +58,14 @@ pub const Op = enum {
 
 /// `C := alpha op(A) op(B) + beta C`, `C` being `m x n`.
 pub fn gemm(al: Allocator, io: Io, comptime T: type, ta: Op, tb: Op, alpha: T, a: Mat(T), b: Mat(T), beta: T, c: Mat(T)) Error!void {
+    return gemmUpTo(al, io, T, ta, tb, alpha, a, b, beta, c, std.math.maxInt(u32));
+}
+
+/// `gemm` on at most `want` of its workers: for a task that shares them.
+pub fn gemmUpTo(al: Allocator, io: Io, comptime T: type, ta: Op, tb: Op, alpha: T, a: Mat(T), b: Mat(T), beta: T, c: Mat(T), want: u32) Error!void {
     const k = if (ta.transposed()) a.rows else a.cols;
     if (c.rows == 0 or c.cols == 0) return;
-    const w = threaded.gemmWorkers(T, c.rows, c.cols, k);
+    const w = @min(want, threaded.gemmWorkers(T, c.rows, c.cols, k));
     try driver.gemm(al, io, T, table(T), ta.transposed(), tb.transposed(), .of(ta.conjugated(T), tb.conjugated(T)), c.rows, c.cols, k, alpha, a.ptr, a.ld, b.ptr, b.ld, beta, c.ptr, c.ld, w);
 }
 
