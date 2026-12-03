@@ -10,6 +10,9 @@ const util = @import("../blas/util.zig");
 const driver = @import("../blas/blas3/driver.zig");
 const threaded = @import("../blas/blas3/threaded.zig");
 const triangular = @import("../blas/blas2/triangular.zig");
+const level2 = @import("../blas/blas2/ops.zig");
+const sym = @import("../blas/blas2/symmetric.zig");
+const portable = @import("../blas/portable.zig");
 const Vtable = @import("../blas/Vtable.zig");
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");
@@ -20,6 +23,7 @@ const Uplo = types.Uplo;
 const Diag = types.Diag;
 const Trans = types.Trans;
 const Float = types.Float;
+const BlasLong = types.BlasLong;
 const isComplex = types.isComplex;
 const scalar = ops.scalar;
 const add = ops.add;
@@ -237,12 +241,16 @@ pub fn product(allocator: Allocator, io: Io, comptime T: type, upper: bool, n: u
     return productSingle(allocator, io, T, vt, upper, interface.dtbOf(vt), blk.q, n, a, lda);
 }
 
-/// `lauum_U_single.c` and `lauum_L_single.c`: `lauu2` up to `dtb_entries`,
-/// else blocks of `Q`, or a quarter of `n` up to `4 * Q`, each first adding
+/// `lauum_U_single.c` and `lauum_L_single.c`: `lauu2` up to `dtb_entries`
+/// (complex on `vt`'s kernels, issue #722), else blocks of `Q`, or a
+/// quarter of `n` up to `4 * Q`, each first adding
 /// its off-diagonal part's product into the part already made, then
 /// multiplied by its diagonal block, then that block recursively.
 fn productSingle(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upper: bool, dtb: usize, q: usize, n: usize, a: [*]T, lda: usize) driver.Error!void {
-    if (n <= dtb) return unblockedProduct(T, upper, n, a, lda);
+    if (n <= dtb) {
+        if (comptime isComplex(T)) return kernelProduct(allocator, T, vt, upper, n, a, lda);
+        return unblockedProduct(T, upper, n, a, lda);
+    }
     const blocking = if (n <= 4 * q) (n + 3) / 4 else q;
     var j: usize = 0;
     while (j < n) : (j += blocking) {
@@ -253,11 +261,13 @@ fn productSingle(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtab
 }
 
 /// `lauum_U_parallel.c` and `lauum_L_parallel.c`: the single form up to
-/// `2 * unroll_n`, else blocks of half `n` rounded up to `unroll_n`, at most
-/// `Q`, each block as there, recursively, on up to `want` workers. Upstream
+/// `2 * unroll_n` or `dtb_entries`, the larger (issue #722), else blocks
+/// of half `n` rounded up to `unroll_n`, at most `Q`, each block as there,
+/// recursively, on up to `want` workers. Upstream
 /// drops to the single form for one thread too; here only the size does.
 fn productParallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upper: bool, blk: driver.Blocking, n: usize, a: [*]T, lda: usize, want: u32) driver.Error!void {
-    if (n <= 2 * blk.un) return productSingle(allocator, io, T, vt, upper, interface.dtbOf(vt), blk.q, n, a, lda);
+    const dtb = interface.dtbOf(vt);
+    if (n <= @max(2 * blk.un, dtb)) return productSingle(allocator, io, T, vt, upper, dtb, blk.q, n, a, lda);
     const blocking = @min((n / 2 + blk.un - 1) / blk.un * blk.un, blk.q);
     var i: usize = 0;
     while (i < n) : (i += blocking) {
@@ -284,6 +294,40 @@ fn offDiagonal(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable
         try driver.trmm(allocator, io, T, vt, false, true, true, complex, false, j, bk, one, d, lda, c, lda, w);
     } else {
         try driver.trmm(allocator, io, T, vt, true, false, true, complex, false, bk, j, one, d, lda, c, lda, w);
+    }
+}
+
+/// `unblockedProduct` on `vt`'s kernels, as upstream's `lauu2` calls them:
+/// `SCAL_K`, `DOTU_K` (complex: `DOTC_K`'s real part) and `GEMV_N`, `GEMV_T`
+/// (`GEMV_O`, `GEMV_U`), one gemv buffer for all (issue #722).
+fn kernelProduct(allocator: Allocator, comptime T: type, vt: *const Vtable, upper: bool, n: usize, a: [*]T, lda: usize) Allocator.Error!void {
+    const F = Float(T);
+    const complex = comptime isComplex(T);
+    const k: level2.Ops(T) = .{ .vt = vt };
+    var stack: [util.stack_bytes]u8 align(64) = undefined;
+    const sc = try util.Scratch(F, 64, 64).init(allocator, &stack, sym.gemvLen(F, if (complex) 2 else 1, n, n));
+    defer sc.deinit(allocator);
+    const ld: BlasLong = @intCast(lda);
+    const one = scalar(T, 1);
+    for (0..n) |i| {
+        const d = &a[i * (lda + 1)];
+        const v = if (upper) a + i * lda else a + i;
+        k.scal(@intCast(i + 1), scalar(T, ops.re(T, d.*)), v, if (upper) 1 else ld);
+        if (i + 1 == n) continue;
+        const len: BlasLong = @intCast(n - i - 1);
+        const rs: BlasLong = if (upper) ld else 1;
+        const r = if (upper) a + i + (i + 1) * lda else a + i + 1 + i * lda;
+        const sum: F = if (complex)
+            types.complexOf(portable.kernel(T, vt, .dotc_k)(len, util.raw(T, r), rs, util.raw(T, r), rs)).re
+        else
+            portable.kernel(T, vt, .dot_k)(len, r, rs, r, rs);
+        d.* = scalar(T, ops.re(T, d.*) + sum);
+        const ii: BlasLong = @intCast(i);
+        if (upper) {
+            k.gemvK(comptime portable.gemvOp(if (complex) .o else .n), ii, len, one, a + (i + 1) * lda, ld, r, ld, v, 1, sc.ptr);
+        } else {
+            k.gemvK(comptime portable.gemvOp(if (complex) .u else .t), len, ii, one, a + i + 1, ld, r, 1, v, ld, sc.ptr);
+        }
     }
 }
 

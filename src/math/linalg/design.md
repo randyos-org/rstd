@@ -886,9 +886,12 @@ allows.
   `GEMM_Q` or a quarter of `n` up to `4 * GEMM_Q`, `lauu2` up to `dtb_entries`; each block adds
   its off-diagonal part's `herk` (`syrk`) into the part already made, multiplies that part by
   its diagonal block (`trmm`), then recurses, which upstream fuses per column block.
-  `lauu2_[UL].c` and `zlauu2_[UL].c` are loops in upstream order (`scal`, then `dot` and
-  `gemv`), not the reference's (`dot` and `gemv` with `beta`). Threaded, `lauum_[UL]_parallel.c`:
-  blocks of half `n` rounded up to `unroll_n`, at most `GEMM_Q` (`:91`), down to `2 * unroll_n`.
+  `lauu2_[UL].c` and `zlauu2_[UL].c` run in upstream order (`scal`, then `dot` and `gemv`), not
+  the reference's (`dot` and `gemv` with `beta`): inside `lauum` complex on the core's kernels,
+  real and the public `lauu2` as loops (measured,
+  [#722](https://github.com/randyos-org/rstd/issues/722)). Threaded, `lauum_[UL]_parallel.c`:
+  blocks of half `n` rounded up to `unroll_n`, at most `GEMM_Q` (`:91`), down to the larger of
+  `2 * unroll_n` and `dtb_entries` (upstream: one thread below 64, `lauum.c`; #722).
   Each `herk` and `trmm` takes at most the workers its public entry point would, where upstream gives each the whole count (measured, [#841](https://github.com/randyos-org/rstd/issues/841)); the bits never depend on the workers.
 - **`trtrs`** (`triangular.zig`): `trtrs_single.c` and `ztrtrs_single.c`, `trsm` through the
   driver, `trsv` for one right-hand side; `trtrs_parallel.c` is that `trsm` on threads. It
