@@ -7,6 +7,7 @@ const stats = @import("../__root__.zig");
 
 const testing = std.testing;
 const mad = stats.medianAbsDeviation;
+const madFrom = @import("../mad.zig").medianAbsDeviationFrom;
 
 test "medianAbsDeviation: hand values" {
     const al = testing.allocator;
@@ -54,6 +55,52 @@ test "medianAbsDeviation: a sort of the deviations, ties and all sizes" {
                 }
             }
         }
+    }
+}
+
+/// Both paths of `medianAbsDeviationFrom` on `x`, bit for bit.
+fn expectPathsAgree(comptime T: type, nan: stats.Nan, x: []const T) !void {
+    const U = @Int(.unsigned, @bitSizeOf(T));
+    const al = testing.allocator;
+    const sorted = try madFrom(al, T, nan, x, std.math.maxInt(usize));
+    const selected = try madFrom(al, T, nan, x, 0);
+    if (@as(U, @bitCast(sorted)) != @as(U, @bitCast(selected))) {
+        std.debug.print("medianAbsDeviation {s} n={d}: sort {d}, selection {d}\n", .{ @typeName(T), x.len, sorted, selected });
+        return error.TestUnexpectedResult;
+    }
+}
+
+test "medianAbsDeviation: the sort and the selections give the same bits" {
+    const nan = std.math.nan(f64);
+    const inf = std.math.inf(f64);
+    inline for (.{ f32, f64 }) |T| {
+        var x: [600]T = undefined;
+        for (0..4) |seed| {
+            if (seed < 2) check.fill(T, &x, seed) else check.fillSeq(T, &x, seed);
+            for (1..x.len + 1) |n| try expectPathsAgree(T, .include, x[0..n]);
+        }
+    }
+    // signed zeros, ties, infinities and NaNs
+    const cases = [_][]const f64{
+        &.{ -0.0, 0.0, 0.0 },
+        &.{ 0.0, -0.0, -0.0, 0.0 },
+        &.{ -0.0, -0.0, 1, 0.0, -1 },
+        &.{ 0.0, -0.0, 2, -0.0, 0.0, 3 },
+        &.{ -1, 0.0, -0.0 },
+        &.{ 0.0, -0.0, 1 },
+        &.{ -2, 0.0, 0.0, -0.0, -0.0 },
+        &.{ 0.0, 0.0, -0.0, -0.0, 2 },
+        &.{ 1, 2, inf },
+        &.{ -inf, 1, 2, inf },
+        &.{ -inf, -inf, 0, inf },
+        &.{ inf, inf, 1 },
+        &.{ nan, 1, 1, 2, nan, 2, 4, 6, 9 },
+        &.{ nan, nan },
+        &.{ nan, -0.0, 0.0, nan, -0.0 },
+    };
+    for (cases) |c| {
+        try expectPathsAgree(f64, .include, c);
+        try expectPathsAgree(f64, .omit, c);
     }
 }
 
