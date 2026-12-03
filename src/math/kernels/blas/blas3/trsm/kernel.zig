@@ -254,13 +254,15 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         const V = @Vector(mr, F);
         const Lane = std.math.IntFittingRange(0, mr);
 
-        /// `solveLeft` on a whole tile (`mr` rows): `C`'s columns in vector
+        /// `solveLeft` on a whole tile (`mr` rows): by rows (`solveLeftRows`)
+        /// when `nr` wide, else `C`'s columns in vector
         /// registers, the solved row's element taken by lane and put back by
         /// a select, the rows past it updated under a mask (a scalar store
         /// into a column reloaded as a vector stalled: 0.34 to 0.11 of
         /// OpenBLAS at n = 64).
         pub fn solveLeftVector(comptime forward: bool, unit: bool, n: usize, a: [*]const F, b: [*]F, c: [*]F, ldc: usize) void {
             @setEvalBranchQuota(100_000);
+            if (n == nr) return solveLeftRows(forward, unit, a, b, c, ldc);
             var cols: [nr]V = undefined;
             inline for (0..nr) |j| if (j < n) {
                 cols[j] = c[j * ldc ..][0..mr].*;
@@ -284,6 +286,29 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
             inline for (0..nr) |j| if (j < n) {
                 c[j * ldc ..][0..mr].* = cols[j];
             };
+        }
+
+        /// `solveLeftVector` on a whole tile (`nr` columns) by rows: each row
+        /// a vector, taking the solved rows' updates in solve order, then one
+        /// division; each element's operations as the scalar solve's (#720).
+        fn solveLeftRows(comptime forward: bool, unit: bool, a: [*]const F, b: [*]F, c: [*]F, ldc: usize) void {
+            const R = @Vector(nr, F);
+            var xs: [mr]R = undefined;
+            inline for (0..mr) |s| {
+                const i = if (forward) s else mr - 1 - s;
+                var row: [nr]F = undefined;
+                inline for (0..nr) |j| row[j] = c[i + j * ldc];
+                var acc: R = row;
+                inline for (0..s) |t| {
+                    const k = if (forward) t else mr - 1 - t;
+                    acc = acc - xs[k] * @as(R, @splat(a[k * mr + i]));
+                }
+                const x = if (unit) acc else acc / @as(R, @splat(a[i * mr + i]));
+                xs[i] = x;
+                b[i * nr ..][0..nr].* = x;
+                const out: [nr]F = x;
+                inline for (0..nr) |j| c[i + j * ldc] = out[j];
+            }
         }
 
         /// `solveRight` on a whole tile (`mr` rows): each of `C`'s columns
