@@ -183,8 +183,8 @@ test "levels 2 and 3 and LAPACK routed to Accelerate give the same bits at any o
     if (!accel.route(true)) return error.SkipZigTest;
     var any = false;
     inline for (.{ f32, f64, Complex32, Complex64 }) |T| inline for (comptime std.meta.tags(Call)) |c| {
-        // `lauum` from `accel.lauumFrom`
-        const ns: []const usize = if (c == .lauum_u or c == .lauum_l) &.{ 64, 130, 400 } else &.{ 7, 17, 64, 100 };
+        // `lauum` from `accel.lauumFrom`, complex `trsv` from `accel.complex_trsv_from`
+        const ns: []const usize = if (c == .lauum_u or c == .lauum_l) &.{ 64, 130, 400 } else if ((c == .trsv_un or c == .trsv_lt) and comptime isComplex(T)) &.{512} else &.{ 7, 17, 64, 100 };
         if (comptime routed(T, c)) for (ns) |n| {
             if (try placements(T, c, n)) {
                 any = true;

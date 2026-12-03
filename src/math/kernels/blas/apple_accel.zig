@@ -57,6 +57,7 @@ pub const L1 = speed.L1;
 pub const sent = address.sent;
 pub const L23 = speed.L23;
 pub const routes = speed.routes;
+pub const complex_trsv_from = speed.complex_trsv_from;
 
 pub const copy = level1.copy;
 pub const swap = level1.swap;
