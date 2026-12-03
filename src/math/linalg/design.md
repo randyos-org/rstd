@@ -592,7 +592,9 @@ only repeat the portable kernels.
   keeping the skip (OpenBLAS's `syr2`/`spr2` paths have none).
 - **symv and hemv.** `blas2/symmetric.zig` holds the portable kernels, `kernel/generic`'s
   `symv_k.c`, `zsymv_k.c` and `zhemv_k.c`, which compose the running core's copy and `gemv`
-  kernels with the same blocking (`SYMV_P`, the vtable's `symv_p`). `blas2/symv/driver.zig`
+  kernels with the same blocking (`SYMV_P`, the vtable's `symv_p`). `symmetric.Auto`
+  runs them where the core's `gemv` is its own, from `composeFrom`'s order on (32 to 64 on
+  `vortexm4`, #127), else plain loops. `blas2/symv/driver.zig`
   ports the real C drivers of x86_64 (`?symv_[LU].c`) and arm64 (`symv_[LU]_asimd_4x4.c`),
   their 4x4 blocks on `@Vector`s in each core's widths, fusing and reductions (`Shape`).
   arm64's SVE drivers (`symv_[LU]_sve_v1x4.c`) are not ported.
