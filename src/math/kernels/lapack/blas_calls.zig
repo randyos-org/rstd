@@ -110,6 +110,17 @@ pub fn gram(al: Allocator, io: Io, comptime T: type, upper: bool, alpha: Float(T
 /// being `m x n`. Unlike `gemv`, `y` is scaled by `beta` even for an empty
 /// product.
 pub fn gemv(al: Allocator, io: Io, comptime T: type, trans: Trans, alpha: T, a: Mat(T), x: [*]T, incx: usize, beta: T, y: [*]T, incy: usize) Error!void {
+    return gemvAs(l2.gemv, al, io, T, trans, alpha, a, x, incx, beta, y, incy);
+}
+
+/// `gemv` between a routine's own updates (`sytrf`'s): on rstd's kernels
+/// (`l2.gemvKept`) but for `f32`, whose Accelerate `gemv` still won there
+/// (n = 128 on the M6: `sytrf` 1.6 times rstd's; issue #1120).
+pub fn gemvKept(al: Allocator, io: Io, comptime T: type, trans: Trans, alpha: T, a: Mat(T), x: [*]T, incx: usize, beta: T, y: [*]T, incy: usize) Error!void {
+    return gemvAs(if (T == f32) l2.gemv else l2.gemvKept, al, io, T, trans, alpha, a, x, incx, beta, y, incy);
+}
+
+fn gemvAs(comptime f: anytype, al: Allocator, io: Io, comptime T: type, trans: Trans, alpha: T, a: Mat(T), x: [*]T, incx: usize, beta: T, y: [*]T, incy: usize) Error!void {
     const leny = if (trans.transposed()) a.cols else a.rows;
     if (a.rows == 0 or a.cols == 0) {
         for (0..leny) |i| y[i * incy] = if (isZero(T, beta)) zero(T) else mul(T, beta, y[i * incy]);
@@ -119,7 +130,7 @@ pub fn gemv(al: Allocator, io: Io, comptime T: type, trans: Trans, alpha: T, a: 
         .n, .r, .o, .s => .n,
         .t, .c, .u, .d => .t,
     };
-    l2.gemv(al, io, T, t, @intCast(a.rows), @intCast(a.cols), alpha, a.ptr, @intCast(a.ld), x, @intCast(incx), beta, y, @intCast(incy)) catch |e| return narrow(Error, e);
+    f(al, io, T, t, @intCast(a.rows), @intCast(a.cols), alpha, a.ptr, @intCast(a.ld), x, @intCast(incx), beta, y, @intCast(incy)) catch |e| return narrow(Error, e);
 }
 
 /// `A += alpha x yᵀ` (`l2.ger`), unconjugated.

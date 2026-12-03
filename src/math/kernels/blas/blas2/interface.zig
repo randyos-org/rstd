@@ -75,6 +75,17 @@ fn Scratch(comptime F: type) type {
 /// `A` being `m` by `n`. `y` is scaled by `beta` first (a zero `beta`
 /// overwrites NaN), and nothing more happens for a zero `alpha`.
 pub fn gemv(allocator: Allocator, io: Io, comptime T: type, trans: Trans, m: isize, n: isize, alpha: T, a: [*]T, lda: isize, x: [*]T, incx: isize, beta: T, y: [*]T, incy: isize) Error!void {
+    return gemvAs(true, allocator, io, T, trans, m, n, alpha, a, lda, x, incx, beta, y, incy);
+}
+
+/// `gemv` on rstd's kernels, never Accelerate's: for LAPACK routines whose
+/// small `gemv`s alternate with their own updates, where Accelerate's cost
+/// more than its rate gains (`sytrf`, issue #1120).
+pub fn gemvKept(allocator: Allocator, io: Io, comptime T: type, trans: Trans, m: isize, n: isize, alpha: T, a: [*]T, lda: isize, x: [*]T, incx: isize, beta: T, y: [*]T, incy: isize) Error!void {
+    return gemvAs(false, allocator, io, T, trans, m, n, alpha, a, lda, x, incx, beta, y, incy);
+}
+
+fn gemvAs(comptime routed: bool, allocator: Allocator, io: Io, comptime T: type, trans: Trans, m: isize, n: isize, alpha: T, a: [*]T, lda: isize, x: [*]T, incx: isize, beta: T, y: [*]T, incy: isize) Error!void {
     if (!isComplex(T) and trans.conjX()) return error.InvalidTrans;
     if (m < 0) return error.InvalidM;
     if (n < 0) return error.InvalidN;
@@ -88,7 +99,7 @@ pub fn gemv(allocator: Allocator, io: Io, comptime T: type, trans: Trans, m: isi
     if (!util.fitsMatrix(m, n, lda, @sizeOf(T))) return error.InvalidLda;
     if (!util.fits(lenx, incx, @sizeOf(T))) return error.InvalidIncx;
     if (!util.fits(leny, incy, @sizeOf(T))) return error.InvalidIncy;
-    if (try accel.gemv(io, T, trans, m, n, alpha, a, lda, x, incx, beta, y, incy)) return;
+    if (routed) if (try accel.gemv(io, T, trans, m, n, alpha, a, lda, x, incx, beta, y, incy)) return;
     if (!isOne(T, beta)) Ops(T).init().scal(leny, beta, y, @intCast(@abs(incy)));
     if (isZero(T, alpha)) return;
     switch (trans) {
