@@ -151,6 +151,8 @@ pub fn ComplexKernels(comptime T: type, comptime geo: Geometry) type {
             var b = pb;
             for (0..k) |_| {
                 var av: [nv]V = undefined;
+                // `A` fetched 512 bytes ahead, as those kernels do (`prefetcht0 512`; #137)
+                @prefetch(a + 512 / @sizeOf(F), .{ .locality = 3 });
                 inline for (0..nv) |v| av[v] = a[v * lanes ..][0..lanes].*;
                 inline for (0..wn) |j| {
                     const br: V = @splat(b[2 * j]);
