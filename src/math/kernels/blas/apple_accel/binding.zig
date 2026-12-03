@@ -92,7 +92,7 @@ fn Sig(comptime I: type, comptime T: type) type {
 }
 
 /// The CBLAS routines rstd has, and the LAPACK ones it routes (`?potrf_`,
-/// `?getrf_`, `?getrs_`), with `I` its integer (`i64` for ILP64, `c_int`
+/// `?getrf_`, `?getrs_`, `?lauum_`), with `I` its integer (`i64` for ILP64, `c_int`
 /// otherwise). `catlas_?axpby` is Apple's `axpby`. A field is null
 /// where this Accelerate has no such symbol.
 pub fn Table(comptime I: type) type {
@@ -274,6 +274,11 @@ pub fn Table(comptime I: type) type {
         dgetrs_: ?d.Getrs,
         cgetrs_: ?c.Getrs,
         zgetrs_: ?z.Getrs,
+        // `?lauum_` takes `?potrf_`'s arguments
+        slauum_: ?s.Potrf,
+        dlauum_: ?d.Potrf,
+        clauum_: ?c.Potrf,
+        zlauum_: ?z.Potrf,
     };
 }
 

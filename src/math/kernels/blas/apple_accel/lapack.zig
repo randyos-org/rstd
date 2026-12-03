@@ -22,25 +22,53 @@ const calls = &accel.calls;
 pub inline fn potrf(comptime T: type, ul: types.Uplo, n: isize, a: [*]T, lda: isize) ?isize {
     if (comptime !covers(T) or (x86_64 and isComplex(T))) return null else {
         if (address.potrfFollows(T, ul == .u)) return null;
-        const b = use(T) orelse return null;
-        const u: u8 = switch (ul) {
-            .u => 'U',
-            .l => 'L',
-            .v, .m => return null,
-        };
-        switch (b.*) {
-            inline else => |*bound, tag| {
-                const f = @field(bound.fns, @tagName(routine(.potrf, T))) orelse return null;
-                const I = if (tag == .ilp64) i64 else c_int;
-                if (I != i64 and mat(n, n, lda) > std.math.maxInt(I)) return null;
-                const nn = std.math.cast(I, n) orelse return null;
-                const ld = std.math.cast(I, lda) orelse return null;
-                var info: I = 0;
-                if (sysinfo.is_test) _ = calls.fetchAdd(1, .monotonic);
-                f(&u, &nn, @ptrCast(a), &ld, &info);
-                return info;
-            },
-        }
+        return triangle(.potrf, T, ul, n, a, lda);
+    }
+}
+
+/// `?lauum_`'s `INFO`, or null where rstd runs it: x86_64, untimed there,
+/// below `lauumFrom`, and the lower triangle (`address.lauumFollows`).
+pub inline fn lauum(comptime T: type, ul: types.Uplo, n: isize, a: [*]T, lda: isize) ?isize {
+    if (comptime !covers(T) or x86_64) return null else {
+        if (n < (comptime lauumFrom(T)) or address.lauumFollows(ul == .u)) return null;
+        return triangle(.lauum, T, ul, n, a, lda);
+    }
+}
+
+/// The order from which Accelerate's single-threaded `?lauum_` ran faster
+/// than rstd's both on one thread and on 6 (M6, issue #1119): from it 1.1
+/// to 8.3 times rstd's on one, 1.1 to 3.5 times on 6; below it rstd's won
+/// on one or both.
+pub fn lauumFrom(comptime T: type) usize {
+    return switch (T) {
+        f32 => 32,
+        f64 => 128,
+        types.Complex32 => 96,
+        else => 384,
+    };
+}
+
+/// `r` (`?potrf_` or `?lauum_`) on `A`'s `ul` triangle: its `INFO`, or null
+/// where Accelerate lacks it or an operand passes the table's integer.
+inline fn triangle(comptime r: routines.Routine, comptime T: type, ul: types.Uplo, n: isize, a: [*]T, lda: isize) ?isize {
+    const b = use(T) orelse return null;
+    const u: u8 = switch (ul) {
+        .u => 'U',
+        .l => 'L',
+        .v, .m => return null,
+    };
+    switch (b.*) {
+        inline else => |*bound, tag| {
+            const f = @field(bound.fns, @tagName(routine(r, T))) orelse return null;
+            const I = if (tag == .ilp64) i64 else c_int;
+            if (I != i64 and mat(n, n, lda) > std.math.maxInt(I)) return null;
+            const nn = std.math.cast(I, n) orelse return null;
+            const ld = std.math.cast(I, lda) orelse return null;
+            var info: I = 0;
+            if (sysinfo.is_test) _ = calls.fetchAdd(1, .monotonic);
+            f(&u, &nn, @ptrCast(a), &ld, &info);
+            return info;
+        },
     }
 }
 

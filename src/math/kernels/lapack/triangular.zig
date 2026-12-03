@@ -13,6 +13,7 @@ const triangular = @import("../blas/blas2/triangular.zig");
 const level2 = @import("../blas/blas2/ops.zig");
 const sym = @import("../blas/blas2/symmetric.zig");
 const portable = @import("../blas/portable.zig");
+const accel = @import("../blas/apple_accel.zig");
 const Vtable = @import("../blas/Vtable.zig");
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");
@@ -216,11 +217,14 @@ fn recip(comptime T: type, v: T) T {
 
 /// `?LAUUM`: `U Uᴴ` (`u`) or `Lᴴ L` (`l`) of the triangular `n x n` factor
 /// in `A`'s `uplo` triangle, into that triangle. The other triangle is never
-/// read. Complex: the diagonal comes out real, as `xLAUUM`'s.
+/// read. Complex: the diagonal comes out real, as `xLAUUM`'s. The upper is
+/// routed to Accelerate (macOS on arm64) where it runs faster (`accel.lauum`).
 pub fn lauum(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) LauumError!void {
     comptime ops.requireFloat(T, "lauum");
     try interface.holdsTriangle(uplo, n, a.len, lda);
     if (n == 0) return;
+    // its `INFO` is 0: the arguments are checked
+    if (accel.lauum(T, uplo, @intCast(n), a.ptr, @intCast(lda)) != null) return;
     return product(allocator, io, T, uplo == .u, n, a.ptr, lda, interface.threads(.lauum, T, n));
 }
 
