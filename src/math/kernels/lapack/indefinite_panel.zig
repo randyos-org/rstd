@@ -165,7 +165,10 @@ pub fn undoPanel(comptime T: type, comptime rook: bool, upper: bool, n: usize, a
 }
 
 /// `W(k:, c) -= A(k:, :k) W(r, :k)ᵀ` by the BLAS `gemv`, as `xLASYF`'s and
-/// `rec2`'s `xGEMV` `N` (issue #899). Read backwards (`flip`), it is the same
+/// `rec2`'s `xGEMV` `N` (issue #899), on rstd's kernels but for `f32`
+/// (`blas_calls.gemvKept`): Accelerate's, between the panel's own updates,
+/// took `sytrf` at n = 128 from 1.06 of OpenBLAS to 0.67 (`z`) and from 1.17
+/// to 0.89 (`d`) on the M6 (issue #1120). Read backwards (`flip`), it is the same
 /// product on the stored matrix, its rows and columns in stored order: `A`'s
 /// first `n - k` rows of its last `k` columns, `W`'s row `r` over its last
 /// `k` columns.
@@ -175,7 +178,7 @@ fn update(al: Allocator, io: Io, comptime T: type, a: View(T), w: View(T), k: us
     const m: ops.Mat(T) = .{ .ptr = @ptrCast(a.at(if (a.flip) a.rows - 1 else k, if (a.flip) k - 1 else 0)), .rows = rows, .cols = k, .ld = a.ld };
     const x: [*]T = @ptrCast(w.at(r, if (w.flip) k - 1 else 0));
     const y: [*]T = @ptrCast(w.at(if (w.flip) a.rows - 1 else k, c));
-    try blas_calls.gemv(al, io, T, .n, scalar(T, -1), m, x, w.ld, scalar(T, 1), y, 1);
+    try blas_calls.gemvKept(al, io, T, .n, scalar(T, -1), m, x, w.ld, scalar(T, 1), y, 1);
 }
 
 /// `panel`'s interchange of rows and columns `kk < kp` of `A` from `kk`

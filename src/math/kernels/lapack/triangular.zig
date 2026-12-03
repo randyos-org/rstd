@@ -169,6 +169,9 @@ fn inverseParallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vt
 /// (upper left to right, lower right to left), the diagonal element
 /// inverted, then the column below (upper: above) it multiplied by the
 /// inverse already made (`TRMV_N*`) and by `-1 / A(j, j)` (`SCAL_K`).
+/// `c`: `TRMV`'s column updates by the `axpy` kernel, as `ztrmv_U.c` and
+/// `ztrmv_L.c` (`AXPYU_K`): `trtri` at n = 64 1.4 times the loop's on the M6,
+/// where `z`'s loop stayed 5 % ahead (issue #1120).
 pub fn unblockedInverse(comptime T: type, upper: bool, unit: bool, n: usize, a: [*]T, lda: usize) void {
     for (0..n) |jj| {
         const j = if (upper) jj else n - 1 - jj;
@@ -182,7 +185,7 @@ pub fn unblockedInverse(comptime T: type, upper: bool, unit: bool, n: usize, a: 
             for (0..j) |k| {
                 const t = x[k];
                 const col = a + k * lda;
-                for (0..k) |i| x[i] = add(T, x[i], mul(T, t, col[i]));
+                axpy(T, k, t, col, x);
                 if (!unit) x[k] = mul(T, t, col[k]);
             }
             for (0..j) |i| x[i] = mul(T, s, x[i]);
@@ -193,12 +196,22 @@ pub fn unblockedInverse(comptime T: type, upper: bool, unit: bool, n: usize, a: 
                 k -= 1;
                 const t = x[k];
                 const col = a + k * lda;
-                for (k + 1..n) |i| x[i] = add(T, x[i], mul(T, t, col[i]));
+                axpy(T, n - k - 1, t, col + k + 1, x + k + 1);
                 if (!unit) x[k] = mul(T, t, col[k]);
             }
             for (j + 1..n) |i| x[i] = mul(T, s, x[i]);
         }
     }
+}
+
+/// `y[0..len] += t x[0..len]`: `c` by the selected core's `axpy` kernel, the
+/// rest by a loop.
+fn axpy(comptime T: type, len: usize, t: T, x: [*]const T, y: [*]T) void {
+    if (comptime T == types.Complex32) {
+        if (len == 0) return;
+        const k = portable.kernel(T, interface.table(T), .axpy_k);
+        _ = @call(.auto, k, .{ @as(BlasLong, @intCast(len)), 0, 0 } ++ util.scalarArgs(T, t) ++ .{ util.raw(T, x), 1, util.raw(T, y), 1, util.raw(T, y), 0 });
+    } else for (0..len) |i| y[i] = add(T, y[i], mul(T, t, x[i]));
 }
 
 /// `1 / v`: complex as `ztrti2_U.c` has it, by the ratio of the smaller part

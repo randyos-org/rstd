@@ -142,12 +142,13 @@ fn sytrfBlocked(al: Allocator, io: Io, comptime T: type, comptime herm: bool, co
 /// relapack.crossover (`CROSSOVER_XGEMMT`, `sytrf`'s), then `gemv` per column.
 fn gemmtRec(al: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, k: usize, alpha: T, a: [*]const T, lda: usize, b: [*]const T, ldb: usize, beta: T, c: [*]T, ldc: usize) Error!void {
     if (n <= relapack.crossover) {
-        // `RELAPACK_?gemmt_rec2`: `xGEMV` `N` per column of the triangle (issue #1226)
+        // `RELAPACK_?gemmt_rec2`: `xGEMV` `N` per column of the triangle (issue #1226),
+        // on rstd's kernels but for `f32`, as the panel's (`indefinite_panel.zig`'s `update`)
         for (0..n) |i| {
             const lo = if (uplo == .l) i else 0;
             const hi = if (uplo == .l) n else i + 1;
             const m: ops.Mat(T) = .{ .ptr = @constCast(a + lo), .rows = hi - lo, .cols = k, .ld = lda };
-            try blas_calls.gemv(al, io, T, .n, alpha, m, @constCast(b + i), ldb, beta, c + lo + i * ldc, 1);
+            try blas_calls.gemvKept(al, io, T, .n, alpha, m, @constCast(b + i), ldb, beta, c + lo + i * ldc, 1);
         }
         return;
     }
