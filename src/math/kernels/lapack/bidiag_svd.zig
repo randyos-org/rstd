@@ -256,22 +256,27 @@ pub fn recurse(al: Allocator, io: Io, comptime F: type, diag: []F, subdiag: []F,
         const ii = jacobi_idx[jacobi_0i + t];
         jacobi_coeff[jacobi_0i + t].right(n, vl.col(perm[ii]), vl.col(perm[ii - 1]));
     };
-    if (v) |vl| try updateV(al, io, F, vl, vm.?, k, want);
-    switch (u) {
-        .two_rows_storage => {},
-        .two_rows => |ul| {
-            const cu = try ops.alloc(F, al, 2, n + 1);
-            defer ops.free(F, al, cu);
-            try blas_calls.gemmUpTo(al, io, F, .n, .n, 1, ul, um, 0, cu, want);
-            ul.copyFrom(cu);
-        },
-        .full => |ul| try updateU(al, io, F, ul, um, k, want),
+    // both at once, as faer's `join_raw` with `U` whole (#1238)
+    if (want > 1 and v != null and u == .full) {
+        try halves.updates(al, io, F, .{ v.?, u.full }, .{ vm.?, um }, k, want);
+    } else {
+        if (v) |vl| try updateV(al, io, F, vl, vm.?, k, want);
+        switch (u) {
+            .two_rows_storage => {},
+            .two_rows => |ul| {
+                const cu = try ops.alloc(F, al, 2, n + 1);
+                defer ops.free(F, al, cu);
+                try blas_calls.gemmUpTo(al, io, F, .n, .n, 1, ul, um, 0, cu, want);
+                ul.copyFrom(cu);
+            },
+            .full => |ul| try updateU(al, io, F, ul, um, k, want),
+        }
     }
     for (diag) |*x| x.* *= max;
 }
 
 /// `update_v`: `V := V Vm`, the children's rows `0..k` and `k + 1..` apart.
-fn updateV(al: Allocator, io: Io, comptime F: type, v: Mat(F), vm: Mat(F), k: usize, want: u32) ops.Error!void {
+pub fn updateV(al: Allocator, io: Io, comptime F: type, v: Mat(F), vm: Mat(F), k: usize, want: u32) ops.Error!void {
     const n = v.rows;
     const cv = try ops.alloc(F, al, n, n);
     defer ops.free(F, al, cv);
@@ -280,7 +285,7 @@ fn updateV(al: Allocator, io: Io, comptime F: type, v: Mat(F), vm: Mat(F), k: us
 }
 
 /// `update_u`: `U := U Um`, the children's rows `0..k` and `k + 1..` apart.
-fn updateU(al: Allocator, io: Io, comptime F: type, u: Mat(F), um: Mat(F), k: usize, want: u32) ops.Error!void {
+pub fn updateU(al: Allocator, io: Io, comptime F: type, u: Mat(F), um: Mat(F), k: usize, want: u32) ops.Error!void {
     const n = u.rows - 1;
     const cu = try ops.alloc(F, al, n + 1, n + 1);
     defer ops.free(F, al, cu);

@@ -4,7 +4,7 @@
 //! (faer splits its `MemStack`), and past it the caller's allocator through
 //! `Locked`. Each half computes what it computes serially, and level 3
 //! gives the same bits for any worker count, so the result does not depend
-//! on the split.
+//! on the split. A merge's two updates run at once too (`updates`).
 
 const std = @import("std");
 const ops = @import("ops.zig");
@@ -56,6 +56,31 @@ fn Ctx(comptime F: type) type {
         fn half(c: *@This(), io: Io, i: usize) bsvd.Error!void {
             const h = c.halves[i];
             return bsvd.recurse(c.stacks[i].allocator(), io, F, h.diag, h.subdiag, h.u, h.v, c.threshold, c.wants[i]);
+        }
+    };
+}
+
+/// A merge's `V := V Vm` and `U := U Um` at once, on `want` workers
+/// (`pair.split`), as faer's `join_raw` runs `update_v` and `update_u` with
+/// `U` whole (#1238): each allocates through `Locked`, and each product is
+/// the one it computes alone, so the bits do not change.
+pub fn updates(al: Allocator, io: Io, comptime F: type, vu: [2]Mat(F), ms: [2]Mat(F), k: usize, want: u32) ops.Error!void {
+    var locked: Locked = .init(al);
+    var ctx: Updates(F) = .{ .al = locked.allocator(), .vu = vu, .ms = ms, .k = k, .wants = pair.split(want) };
+    return pair.both(io, ops.Error, &ctx, Updates(F).one);
+}
+
+fn Updates(comptime F: type) type {
+    return struct {
+        al: Allocator,
+        vu: [2]Mat(F),
+        ms: [2]Mat(F),
+        k: usize,
+        wants: [2]u32,
+
+        fn one(c: *@This(), io: Io, i: usize) ops.Error!void {
+            if (i == 0) return bsvd.updateV(c.al, io, F, c.vu[0], c.ms[0], c.k, c.wants[0]);
+            return bsvd.updateU(c.al, io, F, c.vu[1], c.ms[1], c.k, c.wants[1]);
         }
     };
 }
