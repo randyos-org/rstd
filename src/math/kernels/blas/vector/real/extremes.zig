@@ -71,6 +71,55 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
         pub const min = Extreme(.{ .abs = false, .max = false }).value;
         pub const imin = Extreme(.{ .abs = false, .max = false }).index;
 
+        /// Whether `keep` and `pick` give NaN for a NaN key: NEON's `fmax`
+        /// and `fmin` do, where `@max` is `fmaxnm`, which drops it, so
+        /// `searchAt` tests each group's extreme instead of summing every
+        /// key (issue #1122). On other keys the two agree to the bit.
+        const propagates = sysinfo.cpu.arch.isAarch64() and sysinfo.target.cpu.has(.aarch64, .neon) and (F == f32 or F == f64);
+
+        /// Lanes of one NEON register; `Q`, the register.
+        const qn = 16 / @sizeOf(F);
+        const Q = @Vector(qn, F);
+        const arrangement = if (F == f32) ".4s" else ".2d";
+
+        /// `find`'s better of `a` and `b` lane by lane, NaN where either is.
+        inline fn keepQ(comptime find: Find, a: Q, b: Q) Q {
+            const op = if (find.max) "fmax" else "fmin";
+            return asm (op ++ " %[r]" ++ arrangement ++ ", %[a]" ++ arrangement ++ ", %[b]" ++ arrangement
+                : [r] "=w" (-> Q),
+                : [a] "w" (a),
+                  [b] "w" (b),
+            );
+        }
+
+        /// `keepQ` over each register of `a` and `b`.
+        inline fn keepNan(comptime find: Find, a: V, b: V) V {
+            const x: [W]F = a;
+            const y: [W]F = b;
+            var r: [W]F = undefined;
+            inline for (0..W / qn) |k| r[k * qn ..][0..qn].* = keepQ(find, x[k * qn ..][0..qn].*, y[k * qn ..][0..qn].*);
+            return r;
+        }
+
+        /// `find`'s extreme of `v`'s lanes, NaN where any is: its registers
+        /// by `keepQ` in pairs, then `fmaxv` (`fmaxp` for two lanes) or the
+        /// `fmin`s.
+        inline fn reduceNan(comptime find: Find, v: V) F {
+            const x: [W]F = v;
+            var r: [W / qn]Q = undefined;
+            inline for (0..W / qn) |k| r[k] = x[k * qn ..][0..qn].*;
+            comptime var len = W / qn;
+            inline while (len > 1) : (len = (len + 1) / 2) {
+                inline for (0..len / 2) |k| r[k] = keepQ(find, r[2 * k], r[2 * k + 1]);
+                if (len % 2 == 1) r[len / 2] = r[len - 1];
+            }
+            const op = (if (find.max) "fmax" else "fmin") ++ (if (F == f32) "v %[r:s]" else "p %[r:d]");
+            return asm (op ++ ", %[a]" ++ arrangement
+                : [r] "=w" (-> F),
+                : [a] "w" (r[0]),
+            );
+        }
+
         /// The extreme of four vectors of keys: by `@max` or `@min` where
         /// they are instructions (`hasMinMax`), else by compare and select,
         /// which agrees on any keys but NaN, for which `search` gives up.
@@ -81,6 +130,7 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
                 inline for (a[1..]) |k| r = sel(find, k, r);
                 return r;
             }
+            if (comptime propagates) return reduceNan(find, keepNan(find, keepNan(find, m[0], m[1]), keepNan(find, m[2], m[3])));
             if (find.max) return @reduce(.Max, @max(@max(m[0], m[1]), @max(m[2], m[3])));
             return @reduce(.Min, @min(@min(m[0], m[1]), @min(m[2], m[3])));
         }
@@ -99,13 +149,15 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
         /// The keys of `a` or `b` that are `find`'s better, lane by lane.
         inline fn keep(comptime find: Find, a: V, b: V) V {
             if (comptime !hasMinMax(F)) return sel(find, a, b);
+            if (comptime propagates) return keepNan(find, a, b);
             return if (find.max) @max(a, b) else @min(a, b);
         }
 
         /// `find`'s first extreme of `len` keys at a stride of `s` floats:
         /// `Key.key` gives one, `Key.keys` the `4 * W` from `i` as vectors,
         /// adding each vector's magnitudes to its own of `chk`, which only a
-        /// NaN key makes NaN, and `Key.extreme` the extreme of such vectors.
+        /// NaN key makes NaN, and `Key.extreme` the extreme of such vectors
+        /// (NaN for a NaN key where `propagates`, which `chk` then leaves).
         /// One pass, as `kernel/arm64/iamax_thunderx2t99.c`: each group of
         /// `group` blocks keeps its extremes lane by lane, reduced once, and
         /// the first group to better the extreme so far is remembered; its
@@ -148,12 +200,14 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
                         inline for (0..4) |q| acc[q] = keep(find, m[q], acc[q]);
                     }
                     const e = Key.extreme(acc);
+                    if (propagates and e != e) return null;
                     if (better(find, e, best)) {
                         best = e;
                         at = g;
                     }
                 }
-                if (std.math.isNan(@reduce(.Add, (chk[0] + chk[1]) + (chk[2] + chk[3])))) return null;
+                // unread where `propagates`, so the sums go
+                if (!propagates and std.math.isNan(@reduce(.Add, (chk[0] + chk[1]) + (chk[2] + chk[3])))) return null;
             }
             for (blocks..len) |i| {
                 const k = Key.key(x, s, i);
