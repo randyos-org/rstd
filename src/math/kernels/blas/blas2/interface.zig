@@ -402,7 +402,7 @@ fn mvRun(allocator: Allocator, io: Io, comptime T: type, comptime herm: bool, co
         const kind: sym.Kind = comptime if (!herm) .symmetric else if (rev) .hermitian_rev else .hermitian;
         const auto = sym.Auto(portable.letter(T).?, T, lower, kind);
         if (@field(blas.table().*, s) != (if (complex) &auto.cplx else &auto.real)) break :blk .kernel;
-        break :blk if (auto.native()) .composed else .none;
+        break :blk if (auto.composes(n)) .composed else .none;
     } else .none;
     const nu: usize = @intCast(n);
     // `symv_thread.c` splits the columns on multiples of 4, balanced by area;
@@ -421,9 +421,9 @@ fn mvRun(allocator: Allocator, io: Io, comptime T: type, comptime herm: bool, co
 }
 
 /// The buffer the `symv` or `hemv` slot's kernel takes: none for the direct
-/// loops `symmetric.Auto` runs on a core without its own gemv (or a type
-/// without slots), one it clears itself for the composed form, else the
-/// core's own kernel's.
+/// loops `symmetric.Auto` runs on a core without its own gemv or below its
+/// `composeFrom` order (or a type without slots), one it clears itself for
+/// the composed form, else the core's own kernel's.
 const MvBuf = enum {
     none,
     composed,

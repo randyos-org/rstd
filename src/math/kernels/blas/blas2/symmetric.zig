@@ -10,6 +10,7 @@ const portable = @import("../portable.zig");
 const types = @import("../types.zig");
 const util = @import("../util.zig");
 const Vtable = @import("../Vtable.zig");
+const coretypes = @import("../cpu/coretypes.zig");
 const gemv_kernels = @import("gemv/__root__.zig");
 const check = @import("../_test/check.zig");
 const guard = @import("../_test/guard.zig");
@@ -248,27 +249,48 @@ pub fn Compose(comptime pre: []const u8, comptime T: type, comptime lower: bool,
     };
 }
 
+/// The order `m` from which `Auto` composes on `core` (`blas.coreType()`)
+/// where its gemv is its own. On `vortexm4` (the M6, one worker) the direct
+/// loops ran up to 1.9 times the composed form below these orders, which
+/// ran 0.98 to 1.8 times theirs from them on (issue #127); every order
+/// elsewhere (Haswell's composed form won from n = 32, #127).
+pub fn composeFrom(comptime T: type, comptime kind: Kind, core: anytype) BlasLong {
+    // `symv`'s, `hemv`'s
+    const from: [2]BlasLong = switch (T) {
+        types.Complex32 => .{ 32, 40 },
+        types.Complex64 => .{ 48, 64 },
+        else => return 0,
+    };
+    if (@TypeOf(core) == ?coretypes.Arm64CoreType) if (core) |c| if (c == .vortexm4) return from[@intFromBool(kind != .symmetric)];
+    return 0;
+}
+
 /// Which kernels the product runs on: the composed form, the reference's,
-/// with a native gemv; else the direct loops, 5 times faster over the
-/// portable gemv (haswell, n to 1024, our timing for daa7a2d).
+/// with a native gemv from `composeFrom`'s order on; else the direct loops,
+/// 5 times faster over the portable gemv (haswell, n to 1024, our timing for
+/// daa7a2d).
 pub fn Auto(comptime pre: []const u8, comptime T: type, comptime lower: bool, comptime kind: Kind) type {
     const F = types.Float(T);
     const C = Compose(pre, T, lower, kind);
     const D = Direct(T, lower, kind);
     return struct {
-        /// Whether the running core's gemv is its own, so the composed form
-        /// runs; the direct loops need no buffer.
+        /// Whether the running core's gemv is its own; the direct loops need
+        /// no buffer.
         pub fn native() bool {
             inline for ([_]portable.Op{ C.first_gemv, C.second_gemv, .gemv_n }) |op| {
                 if (portable.slotPtr(blas.table(), .from(pre), op).* != portable.slotPtr(&portable_gemv, .from(pre), op).*) return true;
             }
             return false;
         }
+        /// Whether the product of order `m` runs composed.
+        pub fn composes(m: BlasLong) bool {
+            return native() and m >= composeFrom(T, kind, blas.coreType());
+        }
         pub fn real(m: BlasLong, offset: BlasLong, alpha: F, a: [*]F, lda: BlasLong, x: [*]F, inc_x: BlasLong, y: [*]F, inc_y: BlasLong, buffer: [*]F) callconv(.c) i32 {
-            return if (native()) C.real(m, offset, alpha, a, lda, x, inc_x, y, inc_y, buffer) else D.real(m, offset, alpha, a, lda, x, inc_x, y, inc_y, buffer);
+            return if (composes(m)) C.real(m, offset, alpha, a, lda, x, inc_x, y, inc_y, buffer) else D.real(m, offset, alpha, a, lda, x, inc_x, y, inc_y, buffer);
         }
         pub fn cplx(m: BlasLong, offset: BlasLong, alpha_r: F, alpha_i: F, a: [*]F, lda: BlasLong, x: [*]F, inc_x: BlasLong, y: [*]F, inc_y: BlasLong, buffer: [*]F) callconv(.c) i32 {
-            return if (native()) C.cplx(m, offset, alpha_r, alpha_i, a, lda, x, inc_x, y, inc_y, buffer) else D.cplx(m, offset, alpha_r, alpha_i, a, lda, x, inc_x, y, inc_y, buffer);
+            return if (composes(m)) C.cplx(m, offset, alpha_r, alpha_i, a, lda, x, inc_x, y, inc_y, buffer) else D.cplx(m, offset, alpha_r, alpha_i, a, lda, x, inc_x, y, inc_y, buffer);
         }
     };
 }
@@ -363,6 +385,17 @@ test "gemvLen pads whole elements covering the reference's bytes" {
     inline for (.{ [3]u32, f80, f128 }) |F| {
         try std.testing.expect(gemvLen(F, 1, 0, 0) * @sizeOf(F) >= 128 + if (win) 160 else 0);
     }
+}
+
+test "composeFrom: the direct loops below the measured orders on vortexm4 only" {
+    const m4: ?coretypes.Arm64CoreType = .vortexm4;
+    try std.testing.expectEqual(32, composeFrom(types.Complex32, .symmetric, m4));
+    try std.testing.expectEqual(40, composeFrom(types.Complex32, .hermitian_rev, m4));
+    try std.testing.expectEqual(64, composeFrom(types.Complex64, .hermitian, m4));
+    try std.testing.expectEqual(0, composeFrom(f64, .symmetric, m4));
+    try std.testing.expectEqual(0, composeFrom(types.Complex64, .hermitian, @as(?coretypes.Arm64CoreType, .vortex)));
+    try std.testing.expectEqual(0, composeFrom(types.Complex64, .hermitian, @as(?coretypes.X86CoreType, .haswell)));
+    try std.testing.expectEqual(0, composeFrom(types.Complex64, .hermitian, null));
 }
 
 test "block copies match symcopy.h" {
