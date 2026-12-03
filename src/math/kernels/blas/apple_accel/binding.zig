@@ -86,15 +86,16 @@ fn Sig(comptime I: type, comptime T: type) type {
 
         // LAPACK: Fortran's, every argument by pointer
         const Potrf = *const fn (*const u8, *const I, Y, *const I, *I) callconv(.c) void;
+        const Trtri = *const fn (*const u8, *const u8, *const I, Y, *const I, *I) callconv(.c) void;
         const Getrf = *const fn (*const I, *const I, Y, *const I, [*]I, *I) callconv(.c) void;
         const Getrs = *const fn (*const u8, *const I, *const I, X, *const I, [*]const I, Y, *const I, *I) callconv(.c) void;
     };
 }
 
 /// The CBLAS routines rstd has, and the LAPACK ones it routes (`?potrf_`,
-/// `?getrf_`, `?getrs_`, `?lauum_`), with `I` its integer (`i64` for ILP64, `c_int`
-/// otherwise). `catlas_?axpby` is Apple's `axpby`. A field is null
-/// where this Accelerate has no such symbol.
+/// `?getrf_`, `?getrs_`, `?lauum_`, `?potri_`, `?trtri_`), with `I` its
+/// integer (`i64` for ILP64, `c_int` otherwise). `catlas_?axpby` is
+/// Apple's `axpby`. A field is null where this Accelerate has no such symbol.
 pub fn Table(comptime I: type) type {
     const s = Sig(I, f32);
     const d = Sig(I, f64);
@@ -279,6 +280,15 @@ pub fn Table(comptime I: type) type {
         dlauum_: ?d.Potrf,
         clauum_: ?c.Potrf,
         zlauum_: ?z.Potrf,
+        // `?potri_` too
+        spotri_: ?s.Potrf,
+        dpotri_: ?d.Potrf,
+        cpotri_: ?c.Potrf,
+        zpotri_: ?z.Potrf,
+        strtri_: ?s.Trtri,
+        dtrtri_: ?d.Trtri,
+        ctrtri_: ?c.Trtri,
+        ztrtri_: ?z.Trtri,
     };
 }
 

@@ -22,7 +22,7 @@ const calls = &accel.calls;
 pub inline fn potrf(comptime T: type, ul: types.Uplo, n: isize, a: [*]T, lda: isize) ?isize {
     if (comptime !covers(T) or (x86_64 and isComplex(T))) return null else {
         if (address.potrfFollows(T, ul == .u)) return null;
-        return triangle(.potrf, T, ul, n, a, lda);
+        return triangle(.potrf, T, ul, 'N', n, a, lda);
     }
 }
 
@@ -31,7 +31,7 @@ pub inline fn potrf(comptime T: type, ul: types.Uplo, n: isize, a: [*]T, lda: is
 pub inline fn lauum(comptime T: type, ul: types.Uplo, n: isize, a: [*]T, lda: isize) ?isize {
     if (comptime !covers(T) or x86_64) return null else {
         if (n < (comptime lauumFrom(T)) or address.lauumFollows(ul == .u)) return null;
-        return triangle(.lauum, T, ul, n, a, lda);
+        return triangle(.lauum, T, ul, 'N', n, a, lda);
     }
 }
 
@@ -48,9 +48,54 @@ pub fn lauumFrom(comptime T: type) usize {
     };
 }
 
-/// `r` (`?potrf_` or `?lauum_`) on `A`'s `ul` triangle: its `INFO`, or null
-/// where Accelerate lacks it or an operand passes the table's integer.
-inline fn triangle(comptime r: routines.Routine, comptime T: type, ul: types.Uplo, n: isize, a: [*]T, lda: isize) ?isize {
+/// `?trtri_`'s `INFO`, or null where rstd runs it: x86_64, untimed there,
+/// and below `trtriFrom`. The caller has checked the diagonal for a zero.
+pub inline fn trtri(comptime T: type, ul: types.Uplo, dg: types.Diag, n: isize, a: [*]T, lda: isize) ?isize {
+    if (comptime !covers(T) or x86_64) return null else {
+        if (n < (comptime trtriFrom(T))) return null;
+        return triangle(.trtri, T, ul, if (dg == .u) 'U' else 'N', n, a, lda);
+    }
+}
+
+/// `?potri_`'s `INFO`, or null where rstd runs it: x86_64, untimed there,
+/// below `potriFrom`, and the lower triangle (`address.potriFollows`). The
+/// caller has checked the diagonal for a zero.
+pub inline fn potri(comptime T: type, ul: types.Uplo, n: isize, a: [*]T, lda: isize) ?isize {
+    if (comptime !covers(T) or x86_64) return null else {
+        if (n < (comptime potriFrom(T)) or address.potriFollows(ul == .u)) return null;
+        return triangle(.potri, T, ul, 'N', n, a, lda);
+    }
+}
+
+/// The order from which Accelerate's single-threaded `?trtri_` ran faster
+/// than rstd's on one thread and on 6 (M6, issue #1243): from it 1.05 to 5.5
+/// times rstd's on one, 0.94 to 1.7 on 6 (`c` at 128, `d` at 192 the ties);
+/// below it rstd's won on one or both.
+pub fn trtriFrom(comptime T: type) usize {
+    return switch (T) {
+        f32 => 64,
+        f64 => 96,
+        types.Complex32 => 32,
+        else => 1024,
+    };
+}
+
+/// The order from which Accelerate's single-threaded `?potri_` ran faster
+/// than rstd's on one thread and on 6 (M6, issue #1243): from it 1.05 to 6.8
+/// times rstd's on one, 0.99 to 4.4 on 6 (`z` at 512 the tie); below it
+/// rstd's won on one or both.
+pub fn potriFrom(comptime T: type) usize {
+    return switch (T) {
+        f32, types.Complex32 => 48,
+        f64 => 64,
+        else => 512,
+    };
+}
+
+/// `r` (`?potrf_`, `?lauum_`, `?potri_`, or `?trtri_` with its `DIAG` `dg`)
+/// on `A`'s `ul` triangle: its `INFO`, or null where Accelerate lacks it or
+/// an operand passes the table's integer.
+inline fn triangle(comptime r: routines.Routine, comptime T: type, ul: types.Uplo, dg: u8, n: isize, a: [*]T, lda: isize) ?isize {
     const b = use(T) orelse return null;
     const u: u8 = switch (ul) {
         .u => 'U',
@@ -66,7 +111,9 @@ inline fn triangle(comptime r: routines.Routine, comptime T: type, ul: types.Upl
             const ld = std.math.cast(I, lda) orelse return null;
             var info: I = 0;
             if (sysinfo.is_test) _ = calls.fetchAdd(1, .monotonic);
-            f(&u, &nn, @ptrCast(a), &ld, &info);
+            if (r == .trtri) {
+                f(&u, &dg, &nn, @ptrCast(a), &ld, &info);
+            } else f(&u, &nn, @ptrCast(a), &ld, &info);
             return info;
         },
     }

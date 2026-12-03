@@ -117,6 +117,27 @@ test "lauum goes to Accelerate where it routes, within rstd's bound, the other t
     };
 }
 
+test "trtri goes to Accelerate where it routes, within rstd's bound, the other triangle untouched" {
+    _ = blas.coreName();
+    if (!accel.routing()) return error.SkipZigTest;
+    const al = testing.allocator;
+    inline for (.{ f32, f64, types.Complex32, types.Complex64 }) |T| for ([_]bool{ true, false }) |upper| for ([_]bool{ false, true }) |unit| {
+        for ([_]usize{ 1, 7, 70, 130, 300, 400 }) |n| {
+            var t = try fixtures.Tri(T).init(al, n, upper, unit, n * 5 + @as(u64, @intFromBool(upper)) + 2 * @as(u64, @intFromBool(unit)));
+            defer t.deinit(al);
+            const before = accel.calls.load(.monotonic);
+            try trtri(al, check.io, T, if (upper) .u else .l, if (unit) .u else .n, n, t.a, t.lda);
+            // x86_64's stay on rstd, and the small ones (`accel.trtriFrom`)
+            const routed = sysinfo.target.cpu.arch != .x86_64 and n >= accel.trtriFrom(T);
+            try testing.expectEqual(routed, accel.calls.load(.monotonic) > before);
+            t.expectInverse() catch |e| {
+                check.say("Accelerate's {s}trtri_\n", .{@typeName(T)});
+                return e;
+            };
+        }
+    };
+}
+
 test "trti2 and lauu2 are the unblocked forms, and every size picks an algorithm" {
     const al = testing.allocator;
     inline for (.{ f64, types.Complex32 }) |T| for ([_]bool{ true, false }) |upper| {

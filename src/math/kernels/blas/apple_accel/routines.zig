@@ -70,6 +70,8 @@ pub const Routine = enum {
     getrf,
     getrs,
     lauum,
+    trtri,
+    potri,
 };
 
 /// The symbols of `r` over `f32`, `f64`, `Complex32` and `Complex64`; null
@@ -126,6 +128,8 @@ fn symbols(comptime r: Routine) [4]?Symbol {
         .getrf => .{ .sgetrf_, .dgetrf_, .cgetrf_, .zgetrf_ },
         .getrs => .{ .sgetrs_, .dgetrs_, .cgetrs_, .zgetrs_ },
         .lauum => .{ .slauum_, .dlauum_, .clauum_, .zlauum_ },
+        .trtri => .{ .strtri_, .dtrtri_, .ctrtri_, .ztrtri_ },
+        .potri => .{ .spotri_, .dpotri_, .cpotri_, .zpotri_ },
     };
 }
 

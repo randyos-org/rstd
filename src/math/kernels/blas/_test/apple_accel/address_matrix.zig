@@ -22,10 +22,10 @@ const offsets = address_test.offsets;
 const Placed = address_test.Placed;
 const L23 = accel.L23;
 
-/// The calls tried, each with the `L23` slot it goes by; `potrf`, `lauum`
-/// and `lu` (`getrf` then `getrs`) are LAPACK's, `potrf_uf` and `potrf_lf` on a matrix
+/// The calls tried, each with the `L23` slot it goes by; `potrf`, `lauum`,
+/// `trtri`, `potri` and `lu` (`getrf` then `getrs`) are LAPACK's, `potrf_uf` and `potrf_lf` on a matrix
 /// that is not positive definite, so `A` holds the partial factor.
-const Call = enum { gemv_n, gemv_t, ger, gerc, symv, hemv, syr2, her2, trmv_un, trmv_lt, trsv_un, trsv_lt, tbsv, tpmv, tpsv, gemm, symm_l, symm_r, hemm, syrk, herk, syr2k, her2k, trmm_lu, trmm_rl, trsm_lu, trsm_rl, trsm_llt, potrf_u, potrf_l, potrf_uf, potrf_lf, lauum_u, lauum_l, lu };
+const Call = enum { gemv_n, gemv_t, ger, gerc, symv, hemv, syr2, her2, trmv_un, trmv_lt, trsv_un, trsv_lt, tbsv, tpmv, tpsv, gemm, symm_l, symm_r, hemm, syrk, herk, syr2k, her2k, trmm_lu, trmm_rl, trsm_lu, trsm_rl, trsm_llt, potrf_u, potrf_l, potrf_uf, potrf_lf, lauum_u, lauum_l, trtri_u, trtri_l, potri_u, potri_l, lu };
 
 fn slot(c: Call) ?L23 {
     return switch (c) {
@@ -36,7 +36,7 @@ fn slot(c: Call) ?L23 {
         .symm_l, .symm_r => .symm,
         .trmm_lu, .trmm_rl => .trmm,
         .trsm_lu, .trsm_rl, .trsm_llt => .trsm,
-        .potrf_u, .potrf_l, .potrf_uf, .potrf_lf, .lauum_u, .lauum_l, .lu => null,
+        .potrf_u, .potrf_l, .potrf_uf, .potrf_lf, .lauum_u, .lauum_l, .trtri_u, .trtri_l, .potri_u, .potri_l, .lu => null,
         inline else => |t| @field(L23, @tagName(t)),
     };
 }
@@ -100,6 +100,8 @@ fn digest(comptime T: type, comptime c: Call, n: usize, o: [nops][]T) !?u64 {
         .trsm_llt => try l3.trsm(al, io, T, .l, .l, tr, .n, m, m, al1, a, m, b, m),
         .potrf_u, .potrf_l, .potrf_uf, .potrf_lf => _ = accel.potrf(T, if (c == .potrf_u or c == .potrf_uf) .u else .l, m, a, m) orelse return null,
         .lauum_u, .lauum_l => _ = accel.lauum(T, if (c == .lauum_u) .u else .l, m, a, m) orelse return null,
+        .trtri_u, .trtri_l => _ = accel.trtri(T, if (c == .trtri_u) .u else .l, .n, m, a, m) orelse return null,
+        .potri_u, .potri_l => _ = accel.potri(T, if (c == .potri_u) .u else .l, m, a, m) orelse return null,
         .lu => {
             var piv: [100]usize = undefined;
             _ = accel.getrf(T, m, m, a, m, piv[0..n]) orelse return null;
@@ -183,8 +185,8 @@ test "levels 2 and 3 and LAPACK routed to Accelerate give the same bits at any o
     if (!accel.route(true)) return error.SkipZigTest;
     var any = false;
     inline for (.{ f32, f64, Complex32, Complex64 }) |T| inline for (comptime std.meta.tags(Call)) |c| {
-        // `lauum` from `accel.lauumFrom`, complex `trsv` from `accel.complex_trsv_from`
-        const ns: []const usize = if (c == .lauum_u or c == .lauum_l) &.{ 64, 130, 400 } else if ((c == .trsv_un or c == .trsv_lt) and comptime isComplex(T)) &.{512} else &.{ 7, 17, 64, 100 };
+        // `lauum`, `trtri` and `potri` from their `accel.*From`, complex `trsv` from `accel.complex_trsv_from`
+        const ns: []const usize = if (c == .lauum_u or c == .lauum_l or c == .trtri_u or c == .trtri_l or c == .potri_u or c == .potri_l) &.{ 64, 130, 400 } else if ((c == .trsv_un or c == .trsv_lt) and comptime isComplex(T)) &.{512} else &.{ 7, 17, 64, 100 };
         if (comptime routed(T, c)) for (ns) |n| {
             if (try placements(T, c, n)) {
                 any = true;
