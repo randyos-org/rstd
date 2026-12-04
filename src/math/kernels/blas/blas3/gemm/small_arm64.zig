@@ -216,8 +216,11 @@ pub fn Neon(comptime T: type) type {
             }
             inline for (0..r) |x| inline for (0..nr) |j| {
                 var s = addv(acc[x][j]);
-                for (l..o.k) |q| s = gk.madd(T, 1, o.a[x * o.lda + q], o.b[j * o.ldb + q], s);
-                const p = &o.c[x + j * o.ldc];
+                // pointer offsets, not `0 * lda + q` (issue #487, MIPS R6)
+                const ar = o.a + x * o.lda;
+                const bc = o.b + j * o.ldb;
+                for (l..o.k) |q| s = gk.madd(T, 1, ar[q], bc[q], s);
+                const p = &(o.c + j * o.ldc)[x];
                 p.* = plusBetaC(o.alpha * s, o.beta, p.*);
             };
         }

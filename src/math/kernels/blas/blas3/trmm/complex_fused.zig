@@ -57,7 +57,9 @@ pub fn ComplexFused(comptime T: type, comptime geo: gk.Geometry) type {
             inline for (0..wn) |j| inline for (0..mv) |h| {
                 const res = s[j][h] * sb;
                 const rs = swap(res);
-                pc[2 * (j * ld + h * vl) ..][0..lanes].* = gk.madd(F, lanes, res, alr, rs * ali);
+                // pointer offsets, not `0 * ld + h * vl`: its overflow check is
+                // one LLVM miscompiles for MIPS R6 in debug code (issue #487)
+                (pc + 2 * j * ld + 2 * h * vl)[0..lanes].* = gk.madd(F, lanes, res, alr, rs * ali);
             };
         }
 
