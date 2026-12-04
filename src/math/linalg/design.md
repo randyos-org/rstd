@@ -339,7 +339,7 @@ Not reproduced, by design: the reference's accumulation order elsewhere (`generi
   (`fusible`), so the setting's 128 never makes a software `fma` call there.
 - **Hardware.** The default, `fusedMulAddBits`, by width: x86 with FMA, AArch64, ARM with
   VFPv4, PowerPC, RISC-V D, LoongArch D and s390x to `f64`; single-precision VFPv4, RISC-V F and
-  LoongArch F to `f32`; MIPS release 6 to `f64`, but none with MSA under LLVM. Not on SPARC (its FMA extension of SPARC64 VI and `sparc4`, Oracle Solaris Studio 12.4 Fortran guide, `-xarch`, <https://docs.oracle.com/cd/E37069_01/html/E37076/aevia.html>, is left off, as OpenBLAS's gcc builds take `-mcpu=v9` without `-mfmaf`, `Makefile.sparc:7`), WebAssembly
+  LoongArch F to `f32`; MIPS release 6 to `f64` (its scalars take `maddf.fmt` by inline asm, as `@mulAdd` is a libm `fma` call there: [#195](https://github.com/randyos-org/rstd/issues/195)), but none with MSA under LLVM. Not on SPARC (its FMA extension of SPARC64 VI and `sparc4`, Oracle Solaris Studio 12.4 Fortran guide, `-xarch`, <https://docs.oracle.com/cd/E37069_01/html/E37076/aevia.html>, is left off, as OpenBLAS's gcc builds take `-mcpu=v9` without `-mfmaf`, `Makefile.sparc:7`), WebAssembly
   or earlier MIPS, whose `madd` rounds the product (Loongson 3A's fuses, and LLVM uses it for a
   plain `a*b + c`: [#196](https://github.com/randyos-org/rstd/issues/196)). WebAssembly's `relaxed_simd` madd is not used: `@mulAdd` there
   is a software `fma` per lane.
@@ -348,7 +348,7 @@ Not reproduced, by design: the reference's accumulation order elsewhere (`generi
   `madd.s`/`madd.d`, `@mulAdd` being a libm `fma` call there, and `loongson3r4`'s vectors MSA
   `fmadd` by inline asm, past LLVM's swapped operands. LLVM's own `madd.fmt` for a plain `a*b + c`
   fuses there too.
-- **MSA cores.** The `p5600`, `i6400`, `i6500` and `p6600` objects fuse too, as the reference's GCC build contracts their MSA kernels' vectors into `fmadd` ([#136](https://github.com/randyos-org/rstd/issues/136)): whole MSA registers take `fmadd` by inline asm (`msa_asm`). Their scalars stay unfused: the P5600's `madd.fmt` rounds the product, and the release 6 cores' `maddf.fmt`, which GCC takes, is [#138](https://github.com/randyos-org/rstd/issues/138). QEMU cannot tell fused from unfused here, so this rests on GCC's output. Other MIPS objects and the main library never take the asm.
+- **MSA cores.** The `p5600`, `i6400`, `i6500` and `p6600` objects fuse too, as the reference's GCC build contracts their MSA kernels' vectors into `fmadd` ([#136](https://github.com/randyos-org/rstd/issues/136)): whole MSA registers take `fmadd` by inline asm (`msa_asm`). Their scalars stay unfused: the P5600's `madd.fmt` rounds the product, and the release 6 cores' `maddf.fmt`, which GCC takes, waits on [#1289](https://github.com/randyos-org/rstd/issues/1289), as LLVM aborts on its asm beside MSA. QEMU cannot tell fused from unfused here, so this rests on GCC's output. Other MIPS objects and the main library never take the asm.
 - **Soft float.** A soft-float ABI (Zig's `eabi`, `gnueabi` and the like, which compute every
   float in software) never fuses: `@mulAdd` there is compiler-rt's `fma`, several soft
   operations, and a C compiler's `-msoft-float` has no fused instruction to contract to. On the
