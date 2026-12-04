@@ -11,8 +11,8 @@ const registry = @import("../registry.zig");
 pub const Core = coretypes.PowerCoreType;
 
 /// Every routine with kernels here: each routine's converted assembly (its
-/// `asm/__root__.zig`), and `axpy`'s own module, which adds the kernels
-/// upstream writes in C.
+/// `asm/__root__.zig`), and `axpy`'s and `gemv`'s own modules, which add
+/// the kernels upstream writes in C.
 const converted = .{
     @import("../blas1/axpy/power/kernel.zig"),
     registry.Kernels(Core, @import("../blas1/asum/power/asm/__root__.zig")),
@@ -22,7 +22,7 @@ const converted = .{
     registry.Kernels(Core, @import("../blas1/scal/power/asm/__root__.zig")),
     registry.Kernels(Core, @import("../blas1/sum/power/asm/__root__.zig")),
     registry.Kernels(Core, @import("../blas1/swap/power/asm/__root__.zig")),
-    registry.Kernels(Core, @import("../blas2/gemv/power/asm/__root__.zig")),
+    @import("../blas2/gemv/power/kernel.zig"),
     @import("../blas3/kernels.zig").Registry(Core),
 };
 

@@ -306,7 +306,8 @@ pub const ported = struct {
     /// Whether this build makes `slot`'s kernel for `installAll`: none over
     /// `f32` whose lanes flush (`util.vectorIeee`), and the half-precision
     /// ones only where a port uses them or the native tests run, since
-    /// `f16` vectors stop LLVM on some targets.
+    /// `f16` vectors stop LLVM on some targets: on 64-bit POWER only
+    /// `sbgemv`'s (POWER8 to 10's ports).
     pub fn builds(comptime slot: Slot) bool {
         const name = @tagName(slot);
         const half = for ([_][]const u8{ "sbgemv", "shgemv", "bgemv" }) |f| {
@@ -314,6 +315,7 @@ pub const ported = struct {
         } else false;
         if (half) return switch (sysinfo.target.cpu.arch) {
             .x86_64, .aarch64, .riscv64 => true,
+            .powerpc64, .powerpc64le => std.mem.startsWith(u8, name, "sbgemv"),
             else => false,
         };
         const single = name[0] == 's' or name[0] == 'c';
