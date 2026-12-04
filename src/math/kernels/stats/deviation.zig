@@ -9,6 +9,7 @@
 //! so the sums fold by addition, with no pairwise update of the moments.
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const threading = @import("../blas/threading.zig");
@@ -174,12 +175,12 @@ fn Result(comptime T: type, comptime k: usize) type {
 /// `x` from element 0 at stride `inc`, and the shift `m`; `.plain`,
 /// `.compensated` and binned element by element, skipping NaNs if `omit`.
 /// `.plain` over `f32` and `f64` where the target has `f64` vectors runs in
-/// two `@Vector`s of `f64` lanes per sum (#1217, #1219): the elements taken
-/// (NaNs skipped) fill the lanes in order, the vectors fold in a fixed
-/// order at the chunk's end, and the elements past the last whole block
-/// go one by one, so the sums are those of the elements taken alone, at
-/// any worker count. Complex `absolute` (a `hypot` each) and the other modes go
-/// element by element.
+/// two `@Vector`s of `f64` lanes per sum (#1217, #1219; four on aarch64,
+/// #1283): the elements taken (NaNs skipped) fill the lanes in order, the
+/// vectors fold in a fixed order at the chunk's end, and the elements past
+/// the last whole block go one by one, so the sums are those of the
+/// elements taken alone, at any worker count. Complex `absolute` (a `hypot`
+/// each) and the other modes go element by element.
 fn PlainCtx(comptime T: type, comptime terms: Terms, comptime acc: AccKind, comptime omit: bool) type {
     return struct {
         x: [*]const T,
@@ -195,9 +196,12 @@ fn PlainCtx(comptime T: type, comptime terms: Terms, comptime acc: AccKind, comp
         const w = if (complex) 2 else 1;
         const L = shared.lanes(f64);
         const V = @Vector(L, f64);
-        /// Floats per block: two vectors, whole elements as `L` is even.
-        const block = 2 * L;
-        const Lanes = [2][terms.count()]V;
+        /// Vectors per sum: four on aarch64, where two leave its four vector
+        /// pipes waiting on the adds' latency (#1283).
+        const vectors = if (sysinfo.target.cpu.arch.isAarch64()) 4 else 2;
+        /// Floats per block: `vectors` vectors, whole elements as `L` is even.
+        const block = vectors * L;
+        const Lanes = [vectors][terms.count()]V;
 
         pub fn part(c: Self, ch: threading.Chunk) P {
             var r: P = .{};
@@ -298,7 +302,7 @@ fn PlainCtx(comptime T: type, comptime terms: Terms, comptime acc: AccKind, comp
         /// A block's terms into the lanes.
         inline fn addBlock(c: Self, lanes: *Lanes, x: *const [block]F) void {
             const mv = c.shift();
-            inline for (0..2) |u| {
+            inline for (0..vectors) |u| {
                 const vf: @Vector(L, F) = x[u * L ..][0..L].*;
                 const v: V = if (F == f64) vf else @floatCast(vf);
                 const d = v - mv;
@@ -320,11 +324,12 @@ fn PlainCtx(comptime T: type, comptime terms: Terms, comptime acc: AccKind, comp
             }
         }
 
-        /// The lanes into `r`'s sums: the two vectors added, then the lanes
+        /// The lanes into `r`'s sums: the vectors added in order, then the lanes
         /// in order; a complex `Σd`'s parts from the even and odd lanes.
         fn fold(_: Self, r: *P, lanes: Lanes) void {
             inline for (0..comptime terms.count()) |j| {
-                const t = lanes[0][j] + lanes[1][j];
+                var t = lanes[0][j];
+                inline for (1..vectors) |u| t += lanes[u][j];
                 if (complex and terms == .deviation and j == 0) {
                     // `Σd`'s real part from the even lanes, imaginary the odd
                     inline for (0..2) |half| {
