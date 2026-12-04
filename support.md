@@ -47,8 +47,8 @@ after it. Rig names are `zig build` steps: `qemu-test-<rig>` unless named in ful
 | `wasm32-wasi` | 3 | | `wasm-test` (`wasm-test-simd128`, `wasm-test-portable`) |
 | `sparc64-freestanding-none` | 4 | | `sparc64`, `sparc64-debug` on `sun4u` (OpenBIOS); the boot maps the image past the firmware's 4 MiB window (T39); in CI's tier 3 and 4 legs, run by hand |
 | `sparc-freestanding-none` (32-bit) | 4 | | stub: lld cannot link 32-bit SPARC (T48) |
-| `x86-linux` | 4 | | `linux-i386` stub: TCG's x87 page-crossing bug (T49); `rstd-test-x87` runs it on an x86 Linux host, which is not at hand |
-| `s390x-linux`, `mips64el-linux` | 4 | | no rig: `zig fetch` of single files (T49) |
+| `x86-linux` | 4 | | `linux-i386`: nixpkgs' x86_64 kernel running it through IA-32 emulation, under HVF (the Intel Mac) or KVM only, as TCG's x87 page-crossing bug breaks it ([#221](https://github.com/randyos-org/rstd/issues/221)); `rstd-test-x87` runs it on an x86 Linux host |
+| `s390x-linux`, `mips64el-linux` | 4 | | no rig: nixpkgs has no kernel for them ([#656](https://github.com/randyos-org/rstd/issues/656)); CI's qemu-user legs run them (T49) |
 | `loongarch64-linux`, `powerpc64-linux`, `sparc64-linux`, 32-bit `mips-linux` | 4 | | no Linux rig (T71) |
 | `powerpc-macos` (Mach-O) | 4 | | `powerpc-macho` stub: no powerpc-macos Zig port (T50) |
 | alpha, ia64, csky, e2k | 4 | | no Zig target or backend ([`readme.md`](src/math/kernels/blas/readme.md#not-supported-by-zig)) |

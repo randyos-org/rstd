@@ -173,11 +173,11 @@ fn testHostFor(m: Machine, host: ?TestHost) ?TestHost {
     return if (m.whpx) null else host;
 }
 
-/// Whether `m` runs under HVF: on a test host of its architecture, unless
-/// `-Dtest-host-tcg`.
+/// Whether `m` runs under HVF: on a test host of the architecture its qemu
+/// emulates (`linux-i386` boots an x86_64 kernel), unless `-Dtest-host-tcg`.
 fn underHvf(m: Machine, host: ?TestHost) bool {
     const h = testHostFor(m, host) orelse return false;
-    return m.hvf != null and !h.tcg and std.mem.eql(u8, @tagName(h.arch), @tagName(m.query.cpu_arch.?));
+    return m.hvf != null and !h.tcg and std.mem.endsWith(u8, m.qemu, @tagName(h.arch));
 }
 
 /// `m`'s qemu and `args`, under `tools/rig/qemu_watch.zig`: a firmware halt or
