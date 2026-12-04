@@ -6,6 +6,7 @@
 //! arguments.
 
 const std = @import("std");
+const auxiliary = @import("../auxiliary.zig");
 const types = @import("../../blas/types.zig");
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
@@ -74,7 +75,7 @@ fn case(comptime T: type, kind: Kind, n: usize) !void {
     const off = try al.dupe(F, e);
     defer al.free(off);
     try tevd.qrAlgorithm(F, want, off, null);
-    std.mem.sort(F, want, {}, std.sort.asc(F));
+    auxiliary.lasrt(F, .increasing, want);
     try run(T, kind, d, e, want, .all, 0, n);
     if (n < 4 or kind == .wilkinson) return;
     const first = n / 4;

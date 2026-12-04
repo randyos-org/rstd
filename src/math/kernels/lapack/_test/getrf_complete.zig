@@ -1,6 +1,7 @@
 //! Tests: `getrfComplete` and `getrsComplete`.
 
 const std = @import("std");
+const mem = @import("../../../../mem.zig");
 const types = @import("../../blas/types.zig");
 const check = @import("../../blas/_test/check.zig");
 const test_io = @import("../../blas/_test/io.zig");
@@ -21,8 +22,8 @@ fn residual(comptime T: type, m: usize, n: usize, a: []const T, f: []const T, ip
     const pa = try testing.allocator.dupe(T, a);
     defer testing.allocator.free(pa);
     for (0..k) |i| {
-        if (ipiv[i] != i) for (0..n) |j| std.mem.swap(T, &pa[i + j * m], &pa[ipiv[i] + j * m]);
-        if (jpiv[i] != i) for (0..m) |r| std.mem.swap(T, &pa[r + i * m], &pa[r + jpiv[i] * m]);
+        if (ipiv[i] != i) for (0..n) |j| mem.swap(T, &pa[i + j * m], &pa[ipiv[i] + j * m]);
+        if (jpiv[i] != i) for (0..m) |r| mem.swap(T, &pa[r + i * m], &pa[r + jpiv[i] * m]);
     }
     var worst: Float(T) = 0;
     for (0..n) |j| for (0..m) |i| {

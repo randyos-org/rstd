@@ -3,6 +3,7 @@
 //! `kernels.elementwise`' drivers.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
 const strided = @import("../blas/strided.zig");
 const map = @import("../elementwise/map.zig");
@@ -84,7 +85,7 @@ pub fn reverse(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Erro
     try x.sameLength(y);
     const n = x.n;
     if (n > 1 and x.data.ptr == y.data.ptr and x.stride == y.stride) {
-        for (0..n / 2) |i| std.mem.swap(T, &y.data[y.index(i)], &y.data[y.index(n - 1 - i)]);
+        for (0..n / 2) |i| mem.swap(T, &y.data[y.index(i)], &y.data[y.index(n - 1 - i)]);
         return;
     }
     const back: ConstStrided(T) = .{ .data = x.data, .n = n, .stride = -x.stride };

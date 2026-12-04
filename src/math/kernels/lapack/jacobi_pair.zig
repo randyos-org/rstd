@@ -8,6 +8,7 @@
 //! the columns' norms. Indices are 0-based.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
 const ops = @import("ops.zig");
 const blas = @import("blas_calls.zig");
@@ -109,8 +110,8 @@ pub fn Pair(comptime T: type) type {
         pub fn swapCols(s: Self, p: usize, q: usize) ops.Error!void {
             try blas.swap(s.io, T, s.m, s.col(p), 1, s.col(q), 1);
             if (s.v != null) try blas.swap(s.io, T, s.mvl, s.vcol(p), 1, s.vcol(q), 1);
-            std.mem.swap(F, &s.sva[p], &s.sva[q]);
-            std.mem.swap(T, &s.d[p], &s.d[q]);
+            mem.swap(F, &s.sva[p], &s.sva[q]);
+            mem.swap(T, &s.d[p], &s.d[q]);
         }
 
         /// The cosine of the angle between columns `p` and `q` (`AAPQ`),

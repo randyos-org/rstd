@@ -4,6 +4,7 @@
 //! clustered matrices.
 
 const std = @import("std");
+const auxiliary = @import("../auxiliary.zig");
 const types = @import("../../blas/types.zig");
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
@@ -47,7 +48,7 @@ fn eigenvalues(comptime F: type, d: []const F, e: []const F, out: []F) !void {
     const off = try al.dupe(F, e);
     defer al.free(off);
     try tevd.qrAlgorithm(F, out, off, null);
-    std.mem.sort(F, out, {}, std.sort.asc(F));
+    auxiliary.lasrt(F, .increasing, out);
 }
 
 fn fail(comptime F: type, kind: Kind, n: usize, what: []const u8, value: anytype) error{TestUnexpectedResult} {
@@ -87,7 +88,7 @@ fn case(comptime F: type, kind: Kind, n: usize) !void {
             if (order == .by_block) {
                 // ascending within each block, the blocks in order
                 for (1..n) |i| if (iblock[i] < iblock[i - 1] or (iblock[i] == iblock[i - 1] and w[i] < w[i - 1])) return fail(F, kind, n, "by_block at", i);
-                std.mem.sort(F, w, {}, std.sort.asc(F));
+                auxiliary.lasrt(F, .increasing, w);
             }
             for (w, want) |x, y| if (!(@abs(x - y) <= tol)) return fail(F, kind, n, "all: eigenvalue", .{ x, y });
         }

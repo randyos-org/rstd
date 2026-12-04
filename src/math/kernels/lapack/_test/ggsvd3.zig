@@ -3,6 +3,7 @@
 //! and complex.
 
 const std = @import("std");
+const mem = @import("../../../../mem.zig");
 const types = @import("../../blas/types.zig");
 const check = @import("../../blas/_test/check.zig");
 const ops = @import("../ops.zig");
@@ -97,7 +98,7 @@ fn case(comptime T: type, m: usize, p: usize, n: usize) !void {
     if (ea > tol or eb > tol) return fail(T, m, p, n, "forms", .{ ea, eb });
     // `order` sorts `alpha[k..]` descending
     @memcpy(sorted, alpha);
-    for (k..k + @min(l, m - k)) |i| std.mem.swap(F, &sorted[i], &sorted[order[i]]);
+    for (k..k + @min(l, m - k)) |i| mem.swap(F, &sorted[i], &sorted[order[i]]);
     for (k..k + @min(l, m - k) -| 1) |i| if (sorted[i] < sorted[i + 1]) return fail(T, m, p, n, "order", i);
 }
 

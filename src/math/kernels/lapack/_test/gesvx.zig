@@ -4,6 +4,7 @@
 //! `rcond`, the pivot growth, and the zero columns of its types 5 to 7.
 
 const std = @import("std");
+const mem = @import("../../../../mem.zig");
 const types = @import("../../blas/types.zig");
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
@@ -98,7 +99,7 @@ fn factorRatio(comptime T: type, al: Allocator, n: usize, a: []const T, af: []co
     var k = n;
     while (k > 0) {
         k -= 1;
-        if (ipiv[k] != k) for (0..n) |j| std.mem.swap(T, &lu_[k + j * n], &lu_[ipiv[k] + j * n]);
+        if (ipiv[k] != k) for (0..n) |j| mem.swap(T, &lu_[k + j * n], &lu_[ipiv[k] + j * n]);
     }
     for (lu_, a) |*e, v| e.* = ops.sub(T, e.*, v);
     const anorm = try norm.lange(al, check.io, T, .one, n, n, a, n);

@@ -7,6 +7,7 @@
 //! Indices are 0-based; the loops keep the reference's 1-based ones.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const strided = @import("../blas/strided.zig");
@@ -261,9 +262,9 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime T: type, joba: Accuracy, job
                 rowsize[p] = sva[p];
                 sva[p] = rownorm[p];
             }
-            std.mem.swap(F, &aapp, &aatmax);
-            std.mem.swap(F, &aaqq, &aatmin);
-            std.mem.swap(bool, &lsvec, &rsvec);
+            mem.swap(F, &aapp, &aatmax);
+            mem.swap(F, &aaqq, &aatmin);
+            mem.swap(bool, &lsvec, &rsvec);
             if (lsvec) n1 = n;
             rowpiv = true;
         }
@@ -299,7 +300,7 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime T: type, joba: Accuracy, job
         for (1..m) |p| {
             const q = blas.iamax(F, m - p + 1, rowsize[p - 1 ..].ptr, 1) + p;
             rowp[p - 1] = q;
-            if (p != q) std.mem.swap(F, &rowsize[p - 1], &rowsize[q - 1]);
+            if (p != q) mem.swap(F, &rowsize[p - 1], &rowsize[q - 1]);
         }
         laswp(T, n, a, lda, rowp[0 .. m - 1], true);
     }
@@ -424,7 +425,7 @@ pub fn laswp(comptime F: type, n: usize, a: []F, lda: usize, piv: []const usize,
     for (0..k) |t| {
         const p = if (forward) t else k - 1 - t;
         const q = piv[p] - 1;
-        if (q != p) for (0..n) |j| std.mem.swap(F, &a[p + j * lda], &a[q + j * lda]);
+        if (q != p) for (0..n) |j| mem.swap(F, &a[p + j * lda], &a[q + j * lda]);
     }
 }
 

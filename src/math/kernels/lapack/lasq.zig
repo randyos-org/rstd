@@ -4,6 +4,7 @@
 //! `lasq_dqds.zig`. Indices are the reference's, 1-based and signed.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const bdsqr = @import("bdsqr.zig");
@@ -42,7 +43,7 @@ pub fn lasq1(comptime F: type, d: []F, e: []F, work: []F) Outcome {
     }
     d[n - 1] = @abs(d[n - 1]);
     if (sigmx == 0) {
-        std.mem.sort(F, d, {}, std.sort.desc(F));
+        auxiliary.lasrt(F, .decreasing, d);
         return .converged;
     }
     // Fortran's `MAX` keeping a NaN, as `DISNAN(SIGMX)` then tests
@@ -96,7 +97,7 @@ pub fn lasq2(comptime F: type, n: usize, zs: []F) Outcome {
         1 => return if (zs[0] < 0) .failed else .converged,
         2 => {
             if (zs[0] < 0 or zs[1] < 0 or zs[2] < 0) return .failed;
-            if (zs[2] > zs[0]) std.mem.swap(F, &zs[0], &zs[2]);
+            if (zs[2] > zs[0]) mem.swap(F, &zs[0], &zs[2]);
             zs[4] = zs[0] + zs[1] + zs[2];
             if (zs[1] > zs[2] * tol2) {
                 var t = 0.5 * ((zs[0] - zs[2]) + zs[1]);
@@ -140,7 +141,7 @@ pub fn lasq2(comptime F: type, n: usize, zs: []F) Outcome {
     if (e == 0) {
         k = 2;
         while (k <= nn) : (k += 1) z(&s, k).* = z(&s, 2 * k - 1).*;
-        std.mem.sort(F, zs[0..n], {}, std.sort.desc(F));
+        auxiliary.lasrt(F, .decreasing, zs[0..n]);
         z(&s, 2 * nn - 1).* = d;
         return .converged;
     }
@@ -164,8 +165,8 @@ pub fn lasq2(comptime F: type, n: usize, zs: []F) Outcome {
         const ipn4 = 4 * (s.lo + s.n0);
         var k4 = 4 * s.lo;
         while (k4 <= 2 * (s.lo + s.n0 - 1)) : (k4 += 4) {
-            std.mem.swap(F, z(&s, k4 - 3), z(&s, ipn4 - k4 - 3));
-            std.mem.swap(F, z(&s, k4 - 1), z(&s, ipn4 - k4 - 5));
+            mem.swap(F, z(&s, k4 - 3), z(&s, ipn4 - k4 - 3));
+            mem.swap(F, z(&s, k4 - 1), z(&s, ipn4 - k4 - 5));
         }
     }
     // initial split checking via dqd and Li's test
@@ -249,10 +250,10 @@ pub fn lasq2(comptime F: type, n: usize, zs: []F) Outcome {
                 s.pp = 2;
                 k4 = 4 * s.lo;
                 while (k4 <= 2 * (s.lo + s.n0 - 1)) : (k4 += 4) {
-                    std.mem.swap(F, z(&s, k4 - 3), z(&s, ipn4 - k4 - 3));
-                    std.mem.swap(F, z(&s, k4 - 2), z(&s, ipn4 - k4 - 2));
-                    std.mem.swap(F, z(&s, k4 - 1), z(&s, ipn4 - k4 - 5));
-                    std.mem.swap(F, z(&s, k4), z(&s, ipn4 - k4 - 4));
+                    mem.swap(F, z(&s, k4 - 3), z(&s, ipn4 - k4 - 3));
+                    mem.swap(F, z(&s, k4 - 2), z(&s, ipn4 - k4 - 2));
+                    mem.swap(F, z(&s, k4 - 1), z(&s, ipn4 - k4 - 5));
+                    mem.swap(F, z(&s, k4), z(&s, ipn4 - k4 - 4));
                 }
             }
         }
@@ -347,7 +348,7 @@ fn finish(comptime F: type, s: *Qd(F), n: usize, trace: F) Outcome {
     const nn: isize = @intCast(n);
     var k: isize = 2;
     while (k <= nn) : (k += 1) s.at(k).* = s.at(4 * k - 3).*;
-    std.mem.sort(F, s.z[0..n], {}, std.sort.desc(F));
+    auxiliary.lasrt(F, .decreasing, s.z[0..n]);
     var e: F = 0;
     k = nn;
     while (k >= 1) : (k -= 1) e += s.at(k).*;

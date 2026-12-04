@@ -4,6 +4,7 @@
 //! tridiagonal's eigenvalues the parent's shifted by its `σ`.
 
 const std = @import("std");
+const auxiliary = @import("../auxiliary.zig");
 const types = @import("../../blas/types.zig");
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
@@ -27,7 +28,7 @@ fn eigenvalues(comptime F: type, d: []const F, e: []const F, out: []F) !void {
     const off = try testing.allocator.dupe(F, e);
     defer testing.allocator.free(off);
     try tevd.qrAlgorithm(F, out, off, null);
-    std.mem.sort(F, out, {}, std.sort.asc(F));
+    auxiliary.lasrt(F, .increasing, out);
 }
 
 /// `L D Lᵀ = T - σ I`: `ld` its `D`, `l`, `ldv = L D`, `lld = L² D`.

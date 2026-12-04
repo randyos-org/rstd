@@ -6,6 +6,7 @@
 //! and `B`'s rows reversed, as `sytrf` factors it (`indefinite.zig`).
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
@@ -96,7 +97,7 @@ fn Sys(comptime T: type) type {
 
         fn swap(s: Self, i: usize, k: usize, nrhs: usize) void {
             if (i == k) return;
-            for (0..nrhs) |j| std.mem.swap(T, s.fb(i, j), s.fb(k, j));
+            for (0..nrhs) |j| mem.swap(T, s.fb(i, j), s.fb(k, j));
         }
     };
 }

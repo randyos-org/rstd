@@ -5,6 +5,7 @@
 //! the vectorized branch never runs. Indices are 0-based.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 
 /// `IJOB`: count the eigenvalues in each interval (1), bisect each into
 /// intervals holding one eigenvalue cluster (2), or close in on the points
@@ -80,9 +81,9 @@ pub fn laebz(comptime F: type, job: Job, nitmax: usize, minp: usize, abstol: F, 
             const size = @max(@abs(iv.ab[ji][1]), @abs(iv.ab[ji][0]));
             if (width < @max(abstol, pivmin, reltol * size) or iv.nab[ji][0] >= iv.nab[ji][1]) {
                 if (ji > kfnew) {
-                    std.mem.swap([2]F, &iv.ab[ji], &iv.ab[kfnew]);
-                    std.mem.swap([2]isize, &iv.nab[ji], &iv.nab[kfnew]);
-                    if (job == .find) std.mem.swap(isize, &iv.nval.?[ji], &iv.nval.?[kfnew]);
+                    mem.swap([2]F, &iv.ab[ji], &iv.ab[kfnew]);
+                    mem.swap([2]isize, &iv.nab[ji], &iv.nab[kfnew]);
+                    if (job == .find) mem.swap(isize, &iv.nval.?[ji], &iv.nval.?[kfnew]);
                 }
                 kfnew += 1;
             }

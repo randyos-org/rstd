@@ -3,6 +3,7 @@
 //! (`faer/src/linalg/gevd/qz_real/mod.rs`, MIT), as `qz_real.zig` says.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const householder = @import("householder.zig");
 const gghrd_reduce = @import("gghrd.zig");
 const qz_real = @import("qz_real.zig");
@@ -284,8 +285,8 @@ pub fn Steps(comptime T: type) type {
                     }
                     if (@abs(w12) > @abs(w11)) {
                         ilpivt = true;
-                        std.mem.swap(T, &w11, &w12);
-                        std.mem.swap(T, &w21, &w22);
+                        mem.swap(T, &w11, &w12);
+                        mem.swap(T, &w21, &w22);
                     }
                     const ratio = w21 / w11;
                     e2 -= ratio * e1;
@@ -302,7 +303,7 @@ pub fn Steps(comptime T: type) type {
                     e2 = (scale * e2) / w22;
                     e1 = (scale * e1 - w12 * e2) / w11;
                 }
-                if (ilpivt) std.mem.swap(T, &e1, &e2);
+                if (ilpivt) mem.swap(T, &e1, &e2);
                 const t1 = @sqrt(scale * scale + e1 * e1 + e2 * e2);
                 tau = 1 + scale / t1;
                 const vs = -1 / (scale + t1);

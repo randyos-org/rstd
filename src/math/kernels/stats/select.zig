@@ -8,6 +8,7 @@
 //! partition is a plain Lomuto one in place of Rust's branchless one.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const sysinfo = @import("builtin");
 const sort = @import("../../../sort.zig");
 
@@ -55,9 +56,9 @@ fn placeEach(comptime T: type, x: []T, base: usize, ks: []const usize) void {
 /// `selectNth` after its check.
 fn place(comptime T: type, x: []T, k: usize) void {
     if (k == x.len - 1) {
-        std.mem.swap(T, &x[maxIndex(T, x)], &x[k]);
+        mem.swap(T, &x[maxIndex(T, x)], &x[k]);
     } else if (k == 0) {
-        std.mem.swap(T, &x[minIndex(T, x)], &x[k]);
+        mem.swap(T, &x[minIndex(T, x)], &x[k]);
     } else introselect(T, x, k, Order(T).less);
 }
 
@@ -127,11 +128,11 @@ fn medianOfMedians(comptime T: type, x: []T, k0: usize) void {
             return;
         }
         if (k == v.len - 1) {
-            std.mem.swap(T, &v[maxIndex(T, v)], &v[k]);
+            mem.swap(T, &v[maxIndex(T, v)], &v[k]);
             return;
         }
         if (k == 0) {
-            std.mem.swap(T, &v[minIndex(T, v)], &v[k]);
+            mem.swap(T, &v[minIndex(T, v)], &v[k]);
             return;
         }
         const p = medianOfNinthers(T, v);
@@ -174,17 +175,17 @@ fn ninther(comptime T: type, v: []T, at: [9]usize) void {
     var d = at[3];
     var f = at[5];
     const e = at[4];
-    if (less(v[h], v[b])) std.mem.swap(usize, &b, &h);
-    if (less(v[f], v[d])) std.mem.swap(usize, &d, &f);
+    if (less(v[h], v[b])) mem.swap(usize, &b, &h);
+    if (less(v[f], v[d])) mem.swap(usize, &d, &f);
     if (less(v[e], v[d])) {
         // d stays
     } else if (less(v[f], v[e])) {
         d = f;
     } else {
         if (less(v[e], v[b])) {
-            std.mem.swap(T, &v[e], &v[b]);
+            mem.swap(T, &v[e], &v[b]);
         } else if (less(v[h], v[e])) {
-            std.mem.swap(T, &v[e], &v[h]);
+            mem.swap(T, &v[e], &v[h]);
         }
         return;
     }
@@ -193,7 +194,7 @@ fn ninther(comptime T: type, v: []T, at: [9]usize) void {
     } else if (less(v[h], v[d])) {
         d = h;
     }
-    std.mem.swap(T, &v[d], &v[e]);
+    mem.swap(T, &v[d], &v[e]);
 }
 
 /// The index of the median of `v[a]`, `v[b]` and `v[c]` (`select.rs`'
@@ -202,7 +203,7 @@ fn medianIndex(comptime T: type, v: []const T, a0: usize, b: usize, c0: usize) u
     const less = Order(T).less;
     var a = a0;
     var c = c0;
-    if (less(v[c], v[a])) std.mem.swap(usize, &a, &c);
+    if (less(v[c], v[a])) mem.swap(usize, &a, &c);
     if (less(v[c], v[b])) return c;
     if (less(v[b], v[a])) return a;
     return b;
@@ -240,16 +241,16 @@ fn median3(comptime T: type, v: []const T, a: usize, b: usize, c: usize, comptim
 /// `v` split around `v[pivot]`: the elements `pred(e, pivot)` before it,
 /// the rest after; the pivot's new index, the count of the first.
 fn partition(comptime T: type, v: []T, pivot: usize, comptime pred: fn (T, T) bool) usize {
-    std.mem.swap(T, &v[0], &v[pivot]);
+    mem.swap(T, &v[0], &v[pivot]);
     const p = v[0];
     var store: usize = 1;
     for (1..v.len) |i| {
         if (pred(v[i], p)) {
-            std.mem.swap(T, &v[i], &v[store]);
+            mem.swap(T, &v[i], &v[store]);
             store += 1;
         }
     }
-    std.mem.swap(T, &v[0], &v[store - 1]);
+    mem.swap(T, &v[0], &v[store - 1]);
     return store - 1;
 }
 

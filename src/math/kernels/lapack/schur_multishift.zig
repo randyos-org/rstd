@@ -8,6 +8,7 @@
 //! shifts (`schur_sweep.zig`); `lahqr` below `blocking_threshold`.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
 const ops = @import("ops.zig");
 const scratch_arena = @import("scratch_arena.zig");
@@ -233,10 +234,10 @@ fn imag(comptime T: type, w: Values(T), i: usize) Float(T) {
 
 fn swap(comptime T: type, w: Values(T), i: usize, j: usize) void {
     if (comptime isComplex(T)) {
-        std.mem.swap(T, &w[i], &w[j]);
+        mem.swap(T, &w[i], &w[j]);
     } else {
-        std.mem.swap(T, &w.re[i], &w.re[j]);
-        std.mem.swap(T, &w.im[i], &w.im[j]);
+        mem.swap(T, &w.re[i], &w.re[j]);
+        mem.swap(T, &w.im[i], &w.im[j]);
     }
 }
 
