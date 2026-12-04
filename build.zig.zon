@@ -89,14 +89,13 @@
         //     .hash = "rc-0.0.0-rMftL9REAADo6nZWJwkxvJGHVKNNwXT-SxFQGdbiv5DW",
         //     .lazy = true,
         // },
-        // Its Aro does not build on current Zig master (issue #217);
-        // src/buildutils/renderdoc.zig uses the built-in translate-c until it does.
-        // .translate_c = .{
-        //     .url = "git+https://codeberg.org/ziglang/translate-c#9b5eb014df946d26b86c3d42b5d133d0fe48fe61",
-        //     .hash = "translate_c-0.0.0-Q_BUWu5OBwCBUFLkC6LVoVWssXLQG5E8NZvxu9XbaZ75",
-        //     // only with -Drenderdoc (src/buildutils/renderdoc.zig)
-        //     .lazy = true,
-        // },
+        // its last commit for 0.18.0-dev.1005; later ones need dev.1452 (issue #147)
+        .translate_c = .{
+            .url = "git+https://codeberg.org/ziglang/translate-c#abced919ad39b414e68e8f05fdf5245bb6f457db",
+            .hash = "translate_c-0.1.0-dev-Q_BUWpNoBwBXzWsDq8Ap3vliff6rrz6WXXU_--Y3XU4a",
+            // only with -Drenderdoc (src/buildutils/renderdoc.zig)
+            .lazy = true,
+        },
     },
 
     // package hash is computed from files in .paths
