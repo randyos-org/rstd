@@ -106,8 +106,12 @@ test "rules: thresholds at their edges, tiers and the chunk cap" {
     try zigstd.testExpectEqual(@as(usize, 21), rule(.hemv, std.math.Complex(f64), X86.haswell).chunkCount(1024));
     try zigstd.testExpectEqual(@as(u32, 2), rule(.tpmv, std.math.Complex(f32), X86.skylakex).sizeMax(499));
 
-    try zigstd.testExpectEqual(@as(u32, 1), rule(.asum, f32, X86.haswell).sizeMax(100000));
-    try zigstd.testExpectEqual(@as(u32, 3), rule(.asum, f32, X86.haswell).sizeMax(300000));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.asum, f32, X86.skylakex).sizeMax(100000));
+    try zigstd.testExpectEqual(@as(u32, 3), rule(.asum, f32, X86.skylakex).sizeMax(300000));
+    // haswell's own, real only (issue #123)
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.asum, f64, X86.haswell).sizeMax(49999));
+    try zigstd.testExpectEqual(@as(u32, 2), rule(.asum, f64, X86.haswell).sizeMax(50000));
+    try zigstd.testExpectEqual(@as(u32, 4), rule(.asum, f32, X86.haswell).sizeMax(100000));
     try zigstd.testExpectEqual(@as(u32, 3), rule(.asum, std.math.Complex(f32), X86.haswell).sizeMax(30000));
     try zigstd.testExpectEqual(@as(u32, 1), rule(.asum, f64, Arm64.vortexm4).sizeMax(10000));
     try zigstd.testExpectEqual(@as(u32, std.math.maxInt(u32)), rule(.asum, f64, Arm64.vortexm4).sizeMax(10001));

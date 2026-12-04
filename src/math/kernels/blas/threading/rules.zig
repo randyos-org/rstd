@@ -220,6 +220,18 @@ fn vortexm4Level1(comptime family: Family, core: anytype) ?Rule {
     };
 }
 
+/// Real `asum` and `sum` on `haswell` (the Intel Mac): a worker per 25000
+/// elements from 50000, against `dasum.c`'s serial 100000. Two workers took
+/// 0.47 to 0.66 of one at 50000, four 0.26 to 0.37 at 100000 (issue #123).
+fn haswellLevel1(comptime family: Family, comptime T: type, core: anytype) ?Rule {
+    if (comptime types.isComplex(T)) return null;
+    if (!isX86(core, .haswell)) return null;
+    return switch (family) {
+        .asum => .{ .serial_max = 25000, .per_unit = true },
+        else => null,
+    };
+}
+
 /// `family`'s rule for `T` on `core` (`blas.coreType()`; any architecture's
 /// core enum, or null for none): OpenBLAS's
 /// interface or kernel thresholds, with its per-core overrides as a
@@ -229,6 +241,7 @@ pub fn rule(comptime family: Family, comptime T: type, core: anytype) Rule {
     if (vortexm4Level2(family, T, core)) |r| return r;
     if (zenLevel2(family, T, core)) |r| return r;
     if (vortexm4Level1(family, core)) |r| return r;
+    if (haswellLevel1(family, T, core)) |r| return r;
     const complex = comptime types.isComplex(T);
     const F = types.Float(T);
     const s: u64 = @sizeOf(F);
