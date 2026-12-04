@@ -10,6 +10,7 @@ const gk = @import("../../blas3/gemm/kernel.zig");
 const params = @import("../../blas3/gemm/params.zig");
 const small_kernel = @import("../../blas3/gemm/small_kernel.zig");
 const small_arm64 = @import("../../blas3/gemm/small_arm64.zig");
+const power10 = @import("../../blas3/gemm/small_power10.zig");
 const sroot = @import("../../blas3/gemm/small.zig");
 
 const BlasLong = types.BlasLong;
@@ -317,10 +318,96 @@ test "Skylake-X small kernels: upstream's blocks, lanes and reductions, on any x
 
 test "Skylake-X small kernels match the wide reference through gemm" {
     if (comptime sysinfo.target.cpu.arch != .x86_64) return error.SkipZigTest;
+    try casesWith(skylakex);
+}
+
+// ---- POWER10's stores, on any target -----------------------------------------------
+
+/// POWER10's element `(i, j)`: the depth in order, fused, then its store.
+fn power10Model(comptime T: type, comptime op: []const u8, b0: bool, m: usize, n: usize, k: usize, a: []const T, ld: usize, b: []const T, alpha: T, beta: T, c: T, i: usize, j: usize) T {
+    const ta = op[0] == 't';
+    const tb = op[1] == 't';
+    var acc: T = 0;
+    for (0..k) |l| acc = gk.madd(T, 1, if (ta) a[l + i * ld] else a[i + l * ld], if (tb) b[j + l * ld] else b[l + j * ld], acc);
+    if (b0) return alpha * acc;
+    if (power10.Store.contracted(T, tb, .{ .m = m, .n = n, .i = i, .j = j })) return gk.madd(T, 1, c, beta, alpha * acc);
+    return gk.madd(T, 1, acc, alpha, c * beta);
+}
+
+/// Every POWER10 kernel around every block edge: plain arithmetic on small
+/// integers (`checkSet`), and `power10Model`'s bits on uneven data, which
+/// differ from the generic kernels' somewhere.
+fn checkPower10(comptime T: type) !void {
+    const geo = comptime gk.geometry(T);
+    const K = power10.Kernels(T, geo);
+    const G = small_kernel.Kernels(T, geo);
+    try checkSet(T, geo, K);
+    const al = std.testing.allocator;
+    const mr: usize = geo.mr();
+    const sizes = [_]usize{ 1, 2, 3, geo.vl + 1, mr - 1, mr, mr + geo.vl + 1, geo.nr, geo.nr + 1, geo.nr + 2 };
+    const ld = std.mem.max(usize, &sizes) + 2;
+    const size = ld * ld;
+    const buf = try al.alloc(T, 6 * size);
+    defer al.free(buf);
+    const a = buf[0..size];
+    const b = buf[size..][0..size];
+    const c = buf[2 * size ..][0..size];
+    const want = buf[3 * size ..][0..size];
+    const got = buf[4 * size ..][0..size];
+    const generic = buf[5 * size ..][0..size];
+    var prng = std.Random.DefaultPrng.init(0x9013e10);
+    const rnd = prng.random();
+    for ([_][]T{ a, b, c }) |x| for (x) |*v| {
+        v.* = std.math.ldexp(rnd.float(T) * 2 - 1, rnd.intRangeAtMost(i32, -6, 6));
+    };
+    const alpha: T = 0.7;
+    const beta: T = 1.3;
+    const lm: BlasLong = @intCast(ld);
+    var differs = false;
+    inline for (.{ "nn", "nt", "tn", "tt" }) |op| inline for (.{ false, true }) |b0| {
+        const name = "gemm_small_kernel_" ++ (if (b0) "b0_" else "") ++ op;
+        const f = @field(K, name);
+        const g = @field(G, name);
+        for (sizes) |m| for (sizes) |n| for ([_]usize{ 1, 5 }) |k| {
+            @memcpy(want, c);
+            @memcpy(got, c);
+            @memcpy(generic, c);
+            for (0..n) |j| for (0..m) |i| {
+                want[i + j * ld] = power10Model(T, op, b0, m, n, k, a, ld, b, alpha, beta, c[i + j * ld], i, j);
+            };
+            if (b0) {
+                _ = f(@intCast(m), @intCast(n), @intCast(k), a.ptr, lm, alpha, b.ptr, lm, got.ptr, lm);
+                _ = g(@intCast(m), @intCast(n), @intCast(k), a.ptr, lm, alpha, b.ptr, lm, generic.ptr, lm);
+            } else {
+                _ = f(@intCast(m), @intCast(n), @intCast(k), a.ptr, lm, alpha, b.ptr, lm, beta, got.ptr, lm);
+                _ = g(@intCast(m), @intCast(n), @intCast(k), a.ptr, lm, alpha, b.ptr, lm, beta, generic.ptr, lm);
+            }
+            if (!std.mem.eql(u8, std.mem.sliceAsBytes(want), std.mem.sliceAsBytes(got))) {
+                std.debug.print("{s} {s} m={d} n={d} k={d}\n", .{ @typeName(T), name, m, n, k });
+                return error.TestUnexpectedResult;
+            }
+            if (!std.mem.eql(u8, std.mem.sliceAsBytes(got), std.mem.sliceAsBytes(generic))) differs = true;
+        };
+    };
+    // without fused multiply-adds both stores round the same products
+    if (comptime fma.fuseFor(T)) try std.testing.expect(differs);
+}
+
+test "POWER10 small kernels: upstream's stores, on any target" {
+    try checkPower10(f32);
+    try checkPower10(f64);
+}
+
+test "POWER10 small kernels match the wide reference through gemm" {
+    try casesWith(power10);
+}
+
+/// `cases` on the portable vtable with `M`'s real small kernels in place.
+fn casesWith(comptime M: type) !void {
     var vt: Vtable = .{};
     portable.install(&vt);
     inline for (.{ .{ portable.Gemm.s, f32 }, .{ portable.Gemm.d, f64 } }) |p| {
-        const K = skylakex.Kernels(p[1], gk.geometry(p[1]));
+        const K = M.Kernels(p[1], gk.geometry(p[1]));
         const S = portable.GemmSlot;
         const kernels = .{
             .{ S.small_kernel_nn, &K.gemm_small_kernel_nn },
