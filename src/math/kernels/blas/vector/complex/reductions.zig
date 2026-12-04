@@ -153,19 +153,20 @@ pub fn Reductions(comptime F: type, comptime U: comptime_int) type {
             if (n <= 0 or incx == 0) return 0;
             if (incx == 1) return root(F, 2, R.squares(@intCast(2 * n), x), n, x, incx);
             const D2 = @Vector(2, R.D);
-            var acc: [2]D2 = @splat(@splat(0));
+            // `ways` sums, as `sums` keeps (issue #1306)
+            var acc: [ways]D2 = @splat(@splat(0));
             var i: BlasLong = 0;
-            while (i + 2 <= n) : (i += 2) {
-                inline for (0..2) |q| {
+            while (i + ways <= n) : (i += ways) {
+                inline for (0..ways) |q| {
                     const v: D2 = ld2(x, (i + q) * incx);
                     acc[q] = mulAdd(D2, v, v, acc[q]);
                 }
             }
-            if (i < n) {
+            while (i < n) : (i += 1) {
                 const v: D2 = ld2(x, i * incx);
                 acc[0] = mulAdd(D2, v, v, acc[0]);
             }
-            return root(F, 2, @reduce(.Add, acc[0] + acc[1]), n, x, incx);
+            return root(F, 2, @reduce(.Add, (acc[0] + acc[1]) + (acc[2] + acc[3])), n, x, incx);
         }
 
         /// The sum of `|re| + |im|` (`absolute`) or of `re + im` in `A`:
