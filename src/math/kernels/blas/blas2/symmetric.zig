@@ -252,17 +252,21 @@ pub fn Compose(comptime pre: []const u8, comptime T: type, comptime lower: bool,
 /// The order `m` from which `Auto` composes on `core` (`blas.coreType()`)
 /// where its gemv is its own. On `vortexm4` (the M6, one worker) the direct
 /// loops ran up to 1.9 times the composed form below these orders, which
-/// ran 0.98 to 1.8 times theirs from them on (issue #127); every order
-/// elsewhere (Haswell's composed form won from n = 32, #127).
+/// ran 0.98 to 1.8 times theirs from them on (issue #127). On `haswell`
+/// (the Intel Mac) the direct loops ran up to 1.8 times below 16 (`symv`)
+/// and 24 (`hemv`), the composed form 0.96 to 1.4 times from there (#127).
+/// Every order elsewhere (Zen 3 not timed).
 pub fn composeFrom(comptime T: type, comptime kind: Kind, core: anytype) BlasLong {
     // `symv`'s, `hemv`'s
-    const from: [2]BlasLong = switch (T) {
+    const from: [2]BlasLong = if (@TypeOf(core) == ?coretypes.Arm64CoreType and core == .vortexm4) switch (T) {
         types.Complex32 => .{ 32, 40 },
         types.Complex64 => .{ 48, 64 },
         else => return 0,
-    };
-    if (@TypeOf(core) == ?coretypes.Arm64CoreType) if (core) |c| if (c == .vortexm4) return from[@intFromBool(kind != .symmetric)];
-    return 0;
+    } else if (@TypeOf(core) == ?coretypes.X86CoreType and core == .haswell) switch (T) {
+        types.Complex32, types.Complex64 => .{ 16, 24 },
+        else => return 0,
+    } else return 0;
+    return from[@intFromBool(kind != .symmetric)];
 }
 
 /// Which kernels the product runs on: the composed form, the reference's,
@@ -387,14 +391,19 @@ test "gemvLen pads whole elements covering the reference's bytes" {
     }
 }
 
-test "composeFrom: the direct loops below the measured orders on vortexm4 only" {
+test "composeFrom: the direct loops below the measured orders on vortexm4 and haswell only" {
     const m4: ?coretypes.Arm64CoreType = .vortexm4;
     try std.testing.expectEqual(32, composeFrom(types.Complex32, .symmetric, m4));
     try std.testing.expectEqual(40, composeFrom(types.Complex32, .hermitian_rev, m4));
     try std.testing.expectEqual(64, composeFrom(types.Complex64, .hermitian, m4));
     try std.testing.expectEqual(0, composeFrom(f64, .symmetric, m4));
+    const hsw: ?coretypes.X86CoreType = .haswell;
+    try std.testing.expectEqual(16, composeFrom(types.Complex32, .symmetric, hsw));
+    try std.testing.expectEqual(24, composeFrom(types.Complex32, .hermitian_rev, hsw));
+    try std.testing.expectEqual(24, composeFrom(types.Complex64, .hermitian, hsw));
+    try std.testing.expectEqual(0, composeFrom(f32, .symmetric, hsw));
     try std.testing.expectEqual(0, composeFrom(types.Complex64, .hermitian, @as(?coretypes.Arm64CoreType, .vortex)));
-    try std.testing.expectEqual(0, composeFrom(types.Complex64, .hermitian, @as(?coretypes.X86CoreType, .haswell)));
+    try std.testing.expectEqual(0, composeFrom(types.Complex64, .hermitian, @as(?coretypes.X86CoreType, .zen)));
     try std.testing.expectEqual(0, composeFrom(types.Complex64, .hermitian, null));
 }
 
