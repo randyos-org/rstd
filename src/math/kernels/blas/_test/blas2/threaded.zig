@@ -414,3 +414,27 @@ test "race stress: threaded level 2 keeps one worker's bits and its guard bands,
         }
     }
 }
+
+test "symv takes one chunk where the grain gives one worker (issue #1303)" {
+    const al = std.testing.allocator;
+    defer threading.test_serial_max = null;
+    inline for (.{ std.math.Complex(f32), std.math.Complex(f64) }) |T| {
+        // past `zsymv.c`'s 49 columns, short of two `matrix_grain`s
+        const n = 96;
+        const alpha = val(T, 1.25, -0.5);
+        const beta = val(T, 0.5, 0.25);
+        const a = try filled(T, al, n * n, 21);
+        defer al.free(a);
+        const x = try filled(T, al, n, 22);
+        defer al.free(x);
+        const want = try filled(T, al, n, 23);
+        defer al.free(want);
+        const got = try al.dupe(T, want);
+        defer al.free(got);
+        threading.test_serial_max = std.math.maxInt(u64);
+        try interface.symv(al, Io.failing, T, .l, n, alpha, a.ptr, n, x.ptr, 1, beta, want.ptr, 1);
+        threading.test_serial_max = null;
+        try interface.symv(al, Io.failing, T, .l, n, alpha, a.ptr, n, x.ptr, 1, beta, got.ptr, 1);
+        try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(want), std.mem.sliceAsBytes(got));
+    }
+}

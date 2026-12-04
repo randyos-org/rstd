@@ -406,10 +406,14 @@ fn mvRun(allocator: Allocator, io: Io, comptime T: type, comptime herm: bool, co
     } else .none;
     const nu: usize = @intCast(n);
     // `symv_thread.c` splits the columns on multiples of 4, balanced by area;
-    // a worker per `matrix_grain` of the square
+    // a worker per `matrix_grain` of the square, and one chunk where that is
+    // one worker at any count: more would only add partials (#1303)
     var p = threading.plan(if (herm) .hemv else .symv, T, nu, nu, if (lower) .falling else .rising, 4);
-    p.workers = threading.share(p.workers, threading.matrix_grain, threading.product(&.{ nu, nu, @sizeOf(T) }));
-    if (p.chunks.count > 1) return mvChunks(allocator, io, T, op, lower, buf, &p, n, alpha, a, lda, x, incx, y, incy);
+    const most = threading.share(std.math.maxInt(u32), threading.matrix_grain, threading.product(&.{ nu, nu, @sizeOf(T) }));
+    p.workers = @min(p.workers, most);
+    // tests forcing chunks (`test_serial_max`) still split
+    const split = most > 1 or (sysinfo.is_test and threading.test_serial_max != null);
+    if (p.chunks.count > 1 and split) return mvChunks(allocator, io, T, op, lower, buf, &p, n, alpha, a, lda, x, incx, y, incy);
     var none: [1]F = undefined;
     var stack: [mv_stack_bytes]u8 align(mv_stack_align) = undefined;
     const sc: Scratch(F) = if (buf == .none) .{ .ptr = &none, .len = 0 } else blk: {
