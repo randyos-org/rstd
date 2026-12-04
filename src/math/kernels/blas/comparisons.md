@@ -495,6 +495,7 @@ BLIS's `jc x ic` ways over a shared packed `B` on `Io.Group.concurrent` (`thread
   `design.md`), its generic kernels on `@Vector`s under upstream's per-core permits; its
   per-core kernels are not. BLIS's sup path is its biggest practical win for small `m, n` or
   small `k`. **Investigate**; level-3 threading has landed.
+  **Measured** (T169, [#370](https://github.com/randyos-org/rstd/issues/370)), one thread against OpenBLAS: on Haswell BLIS 2.0's `haswell` sup path (thresholds 201) ties OpenBLAS's packed path, which rstd runs, at small squares and falls to 0.48 to 0.86 of it on `nn` with `k` = 32 to 64 from n = 512; rstd is at or above BLIS on almost every row. On the M6 BLIS 2.1's `firestorm` kernels (NEON, sup and packed alike) reach about a tenth of the SME2 real `gemm` OpenBLAS and rstd run, and in complex tie rstd's NEON tiles or lead them by up to about 15%, where both trail OpenBLAS's SME2 complex kernels 2 to 10 times ([#587](https://github.com/randyos-org/rstd/issues/587)). **Not ported** for x86_64 Haswell or arm64; Zen 3 (the `zen3` thresholds above) is unmeasured.
 
 ## 8. Threading and reproducibility
 
@@ -739,7 +740,7 @@ Worth porting or emulating:
 4. **`normiv` / max-norm NaN propagation** (`frame/util/bli_util_unb_var1.c:449-486`).
 5. **trsm pre-inversion as an option** (`configure:375-387`) with division for robustness.
 6. **The sup path for small and skinny gemm** (`frame/3/bli_l3_sup*.c`, thresholds in
-   `config/zen3/bli_cntx_init_zen3.c:244-253`).
+   `config/zen3/bli_cntx_init_zen3.c:244-253`); no gain over OpenBLAS's packed path on Haswell or the M6 ([#370](https://github.com/randyos-org/rstd/issues/370)).
 7. **C-tile and A-panel prefetch in gemm microkernels**
    (`kernels/haswell/3/bli_gemm_haswell_asm_d6x8.c:127-175`).
 8. **Larger `KC` on Apple cores** (`config/firestorm/bli_cntx_init_firestorm.c:99`).
