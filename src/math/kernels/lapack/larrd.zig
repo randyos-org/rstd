@@ -6,6 +6,7 @@
 //! Serial.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const strided = @import("../blas/strided.zig");
 const interface = @import("interface.zig");
 const bisection = @import("laebz.zig");
@@ -275,10 +276,10 @@ pub fn larrd(allocator: Allocator, comptime F: type, range: SpectrumRange(F), or
             t = w[j];
         };
         if (ie) |k| {
-            std.mem.swap(F, &w[k], &w[je]);
-            std.mem.swap(F, &werr[k], &werr[je]);
-            std.mem.swap(usize, &iblock[k], &iblock[je]);
-            std.mem.swap(usize, &indexw[k], &indexw[je]);
+            mem.swap(F, &w[k], &w[je]);
+            mem.swap(F, &werr[k], &werr[je]);
+            mem.swap(usize, &iblock[k], &iblock[je]);
+            mem.swap(usize, &indexw[k], &indexw[je]);
         }
     };
     return .{ .count = m, .wl = wl, .wu = wu, .incomplete = incomplete };

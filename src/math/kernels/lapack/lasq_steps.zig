@@ -4,6 +4,7 @@
 //! modified BSD).
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const dqds = @import("lasq_dqds.zig");
 
 const Qd = dqds.Qd;
@@ -235,7 +236,7 @@ pub fn lasq3(comptime F: type, s: *Qd(F)) void {
         }
         // two eigenvalues
         const nn = 4 * s.n0 + s.pp;
-        if (z(s, nn - 3).* > z(s, nn - 7).*) std.mem.swap(F, z(s, nn - 3), z(s, nn - 7));
+        if (z(s, nn - 3).* > z(s, nn - 7).*) mem.swap(F, z(s, nn - 3), z(s, nn - 7));
         var t = half * ((z(s, nn - 7).* - z(s, nn - 3).*) + z(s, nn - 5).*);
         if (z(s, nn - 5).* > z(s, nn - 3).* * tol2 and t != 0) {
             var sv = z(s, nn - 3).* * (z(s, nn - 5).* / t);
@@ -260,10 +261,10 @@ pub fn lasq3(comptime F: type, s: *Qd(F)) void {
             const ipn4 = 4 * (lo + n0);
             var j4 = 4 * lo;
             while (j4 <= 2 * (lo + n0 - 1)) : (j4 += 4) {
-                std.mem.swap(F, z(s, j4 - 3), z(s, ipn4 - j4 - 3));
-                std.mem.swap(F, z(s, j4 - 2), z(s, ipn4 - j4 - 2));
-                std.mem.swap(F, z(s, j4 - 1), z(s, ipn4 - j4 - 5));
-                std.mem.swap(F, z(s, j4), z(s, ipn4 - j4 - 4));
+                mem.swap(F, z(s, j4 - 3), z(s, ipn4 - j4 - 3));
+                mem.swap(F, z(s, j4 - 2), z(s, ipn4 - j4 - 2));
+                mem.swap(F, z(s, j4 - 1), z(s, ipn4 - j4 - 5));
+                mem.swap(F, z(s, j4), z(s, ipn4 - j4 - 4));
             }
             if (n0 - lo <= 4) {
                 z(s, 4 * n0 + pp - 1).* = z(s, 4 * lo + pp - 1).*;

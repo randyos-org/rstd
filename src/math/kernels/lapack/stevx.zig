@@ -5,6 +5,7 @@
 //! algorithm, as in `syevx.zig`. Indices are 0-based. For `bdsvdx` (#984).
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
@@ -150,9 +151,9 @@ pub fn sortAscending(allocator: Allocator, comptime T: type, rows: usize, w: []F
             t = w[jj];
         };
         if (best) |i| {
-            std.mem.swap(Float(T), &w[i], &w[j]);
-            std.mem.swap(bool, &failed[i], &failed[j]);
-            for (0..rows) |r| std.mem.swap(T, &z[r + i * ldz], &z[r + j * ldz]);
+            mem.swap(Float(T), &w[i], &w[j]);
+            mem.swap(bool, &failed[i], &failed[j]);
+            for (0..rows) |r| mem.swap(T, &z[r + i * ldz], &z[r + j * ldz]);
         }
     }
     var k: usize = 0;

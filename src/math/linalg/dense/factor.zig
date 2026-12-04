@@ -2,6 +2,7 @@
 
 const sysinfo = @import("builtin");
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const blas = @import("../../kernels/blas/__root__.zig");
@@ -153,8 +154,8 @@ pub fn luComplete(allocator: Allocator, io: Io, a: anytype) (Allocator.Error || 
     for (p, 0..) |*v, i| v.* = i;
     for (q, 0..) |*v, j| v.* = j;
     for (0..k) |i| {
-        std.mem.swap(usize, &p[i], &p[piv[i]]);
-        std.mem.swap(usize, &q[i], &q[piv[k + i]]);
+        mem.swap(usize, &p[i], &p[piv[i]]);
+        mem.swap(usize, &q[i], &q[piv[k + i]]);
     }
     return .{ .factors = f, .p = p, .q = q, .rank = r };
 }
@@ -271,8 +272,8 @@ pub fn ldl(allocator: Allocator, io: Io, a: anytype) LdlError!Ldl(ElementOf(@Typ
     const swap = struct {
         fn rows(lm: Mat(T), pm: []usize, r: usize, s: usize, cols: usize) void {
             if (r == s) return;
-            std.mem.swap(usize, &pm[r], &pm[s]);
-            for (0..cols) |j| std.mem.swap(T, &lm.data[r + j * lm.rows], &lm.data[s + j * lm.rows]);
+            mem.swap(usize, &pm[r], &pm[s]);
+            for (0..cols) |j| mem.swap(T, &lm.data[r + j * lm.rows], &lm.data[s + j * lm.rows]);
         }
     }.rows;
     var k: usize = 0;

@@ -3,6 +3,7 @@
 //! and `larra`'s tests on chosen matrices.
 
 const std = @import("std");
+const auxiliary = @import("../auxiliary.zig");
 const types = @import("../../blas/types.zig");
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
@@ -44,7 +45,7 @@ fn case(comptime F: type, kind: Kind, n: usize) !void {
     const off = try al.dupe(F, e);
     defer al.free(off);
     try tevd.qrAlgorithm(F, w, off, null);
-    std.mem.sort(F, w, {}, std.sort.asc(F));
+    auxiliary.lasrt(F, .increasing, w);
     const ulp = std.math.floatEps(F);
     const nf: F = @floatFromInt(n);
     var tnrm: F = 0;

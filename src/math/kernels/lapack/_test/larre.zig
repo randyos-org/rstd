@@ -5,6 +5,7 @@
 //! the representation `L D Lᵀ` reproduces `T - σ I` within its perturbation.
 
 const std = @import("std");
+const auxiliary = @import("../auxiliary.zig");
 const types = @import("../../blas/types.zig");
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
@@ -67,7 +68,7 @@ fn run(comptime F: type, kind: Kind, d0: []const F, e0: []const F, want: []const
     var maxerr: F = 0;
     for (werr[0..r.count]) |x| maxerr = @max(maxerr, x);
     const sorted = got[0..r.count];
-    std.mem.sort(F, sorted, {}, std.sort.asc(F));
+    auxiliary.lasrt(F, .increasing, sorted);
     for (sorted, want[first..][0..r.count], 0..) |x, y, k| if (!(@abs(x - y) <= 2 * maxerr + @abs(y) * 64 * eps + tol)) return fail(F, kind, n, "eigenvalue", .{ range, k, x, y, maxerr });
 }
 
@@ -83,7 +84,7 @@ fn case(comptime F: type, kind: Kind, n: usize) !void {
     const off = try al.dupe(F, e);
     defer al.free(off);
     try tevd.qrAlgorithm(F, want, off, null);
-    std.mem.sort(F, want, {}, std.sort.asc(F));
+    auxiliary.lasrt(F, .increasing, want);
     // dqds for every eigenvalue
     try run(F, kind, d, e, want, .all, 0, n);
     // `W⁺`'s pairs may be closer than bisection can split

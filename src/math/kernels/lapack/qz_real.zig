@@ -11,6 +11,7 @@
 //! line 1043), where faer repeats `B1A`.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
@@ -289,8 +290,8 @@ pub fn Pencil(comptime T: type) type {
                     const tl = s.tp(ilast, ilast).*;
                     const hl = s.hp(ilast, ilast).*;
                     if (@abs((wr / s1) * tl - hl) > @abs((wr2 / s2) * tl - hl)) {
-                        std.mem.swap(T, &wr, &wr2);
-                        std.mem.swap(T, &s1, &s2);
+                        mem.swap(T, &wr, &wr2);
+                        mem.swap(T, &s1, &s2);
                     }
                     break :pick e.wi != 0;
                 };

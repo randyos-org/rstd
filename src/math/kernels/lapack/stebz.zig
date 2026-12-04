@@ -4,6 +4,7 @@
 //! 0-based. Serial.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const strided = @import("../blas/strided.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
@@ -280,8 +281,8 @@ pub fn stebz(allocator: Allocator, comptime F: type, range: SpectrumRange(F), or
             t = w[j];
         };
         if (ie) |k| {
-            std.mem.swap(F, &w[k], &w[je]);
-            std.mem.swap(usize, &iblock[k], &iblock[je]);
+            mem.swap(F, &w[k], &w[je]);
+            mem.swap(usize, &iblock[k], &iblock[je]);
         }
     };
     return .{ .count = m, .blocks = nsplit, .unconverged = unconverged, .incomplete = incomplete };

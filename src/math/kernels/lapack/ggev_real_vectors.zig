@@ -8,6 +8,7 @@
 //! column norm (`WORK(N+J+1)`), where faer repeats `A`'s.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const qz_2x2 = @import("qz_2x2.zig");
 
 const Allocator = std.mem.Allocator;
@@ -395,12 +396,12 @@ fn solve2x2(comptime T: type, smin_in: T, ca: T, a: [4]T, d0: T, d1: T, s: anyty
     var x: [2]Z = .{ Z.init(s.r(j, 0).*, if (nw == 2) s.r(j, 1).* else 0), Z.init(s.r(j + 1, 0).*, if (nw == 2) s.r(j + 1, 1).* else 0) };
     // move the pivot to (0, 0): rows by `pi`, columns by `pj`
     if (pi == 1) {
-        std.mem.swap([2]Z, &m[0], &m[1]);
-        std.mem.swap(Z, &x[0], &x[1]);
+        mem.swap([2]Z, &m[0], &m[1]);
+        mem.swap(Z, &x[0], &x[1]);
     }
     if (pj == 1) {
-        std.mem.swap(Z, &m[0][0], &m[0][1]);
-        std.mem.swap(Z, &m[1][0], &m[1][1]);
+        mem.swap(Z, &m[0][0], &m[0][1]);
+        mem.swap(Z, &m[1][0], &m[1][1]);
     }
     const l = m[1][0].div(m[0][0]);
     var piv2 = m[1][1].sub(l.mul(m[0][1]));

@@ -4,6 +4,7 @@
 //! which perturbs small pivots; this does not.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const threading = @import("../blas/threading.zig");
@@ -70,7 +71,7 @@ fn factor(io: Io, comptime T: type, a: Mat(T), ipiv: []usize, jpiv: []usize) Io.
         }
         ipiv[k] = best.row;
         jpiv[k] = best.col;
-        if (best.row != k) for (0..a.cols) |j| std.mem.swap(T, a.at(k, j), a.at(best.row, j));
+        if (best.row != k) for (0..a.cols) |j| mem.swap(T, a.at(k, j), a.at(best.row, j));
         if (best.col != k) ops.swapCols(T, a, k, best.col);
         const inv = ops.recip(T, a.get(k, k));
         for (k + 1..a.rows) |i| a.at(i, k).* = ops.mul(T, a.get(i, k), inv);

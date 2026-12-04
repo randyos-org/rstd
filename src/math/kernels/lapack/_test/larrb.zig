@@ -4,6 +4,7 @@
 //! indices or every one, random, split, graded and Wilkinson matrices.
 
 const std = @import("std");
+const auxiliary = @import("../auxiliary.zig");
 const types = @import("../../blas/types.zig");
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
@@ -55,7 +56,7 @@ fn case(comptime F: type, kind: Kind, n: usize) !void {
     const off = try al.dupe(F, e);
     defer al.free(off);
     try tevd.qrAlgorithm(F, want, off, null);
-    std.mem.sort(F, want, {}, std.sort.asc(F));
+    auxiliary.lasrt(F, .increasing, want);
     for (e2, e) |*s, x| s.* = x * x;
     const eps = std.math.floatEps(F);
     const spdiam = want[n - 1] - want[0] + 1;

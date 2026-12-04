@@ -4,6 +4,7 @@
 //! serves all three.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
@@ -91,7 +92,7 @@ fn invert(allocator: Allocator, io: Io, comptime T: type, comptime herm_: bool, 
 
 /// Rows `lo..hi` of columns `p` and `q` swapped.
 fn swapCols(comptime T: type, m: Mat(T), lo: usize, hi: usize, p: usize, q: usize) void {
-    for (lo..hi) |i| std.mem.swap(T, m.at(i, p), m.at(i, q));
+    for (lo..hi) |i| mem.swap(T, m.at(i, p), m.at(i, q));
 }
 
 /// One block's work, its rest `A(lo..hi, lo..hi)` in the factor's triangle.
@@ -165,8 +166,8 @@ fn Step(comptime T: type, comptime E: type) type {
         /// its other column.
         fn finishSwap(s: Self, k: usize, kp: usize, other: ?usize) void {
             if (comptime E.herm) s.m.at(kp, k).* = s.m.get(kp, k).conjugate();
-            std.mem.swap(T, s.m.at(k, k), s.m.at(kp, kp));
-            if (other) |o| std.mem.swap(T, s.m.at(k, o), s.m.at(kp, o));
+            mem.swap(T, s.m.at(k, k), s.m.at(kp, kp));
+            if (other) |o| mem.swap(T, s.m.at(k, o), s.m.at(kp, o));
         }
     };
 }

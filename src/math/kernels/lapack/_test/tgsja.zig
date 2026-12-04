@@ -5,6 +5,7 @@
 //! products triangular, real and complex.
 
 const std = @import("std");
+const auxiliary = @import("../auxiliary.zig");
 const types = @import("../../blas/types.zig");
 const check = @import("../../blas/_test/check.zig");
 const ops = @import("../ops.zig");
@@ -111,7 +112,7 @@ fn case(comptime T: type, n: usize) !void {
     var none: [1]T = undefined;
     try svd.gesvd(al, check.io, T, .none, .none, n, n, x, n, sv[0..n], &none, 1, &none, 1, null);
     for (0..n) |i| sv[n + i] = alpha[i] / beta[i];
-    std.mem.sort(F, sv[n..], {}, std.sort.desc(F));
+    auxiliary.lasrt(F, .decreasing, sv[n..]);
     for (sv[0..n], sv[n..]) |want, got| if (@abs(want - got) > ftol * 10 * @max(want, 1)) return fail(T, n, "alpha / beta", .{ want, got });
 }
 

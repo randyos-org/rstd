@@ -6,6 +6,8 @@
 //! values). Indices are 0-based. Serial.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
+const auxiliary = @import("auxiliary.zig");
 const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
@@ -112,7 +114,7 @@ pub fn stemr(allocator: Allocator, comptime T: type, jobz: VectorJob, range: Spe
             r2 = r.rt2;
         }
         const laeswap = r1 < r2;
-        if (laeswap) std.mem.swap(F, &r1, &r2);
+        if (laeswap) mem.swap(F, &r1, &r2);
         // the smaller, then the larger
         for ([_]F{ r2, r1 }, [_]bool{ false, true }) |r, upper| {
             const take = switch (range) {
@@ -211,7 +213,7 @@ pub fn stemr(allocator: Allocator, comptime T: type, jobz: VectorJob, range: Spe
     // ascending, as the blocks leave `w` by block
     if (nsplit > 1 or n == 2) {
         if (!wantz) {
-            std.mem.sort(F, w[0..m], {}, std.sort.asc(F));
+            auxiliary.lasrt(F, .increasing, w[0..m]);
         } else for (0..m -| 1) |j| {
             var best: ?usize = null;
             var tmp = w[j];
@@ -222,8 +224,8 @@ pub fn stemr(allocator: Allocator, comptime T: type, jobz: VectorJob, range: Spe
             if (best) |i| {
                 w[i] = w[j];
                 w[j] = tmp;
-                for (0..n) |row| std.mem.swap(T, &z[row + i * ldz], &z[row + j * ldz]);
-                std.mem.swap([2]usize, &isuppz[i], &isuppz[j]);
+                for (0..n) |row| mem.swap(T, &z[row + i * ldz], &z[row + j * ldz]);
+                mem.swap([2]usize, &isuppz[i], &isuppz[j]);
             }
         }
     }

@@ -6,6 +6,7 @@
 //! when its block covers the matrix.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
@@ -111,8 +112,8 @@ fn factor(al: Allocator, io: Io, comptime T: type, upper: bool, a: Mat(T), piv: 
                 }
                 const jp = at(a, upper, j, pvt);
                 jp.* = conj(T, jp.*);
-                std.mem.swap(F, &work[j], &work[pvt]);
-                std.mem.swap(usize, &piv[j], &piv[pvt]);
+                mem.swap(F, &work[j], &work[pvt]);
+                mem.swap(usize, &piv[j], &piv[pvt]);
             }
             ajj = @sqrt(ajj);
             a.at(j, j).* = ops.scalar(T, ajj);

@@ -2,6 +2,7 @@
 //! their factorizations on: `J A J` turns an RQ into an LQ, a QL into a QR.
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
 const ops = @import("ops.zig");
 
@@ -28,7 +29,7 @@ pub fn reverseAlong(comptime T: type, side: Side, c: Mat(T)) void {
     switch (side) {
         .l => for (0..c.cols) |j| std.mem.reverse(T, c.col(j)[0..c.rows]),
         .r => for (0..c.cols / 2) |j| for (0..c.rows) |i| {
-            std.mem.swap(T, c.at(i, j), c.at(i, c.cols - 1 - j));
+            mem.swap(T, c.at(i, j), c.at(i, c.cols - 1 - j));
         },
     }
 }

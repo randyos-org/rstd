@@ -6,6 +6,7 @@
 //! `gesvdx` (#984, #985).
 
 const std = @import("std");
+const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
@@ -282,7 +283,7 @@ pub fn bdsvdx(allocator: Allocator, io: Io, comptime F: type, uplo: Uplo, jobz: 
         if (k != last) {
             s[k - 1] = s[last - 1];
             s[last - 1] = sm;
-            if (wantz) for (0..n2) |r| std.mem.swap(F, zm.at(r + 1, k), zm.at(r + 1, last));
+            if (wantz) for (0..n2) |r| mem.swap(F, zm.at(r + 1, k), zm.at(r + 1, last));
         }
     }
     if (range == .indices) {
