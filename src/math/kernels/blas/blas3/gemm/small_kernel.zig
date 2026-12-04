@@ -14,7 +14,8 @@ const isComplex = types.isComplex;
 /// The module whose `Kernels` `core`'s object exports: x86_64's for the
 /// cores whose `KERNEL.<core>` names Skylake-X's `[SD]GEMM_SMALL_K_*`
 /// (`KERNEL.SKYLAKEX`, included by `COOPERLAKE` and `SAPPHIRERAPIDS`),
-/// arm64's NEON ones for `vortexm4` (`KERNEL.VORTEXM4`), this one's elsewhere.
+/// arm64's NEON ones for `vortexm4` (`KERNEL.VORTEXM4`), POWER10's stores
+/// for `power10` (`KERNEL.POWER10`), this one's elsewhere.
 pub fn forCore(comptime core: anytype) type {
     if (sysinfo.target.cpu.arch == .x86_64 and @TypeOf(core) == coretypes.X86CoreType) switch (core) {
         .skylakex, .cooperlake, .sapphirerapids => return @import("small_x86_64.zig"),
@@ -24,16 +25,39 @@ pub fn forCore(comptime core: anytype) type {
         .vortexm4 => return @import("small_arm64.zig"),
         else => {},
     };
+    if ((sysinfo.target.cpu.arch == .powerpc64 or sysinfo.target.cpu.arch == .powerpc64le) and @TypeOf(core) == coretypes.PowerCoreType) switch (core) {
+        .power10 => return @import("small_power10.zig"),
+        else => {},
+    };
     return @This();
 }
 
 /// The small kernels of `T` under the gemm tile `geo`; named as their slots
 /// less the precision letter.
 pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
-    return if (comptime isComplex(T)) ComplexSmall(T) else RealSmall(T, geo);
+    return if (comptime isComplex(T)) ComplexSmall(T) else RealSmall(T, geo, Contracted);
 }
 
-fn RealSmall(comptime T: type, comptime geo: gk.Geometry) type {
+/// Where a block of `lanes` rows from `i` lies in its `m x n` problem.
+pub const At = struct {
+    m: usize,
+    n: usize,
+    i: usize,
+    j: usize,
+};
+
+/// `beta*C + alpha*sum` as the reference's C contracts it: `alpha*sum`
+/// rounded, then fused with `beta*C`.
+const Contracted = struct {
+    pub inline fn update(comptime A: type, comptime lanes: usize, comptime ta: bool, comptime tb: bool, at: At, c: gk.Lanes(A, lanes), s: gk.Lanes(A, lanes), alpha: A, beta: A) gk.Lanes(A, lanes) {
+        _ = .{ ta, tb, at };
+        return gk.madd(A, lanes, c, gk.splat(A, lanes, beta), gk.splat(A, lanes, alpha) * s);
+    }
+};
+
+/// The real kernels, with `Store.update` taking a block's sums to `C`
+/// unless `beta` is zero.
+pub fn RealSmall(comptime T: type, comptime geo: gk.Geometry, comptime Store: type) type {
     const cc = types.kernelCc(T);
     // `f16` sums in `f32`, in scalar lanes
     const A = types.Acc(T);
@@ -72,6 +96,8 @@ fn RealSmall(comptime T: type, comptime geo: gk.Geometry) type {
 
         /// The operands, unpacked: `op(A)` is `ta`-transposed, `op(B)` `tb`.
         const Ops = struct {
+            m: usize,
+            n: usize,
             a: [*]const T,
             lda: usize,
             b: [*]const T,
@@ -88,7 +114,7 @@ fn RealSmall(comptime T: type, comptime geo: gk.Geometry) type {
         /// Columns in groups of `nr`, then one at a time; rows in groups of
         /// `mv` vectors, then of one, then single.
         fn run(comptime ta: bool, comptime tb: bool, b0: bool, m: BlasLong, n: BlasLong, k: BlasLong, a: [*]T, lda: BlasLong, alpha: T, b: [*]T, ldb: BlasLong, beta: T, c: [*]T, ldc: BlasLong) i32 {
-            const o: Ops = .{ .a = a, .lda = @intCast(lda), .b = b, .ldb = @intCast(ldb), .k = @intCast(k), .alpha = alpha, .beta = beta, .b0 = b0, .c = c, .ldc = @intCast(ldc) };
+            const o: Ops = .{ .m = @intCast(m), .n = @intCast(n), .a = a, .lda = @intCast(lda), .b = b, .ldb = @intCast(ldb), .k = @intCast(k), .alpha = alpha, .beta = beta, .b0 = b0, .c = c, .ldc = @intCast(ldc) };
             const rows: usize = @intCast(m);
             const cols: usize = @intCast(n);
             var j: usize = 0;
@@ -116,8 +142,8 @@ fn RealSmall(comptime T: type, comptime geo: gk.Geometry) type {
         }
 
         /// `nv` vectors of `lanes` rows from `r0` by `wn` columns from
-        /// `j0`, each element's sum in order over the depth, then `beta*C +
-        /// alpha*sum` as the reference's C contracts it.
+        /// `j0`, each element's sum in order over the depth, then `Store`'s
+        /// update, or `alpha*sum` under a zero `beta`.
         fn block(comptime ta: bool, comptime tb: bool, comptime lanes: usize, comptime nv: usize, comptime wn: usize, o: Ops, r0: usize, j0: usize) void {
             @setEvalBranchQuota(100_000);
             const V = Vec(lanes);
@@ -135,15 +161,14 @@ fn RealSmall(comptime T: type, comptime geo: gk.Geometry) type {
                 }
             }
             const al: V = if (lanes == 1) o.alpha else @splat(o.alpha);
-            const be: V = if (lanes == 1) o.beta else @splat(o.beta);
             inline for (0..wn) |j| inline for (0..nv) |v| {
                 const p = o.c + r0 + v * lanes + (j0 + j) * o.ldc;
-                const prod = al * acc[j][v];
+                const at: At = .{ .m = o.m, .n = o.n, .i = r0 + v * lanes, .j = j0 + j };
                 if (lanes == 1) {
-                    const r = if (o.b0) prod else gk.madd(A, 1, p[0], be, prod);
+                    const r = if (o.b0) al * acc[j][v] else Store.update(A, 1, ta, tb, at, p[0], acc[j][v], o.alpha, o.beta);
                     p[0] = if (A == T) r else @floatCast(r);
                 } else {
-                    p[0..lanes].* = if (o.b0) prod else gk.madd(A, lanes, p[0..lanes].*, be, prod);
+                    p[0..lanes].* = if (o.b0) al * acc[j][v] else Store.update(A, lanes, ta, tb, at, p[0..lanes].*, acc[j][v], o.alpha, o.beta);
                 }
             };
         }
