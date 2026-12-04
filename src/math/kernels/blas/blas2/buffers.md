@@ -8,7 +8,7 @@ What each ported level-2 kernel does with its `buffer` argument, read from its O
 | --- | --- | --- |
 | `gemv`, `zgemv` | `STACK_ALLOC` of `cs*(m+n) + 128/sizeof + 3 & ~3` elements, plus `160/sizeof` on Windows; 2048 bytes on the stack (`aligned(0x20)`), else a page-aligned block | the same size (`symmetric.gemvLen`); stack up to 2048 bytes (32-aligned), else the allocator, 4096-aligned |
 | `ger`, `zger` | unit strides and `m*n <= 2048*4`: NULL; else `STACK_ALLOC` of `cs*m` | unit `x`: the unused stack array, no capacity promised; strided: `cs*m` elements, stack or heap as `gemv`, where the interface copies `x` once and passes the copy, at unit stride, to every kernel call |
-| `symv`, `zsymv`, `zhemv` | `blas_memory_alloc`, page-aligned, `BUFFER_SIZE` (16 to 128 MB by arch; 128 MB at `common_x86_64.h:260`) | always the allocator, 4096-aligned, the larger of the two contracts below |
+| `symv`, `zsymv`, `zhemv` | `blas_memory_alloc`, page-aligned, `BUFFER_SIZE` (16 to 128 MB by arch; 128 MB at `common_x86_64.h:260`) | the larger of the two contracts below: on the stack up to 8192 bytes (64-aligned), else the allocator, 4096-aligned ([#1285](https://github.com/randyos-org/rstd/issues/1285)) |
 | `trmv` and the other drivers | own copies of `x` and `y`, gemv's buffer after them | same, 2048 bytes on the stack, else the allocator |
 
 `interface.stack_bytes` (`MAX_STACK_ALLOC`) is the one stack limit for `interface.zig`, `triangular.zig` and `banded.zig`.
@@ -40,9 +40,9 @@ What each ported level-2 kernel does with its `buffer` argument, read from its O
 | x86_64 `?symv_[LU].c` (`symv/driver.zig`) | none | nothing |
 | arm64 `symv_[LU]_asimd_4x4.c` (`symv/driver.zig`) | `y` copied there when `incy != 1`, then `x` when `incx != 1` (after `y`'s copy, else at the start) | `2m` elements at most |
 | x86_64 `sger.c`, `dger.c` (Sandy Bridge; `ger/x86_64/kernel.zig`) | `x` copied there when `incx != 1` | `m` elements for a strided `x`, nothing otherwise |
-| generic `symv_k.c`, `zsymv_k.c`, `zhemv_k.c` (`symmetric.Compose`) | a `SYMV_P` square block, then `y` and `x` copies (strided only) and gemv's buffer, each from a page boundary | from a page-aligned buffer, `composeBytes` |
+| generic `symv_k.c`, `zsymv_k.c`, `zhemv_k.c` (`symmetric.Compose`) | a `SYMV_P` square block (`m` square below it), then `y` and `x` copies (strided only) and gemv's buffer, each 64 bytes aligned from the buffer's start (the reference's are pages) | from a 64-byte aligned buffer, `composeBytes` |
 
-Every gemv need is inside the interface's `cs*(m+n) + 128/sizeof` elements, so the interface size covers every core. No ported kernel needs more than 16-byte alignment except the generic symv layout, which rounds to pages itself and is sized for a page-aligned start.
+Every gemv need is inside the interface's `cs*(m+n) + 128/sizeof` elements, so the interface size covers every core. No ported kernel needs more than 16-byte alignment; the generic symv layout rounds its regions to 64 bytes from the buffer's start and is sized for a 64-byte aligned one.
 
 The x86_64 complex `t` forms (`zgemv_t.S`, `zgemv_t_atom.S`) copy `x` to the buffer's start and load it ahead of use, so past the last row they load what the buffer holds; their row tails (`.L15`, `.L17` and kin) multiply only what was loaded for rows that exist, so those values never reach `y`. The reference clears its x86_64 stack buffer for `cgemv_t.S` (`interface/zgemv.c:250`, <https://github.com/OpenMathLib/OpenBLAS/issues/746>), which no core here takes ([`coverage.md`](coverage.md)); the interface does not, and the kernel tests hand every form a NaN buffer.
 

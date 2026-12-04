@@ -37,10 +37,18 @@ pub fn symvP() usize {
     return if (p > 0) @intCast(p) else 16;
 }
 
-const page = 4096;
+/// Where the composed form's regions start, in bytes from its buffer's start:
+/// the reference puts each on a page, which kept the buffer on the heap and
+/// a page or more long at any order (#1285).
+const region = 64;
 
-fn pageUp(addr: usize) usize {
-    return (addr + page - 1) & ~@as(usize, page - 1);
+fn regionUp(bytes: usize) usize {
+    return std.mem.alignForward(usize, bytes, region);
+}
+
+/// The composed form's largest block for `m` rows: `SYMV_P`, or `m` below it.
+fn blockOrder(m: usize) usize {
+    return @min(m, symvP());
 }
 
 /// Elements of the buffer a gemv kernel of `m` by `n` gets
@@ -52,16 +60,16 @@ pub fn gemvLen(comptime F: type, comptime cs: usize, m: usize, n: usize) usize {
     return (cs * (m + n) + pad + 3) & ~@as(usize, 3);
 }
 
-/// Bytes the generic symv and hemv need from a page-aligned buffer: the block
-/// copy, then `x` and `y` copies of `m` on a page of their own where the
-/// strides are not 1, then the gemv buffer.
+/// Bytes the generic symv and hemv need from a 64-byte aligned buffer: the
+/// block copy (`blockOrder` square), then `y` and `x` copies of `m` where the
+/// strides are not 1, then the gemv buffer, each on a `region` boundary.
 pub fn composeBytes(comptime F: type, comptime cs: usize, m: usize, unit_x: bool, unit_y: bool) usize {
-    const p = symvP();
+    const q = blockOrder(m);
     const es = cs * @sizeOf(F);
-    var at = pageUp(p * p * es);
-    if (!unit_y) at = pageUp(at + m * es);
-    if (!unit_x) at = pageUp(at + m * es);
-    return at + gemvLen(F, cs, m, p) * @sizeOf(F);
+    var at = regionUp(q * q * es);
+    if (!unit_y) at = regionUp(at + m * es);
+    if (!unit_x) at = regionUp(at + m * es);
+    return at + gemvLen(F, cs, m, q) * @sizeOf(F);
 }
 
 /// What the SSE `symv` and `hemv` assembly of x86_64 needs, whatever the
@@ -196,29 +204,32 @@ pub fn Compose(comptime pre: []const u8, comptime T: type, comptime lower: bool,
         fn at(p: [*]F, i: BlasLong) [*]F {
             return p + cs * @as(usize, @intCast(i));
         }
-        fn pageAt(addr: usize) [*]F {
-            return @ptrFromInt(addr);
+        /// The region `bytes` into `buffer` (`composeBytes`' layout).
+        fn regionAt(buffer: [*]F, bytes: usize) [*]F {
+            return @ptrCast(@alignCast(@as([*]u8, @ptrCast(buffer)) + bytes));
         }
         fn run(m: BlasLong, offset: BlasLong, ar: F, ai: F, a: [*]F, lda: BlasLong, x: [*]F, incx: BlasLong, y: [*]F, incy: BlasLong, buffer: [*]F) void {
             const copy = blas.kernel(portable.slotTag(.from(pre), .copy_k));
             const p: BlasLong = @intCast(symvP());
+            const mu: usize = @intCast(m);
+            const q = blockOrder(mu);
             const symbuffer = buffer;
-            var gemvbuffer = pageUp(@intFromPtr(buffer) + @as(usize, @intCast(p * p)) * es);
+            var gemvbuffer = regionUp(q * q * es);
             var buffer_x = gemvbuffer;
             var xs = x;
             var ys = y;
             if (incy != 1) {
-                ys = pageAt(gemvbuffer);
-                buffer_x = pageUp(gemvbuffer + @as(usize, @intCast(m)) * es);
+                ys = regionAt(buffer, gemvbuffer);
+                buffer_x = regionUp(gemvbuffer + mu * es);
                 gemvbuffer = buffer_x;
                 _ = copy(m, y, incy, ys, 1);
             }
             if (incx != 1) {
-                xs = pageAt(buffer_x);
-                gemvbuffer = pageUp(buffer_x + @as(usize, @intCast(m)) * es);
+                xs = regionAt(buffer, buffer_x);
+                gemvbuffer = regionUp(buffer_x + mu * es);
                 _ = copy(m, x, incx, xs, 1);
             }
-            const gb = pageAt(gemvbuffer);
+            const gb = regionAt(buffer, gemvbuffer);
             var is: BlasLong = if (lower) 0 else m - offset;
             const end: BlasLong = if (lower) offset else m;
             while (is < end) : (is += p) {

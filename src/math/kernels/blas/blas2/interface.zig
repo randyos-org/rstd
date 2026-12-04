@@ -411,9 +411,14 @@ fn mvRun(allocator: Allocator, io: Io, comptime T: type, comptime herm: bool, co
     p.workers = threading.share(p.workers, threading.matrix_grain, threading.product(&.{ nu, nu, @sizeOf(T) }));
     if (p.chunks.count > 1) return mvChunks(allocator, io, T, op, lower, buf, &p, n, alpha, a, lda, x, incx, y, incy);
     var none: [1]F = undefined;
+    var stack: [mv_stack_bytes]u8 align(mv_stack_align) = undefined;
     const sc: Scratch(F) = if (buf == .none) .{ .ptr = &none, .len = 0 } else blk: {
         const bytes = mvBytes(F, complex, nu, incx == 1, incy == 1);
-        break :blk try Scratch(F).heapOnly(allocator, (bytes + @sizeOf(F) - 1) / @sizeOf(F));
+        const len = (bytes + @sizeOf(F) - 1) / @sizeOf(F);
+        if (bytes > mv_stack_bytes) break :blk try Scratch(F).heapOnly(allocator, len);
+        // NaN in tests, as the allocators' memory
+        if (sysinfo.is_test) @memset(stack[0..bytes], 0xff);
+        break :blk .{ .ptr = @ptrCast(&stack), .len = len };
     };
     defer sc.deinit(allocator);
     if (buf.clear()) @memset(sc.slice(), 0);
@@ -436,6 +441,12 @@ const MvBuf = enum {
         return b == .kernel and sysinfo.target.cpu.arch == .x86_64;
     }
 };
+
+/// The `symv` and `hemv` buffer is on the stack up to these bytes, else the
+/// heap: a heap buffer per call was most of a small product's time (#1285).
+const mv_stack_bytes = 8192;
+/// The composed form's regions are 64-byte aligned (`symmetric.composeBytes`).
+const mv_stack_align = 64;
 
 /// Bytes of buffer the core's `symv` or `hemv` kernel of `m` needs, whichever
 /// it is (`buffers.md`).
