@@ -347,7 +347,8 @@ Not reproduced, by design: the reference's accumulation order elsewhere (`generi
   before release 6 that means `madd.fmt` fuses (`fused_madd`): their multiply-adds are inline
   `madd.s`/`madd.d`, `@mulAdd` being a libm `fma` call there, and `loongson3r4`'s vectors MSA
   `fmadd` by inline asm, past LLVM's swapped operands. LLVM's own `madd.fmt` for a plain `a*b + c`
-  fuses there too. Other MIPS objects and the main library never take the asm.
+  fuses there too.
+- **MSA cores.** The `p5600`, `i6400`, `i6500` and `p6600` objects fuse too, as the reference's GCC build contracts their MSA kernels' vectors into `fmadd` ([#136](https://github.com/randyos-org/rstd/issues/136)): whole MSA registers take `fmadd` by inline asm (`msa_asm`). Their scalars stay unfused: the P5600's `madd.fmt` rounds the product, and the release 6 cores' `maddf.fmt`, which GCC takes, is [#138](https://github.com/randyos-org/rstd/issues/138). QEMU cannot tell fused from unfused here, so this rests on GCC's output. Other MIPS objects and the main library never take the asm.
 - **Soft float.** A soft-float ABI (Zig's `eabi`, `gnueabi` and the like, which compute every
   float in software) never fuses: `@mulAdd` there is compiler-rt's `fma`, several soft
   operations, and a C compiler's `-msoft-float` has no fused instruction to contract to. On the
