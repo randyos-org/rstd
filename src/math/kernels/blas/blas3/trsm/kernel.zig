@@ -283,7 +283,8 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                 inline for (0..nr) |j| if (j < n) {
                     const col = cols[j];
                     const x = if (unit) col[i] else col[i] / d;
-                    b[i * n + j] = x;
+                    // pointer offsets, not `0 * n + j` (issue #487, MIPS R6)
+                    (b + i * n)[j] = x;
                     const xs: V = @splat(x);
                     cols[j] = @select(F, here, xs, @select(F, rest, col - xs * acol, col));
                 };
@@ -340,7 +341,8 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
             a[i * mr ..][0..mr].* = x;
             cols[i] = x;
             inline for (0..nr) |q| if ((if (forward) q > i else q < i) and q < n) {
-                cols[q] = cols[q] - x * @as(V, @splat(b[i * n + q]));
+                // pointer offsets, not `0 * n + q` (issue #487, MIPS R6)
+                cols[q] = cols[q] - x * @as(V, @splat((b + i * n)[q]));
             };
         }
     };

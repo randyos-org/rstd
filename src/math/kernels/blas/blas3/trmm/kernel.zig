@@ -230,7 +230,8 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                 @call(.always_inline, block, .{ from, wn, d0, d1, off, pa, pb, &s });
             }
             inline for (0..wn) |j| inline for (0..mv) |h| {
-                pc[j * ld + h * vl ..][0..vl].* = @as(H, @splat(alpha)) * s[j][h];
+                // pointer offsets, not `0 * ld + h * vl` (issue #487, MIPS R6)
+                (pc + j * ld + h * vl)[0..vl].* = @as(H, @splat(alpha)) * s[j][h];
             };
         }
 
