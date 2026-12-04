@@ -458,7 +458,8 @@ fn mvBytes(comptime F: type, comptime complex: bool, m: usize, unit_x: bool, uni
 /// `symv_thread.c`'s split over `p`'s column chunks: each chunk's columns
 /// through the kernel into a partial vector of its own (rows `0..end` of the
 /// upper triangle, `start..n` of the lower), with a page-aligned buffer of its
-/// own, then the partials added to `y` in chunk order (`threading.Partials`).
+/// own (one buffer on one worker), then the partials added to `y` in chunk
+/// order (`threading.Partials`).
 fn mvChunks(allocator: Allocator, io: Io, comptime T: type, comptime op: Op, comptime lower: bool, buf: MvBuf, p: *const threading.Plan, n: isize, alpha: T, a: [*]T, lda: isize, x: [*]T, incx: isize, y: [*]T, incy: isize) (Allocator.Error || Io.Cancelable)!void {
     const F = Float(T);
     const nu: usize = @intCast(n);
@@ -481,10 +482,14 @@ fn mvChunks(allocator: Allocator, io: Io, comptime T: type, comptime op: Op, com
             return if (lower) g.n - c.start else c.end;
         }
 
-        /// Bytes of the chunk's buffer.
+        /// Bytes of buffer the chunk's kernel needs.
+        fn bytes(g: *const @This(), c: threading.Chunk) usize {
+            return if (g.buf == .none) 0 else mvBytes(F, comptime isComplex(T), g.m(c), g.incx == 1, true);
+        }
+
+        /// Bytes of the chunk's own buffer, a page apart from the others'.
         fn len(g: *const @This(), c: threading.Chunk) usize {
-            const bytes = if (g.buf == .none) 0 else mvBytes(F, comptime isComplex(T), g.m(c), g.incx == 1, true);
-            return std.mem.alignForward(usize, bytes, heap_align);
+            return std.mem.alignForward(usize, g.bytes(c), heap_align);
         }
 
         fn one(g: *const @This(), c: threading.Chunk, b: []u8) void {
@@ -496,9 +501,27 @@ fn mvChunks(allocator: Allocator, io: Io, comptime T: type, comptime op: Op, com
         }
     };
     var g: G = .{ .n = nu, .alpha = alpha, .a = a, .lda = lda, .x = x, .incx = incx, .buf = buf, .parts = undefined };
-    const parts: threading.Partials(T) = try .init(allocator, p, @as(*const G, &g), G.rows);
-    defer parts.deinit(allocator);
+    // on one worker the partials and one buffer go on the stack when they
+    // fit, as in `mvRun`: from the heap they took a tenth to a quarter of
+    // complex `symv`'s time at n = 64 on Haswell (#1298)
+    var stack: [mv_stack_bytes]u8 align(mv_stack_align) = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&stack);
+    const serial = sysinfo.single_threaded or @min(p.workers, p.chunks.count) <= 1;
+    const parts: threading.Partials(T) = if (serial)
+        threading.Partials(T).init(fixed.allocator(), p, @as(*const G, &g), G.rows) catch try .init(allocator, p, @as(*const G, &g), G.rows)
+    else
+        try .init(allocator, p, @as(*const G, &g), G.rows);
+    defer if (!fixed.ownsSlice(std.mem.sliceAsBytes(parts.buf))) parts.deinit(allocator);
     g.parts = &parts;
-    try threading.forEachPart(allocator, io, p, u8, heap_align, @as(*const G, &g), G.len, G.one);
+    if (serial) {
+        var most: usize = 0;
+        for (0..p.chunks.count) |i| most = @max(most, g.bytes(p.chunks.get(i)));
+        const b = fixed.allocator().alignedAlloc(u8, .@"64", most) catch
+            try allocator.alignedAlloc(u8, .@"64", most);
+        defer if (!fixed.ownsSlice(b)) allocator.free(b);
+        // NaN in tests, as the allocators' memory
+        if (sysinfo.is_test and fixed.ownsSlice(b)) @memset(b, 0xff);
+        for (0..p.chunks.count) |i| g.one(p.chunks.get(i), b);
+    } else try threading.forEachPart(allocator, io, p, u8, heap_align, @as(*const G, &g), G.len, G.one);
     try parts.fold(io, y, incy);
 }
