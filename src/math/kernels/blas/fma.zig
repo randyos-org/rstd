@@ -76,12 +76,26 @@ pub const fuse = fuse_bits > 0;
 pub const fused_madd = sysinfo.target.cpu.arch.isMips() and hardware_bits == 0 and
     @hasDecl(root, "blas_fused_madd") and root.blas_fused_madd;
 
+/// Whether the target has MSA, whose vector `fma` LLVM miscompiles (`compiles`).
+const msa = sysinfo.target.cpu.arch.isMips() and std.Target.mips.featureSetHas(sysinfo.target.cpu.features, .msa);
+
+/// Whether vectors of whole MSA registers fuse in MSA's `fmadd` by inline asm,
+/// where the setting fuses, as the reference's GCC build contracts its MSA
+/// kernels (#136). Scalars do not: GCC's `maddf.fmt` on release 6 is #138.
+const msa_asm = msa and fuse;
+
 /// Whether `T`, a float or a vector of them, has a fused instruction: up to
-/// the hardware's width where `compiles`, or `fused_madd`; never past `f64`.
+/// the hardware's width where `compiles`, or `fused_madd`, or with `msa_asm`
+/// whole MSA registers; never past `f64`.
 pub fn fusible(comptime T: type) bool {
     const E = Elem(T);
-    return !types.isExtended(E) and
-        ((@typeInfo(E).float.bits <= hardware_bits and compiles) or fused_madd);
+    if (types.isExtended(E)) return false;
+    const bits = @typeInfo(E).float.bits;
+    if (fused_madd or (bits <= hardware_bits and compiles)) return true;
+    return msa_asm and (bits == 32 or bits == 64) and switch (@typeInfo(T)) {
+        .vector => |v| v.len % (128 / bits) == 0,
+        else => false,
+    };
 }
 
 fn Elem(comptime T: type) type {
@@ -99,7 +113,7 @@ fn allowed(comptime T: type) bool {
 /// Whether LLVM compiles `@mulAdd` right: not with MSA, where a vector `fma`,
 /// also one the vectorizers make of scalar ones, becomes `fmadd` with the
 /// addend as a multiplicand (issue #194).
-pub const compiles = !(sysinfo.target.cpu.arch.isMips() and std.Target.mips.featureSetHas(sysinfo.target.cpu.features, .msa));
+pub const compiles = !msa;
 
 /// Whether the BLAS fuses multiply-adds in `T`: the setting allows it and an
 /// instruction does it.
@@ -132,18 +146,20 @@ pub inline fn mulAdd(comptime T: type, a: T, b: T, c: T) T {
         else => T,
     };
     const policy = comptime by_bits[@typeInfo(E).float.bits];
+    // whole MSA registers fuse where scalars may not (`msa_asm`)
+    if (comptime msa_asm and E != T) return if (comptime fuseFor(T)) fusedMadd(T, a, b, c) else c + a * b;
     if (policy.fuse) return fusedMadd(T, a, b, c);
     return if (policy.allow and compiles) @mulAdd(T, a, b, c) else c + a * b;
 }
 
 /// `a*b + c` rounded once, for a `fusible` `T`: `@mulAdd`, or with
-/// `fused_madd` `madd.fmt` per scalar and MSA's `fmadd` per 128 bits (its
-/// `wd + ws*wt`; LLVM's own `fmadd` swaps operands, issue #194).
+/// `fused_madd` `madd.fmt` per scalar, and with it or `msa_asm` MSA's `fmadd`
+/// per 128 bits (its `wd + ws*wt`; LLVM's own `fmadd` swaps operands, issue #194).
 pub inline fn fusedMadd(comptime T: type, a: T, b: T, c: T) T {
-    if (comptime !fused_madd) return @mulAdd(T, a, b, c);
+    if (comptime !fused_madd and !msa_asm) return @mulAdd(T, a, b, c);
     const v = switch (@typeInfo(T)) {
         .vector => |v| v,
-        else => return asm ((if (T == f32) "madd.s" else "madd.d") ++ " %[d], %[c], %[a], %[b]"
+        else => return if (!fused_madd) @compileError("MSA fuses whole registers only") else asm ((if (T == f32) "madd.s" else "madd.d") ++ " %[d], %[c], %[a], %[b]"
             : [d] "=f" (-> T),
             : [c] "f" (c),
               [a] "f" (a),
@@ -152,7 +168,6 @@ pub inline fn fusedMadd(comptime T: type, a: T, b: T, c: T) T {
     };
     const E = v.child;
     const w = 16 / @sizeOf(E);
-    const msa = comptime std.Target.mips.featureSetHas(sysinfo.target.cpu.features, .msa);
     if (msa and v.len == w) return asm ((if (E == f32) "fmadd.w" else "fmadd.d") ++ " %[d], %[a], %[b]"
         : [d] "=f" (-> T),
         : [c] "0" (c),

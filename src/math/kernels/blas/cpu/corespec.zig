@@ -157,10 +157,11 @@ pub fn mips(core: coretypes.MipsCoreType) Spec {
         // do (`fma.fused_madd`)
         .loongson3r4 => .{ .features = &.{ "msa", "mips64r5" }, .fuse_fma = true },
         // `Makefile.mips`, `Makefile.mips64`: release 5 and release 6 cores with
-        // the SIMD architecture; the 24K and 1004K have none
+        // the SIMD architecture; the 24K and 1004K have none. GCC contracts the
+        // MSA kernels' vectors into `fmadd` there (`Makefile.system:1020`; #136)
         .mips24k, .mips1004k => .{ .model = "mips32r2" },
-        .p5600 => .{ .model = "p5600", .features = &mips_simd },
-        .i6400, .i6500, .p6600 => .{ .model = "mips64r6", .features = &.{"msa"} },
+        .p5600 => .{ .model = "p5600", .features = &mips_simd, .fuse_fma = true },
+        .i6400, .i6500, .p6600 => .{ .model = "mips64r6", .features = &.{"msa"}, .fuse_fma = true },
         // `Makefile.system`'s `-march=loongson3a`, release 2 to gcc; the
         // 4-operand `madd.s` needs it
         .loongson3r3 => .{ .features = &.{"mips64r2"}, .fuse_fma = true },
