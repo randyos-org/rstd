@@ -88,11 +88,10 @@ pub fn drawImage(surface: *Surface, pos: Point, img: *const RgbaImage) !void {
 
 /// Each three of `vertices` a triangle in clip space (`three.Vertex`):
 /// depth, culling, near-plane clipping and textures as `options` says.
-/// sw only; vulkan has no pipeline for it yet (`error.Unsupported`).
+/// vulkan records them for `gpu.Triangles`.
 pub fn drawTriangles(surface: *Surface, vertices: []const three.Vertex, options: three.Options) !void {
     switch (surface.impl) {
-        .sw => |*s| return sw.drawTriangles(s, vertices, options),
-        .vulkan => return error.Unsupported,
+        inline else => |*s, tag| return backend(tag).drawTriangles(s, vertices, options),
     }
 }
 
@@ -151,7 +150,7 @@ test "drawCustom works on vulkan and is rejected cleanly on sw" {
     try zigstd.testExpectError(error.CustomShaderUnsupported, drawCustom(&sw_surface, custom_pipeline_id_start, MyInstance, .{ .pos = .{ 1, 2 } }));
 }
 
-test "drawTriangles draws on sw, depth buffer and all, and is unsupported on vulkan" {
+test "drawTriangles draws on sw, depth buffer and all, and records on vulkan" {
     const alloc = zigstd.testAllocator;
     var sw_surface = try Surface.init(alloc, 8, 8, .{ .sw = .{ .fill = color.RGBA.blank, .depth = true } });
     defer sw_surface.deinit(alloc);
@@ -164,5 +163,6 @@ test "drawTriangles draws on sw, depth buffer and all, and is unsupported on vul
 
     var vk_surface = try Surface.init(alloc, 4, 4, .{ .vulkan = .{} });
     defer vk_surface.deinit(alloc);
-    try zigstd.testExpectError(error.Unsupported, drawTriangles(&vk_surface, &tri, .{}));
+    try drawTriangles(&vk_surface, &tri, .{});
+    try zigstd.testExpectEqual(@as(usize, 3), vk_surface.impl.vulkan.vertices.items.len);
 }

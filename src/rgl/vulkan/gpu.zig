@@ -23,6 +23,8 @@ const shaders = @import("../shaders/__root__.zig");
 pub const Texture = @import("Texture.zig");
 /// A surface's built-in draws: atlas, image textures, rects, glyphs, images (#409).
 pub const SurfaceDraws = @import("SurfaceDraws.zig");
+/// A surface's `drawTriangles` (#1109).
+pub const Triangles = @import("Triangles.zig");
 
 /// The push constant every pipeline reads (shaders/layout.zig). The caller
 /// fills `screen_size` from the swapchain extent each frame.
@@ -93,6 +95,15 @@ pub const PipelineOptions = struct {
     /// Premultiplied-alpha "over"; off, a fragment's output is stored as is
     /// (the shader probes' float results, rgl/vulkan/_test).
     blend: bool = true,
+    /// Instanced quads by default; `Triangles` reads a vertex list.
+    input_rate: vk.VertexInputRate = .instance,
+    topology: vk.PrimitiveTopology = .triangle_strip,
+    cull: vk.CullModeFlags = .{},
+    front_face: vk.FrontFace = .clockwise,
+    /// The depth test and write, for a render pass with a depth attachment.
+    depth: ?Depth = null,
+
+    pub const Depth = struct { compare: vk.CompareOp, write: bool };
 };
 
 /// `createPipelineWith` with every option at its default.
@@ -160,7 +171,7 @@ pub fn createPipelineWith(
     const binding_desc: [1]vk.VertexInputBindingDescription = .{.{
         .binding = 0,
         .stride = stride,
-        .input_rate = .instance,
+        .input_rate = options.input_rate,
     }};
 
     const vertex_input: vk.PipelineVertexInputStateCreateInfo = .{
@@ -171,7 +182,7 @@ pub fn createPipelineWith(
     };
 
     const input_assembly: vk.PipelineInputAssemblyStateCreateInfo = .{
-        .topology = .triangle_strip,
+        .topology = options.topology,
         .primitive_restart_enable = .false,
     };
 
@@ -186,8 +197,8 @@ pub fn createPipelineWith(
         .depth_clamp_enable = .false,
         .rasterizer_discard_enable = .false,
         .polygon_mode = .fill,
-        .cull_mode = .{},
-        .front_face = .clockwise,
+        .cull_mode = options.cull,
+        .front_face = options.front_face,
         .depth_bias_enable = .false,
         .depth_bias_constant_factor = 0,
         .depth_bias_clamp = 0,
@@ -214,6 +225,19 @@ pub fn createPipelineWith(
         .blend_constants = .{ 0, 0, 0, 0 },
     };
 
+    const keep: vk.StencilOpState = .{ .fail_op = .keep, .pass_op = .keep, .depth_fail_op = .keep, .compare_op = .always, .compare_mask = 0, .write_mask = 0, .reference = 0 };
+    const depth_stencil: vk.PipelineDepthStencilStateCreateInfo = if (options.depth) |d| .{
+        .depth_test_enable = .true,
+        .depth_write_enable = if (d.write) .true else .false,
+        .depth_compare_op = d.compare,
+        .depth_bounds_test_enable = .false,
+        .stencil_test_enable = .false,
+        .front = keep,
+        .back = keep,
+        .min_depth_bounds = 0,
+        .max_depth_bounds = 1,
+    } else undefined;
+
     const dyn_states: [2]vk.DynamicState = .{ .viewport, .scissor };
     const dynamic_state: vk.PipelineDynamicStateCreateInfo = .{
         .dynamic_state_count = dyn_states.len,
@@ -229,7 +253,7 @@ pub fn createPipelineWith(
         .p_viewport_state = &viewport_state,
         .p_rasterization_state = &rasterization,
         .p_multisample_state = &multisample,
-        .p_depth_stencil_state = null,
+        .p_depth_stencil_state = if (options.depth != null) &depth_stencil else null,
         .p_color_blend_state = &color_blend,
         .p_dynamic_state = &dynamic_state,
         .layout = layout,

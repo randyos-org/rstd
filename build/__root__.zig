@@ -179,7 +179,7 @@ pub fn build(b: *Build) !void {
                 }
             }
         }
-        for ([_][]const u8{ "shapes", "glyph", "image" }) |n| {
+        for ([_][]const u8{ "shapes", "glyph", "image", "triangles" }) |n| {
             const s = try rstdbuild.addShader(b, optimize, b.path(b.fmt("src/rgl/shaders/{s}.zig", .{n})), n, .{ ._rstd_mod = rstd_mod });
             validate(b, shader_check, spirv_val, s, n);
             probes.dependOn(&b.addInstallFile(s.spv_frag_path, b.fmt("spv/{s}.frag.spv", .{n})).step);

@@ -111,13 +111,18 @@ pub fn barrier(dev: vk.DeviceProxy, cmd: vk.CommandBuffer, img: vk.Image, from: 
 
 /// The nearest-texel, clamped sampler the glyph and image pipelines read with.
 pub fn nearestSampler(dev: vk.DeviceProxy) !vk.Sampler {
+    return sampler(dev, .nearest, .clamp_to_edge);
+}
+
+/// A sampler of one mip level that filters with `filter` and wraps with `wrap`.
+pub fn sampler(dev: vk.DeviceProxy, filter: vk.Filter, wrap: vk.SamplerAddressMode) !vk.Sampler {
     return dev.createSampler(&.{
-        .mag_filter = .nearest,
-        .min_filter = .nearest,
+        .mag_filter = filter,
+        .min_filter = filter,
         .mipmap_mode = .nearest,
-        .address_mode_u = .clamp_to_edge,
-        .address_mode_v = .clamp_to_edge,
-        .address_mode_w = .clamp_to_edge,
+        .address_mode_u = wrap,
+        .address_mode_v = wrap,
+        .address_mode_w = wrap,
         .mip_lod_bias = 0,
         .anisotropy_enable = .false,
         .max_anisotropy = 1,
@@ -130,12 +135,18 @@ pub fn nearestSampler(dev: vk.DeviceProxy) !vk.Sampler {
     }, null);
 }
 
+/// A pool of `sets` combined-image-sampler sets.
+pub fn descriptorPool(dev: vk.DeviceProxy, sets: u32) !vk.DescriptorPool {
+    const sizes = [_]vk.DescriptorPoolSize{.{ .type = .combined_image_sampler, .descriptor_count = sets }};
+    return dev.createDescriptorPool(&.{ .max_sets = sets, .pool_size_count = sizes.len, .p_pool_sizes = &sizes }, null);
+}
+
 /// A descriptor set from `pool` for `pipeline`'s layout, binding this
-/// texture with `sampler`.
-pub fn descriptorSet(t: Texture, dev: vk.DeviceProxy, pool: vk.DescriptorPool, pipeline: gpu.Pipeline, sampler: vk.Sampler) !vk.DescriptorSet {
+/// texture with `with`.
+pub fn descriptorSet(t: Texture, dev: vk.DeviceProxy, pool: vk.DescriptorPool, pipeline: gpu.Pipeline, with: vk.Sampler) !vk.DescriptorSet {
     var set: [1]vk.DescriptorSet = undefined;
     try dev.allocateDescriptorSets(&.{ .descriptor_pool = pool, .descriptor_set_count = 1, .p_set_layouts = &.{pipeline.descriptor_set_layout} }, &set);
-    const info = [_]vk.DescriptorImageInfo{.{ .sampler = sampler, .image_view = t.view, .image_layout = .shader_read_only_optimal }};
+    const info = [_]vk.DescriptorImageInfo{.{ .sampler = with, .image_view = t.view, .image_layout = .shader_read_only_optimal }};
     const write = [_]vk.WriteDescriptorSet{.{
         .dst_set = set[0],
         .dst_binding = 0,

@@ -175,6 +175,9 @@ pub const Image = struct {
 };
 
 const color_range: vk.ImageSubresourceRange = .{ .aspect_mask = .{ .color = true }, .base_mip_level = 0, .level_count = 1, .base_array_layer = 0, .layer_count = 1 };
+const depth_range: vk.ImageSubresourceRange = .{ .aspect_mask = .{ .depth = true }, .base_mip_level = 0, .level_count = 1, .base_array_layer = 0, .layer_count = 1 };
+/// The depth buffer's format, one every device supports as an attachment.
+pub const depth_format: vk.Format = .d32_sfloat;
 const color_layers: vk.ImageSubresourceLayers = .{ .aspect_mask = .{ .color = true }, .mip_level = 0, .base_array_layer = 0, .layer_count = 1 };
 
 pub fn image(h: *const Headless, format: vk.Format, width: u32, height: u32, usage: vk.ImageUsageFlags) !Image {
@@ -199,22 +202,30 @@ pub fn image(h: *const Headless, format: vk.Format, width: u32, height: u32, usa
         .view_type = .@"2d",
         .format = format,
         .components = .{ .r = .identity, .g = .identity, .b = .identity, .a = .identity },
-        .subresource_range = color_range,
+        .subresource_range = if (format == depth_format) depth_range else color_range,
     }, null);
     return .{ .image = img, .mem = mem, .view = view, .format = format, .width = width, .height = height };
 }
 
-/// A color image to draw into: one subpass that clears it and leaves it
-/// ready to copy out.
+/// A color image to draw into, and a depth buffer if asked: one subpass
+/// that clears them and leaves the color image ready to copy out.
 pub const Target = struct {
     color: Image,
+    depth: ?Image = null,
     render_pass: vk.RenderPass,
     framebuffer: vk.Framebuffer,
 
     pub fn init(h: *const Headless, format: vk.Format, width: u32, height: u32) !Target {
+        return initWith(h, format, width, height, false);
+    }
+
+    /// `init`, with a depth buffer (`depth_format`, cleared to 1) if `depth`.
+    pub fn initWith(h: *const Headless, format: vk.Format, width: u32, height: u32, depth: bool) !Target {
         const color = try h.image(format, width, height, .{ .color_attachment = true, .transfer_src = true });
         errdefer color.deinit(h);
-        const attachment = [_]vk.AttachmentDescription{.{
+        const depth_image: ?Image = if (depth) try h.image(depth_format, width, height, .{ .depth_stencil_attachment = true }) else null;
+        errdefer if (depth_image) |d| d.deinit(h);
+        const attachments = [_]vk.AttachmentDescription{ .{
             .format = format,
             .samples = .{ .@"1" = true },
             .load_op = .clear,
@@ -223,44 +234,61 @@ pub const Target = struct {
             .stencil_store_op = .dont_care,
             .initial_layout = .undefined,
             .final_layout = .transfer_src_optimal,
-        }};
+        }, .{
+            .format = depth_format,
+            .samples = .{ .@"1" = true },
+            .load_op = .clear,
+            .store_op = .dont_care,
+            .stencil_load_op = .dont_care,
+            .stencil_store_op = .dont_care,
+            .initial_layout = .undefined,
+            .final_layout = .depth_stencil_attachment_optimal,
+        } };
+        const count: u32 = if (depth) 2 else 1;
         const ref = [_]vk.AttachmentReference{.{ .attachment = 0, .layout = .color_attachment_optimal }};
-        const subpass = [_]vk.SubpassDescription{.{ .pipeline_bind_point = .graphics, .color_attachment_count = 1, .p_color_attachments = &ref }};
+        const depth_ref: vk.AttachmentReference = .{ .attachment = 1, .layout = .depth_stencil_attachment_optimal };
+        const subpass = [_]vk.SubpassDescription{.{
+            .pipeline_bind_point = .graphics,
+            .color_attachment_count = 1,
+            .p_color_attachments = &ref,
+            .p_depth_stencil_attachment = if (depth) &depth_ref else null,
+        }};
         const render_pass = try h.dev.createRenderPass(&.{
-            .attachment_count = 1,
-            .p_attachments = &attachment,
+            .attachment_count = count,
+            .p_attachments = &attachments,
             .subpass_count = 1,
             .p_subpasses = &subpass,
         }, null);
         errdefer h.dev.destroyRenderPass(render_pass, null);
-        const views = [_]vk.ImageView{color.view};
+        const views = [_]vk.ImageView{ color.view, if (depth_image) |d| d.view else .null };
         const framebuffer = try h.dev.createFramebuffer(&.{
             .render_pass = render_pass,
-            .attachment_count = 1,
+            .attachment_count = count,
             .p_attachments = &views,
             .width = width,
             .height = height,
             .layers = 1,
         }, null);
-        return .{ .color = color, .render_pass = render_pass, .framebuffer = framebuffer };
+        return .{ .color = color, .depth = depth_image, .render_pass = render_pass, .framebuffer = framebuffer };
     }
 
     pub fn deinit(t: Target, h: *const Headless) void {
         h.dev.destroyFramebuffer(t.framebuffer, null);
         h.dev.destroyRenderPass(t.render_pass, null);
+        if (t.depth) |d| d.deinit(h);
         t.color.deinit(h);
     }
 
-    /// Begins the render pass, cleared to `clear`, with the whole target as
-    /// the viewport and scissor.
+    /// Begins the render pass, cleared to `clear` (and depth 1), with the
+    /// whole target as the viewport and scissor.
     pub fn begin(t: Target, h: *const Headless, cmd: vk.CommandBuffer, clear: [4]f32) void {
         const area: vk.Rect2D = .{ .offset = .{ .x = 0, .y = 0 }, .extent = .{ .width = t.color.width, .height = t.color.height } };
-        const values = [_]vk.ClearValue{.{ .color = .{ .float_32 = clear } }};
+        const values = [_]vk.ClearValue{ .{ .color = .{ .float_32 = clear } }, .{ .depth_stencil = .{ .depth = 1, .stencil = 0 } } };
         h.dev.cmdBeginRenderPass(cmd, &.{
             .render_pass = t.render_pass,
             .framebuffer = t.framebuffer,
             .render_area = area,
-            .clear_value_count = 1,
+            .clear_value_count = if (t.depth != null) 2 else 1,
             .p_clear_values = &values,
         }, .@"inline");
         const viewport = [_]vk.Viewport{.{ .x = 0, .y = 0, .width = @floatFromInt(t.color.width), .height = @floatFromInt(t.color.height), .min_depth = 0, .max_depth = 1 }};

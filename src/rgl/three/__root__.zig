@@ -1,7 +1,7 @@
 //! rgl's 3-D drawing (#817): camera helpers, triangle rasterization with
 //! depth, culling and near-plane clipping, and texture sampling. The sw
-//! backend draws with it (`sw.drawTriangles`); the vulkan one has no
-//! pipeline for it yet.
+//! backend draws with it (`sw.drawTriangles`); the vulkan one records the
+//! triangles for `vulkan.gpu.Triangles` (#1109).
 
 const camera = @import("camera.zig");
 const raster = @import("raster.zig");

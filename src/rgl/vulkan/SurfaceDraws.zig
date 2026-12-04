@@ -44,7 +44,7 @@ pub fn prepare(d: *SurfaceDraws, gpa: Allocator, ctx: Texture.Context, pipelines
         defer gpa.free(bytes);
         const tex = try Texture.create(ctx, .r8_unorm, atlas.width, atlas.height, bytes);
         errdefer tex.deinit(dev);
-        d.atlas_pool = try onePool(dev, 1);
+        d.atlas_pool = try Texture.descriptorPool(dev, 1);
         d.atlas_set = try tex.descriptorSet(dev, d.atlas_pool, pipelines.glyph, d.sampler);
         d.glyphs = tex;
     }
@@ -67,7 +67,7 @@ pub fn prepare(d: *SurfaceDraws, gpa: Allocator, ctx: Texture.Context, pipelines
         } else try d.runs.append(gpa, .{ .image = @intCast(at), .first = @intCast(i), .count = 1 });
         try d.instances.appendSlice(gpa, std.mem.asBytes(&draw.instance));
     }
-    d.image_pool = try onePool(dev, @intCast(d.images.items.len));
+    d.image_pool = try Texture.descriptorPool(dev, @intCast(d.images.items.len));
     for (d.images.items) |*im| im.set = try im.tex.descriptorSet(dev, d.image_pool, pipelines.image, d.sampler);
 }
 
@@ -109,10 +109,4 @@ pub fn deinit(d: *SurfaceDraws, gpa: Allocator, dev: vk.DeviceProxy) void {
     if (d.atlas_pool != .null) dev.destroyDescriptorPool(d.atlas_pool, null);
     if (d.sampler != .null) dev.destroySampler(d.sampler, null);
     d.* = .{};
-}
-
-/// A pool of `sets` combined-image-sampler sets.
-fn onePool(dev: vk.DeviceProxy, sets: u32) !vk.DescriptorPool {
-    const sizes = [_]vk.DescriptorPoolSize{.{ .type = .combined_image_sampler, .descriptor_count = sets }};
-    return dev.createDescriptorPool(&.{ .max_sets = sets, .pool_size_count = sizes.len, .p_pool_sizes = &sizes }, null);
 }

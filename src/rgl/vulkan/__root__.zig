@@ -18,6 +18,7 @@ const RGBA = color.RGBA;
 const RgbaImage = @import("../image.zig").RgbaImage;
 const vga_font = @import("../font/vga/__root__.zig");
 const layout = @import("../shaders/layout.zig");
+const three = @import("../three/__root__.zig");
 const zigstd = @import("../../zigstd.zig");
 const Allocator = zigstd.Allocator;
 
@@ -32,6 +33,14 @@ pub const ShapeKind = layout.ShapeKind;
 pub const RectInstance = layout.RectInstance;
 pub const GlyphInstance = layout.GlyphInstance;
 pub const ImageInstance = layout.ImageInstance;
+pub const TriangleVertex = layout.TriangleVertex;
+
+/// A run of `drawTriangles`' vertices drawn with one `options` (`gpu.Triangles`).
+pub const TriangleDraw = struct {
+    first: u32,
+    count: u32,
+    options: three.Options,
+};
 
 /// Unlike rect/glyph (which share one atlas or no texture at all), the
 /// image pipeline binds one texture per draw; so instances have to stay
@@ -105,6 +114,9 @@ pub const VkSurface = struct {
     /// scan beats pulling in a hash map for this.
     batches: std.ArrayList(BatchEntry) = .empty,
     images: std.ArrayList(ImageDraw) = .empty,
+    /// `drawTriangles`' vertices, in draw order, and their runs.
+    vertices: std.ArrayList(TriangleVertex) = .empty,
+    triangle_draws: std.ArrayList(TriangleDraw) = .empty,
 
     pub fn init(alloc: Allocator, width: u32, height: u32, options: InitOptions) !Self {
         _ = width;
@@ -117,6 +129,8 @@ pub const VkSurface = struct {
         for (self.batches.items) |*entry| entry.batch.deinit(alloc);
         self.batches.deinit(alloc);
         self.images.deinit(alloc);
+        self.vertices.deinit(alloc);
+        self.triangle_draws.deinit(alloc);
     }
 
     fn batchFor(self: *Self, id: PipelineId) !*Batch {
@@ -161,6 +175,26 @@ pub fn endFrame(surface: *VkSurface) void {
 pub fn clearBatches(surface: *VkSurface) void {
     for (surface.batches.items) |*entry| entry.batch.clear();
     surface.images.clearRetainingCapacity();
+    surface.vertices.clearRetainingCapacity();
+    surface.triangle_draws.clearRetainingCapacity();
+}
+
+/// Each three of `vertices` a triangle in clip space, as `three.drawTriangles`
+/// draws them; recorded for `gpu.Triangles`, which tests and writes depth
+/// only where the caller's render pass has a depth attachment.
+/// `IncompleteTriangle` if `vertices` is no multiple of three.
+pub fn drawTriangles(surface: *VkSurface, vertices: []const three.Vertex, options: three.Options) (Allocator.Error || three.Error)!void {
+    if (vertices.len % 3 != 0) return error.IncompleteTriangle;
+    if (vertices.len == 0) return;
+    try surface.triangle_draws.ensureUnusedCapacity(surface.alloc, 1);
+    try surface.vertices.ensureUnusedCapacity(surface.alloc, vertices.len);
+    const first: u32 = @intCast(surface.vertices.items.len);
+    for (vertices) |v| surface.vertices.appendAssumeCapacity(.{ .pos = v.pos, .color = v.color, .uv = v.uv });
+    const count: u32 = @intCast(vertices.len);
+    const draws = surface.triangle_draws.items;
+    if (draws.len > 0 and std.meta.eql(draws[draws.len - 1].options, options)) {
+        draws[draws.len - 1].count += count;
+    } else surface.triangle_draws.appendAssumeCapacity(.{ .first = first, .count = count, .options = options });
 }
 
 /// Batches one instance of an app- or custom-shader-owned pipeline, using
@@ -307,4 +341,25 @@ test "drawCustom batches a caller-defined instance struct under its own pipeline
     try zigstd.testExpectEqual(@as(f32, 6), custom.items(MyInstance)[1].radius);
     // Untouched pipelines stay absent rather than springing into existence.
     try zigstd.testExpectTrue(surface.batch(rect_pipeline_id) == null);
+}
+
+test "drawTriangles records vertices and merges runs that share options" {
+    const alloc = zigstd.testAllocator;
+    var surface = try VkSurface.init(alloc, 10, 10, .{});
+    defer surface.deinit(alloc);
+
+    const tri = [_]three.Vertex{ .{ .pos = .{ -1, 1, 0.5, 1 } }, .{ .pos = .{ -1, -1, 0.5, 1 } }, .{ .pos = .{ 1, -1, 0.5, 1 }, .uv = .{ 1, 0 } } };
+    try drawTriangles(&surface, &tri, .{});
+    try drawTriangles(&surface, &tri, .{});
+    try drawTriangles(&surface, &tri, .{ .cull = .none });
+    try zigstd.testExpectError(error.IncompleteTriangle, drawTriangles(&surface, tri[0..2], .{}));
+    try zigstd.testExpectEqual(@as(usize, 9), surface.vertices.items.len);
+    try zigstd.testExpectEqual([2]f32{ 1, 0 }, surface.vertices.items[5].uv);
+    const draws = surface.triangle_draws.items;
+    try zigstd.testExpectEqual(@as(usize, 2), draws.len);
+    try zigstd.testExpectEqual(@as(u32, 6), draws[0].count);
+    try zigstd.testExpectEqual(@as(u32, 6), draws[1].first);
+
+    clearBatches(&surface);
+    try zigstd.testExpectEqual(@as(usize, 0), surface.triangle_draws.items.len);
 }
