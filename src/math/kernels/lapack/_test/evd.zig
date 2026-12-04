@@ -9,6 +9,7 @@ const lcheck = @import("check.zig");
 const ops = @import("../ops.zig");
 const blas_calls = @import("../blas_calls.zig");
 const auxiliary = @import("../auxiliary.zig");
+const norm = @import("../norm.zig");
 const evd = @import("../evd.zig");
 
 const testing = std.testing;
@@ -52,6 +53,42 @@ fn expectSym(comptime T: type, al: Allocator, a0: Mat(T), w: []const Float(T), v
     for (0..n) |i| r.at(i, i).* = ops.sub(T, r.get(i, i), ops.one(T));
     if (!(auxiliary.normMax(T, r) <= tolerance(F, n, 1))) {
         check.say("{s} {s} n={d}: Vh V - I = {e}\n", .{ what, @typeName(T), n, auxiliary.normMax(T, r) });
+        return error.TestUnexpectedResult;
+    }
+}
+
+/// `sep.in`'s `THRESH`.
+const thresh = 60;
+
+/// Reference-LAPACK 3.12.0's `TESTING/EIG/dsyt21.f`, `ITYPE` 1:
+/// `‖A - V Λ Vᴴ‖₁ / (n ‖A‖₁ ulp)` and `‖V Vᴴ - I‖₁ / (n ulp)`, each
+/// under `thresh`; `a0` full, `w` nondecreasing.
+fn expectSyt21(comptime T: type, al: Allocator, a0: Mat(T), w: []const Float(T), v: Mat(T), what: []const u8) !void {
+    const F = Float(T);
+    const n = a0.rows;
+    for (1..n) |i| if (!(w[i - 1] <= w[i])) {
+        check.say("{s} {s} n={d}: w out of order at {d}\n", .{ what, @typeName(T), n, i });
+        return error.TestUnexpectedResult;
+    };
+    const ulp = std.math.floatEps(F);
+    const nf: F = @floatFromInt(@max(n, 1));
+    const vw = try ops.alloc(T, al, n, n);
+    defer ops.free(T, al, vw);
+    for (0..n) |j| for (0..n) |i| {
+        vw.at(i, j).* = ops.mulReal(T, v.get(i, j), w[j]);
+    };
+    const r = try ops.alloc(T, al, n, n);
+    defer ops.free(T, al, r);
+    r.copyFrom(a0);
+    try blas_calls.gemm(al, check.io, T, .n, .c, ops.neg(T, ops.one(T)), vw, v, ops.one(T), r);
+    const anorm = @max(try norm.lange(al, check.io, T, .one, n, n, a0.slice(), a0.ld), std.math.floatMin(F));
+    const wnorm = try norm.lange(al, check.io, T, .one, n, n, r.slice(), r.ld);
+    const r1 = if (anorm > wnorm) (wnorm / anorm) / (nf * ulp) else if (anorm < 1) (@min(wnorm, nf * anorm) / anorm) / (nf * ulp) else @min(wnorm / anorm, nf) / (nf * ulp);
+    try blas_calls.gemm(al, check.io, T, .n, .c, ops.one(T), v, v, ops.zero(T), r);
+    for (0..n) |i| r.at(i, i).* = ops.sub(T, r.get(i, i), ops.one(T));
+    const r2 = @min(try norm.lange(al, check.io, T, .one, n, n, r.slice(), r.ld), nf) / (nf * ulp);
+    if (!(r1 < thresh and r2 < thresh)) {
+        check.say("{s} {s} n={d}: dsyt21 ratios {d:.3}, {d:.3}, thresh {d}\n", .{ what, @typeName(T), n, r1, r2, thresh });
         return error.TestUnexpectedResult;
     }
 }
@@ -180,12 +217,14 @@ test "faer evd: OpenBLAS's test_laed3_nan.c: dsyevd on I + 10 v vᵀ, nearly deg
         try evd.syevd(al, check.io, f64, .compute, .u, n, a.slice(), n, w);
         for (w) |x| try testing.expect(!std.math.isNan(x));
         for (a.ptr[0 .. n * n]) |x| try testing.expect(!std.math.isNan(x));
-        try expectSym(f64, al, a0, w, a, "laed3");
+        // ‖A‖max is 11 but ‖A‖₁ about 10 n: faer's elementwise bound is too
+        // tight at n = 200 (#1299), so dsyt21's norm-relative ratios
+        try expectSyt21(f64, al, a0, w, a, "laed3");
         for ([_]usize{ 4, 8 }) |thr| {
             a.copyFrom(a0);
             try evd.symmetric(al, check.io, f64, true, false, a, w, thr);
             for (a.ptr[0 .. n * n]) |x| try testing.expect(!std.math.isNan(x));
-            try expectSym(f64, al, a0, w, a, "laed3 dc");
+            try expectSyt21(f64, al, a0, w, a, "laed3 dc");
         }
     }
 }
