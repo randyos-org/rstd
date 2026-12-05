@@ -196,7 +196,7 @@ fn run(comptime F: type, comptime p10: bool, comptime trans: bool, m: usize, n: 
     const alpha: F = -1.25;
     const xp = if (incx < 0) x.ptr + (lx - 1) * @abs(incx) else x.ptr;
     const yp = if (incy < 0) y.ptr + (ly - 1) * @abs(incy) else y.ptr;
-    const k = power.Real(p10).entry(if (F == f32) (if (trans) .sgemv_t else .sgemv_n) else if (trans) .dgemv_t else .dgemv_n);
+    const k = power.Ported(p10).entry(if (F == f32) (if (trans) .sgemv_t else .sgemv_n) else if (trans) .dgemv_t else .dgemv_n);
     _ = k(@intCast(m), @intCast(n), 0, alpha, a.ptr, @intCast(lda), xp, incx, yp, incy, scratch.ptr);
     if (trans) wantT(F, p10, m, n, alpha, a, lda, x, incx, want, incy) else wantN(F, p10, m, n, alpha, a, lda, x, incx, want, incy);
     if (!bitwise.sameBits(F, want, y)) {
