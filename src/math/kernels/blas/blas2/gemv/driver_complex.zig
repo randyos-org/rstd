@@ -172,8 +172,10 @@ pub fn ZgemvN(comptime slot: Slot, comptime walk: driver.Walk, comptime M: type,
     const k4x4 = block(CN4(F), M, nm.k4x4, "k4x4", &C.n4x4);
     const k4x2 = block(CN4(F), M, nm.k4x2, "k4x2", &C.n4x2);
     const k4x1 = block(CN1(F), M, nm.k4x1, "k4x1", &C.n4x1);
-    // the microkernel's `add_y` past its strided C, which is `C.addY`
-    const add_asm: ?AddY(F) = if (@hasDecl(M, nm.add_y.?)) &@field(M, nm.add_y.?) else null;
+    // the microkernel's `add_y` past its strided C, which is `C.addY`: by
+    // the form's name, else `add_y_asm` (a port's per-form module)
+    const add_name = if (@hasDecl(M, nm.add_y.?)) nm.add_y.? else "add_y_asm";
+    const add_asm: ?AddY(F) = if (@hasDecl(M, add_name)) &@field(M, add_name) else null;
     const add_any: ?AddY(F) = if (@hasDecl(M, "add_y")) &M.add_y else null;
     const nb_max = walk.nbmax;
     const g: comptime_int = if (walk.wide) 8 else 4;
