@@ -204,4 +204,5 @@ test "POWER8 to 10's rot ports round the block's products and contract the rest,
 test {
     _ = setup;
     _ = @import("mips/_test/msa.zig");
+    _ = @import("s390x/_test/zarch.zig");
 }
