@@ -58,6 +58,9 @@ fn unblocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: [*]T, ldh: u
     const n = a.cols;
     var row = row_start;
     var c = col_start;
+    // `w` for every column's update, taken once
+    const ws = try al.alloc(T, n -| col_start -| 1);
+    defer al.free(ws);
     while (row < @min(size, m) and c < n) : (c += 1) {
         const above = blas_calls.nrm2(io, T, row, a.col(c), 1);
         const tail = m - row - 1;
@@ -81,8 +84,7 @@ fn unblocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: [*]T, ldh: u
             // w := A01 + vᴴ A11, k := -w / tau; A01 += k, A11 += v kᵀ
             const rest = n - c - 1;
             if (rest > 0) {
-                const w = try al.alloc(T, rest);
-                defer al.free(w);
+                const w = ws[0..rest];
                 for (w, 0..) |*x, j| x.* = a.get(row, c + 1 + j);
                 try blas_calls.gemv(al, io, T, .u, ops.one(T), a.sub(row + 1, c + 1, tail, rest), v, 1, ops.one(T), w.ptr, 1);
                 for (w, 0..) |*x, j| {
@@ -167,11 +169,16 @@ pub fn geqrf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     try factorLapack(allocator, io, T, am, tau.ptr);
 }
 
-/// `geqrf` after its checks.
+/// `ILAENV(3, 'DGEQRF')`, `?GEQRF`'s crossover (`ilaenv.f`: 128): up to
+/// `k` reflections this many, `dgeqrf.f` takes the unblocked `dgeqr2`.
+pub const nx = 128;
+
+/// `geqrf` after its checks; unblocked up to `nx` reflections, as
+/// `dgeqrf.f` (issue #1353).
 pub fn factorLapack(al: Allocator, io: Io, comptime T: type, a: Mat(T), tau: [*]T) Error!void {
     const k = @min(a.rows, a.cols);
     if (k == 0) return;
-    const bs = blockSize(a.rows, a.cols);
+    const bs = if (k <= nx) 1 else blockSize(a.rows, a.cols);
     const h = try ops.alloc(T, al, bs, k);
     defer ops.free(T, al, h);
     try factorZeroed(al, io, T, a, h);
