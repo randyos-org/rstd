@@ -139,6 +139,13 @@ pub fn ger(al: Allocator, io: Io, comptime T: type, alpha: T, x: [*]T, incx: usi
     l2.ger(al, io, T, @intCast(a.rows), @intCast(a.cols), alpha, x, @intCast(incx), y, @intCast(incy), a.ptr, @intCast(a.ld)) catch |e| return narrow(Error, e);
 }
 
+/// `A += alpha x yᴴ` (`l2.gerc`; real: `ger`).
+pub fn gerc(al: Allocator, io: Io, comptime T: type, alpha: T, x: [*]T, incx: usize, y: [*]T, incy: usize, a: Mat(T)) Error!void {
+    if (a.rows == 0 or a.cols == 0) return;
+    const f = if (comptime isComplex(T)) l2.gerc else l2.ger;
+    f(al, io, T, @intCast(a.rows), @intCast(a.cols), alpha, x, @intCast(incx), y, @intCast(incy), a.ptr, @intCast(a.ld)) catch |e| return narrow(Error, e);
+}
+
 /// `‖x‖₂` (`l1.nrm2`).
 pub fn nrm2(io: Io, comptime T: type, n: usize, x: [*]T, inc: usize) Float(T) {
     if (n == 0) return 0;

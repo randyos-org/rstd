@@ -14,6 +14,7 @@ const qr = @import("qr.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const blocked_form = @import("hessenberg_blocked.zig");
+const unblocked = @import("gehd2.zig");
 const blas = @import("../blas/__root__.zig");
 const threading = @import("../blas/threading.zig");
 const coretypes = @import("../blas/cpu/coretypes.zig");
@@ -196,13 +197,14 @@ fn block(n: usize, lo: usize, hi: usize, a_len: usize, lda: usize, tau_len: usiz
 }
 
 /// `?GEHRD` (`dgehrd.f`, `zgehrd.f`): `A := Qᴴ A Q`, upper Hessenberg, for
-/// the `n x n` `A`, by faer's reduction (above) of rows and columns
-/// `lo..hi` (0-based, `hi` past the end; outside them `A` is upper
-/// triangular already, as `gebal` leaves it), `Q` then applied to the rest
-/// of those rows and columns. `Q = H(lo) ... H(hi - 2)`, each
-/// `H = I - tau v vᴴ` (the reference's `tau`, faer's reciprocal) with `v`
-/// below the subdiagonal and its `tau` in `tau` (`n - 1`, 0 outside
-/// `lo..hi - 1`).
+/// the `n x n` `A`, by reducing rows and columns `lo..hi` (0-based, `hi`
+/// past the end; outside them `A` is upper triangular already, as `gebal`
+/// leaves it), `Q` then applied to the rest of those rows and columns.
+/// `Q = H(lo) ... H(hi - 2)`, each `H = I - tau v vᴴ` (the reference's
+/// `tau`, faer's reciprocal) with `v` below the subdiagonal and its `tau` in
+/// `tau` (`n - 1`, 0 outside `lo..hi - 1`). Up to `nh = hi - lo` of
+/// `gehd2.maxOrder` by `?GEHD2`, as `dgehrd.f` (issue #1355); past it by
+/// faer's reduction (above).
 pub fn gehrd(allocator: Allocator, io: Io, comptime T: type, n: usize, lo: usize, hi: usize, a: []T, lda: usize, tau: []T) GehrdError!void {
     comptime ops.requireFloat(T, "gehrd");
     try block(n, lo, hi, a.len, lda, tau.len);
@@ -212,6 +214,11 @@ pub fn gehrd(allocator: Allocator, io: Io, comptime T: type, n: usize, lo: usize
     const nh = hi - lo;
     if (nh <= 1) return;
     const am: Mat(T) = .{ .ptr = a.ptr, .rows = un, .cols = un, .ld = lda };
+    if (nh <= unblocked.maxOrder(T)) {
+        const work = try allocator.alloc(T, un);
+        defer allocator.free(work);
+        return unblocked.gehd2(allocator, io, T, am, lo, hi, tau, work);
+    }
     const bs = qr.blockSize(nh - 1, nh - 1);
     const h = try ops.alloc(T, allocator, bs, nh - 1);
     defer ops.free(T, allocator, h);
@@ -302,8 +309,9 @@ test "gehrd, orghr: Qᴴ A Q = H on the lo..hi block, Q unitary, real and comple
     const al = testing.allocator;
     inline for (.{ f64, types.Complex64, f32, types.Complex32 }) |T| {
         const F = Float(T);
-        // n, lo, hi; an empty block leaves Q = I
-        for ([_][3]usize{ .{ 1, 0, 1 }, .{ 2, 0, 2 }, .{ 5, 0, 5 }, .{ 9, 2, 7 }, .{ 9, 0, 4 }, .{ 9, 5, 9 }, .{ 40, 4, 33 }, .{ 5, 2, 2 } }) |c| {
+        // n, lo, hi; an empty block leaves Q = I; nh = 96 takes faer's
+        // reduction for f64 only, nh = 132 for every type (`gehd2.maxOrder`)
+        for ([_][3]usize{ .{ 1, 0, 1 }, .{ 2, 0, 2 }, .{ 5, 0, 5 }, .{ 9, 2, 7 }, .{ 9, 0, 4 }, .{ 9, 5, 9 }, .{ 40, 4, 33 }, .{ 5, 2, 2 }, .{ 140, 3, 135 }, .{ 100, 2, 98 } }) |c| {
             const n = c[0];
             const lo = c[1];
             const hi = c[2];
@@ -324,12 +332,18 @@ test "gehrd, orghr: Qᴴ A Q = H on the lo..hi block, Q unitary, real and comple
             try orghr(al, check.io, T, n, lo, hi, q, n, tau);
             const nrm = @max(auxiliary.normMax(T, .{ .ptr = a0.ptr, .rows = n, .cols = n, .ld = n }), 1);
             const tol = 64 * std.math.floatEps(F) * @as(F, @floatFromInt(n + 1)) * nrm;
+            // A Q, then Qᴴ (A Q) per entry
+            const aq = try al.alloc(T, n * n);
+            defer al.free(aq);
+            for (0..n) |j| for (0..n) |k| {
+                var s = ops.zero(T);
+                for (0..n) |l| s = ops.add(T, s, ops.mul(T, a0[k + l * n], q[l + j * n]));
+                aq[k + j * n] = s;
+            };
             for (0..n) |j| for (0..n) |i| {
                 // (Qᴴ A Q)(i, j) against H, zero below the subdiagonal
                 var s = ops.zero(T);
-                for (0..n) |k| for (0..n) |l| {
-                    s = ops.add(T, s, ops.mul(T, ops.mul(T, ops.conj(T, q[k + i * n]), a0[k + l * n]), q[l + j * n]));
-                };
+                for (0..n) |k| s = ops.add(T, s, ops.mul(T, ops.conj(T, q[k + i * n]), aq[k + j * n]));
                 const want = if (i <= j + 1) hm[i + j * n] else ops.zero(T);
                 const err = ops.abs(T, ops.sub(T, s, want));
                 // Qᴴ Q = I
