@@ -161,4 +161,5 @@ test {
     _ = @import("mips/_test/cmsa.zig");
     _ = @import("mips/_test/loongson3a.zig");
     _ = @import("s390x/_test/real.zig");
+    _ = @import("s390x/_test/complex.zig");
 }
