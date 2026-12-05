@@ -11,13 +11,13 @@ const registry = @import("../registry.zig");
 pub const Core = coretypes.MipsCoreType;
 
 /// Every routine with kernels here: each routine's converted assembly (its
-/// `asm/__root__.zig`), and the own modules of `axpy`, `asum` and `scal`,
-/// which add the kernels upstream writes in C.
+/// `asm/__root__.zig`), and the own modules of `axpy`, `asum`, `dot` and
+/// `scal`, which add the kernels upstream writes in C.
 const converted = .{
     @import("../blas1/axpy/mips64/kernel.zig"),
     @import("../blas1/asum/mips64/kernel.zig"),
     registry.Kernels(Core, @import("../blas1/copy/mips64/asm/__root__.zig")),
-    registry.Kernels(Core, @import("../blas1/dot/mips64/asm/__root__.zig")),
+    @import("../blas1/dot/mips64/kernel.zig"),
     @import("../blas1/scal/mips64/kernel.zig"),
     registry.Kernels(Core, @import("../blas1/sum/mips64/asm/__root__.zig")),
     registry.Kernels(Core, @import("../blas1/swap/mips64/asm/__root__.zig")),
