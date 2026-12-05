@@ -298,6 +298,33 @@ test "chunks follow the size and the core, never the CPU count or the ceiling" {
     }
 }
 
+test "zen caps level 1 past the last-level cache, chunks unchanged (issue #123)" {
+    const l3: u64 = 16 << 20;
+    const in_cache: Config = .{ .cpu_count = 16 };
+    const sized: Config = .{ .cpu_count = 16, .l3_bytes = l3 };
+    const Case = struct { r: threading.Rule, bytes: u64, max: u32 };
+    const cases = [_]Case{
+        .{ .r = rule(.axpy, f32, X86.zen), .bytes = 8, .max = 2 },
+        .{ .r = rule(.scal, f64, X86.zen), .bytes = 8, .max = 2 },
+        .{ .r = rule(.rot, std.math.Complex(f64), X86.zen), .bytes = 32, .max = 1 },
+        .{ .r = rule(.dot, f64, X86.zen), .bytes = 16, .max = 4 },
+        .{ .r = rule(.asum, f32, X86.zen), .bytes = 4, .max = 4 },
+    };
+    for (cases) |c| {
+        const edge: usize = @intCast(l3 / c.bytes);
+        for ([_]usize{ edge, edge + 1, 4 * edge }) |n| {
+            const free = planWith(&in_cache, c.r, n, n, .even, 8);
+            const capped = planWith(&sized, c.r, n, n, .even, 8);
+            try zigstd.testExpectEqualSlices(usize, free.chunks.bounds[0 .. free.chunks.count + 1], capped.chunks.bounds[0 .. capped.chunks.count + 1]);
+            const want = if (n > edge) @min(free.workers, c.max) else free.workers;
+            try zigstd.testExpectEqual(want, capped.workers);
+        }
+    }
+    if (!sysinfo.single_threaded) try zigstd.testExpectEqual(@as(u32, 16), planWith(&sized, rule(.axpy, f32, X86.zen), 1 << 20, 1 << 20, .even, 8).workers);
+    try zigstd.testExpectEqual(@as(?threading.Memory, null), rule(.axpy, f32, X86.haswell).memory);
+    try zigstd.testExpectEqual(@as(?threading.Memory, null), rule(.index, f32, X86.zen).memory);
+}
+
 test "single-threaded builds resolve to one worker over the same chunks" {
     if (!sysinfo.single_threaded) return error.SkipZigTest;
     _ = blas.vtable();

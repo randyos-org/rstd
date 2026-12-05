@@ -78,6 +78,11 @@ fn upTo(x: u64, max: u32) Tier {
     return .{ .below = x + 1, .max = max };
 }
 
+/// A memory-bound call's cap: touching more than the last-level cache
+/// (`work * bytes_per_unit` past `Config.l3_bytes`), it runs at most `max`
+/// workers, as more only contend for memory.
+pub const Memory = struct { bytes_per_unit: u64, max: u32 };
+
 /// A family's threshold for one element type and core.
 pub const Rule = struct {
     /// The most work run serially, as one chunk.
@@ -92,6 +97,16 @@ pub const Rule = struct {
     max: u32 = std.math.maxInt(u32),
     /// Fewer workers than this run the call as one.
     min: u32 = 0,
+    /// The cap once a call outgrows the last-level cache.
+    memory: ?Memory = null,
+
+    /// `memory.max` once `work` outgrows an `l3_bytes` cache (0 unknown), else
+    /// no cap.
+    pub fn memoryMax(r: Rule, work: u64, l3_bytes: u64) u32 {
+        const m = r.memory orelse return std.math.maxInt(u32);
+        if (l3_bytes == 0 or work *| m.bytes_per_unit <= l3_bytes) return std.math.maxInt(u32);
+        return m.max;
+    }
 
     /// The most workers `work` justifies.
     pub fn sizeMax(r: Rule, work: u64) u32 {
@@ -232,11 +247,39 @@ fn haswellLevel1(comptime family: Family, comptime T: type, core: anytype) ?Rule
     };
 }
 
+/// Level 1's caps past the last-level cache on `zen` (Zen 3, 16 MB L3, 16
+/// threads), where every worker count paid within it: 2 to 4 times one
+/// thread at 8. Past it, the speed of 2, 4 and 8 workers over one: `axpy`
+/// and `copy` 1.01 to 1.24, 0.93 to 1.20 and 0.90 to 1.19; `scal` 1.06 to
+/// 1.22 at 2, 0.84 to 1.13 at 4; `swap` 0.86 to 1.21 at 2, 0.76 to 1.03 at
+/// 4; `rot` 0.80 to 1.09 at 2, 0.58 to 0.83 at 4. `sum` and `asum` took 0.42
+/// to 0.64 of one thread's time at 4, up to 0.84 at 8; `dot` 0.50 to 0.88 at
+/// 4, up to 1.16 at 8 (issue #123).
+fn zenMemory(comptime family: Family, comptime T: type, core: anytype) ?Memory {
+    if (!isX86(core, .zen)) return null;
+    const s: u64 = @sizeOf(T);
+    return switch (family) {
+        .axpy, .copy, .swap => .{ .bytes_per_unit = 2 * s, .max = 2 },
+        .scal => .{ .bytes_per_unit = s, .max = 2 },
+        .rot => .{ .bytes_per_unit = 2 * s, .max = 1 },
+        .dot => .{ .bytes_per_unit = 2 * s, .max = 4 },
+        .asum => .{ .bytes_per_unit = s, .max = 4 },
+        else => null,
+    };
+}
+
 /// `family`'s rule for `T` on `core` (`blas.coreType()`; any architecture's
 /// core enum, or null for none): OpenBLAS's
 /// interface or kernel thresholds, with its per-core overrides as a
-/// `DYNAMIC_ARCH` build applies them.
+/// `DYNAMIC_ARCH` build applies them, and rstd's own (`zenMemory` and the
+/// like).
 pub fn rule(comptime family: Family, comptime T: type, core: anytype) Rule {
+    var r = threshold(family, T, core);
+    if (zenMemory(family, T, core)) |m| r.memory = m;
+    return r;
+}
+
+fn threshold(comptime family: Family, comptime T: type, core: anytype) Rule {
     if (haswellLevel2(family, T, core)) |r| return r;
     if (vortexm4Level2(family, T, core)) |r| return r;
     if (zenLevel2(family, T, core)) |r| return r;

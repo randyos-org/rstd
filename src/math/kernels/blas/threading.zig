@@ -30,6 +30,7 @@ pub const Chunks = chunking.Chunks;
 pub const Family = rules.Family;
 pub const Tier = rules.Tier;
 pub const Rule = rules.Rule;
+pub const Memory = rules.Memory;
 pub const rule = rules.rule;
 pub const product = rules.product;
 pub const team_grain = grain.team_grain;
@@ -137,9 +138,9 @@ pub fn plan(comptime family: Family, comptime T: type, work: u64, len: usize, sh
 /// `serial_max`, so small problems make many chunks.
 pub var test_serial_max: ?u64 = null;
 
-/// `plan` from `cfg` and `r`; only `workers` reads `cfg`.
+/// `plan` from `cfg` and `r`; `cfg` sets only the worker count.
 pub fn planWith(cfg: *const Config, r: Rule, work: u64, len: usize, shape: Shape, quantum: usize) Plan {
     const chunks: Chunks = .init(len, r.chunkCount(work), shape, quantum);
-    const w = workers(cfg, @min(r.sizeMax(work), @as(u32, @intCast(chunks.count))));
+    const w = workers(cfg, @min(r.sizeMax(work), r.memoryMax(work, cfg.l3_bytes), @as(u32, @intCast(chunks.count))));
     return .{ .chunks = chunks, .workers = if (w < r.min) 1 else w };
 }
