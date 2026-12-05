@@ -30,6 +30,10 @@ pub const blas_fused_madd: bool = opts.fuse_fma_set and opts.fuse_fma and loongs
     break :loongson true;
 };
 
+/// Read by `cpu/osinfo.zig`: this object does not know whether the program
+/// links libc.
+pub const blaskernel_object = true;
+
 comptime {
     @setEvalBranchQuota(1_000_000);
     for (opts.cores) |name| kernels.exportCore(std.meta.stringToEnum(kernels.Core, name).?);
