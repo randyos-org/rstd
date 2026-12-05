@@ -222,7 +222,9 @@ depend on the core ([`comparisons.md`](comparisons.md), X1). Where the `@Vector`
   `zsum_sse*.S`, `dot_sse2.S`, `dot_atom.S`, `ddot_bulldozer.S`, `zdot_*.S` and `dgemv_n*.S`)
   summed the same data otherwise elsewhere in memory. On the cores that use them the `@Vector`
   kernels, which load unaligned and never peel, take their place; the C kernels (`ddot.c` and the
-  like) stay. Haswell's `sasum.c` and `dasum.c` blocks peel too; their `@Vector` port does not.
+  like) stay. Haswell's `sasum.c` and `dasum.c` blocks peel too; their `@Vector` port does not,
+  nor do the ports of POWER10's `sasum.c`, `dasum.c`, `srot.c` and `drot.c`, whose peel also decides
+  which elements `rot` rounds in the block and which it fuses in C.
 - **`axpy` with a zero `alpha`** multiplies on every core, so `0 * x` gives NaN for NaN and
   infinities. The interface returns first, as the reference does, but the triangular and banded
   drivers call the kernel with `-x(j)`, which may be zero; kernels that returned at once made

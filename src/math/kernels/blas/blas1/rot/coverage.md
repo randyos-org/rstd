@@ -109,13 +109,13 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 | core      | srot                         | drot                         | csrot                                             | zdrot                                             | qrot               | xqrot               |
 | --------- | ---------------------------- | ---------------------------- | ------------------------------------------------- | ------------------------------------------------- | ------------------ | ------------------- |
 | CELL      | `rot.S` → asm                | `rot.S` → asm                | `zrot.S` → asm                                    | `zrot.S` → asm                                    | `rot.S` → portable | `zrot.S` → portable |
-| POWER10   | `srot.c` +asm → **portable** | `drot.c` +asm → **portable** | `crot.c` +asm → **portable**                      | `zrot.c` +asm → **portable**                      | `rot.S` → portable | `zrot.S` → portable |
+| POWER10   | `srot.c` +asm → C+vec        | `drot.c` +asm → C+vec        | `crot.c` +asm → C+vec                             | `zrot.c` +asm → C+vec                             | `rot.S` → portable | `zrot.S` → portable |
 | POWER3    | `rot.S` → asm                | `rot.S` → asm                | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
 | POWER4    | `rot.S` → asm                | `rot.S` → asm                | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
 | POWER5    | `rot.S` → asm                | `rot.S` → asm                | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
 | POWER6    | `rot.S` → asm                | `rot.S` → asm                | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
-| POWER8    | `srot.c` +asm → **portable** | `drot.c` +asm → **portable** | `crot.c` +asm → **portable**                      | `zrot.c` +asm → **portable**                      | `rot.S` → portable | `zrot.S` → portable |
-| POWER9    | `srot.c` +asm → **portable** | `drot.c` +asm → **portable** | `crot.c` +asm → **portable**                      | `zrot.c` +asm → **portable**                      | `rot.S` → portable | `zrot.S` → portable |
+| POWER8    | `srot.c` +asm → C+vec        | `drot.c` +asm → C+vec        | `crot.c` +asm → C+vec                             | `zrot.c` +asm → C+vec                             | `rot.S` → portable | `zrot.S` → portable |
+| POWER9    | `srot.c` +asm → C+vec        | `drot.c` +asm → C+vec        | `crot.c` +asm → C+vec                             | `zrot.c` +asm → C+vec                             | `rot.S` → portable | `zrot.S` → portable |
 | PPC440    | `rot_ppc440.S` → asm         | `rot_ppc440.S` → asm         | `zrot_ppc440.S` \| `../arm/zrot.c` → **portable** | `zrot_ppc440.S` \| `../arm/zrot.c` → **portable** | `rot.S` → portable | `zrot.S` → portable |
 | PPC440FP2 | `rot_ppc440.S` → asm         | `rot_ppc440.S` → asm         | `zrot_ppc440.S` → asm                             | `zrot_ppc440.S` → asm                             | `rot.S` → portable | `zrot.S` → portable |
 | PPC970    | `../arm/rot.c` → portable    | `../arm/rot.c` → portable    | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
@@ -201,13 +201,10 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: power 14, mips 4, riscv64 4, zarch 6.
+The roles a core runs portable where upstream is tuned. By architecture: power 2, mips 4, riscv64 4, zarch 6.
 
 | architecture | core    | roles                    |
 | ------------ | ------- | ------------------------ |
-| power        | POWER10 | srot, drot, csrot, zdrot |
-| power        | POWER8  | srot, drot, csrot, zdrot |
-| power        | POWER9  | srot, drot, csrot, zdrot |
 | power        | PPC440  | csrot, zdrot             |
 | mips         | P5600   | srot, drot, csrot, zdrot |
 | riscv64      | C910V   | srot, drot, csrot, zdrot |
@@ -216,4 +213,4 @@ The roles a core runs portable where upstream is tuned. By architecture: power 1
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `asm` 324, `portable` 330, `C` 4, `n/a` 48, `C+vec` 6, `vec` 26. 28 gaps.
+(core, role) pairs by what rstd serves: `asm` 324, `portable` 318, `C` 4, `n/a` 48, `C+vec` 18, `vec` 26. 16 gaps.

@@ -109,13 +109,13 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 | core      | sdot                               | dsdot                    | ddot                                    | cdotu/cdotc                                            | zdotu/zdotc                                       | sbdot                          | qdot               | xdotu/xdotc         |
 | --------- | ---------------------------------- | ------------------------ | --------------------------------------- | ------------------------------------------------------ | ------------------------------------------------- | ------------------------------ | ------------------ | ------------------- |
 | CELL      | `dot_cell.S` → vec                 | `../generic/dot.c` → vec | `dot_cell.S` → asm                      | `zdot_cell.S` → asm                                    | `zdot_cell.S` → asm                               | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
-| POWER10   | `sdot_power10.c` → vec             | `sdot_power10.c` → vec   | `ddot_power10.c` → portable             | `cdot.c` +asm → **portable**                           | `zdot.c` → portable                               | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
+| POWER10   | `sdot_power10.c` → vec             | `sdot_power10.c` → vec   | `ddot_power10.c` → portable             | `cdot.c` +asm → C+vec                                  | `zdot.c` → portable                               | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
 | POWER3    | `dot.S` → vec                      | `../generic/dot.c` → vec | `dot.S` → asm                           | `zdot.S` → asm                                         | `zdot.S` → asm                                    | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
 | POWER4    | `dot.S` → vec                      | `../generic/dot.c` → vec | `dot.S` → asm                           | `zdot.S` → asm                                         | `zdot.S` → asm                                    | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
 | POWER5    | `dot.S` → vec                      | `../generic/dot.c` → vec | `dot.S` → asm                           | `zdot.S` → asm                                         | `zdot.S` → asm                                    | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
 | POWER6    | `dot.S` → vec                      | `../generic/dot.c` → vec | `dot.S` → asm                           | `zdot.S` → asm                                         | `zdot.S` → asm                                    | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
-| POWER8    | `sdot.c` → vec                     | `sdot.c` → vec           | `ddot.c` → portable                     | `cdot.c` +intrinsics → **portable**                    | `zdot.c` → portable                               | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
-| POWER9    | `sdot.c` → vec                     | `sdot.c` → vec           | `ddot.c` → portable                     | `cdot.c` +intrinsics \| `cdot_power9.S` → **portable** | `zdot.c` → portable                               | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
+| POWER8    | `sdot.c` → vec                     | `sdot.c` → vec           | `ddot.c` → portable                     | `cdot.c` +intrinsics → C+vec                           | `zdot.c` → portable                               | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
+| POWER9    | `sdot.c` → vec                     | `sdot.c` → vec           | `ddot.c` → portable                     | `cdot.c` +intrinsics \| `cdot_power9.S` → C+vec        | `zdot.c` → portable                               | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
 | PPC440    | `dot_ppc440.S` → vec               | `../generic/dot.c` → vec | `dot_ppc440.S` → asm                    | `zdot_ppc440.S` \| `../arm/zdot.c` → **portable**      | `zdot_ppc440.S` \| `../arm/zdot.c` → **portable** | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
 | PPC440FP2 | `dot_hummer.S` (unsupported) → vec | `../generic/dot.c` → vec | `dot_hummer.S` (unsupported) → portable | `zdot_hummer.S` (unsupported) → portable               | `zdot_hummer.S` (unsupported) → portable          | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
 | PPC970    | `dot.S` → vec                      | `../generic/dot.c` → vec | `dot.S` → asm                           | `zdot.S` → asm                                         | `zdot.S` → asm                                    | `../x86_64/sbdot.c` → portable | `dot.S` → portable | `zdot.S` → portable |
@@ -201,15 +201,12 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: x86_64 2, power 10, mips64 20, mips 5, riscv64 5, zarch 8.
+The roles a core runs portable where upstream is tuned. By architecture: x86_64 2, power 4, mips64 20, mips 5, riscv64 5, zarch 8.
 
 | architecture | core           | roles                            |
 | ------------ | -------------- | -------------------------------- |
 | x86_64       | COOPERLAKE     | sbdot                            |
 | x86_64       | SAPPHIRERAPIDS | sbdot                            |
-| power        | POWER10        | cdotu, cdotc                     |
-| power        | POWER8         | cdotu, cdotc                     |
-| power        | POWER9         | cdotu, cdotc                     |
 | power        | PPC440         | cdotu, cdotc, zdotu, zdotc       |
 | mips64       | I6400          | ddot, cdotu, cdotc, zdotu, zdotc |
 | mips64       | I6500          | ddot, cdotu, cdotc, zdotu, zdotc |
@@ -222,4 +219,4 @@ The roles a core runs portable where upstream is tuned. By architecture: x86_64 
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `vec` 410, `portable` 673, `C+asm` 47, `C+vec` 3, `n/a` 88, `asm` 114, `routed` 18. 50 gaps.
+(core, role) pairs by what rstd serves: `vec` 410, `portable` 667, `C+asm` 47, `C+vec` 9, `n/a` 88, `asm` 114, `routed` 18. 44 gaps.

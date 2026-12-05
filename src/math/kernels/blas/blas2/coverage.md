@@ -1001,7 +1001,7 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: arm64 32, power 60, mips64 100, mips 20, riscv64 32, zarch 30, wasm 4.
+The roles a core runs portable where upstream is tuned. By architecture: arm64 32, power 58, mips64 100, mips 20, riscv64 32, zarch 30, wasm 4.
 
 | architecture | core            | roles                                                                                                                                                                                                                                                                                          |
 | ------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1012,7 +1012,7 @@ The roles a core runs portable where upstream is tuned. By architecture: arm64 3
 | arm64        | CORTEXA710      | ssymv_U, ssymv_L, dsymv_U, dsymv_L                                                                                                                                                                                                                                                             |
 | arm64        | CORTEXX2        | ssymv_U, ssymv_L, dsymv_U, dsymv_L                                                                                                                                                                                                                                                             |
 | arm64        | NEOVERSEV1      | sger, dger, ssymv_U, ssymv_L, dsymv_U, dsymv_L                                                                                                                                                                                                                                                 |
-| power        | POWER10         | sgemv_n, sgemv_t, dgemv_n, dgemv_t, cgemv_n, cgemv_r, cgemv_o, cgemv_s, cgemv_t, cgemv_c, cgemv_u, cgemv_d, zgemv_n, zgemv_r, zgemv_o, zgemv_s, zgemv_t, zgemv_c, zgemv_u, zgemv_d, sbgemv_n, sbgemv_t                                                                                         |
+| power        | POWER10         | sgemv_n, sgemv_t, dgemv_n, dgemv_t, cgemv_n, cgemv_r, cgemv_o, cgemv_s, cgemv_t, cgemv_c, cgemv_u, cgemv_d, zgemv_n, zgemv_r, zgemv_o, zgemv_s, zgemv_t, zgemv_c, zgemv_u, zgemv_d                                                                                                             |
 | power        | POWER8          | sgemv_n, sgemv_t, dgemv_t, cgemv_n, cgemv_r, cgemv_o, cgemv_s, cgemv_t, cgemv_c, cgemv_u, cgemv_d, zgemv_n, zgemv_r, zgemv_o, zgemv_s, zgemv_t, zgemv_c, zgemv_u, zgemv_d                                                                                                                      |
 | power        | POWER9          | sgemv_n, sgemv_t, dgemv_t, cgemv_n, cgemv_r, cgemv_o, cgemv_s, cgemv_t, cgemv_c, cgemv_u, cgemv_d, zgemv_n, zgemv_r, zgemv_o, zgemv_s, zgemv_t, zgemv_c, zgemv_u, zgemv_d                                                                                                                      |
 | mips64       | I6400           | sgemv_n, sgemv_t, dgemv_n, dgemv_t, cgemv_n, cgemv_r, cgemv_o, cgemv_s, cgemv_t, cgemv_c, cgemv_u, cgemv_d, zgemv_n, zgemv_r, zgemv_o, zgemv_s, zgemv_t, zgemv_c, zgemv_u, zgemv_d                                                                                                             |
@@ -1028,7 +1028,7 @@ The roles a core runs portable where upstream is tuned. By architecture: arm64 3
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `portable` 6025, `vec` 151, `asm` 1287, `C` 167, `C+asm` 176, `C+vec` 129, `n/a` 552. 278 gaps.
+(core, role) pairs by what rstd serves: `portable` 6025, `vec` 151, `asm` 1287, `C` 167, `C+asm` 176, `C+vec` 129, `n/a` 552. 276 gaps.
 
 ## Sources
 
