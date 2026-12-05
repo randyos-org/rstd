@@ -486,7 +486,7 @@ pub const Syevd = struct {
 
 /// `syevd`, `heevd` with `jobz` `N`: the values alone, the reduction and
 /// the tridiagonal's eigenvalues (rstd's `stebr.zig` from
-/// `evd.stebr_crossover`); a nominal 4n³/3, the reduction's. No residual
+/// `evd.stebrFrom`); a nominal 4n³/3, the reduction's. No residual
 /// without vectors: only the agreement with rstd.
 pub const SyevdN = struct {
     pub const name = "syevdN";

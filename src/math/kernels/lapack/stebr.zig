@@ -7,20 +7,24 @@
 //! secular solve in `laed9_br.zig` and `laed4.zig`. The `s` and `d`
 //! routines are the same; indices are 0-based. Serial.
 //!
-//! Reused rather than ported: `xSTERF` (small matrices and blocks) is
-//! `tridiag_evd.zig`'s QR iteration without vectors, and the leaves' `xSTEQR`
-//! (`COMPZ = 'I'`) the same with them; `xLANST('M')`, `xLASCL` and `xLAMRG`
-//! are `auxiliary.zig`'s, `xLASRT('I')` a sort.
+//! `xSTERF` (small matrices and blocks) and `xLANST('M')` are `sterf.zig`'s
+//! (issue #1354). Reused rather than ported: the leaves' `xSTEQR` (`COMPZ =
+//! 'I'`) is `tridiag_evd.zig`'s QR iteration with vectors; `xLASCL` and
+//! `xLAMRG` are `auxiliary.zig`'s, `xLASRT('I')` a sort.
 
 const std = @import("std");
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const tevd = @import("tridiag_evd.zig");
+const sterf_ql = @import("sterf.zig");
 const deflate = @import("laed8_br.zig");
 const secular = @import("laed9_br.zig");
 
 const Allocator = std.mem.Allocator;
 const Mat = ops.Mat;
+const sterf = sterf_ql.sterf;
+const lanst = sterf_ql.lanst;
+const column = sterf_ql.column;
 
 /// What `stebr` returns: `NoConvergence` when a leaf's QR iteration or a
 /// secular root fails (the reference's `INFO > 0`).
@@ -38,7 +42,7 @@ pub const smlsiz = 25;
 pub fn stebr(al: Allocator, comptime F: type, d: []F, e: []F) Error!void {
     const n = d.len;
     if (n <= 1) return;
-    if (n <= smlsiz) return tevd.qrAlgorithm(F, d, e[0 .. n - 1], null);
+    if (n <= smlsiz) return sterf(F, d, e[0 .. n - 1]);
     if (lanst(F, d, e[0 .. n - 1]) <= 0) return;
     const eps = std.math.floatEps(F) / 2; // `DLAMCH('Epsilon')`
     const ws = try Work(F).init(al, n);
@@ -61,23 +65,11 @@ pub fn stebr(al: Allocator, comptime F: type, d: []F, e: []F) Error!void {
             try laed0Br(F, db, eb, ws);
             auxiliary.lascl(F, false, 1, orgnrm, column(F, db));
         } else if (m > 1) {
-            try tevd.qrAlgorithm(F, db, eb, null);
+            try sterf(F, db, eb);
         }
         start = finish + 1;
     }
     auxiliary.lasrt(F, .increasing, d);
-}
-
-/// `xLANST('M')`: the largest `|d(i)|`, `|e(i)|`, NaN if any is NaN.
-fn lanst(comptime F: type, d: []const F, e: []const F) F {
-    const a = auxiliary.normMax(F, column(F, @constCast(d)));
-    if (std.math.isNan(a) or e.len == 0) return a;
-    const b = auxiliary.normMax(F, column(F, @constCast(e)));
-    return if (std.math.isNan(b)) b else @max(a, b);
-}
-
-fn column(comptime F: type, x: []F) Mat(F) {
-    return .{ .ptr = x.ptr, .rows = x.len, .cols = 1, .ld = @max(x.len, 1) };
 }
 
 /// The merge tree's state and every merge's scratch, sized for the whole.

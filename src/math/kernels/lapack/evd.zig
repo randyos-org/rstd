@@ -13,6 +13,7 @@ const hh = @import("householder.zig");
 const qr = @import("qr.zig");
 const tevd = @import("tridiag_evd.zig");
 const stebr_dc = @import("stebr.zig");
+const sterf_ql = @import("sterf.zig");
 const sytrd = @import("sytrd.zig");
 const ormtr = @import("ormtr.zig");
 const hessenberg = @import("hessenberg.zig");
@@ -55,12 +56,15 @@ pub fn syevd(allocator: Allocator, io: Io, comptime T: type, jobz: VectorJob, up
 }
 
 /// The order from which the values alone come from `stebr.zig`'s divide and
-/// conquer rather than QR iteration (both drivers, real and complex). On
-/// Zen 3, one thread, f64, two runs (T186, 2026-11-19), `stebr` took of
-/// `qrAlgorithm`'s time 0.90 to 0.94 at n = 26 on random and 1-2-1
-/// matrices but 1.12 clustered, 0.72 to 0.91 at 40 on all three, 0.42 to
-/// 0.48 at 100. Below 26 `stebr` is `qrAlgorithm`.
-pub const stebr_crossover = 40;
+/// conquer rather than `sterf` (both drivers, real and complex), by the
+/// tridiagonal's type. On Zen 3, one thread (issue #1354), `stebr` took of
+/// `sterf`'s time, f64: 1.03 to 1.28 at 192 on random, clustered, graded and
+/// 1-2-1 matrices, 0.75 to 1.09 at 224, 0.70 to 0.94 at 256; f32: 0.70 on
+/// random at 128 (1.03 at 100) but 1.1 to 2.4 clustered and graded to 512.
+/// (T186 had raced `stebr` against faer's slower QR iteration: from 40.)
+pub fn stebrFrom(comptime F: type) usize {
+    return if (F == f32) 128 else 224;
+}
 
 /// `?SYEV`, `?HEEV`: as `syevd`, the tridiagonal's vectors by QR iteration.
 pub fn syev(allocator: Allocator, io: Io, comptime T: type, jobz: VectorJob, uplo: Uplo, n: usize, a: []T, lda: usize, w: []Float(T)) SyevError!void {
@@ -115,7 +119,8 @@ pub fn symmetric(al: Allocator, io: Io, comptime T: type, vectors: bool, lower: 
 /// The eigenvalues alone of the self-adjoint `trid` (lower triangle,
 /// overwritten) into `s`, nondecreasing: LAPACK's blocked `?SYTRD`/`?HETRD`
 /// (`sytrd.zig`; faer's unblocked reduction ran at 0.13 to 0.77 of
-/// OpenBLAS's `syevd` rate, issue #552), then `stebr` or QR iteration.
+/// OpenBLAS's `syevd` rate, issue #552), then `stebr`, or below
+/// `stebrFrom` `sterf` (`dsterf.f`, issue #1354).
 fn values(al: Allocator, io: Io, comptime T: type, trid: Mat(T), s: []Float(T)) (ops.Error || error{NoConvergence})!void {
     const F = Float(T);
     const n = trid.rows;
@@ -127,8 +132,8 @@ fn values(al: Allocator, io: Io, comptime T: type, trid: Mat(T), s: []Float(T)) 
     const tau = try al.alloc(T, @max(n, 2) - 1);
     defer al.free(tau);
     try sytrd.tridiagonalize(al, io, T, false, trid, diag, offdiag[0 .. n - 1], tau);
-    if (n < stebr_crossover) {
-        try tevd.qrAlgorithm(F, diag, offdiag, null);
+    if (n < stebrFrom(F)) {
+        try sterf_ql.sterf(F, diag, offdiag[0 .. n - 1]);
     } else try stebr_dc.stebr(al, F, diag, offdiag[0 .. n - 1]);
     @memcpy(s, diag);
 }

@@ -1,6 +1,6 @@
-//! Tests of `stebr.zig` and its parts (`laed4.zig`, `laed8_br.zig`,
-//! `laed9_br.zig`, `auxiliary.zig`'s `lamrg`): eigenvalues against a wider
-//! type's QR iteration and against the 1-2-1 matrix's closed form.
+//! Tests of `stebr.zig` and its parts (`sterf.zig`, `laed4.zig`,
+//! `laed8_br.zig`, `laed9_br.zig`, `auxiliary.zig`'s `lamrg`): eigenvalues
+//! against a wider type's QR iteration and the 1-2-1 matrix's closed form.
 
 const std = @import("std");
 const check = @import("../../blas/_test/check.zig");
@@ -10,6 +10,7 @@ const blas = @import("../../blas/__root__.zig");
 const auxiliary = @import("../auxiliary.zig");
 const tevd = @import("../tridiag_evd.zig");
 const stebr_dc = @import("../stebr.zig");
+const sterf_ql = @import("../sterf.zig");
 const laed4_solver = @import("../laed4.zig");
 const evd = @import("../evd.zig");
 const lcheck = @import("check.zig");
@@ -74,10 +75,10 @@ fn absMax(comptime F: type, d: []const F, e: []const F) F {
     return @max(ops.absMax(F, d), ops.absMax(F, e));
 }
 
-/// Eigenvalues by `stebr` in `F` and by QR iteration in `W` on the same
+/// Eigenvalues by `stebr` (or `sterf`, for `use_sterf`) in `F` and by QR iteration in `W` on the same
 /// (`F`-rounded) tridiagonal; the error in units of `eps ‖T‖max`, and the
 /// `F` QR path's for comparison.
-fn compare(comptime F: type, comptime W: type, al: Allocator, kind: Kind, n: usize, seed: u64) !struct { stebr: f64, qr: f64 } {
+fn compare(comptime F: type, comptime W: type, al: Allocator, kind: Kind, n: usize, seed: u64, use_sterf: bool) !struct { stebr: f64, qr: f64 } {
     const d = try al.alloc(F, n);
     defer al.free(d);
     const e = try al.alloc(F, n);
@@ -102,7 +103,7 @@ fn compare(comptime F: type, comptime W: type, al: Allocator, kind: Kind, n: usi
     const e2 = try al.dupe(F, e);
     defer al.free(e2);
     try tevd.qrAlgorithm(F, d2, e2[0 .. n - 1], null);
-    try stebr(al, F, d, e[0 .. n - 1]);
+    if (use_sterf) try sterf_ql.sterf(F, d, e[0 .. n - 1]) else try stebr(al, F, d, e[0 .. n - 1]);
     for (1..n) |i| if (!(d[i - 1] <= d[i])) {
         check.say("stebr {s} {t} n={d}: out of order at {d}\n", .{ @typeName(F), kind, n, i });
         return error.TestUnexpectedResult;
@@ -125,7 +126,7 @@ test "stebr: eigenvalues within 8 sqrt(n) eps |T| of a wider QR iteration, every
         for ([_]usize{ 1, 2, 3, 25, 26, 27, 51, 100, 300 }) |n| for (std.enums.values(Kind)) |kind| {
             // f128 by software: its reference stops at 100
             if (p[1] == f128 and n > 100 and kind != .toeplitz) continue;
-            const r = try compare(p[0], p[1], al, kind, n, n * 31 + @backingInt(kind));
+            const r = try compare(p[0], p[1], al, kind, n, n * 31 + @backingInt(kind), false);
             try expectBound(p[0], kind, n, r);
         };
     }
@@ -134,9 +135,43 @@ test "stebr: eigenvalues within 8 sqrt(n) eps |T| of a wider QR iteration, every
 test "stebr: past a thousand, against f64 QR iteration (f32) and the 1-2-1 closed form" {
     const al = testing.allocator;
     for ([_]usize{ 1000, 2049 }) |n| {
-        for (std.enums.values(Kind)) |kind| try expectBound(f32, kind, n, try compare(f32, f64, al, kind, n, n + @backingInt(kind)));
-        try expectBound(f64, .toeplitz, n, try compare(f64, f128, al, .toeplitz, n, n));
+        for (std.enums.values(Kind)) |kind| try expectBound(f32, kind, n, try compare(f32, f64, al, kind, n, n + @backingInt(kind), false));
+        try expectBound(f64, .toeplitz, n, try compare(f64, f128, al, .toeplitz, n, n, false));
     }
+}
+
+test "sterf: eigenvalues within 8 sqrt(n) eps |T| of a wider QR iteration, every kind, f32 and f64, n 1 to 300" {
+    const al = testing.allocator;
+    inline for (.{ .{ f32, f64 }, .{ f64, f128 } }) |p| {
+        for ([_]usize{ 1, 2, 3, 4, 25, 39, 64, 100, 300 }) |n| for (std.enums.values(Kind)) |kind| {
+            if (p[1] == f128 and n > 100 and kind != .toeplitz) continue;
+            const r = try compare(p[0], p[1], al, kind, n, n * 37 + @backingInt(kind), true);
+            try expectBound(p[0], kind, n, r);
+        };
+    }
+}
+
+test "sterf: zero, diagonal, scaled past the safe range; a NaN ends" {
+    var d: [30]f64 = @splat(0);
+    var e: [29]f64 = @splat(0);
+    try sterf_ql.sterf(f64, &d, &e);
+    for (d) |x| try testing.expectEqual(@as(f64, 0), x);
+    for (&d, 0..) |*x, i| x.* = @floatFromInt((i * 17) % 30);
+    try sterf_ql.sterf(f64, &d, &e);
+    for (d, 0..) |x, i| try testing.expectEqual(@as(f64, @floatFromInt(i)), x);
+    // 1-2-1 scaled to 1e300 and 1e-300: `anorm` past `ssfmax` and under `ssfmin`
+    for ([_]f64{ 1e300, 1e-300 }) |s| {
+        for (&d) |*x| x.* = 2 * s;
+        for (&e) |*x| x.* = -s;
+        try sterf_ql.sterf(f64, &d, &e);
+        for (d, 1..) |x, k| {
+            const want = s * (2 - 2 * @cos(@as(f64, @floatFromInt(k)) * std.math.pi / 31));
+            try testing.expectApproxEqRel(want, x, 1e-12);
+        }
+    }
+    build(f64, .random, &d, &e, 5);
+    d[12] = std.math.nan(f64);
+    sterf_ql.sterf(f64, &d, &e) catch |x| try testing.expectEqual(error.NoConvergence, x);
 }
 
 test "stebr: zero, diagonal and a split into ones; the input untouched below 2" {
