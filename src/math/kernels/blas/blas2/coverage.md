@@ -973,7 +973,7 @@ rstd has no target here.
 
 | core            | S n                                   | S t                                   | D n                                   | D t                                   | C n                               | C t                               | Z n                               | Z t                               | Q n                             | Q t                             | X n                              | X t                              |
 | --------------- | ------------------------------------- | ------------------------------------- | ------------------------------------- | ------------------------------------- | --------------------------------- | --------------------------------- | --------------------------------- | --------------------------------- | ------------------------------- | ------------------------------- | -------------------------------- | -------------------------------- |
-| WASM128_GENERIC | `gemv_n.c` +intrinsics → **portable** | `gemv_t.c` +intrinsics → **portable** | `gemv_n.c` +intrinsics → **portable** | `gemv_t.c` +intrinsics → **portable** | `../riscv64/zgemv_n.c` → portable | `../riscv64/zgemv_t.c` → portable | `../riscv64/zgemv_n.c` → portable | `../riscv64/zgemv_t.c` → portable | `gemv_n.S` (missing) → portable | `gemv_t.S` (missing) → portable | `zgemv_n.S` (missing) → portable | `zgemv_t.S` (missing) → portable |
+| WASM128_GENERIC | `gemv_n.c` +intrinsics → C+vec        | `gemv_t.c` +intrinsics → C+vec        | `gemv_n.c` +intrinsics → C+vec        | `gemv_t.c` +intrinsics → C+vec        | `../riscv64/zgemv_n.c` → portable | `../riscv64/zgemv_t.c` → portable | `../riscv64/zgemv_n.c` → portable | `../riscv64/zgemv_t.c` → portable | `gemv_n.S` (missing) → portable | `gemv_t.S` (missing) → portable | `zgemv_n.S` (missing) → portable | `zgemv_t.S` (missing) → portable |
 
 ### wasm ger
 
@@ -1001,7 +1001,7 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: arm64 32, mips64 100, mips 20, riscv64 32, zarch 30, wasm 4.
+The roles a core runs portable where upstream is tuned. By architecture: arm64 32, mips64 100, mips 20, riscv64 32, zarch 30.
 
 | architecture | core            | roles                                                                                                                                                                                                                                                                                          |
 | ------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1021,11 +1021,10 @@ The roles a core runs portable where upstream is tuned. By architecture: arm64 3
 | riscv64      | C910V           | sgemv_n, sgemv_t, dgemv_n, dgemv_t, cgemv_n, cgemv_r, cgemv_o, cgemv_s, cgemv_t, cgemv_c, cgemv_u, cgemv_d, zgemv_n, zgemv_r, zgemv_o, zgemv_s, zgemv_t, zgemv_c, zgemv_u, zgemv_d, ssymv_U, ssymv_L, dsymv_U, dsymv_L, chemv_U, chemv_L, chemv_V, chemv_M, zhemv_U, zhemv_L, zhemv_V, zhemv_M |
 | zarch        | Z13             | dgemv_n, dgemv_t, zgemv_n, zgemv_r, zgemv_o, zgemv_s, zgemv_t, zgemv_c, zgemv_u, zgemv_d                                                                                                                                                                                                       |
 | zarch        | Z14             | sgemv_n, sgemv_t, dgemv_n, dgemv_t, cgemv_n, cgemv_r, cgemv_o, cgemv_s, cgemv_t, cgemv_c, cgemv_u, cgemv_d, zgemv_n, zgemv_r, zgemv_o, zgemv_s, zgemv_t, zgemv_c, zgemv_u, zgemv_d                                                                                                             |
-| wasm         | WASM128_GENERIC | sgemv_n, sgemv_t, dgemv_n, dgemv_t                                                                                                                                                                                                                                                             |
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `portable` 5965, `vec` 151, `asm` 1287, `C` 167, `C+asm` 176, `C+vec` 189, `n/a` 552. 218 gaps.
+(core, role) pairs by what rstd serves: `portable` 5961, `vec` 151, `asm` 1287, `C` 167, `C+asm` 176, `C+vec` 193, `n/a` 552. 214 gaps.
 
 ## Sources
 

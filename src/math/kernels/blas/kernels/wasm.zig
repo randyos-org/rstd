@@ -10,10 +10,11 @@ const registry = @import("../registry.zig");
 
 pub const Core = coretypes.WasmCoreType;
 
-/// Every routine with kernels here: `axpy`'s own module, which adds the
-/// kernels upstream writes in C, and gemm's.
+/// Every routine with kernels here: the own modules of `axpy` and `gemv`,
+/// which add the kernels upstream writes in C, and gemm's.
 const modules = .{
     @import("../blas1/axpy/wasm/kernel.zig"),
+    @import("../blas2/gemv/wasm/kernel.zig"),
     @import("../blas3/kernels.zig").Registry(Core),
 };
 

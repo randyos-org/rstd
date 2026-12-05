@@ -156,4 +156,5 @@ test {
     _ = @import("sme2/_test/sme2.zig");
     _ = @import("power/_test/power.zig");
     _ = @import("power/_test/complex.zig");
+    _ = @import("wasm/_test/wasm.zig");
 }
