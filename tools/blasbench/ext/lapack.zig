@@ -490,6 +490,8 @@ pub const Syevd = struct {
 /// without vectors: only the agreement with rstd.
 pub const SyevdN = struct {
     pub const name = "syevdN";
+    /// the Eigen shim takes `jobz` V alone and aborts on N
+    pub const no_eigen = true;
     pub const shape: Shape = .mm;
     pub const fill: Fill = .spd;
     pub const restore: Restore = .{ .a = true };
