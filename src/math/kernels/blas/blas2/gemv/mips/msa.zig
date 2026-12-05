@@ -17,6 +17,10 @@
 const types = @import("../../../types.zig");
 const util = @import("../../../util.zig");
 const fma = @import("../../../fma.zig");
+const complex = @import("../driver_complex.zig");
+const cmsa_n = @import("cmsa_n.zig");
+const cmsa_t = @import("cmsa_t.zig");
+const zmsa_t = @import("zmsa_t.zig");
 
 const BlasLong = types.BlasLong;
 const Slot = util.Slot;
@@ -107,7 +111,8 @@ pub fn Real(comptime F: type, comptime fuse: bool) type {
     };
 }
 
-/// The kernels by slot (`registry.Port`), contracted by the build's policy.
+/// The kernels by slot (`registry.Port`), contracted by the build's policy;
+/// the complex ones are `cmsa_n.zig`'s, `cmsa_t.zig`'s and `zmsa_t.zig`'s.
 pub fn entry(comptime slot: Slot) util.SlotFn(slot) {
     return With(fma.fuse).entry(slot);
 }
@@ -121,6 +126,18 @@ pub fn With(comptime fuse: bool) type {
                 .sgemv_t => &Real(f32, fuse).gemvT,
                 .dgemv_n => &Real(f64, fuse).gemvN,
                 .dgemv_t => &Real(f64, fuse).gemvT,
+                .cgemv_n, .cgemv_r, .cgemv_o, .cgemv_s, .zgemv_n, .zgemv_r, .zgemv_o, .zgemv_s => blk: {
+                    const f = comptime complex.cform(slot);
+                    break :blk &cmsa_n.N(if (@tagName(slot)[0] == 'c') f32 else f64, f.conj, f.xconj, fuse).k;
+                },
+                .cgemv_t, .cgemv_c, .cgemv_u, .cgemv_d => blk: {
+                    const f = comptime complex.cform(slot);
+                    break :blk &cmsa_t.T(f.conj, f.xconj, fuse).k;
+                },
+                .zgemv_t, .zgemv_c, .zgemv_u, .zgemv_d => blk: {
+                    const f = comptime complex.cform(slot);
+                    break :blk &zmsa_t.T(f.conj, f.xconj, fuse).k;
+                },
                 else => @compileError(@tagName(slot) ++ " is not an MSA gemv slot"),
             };
         }
