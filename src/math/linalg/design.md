@@ -893,9 +893,9 @@ allows.
   its off-diagonal part's `herk` (`syrk`) into the part already made, multiplies that part by
   its diagonal block (`trmm`), then recurses, which upstream fuses per column block.
   `lauu2_[UL].c` and `zlauu2_[UL].c` run in upstream order (`scal`, then `dot` and `gemv`), not
-  the reference's (`dot` and `gemv` with `beta`): inside `lauum` complex on the core's kernels,
-  real and the public `lauu2` as loops (measured,
-  [#722](https://github.com/randyos-org/rstd/issues/722)). Threaded, `lauum_[UL]_parallel.c`:
+  the reference's (`dot` and `gemv` with `beta`): inside `lauum` on the core's kernels, the
+  public `lauu2` as loops (measured, [#722](https://github.com/randyos-org/rstd/issues/722),
+  [#1357](https://github.com/randyos-org/rstd/issues/1357)). Threaded, `lauum_[UL]_parallel.c`:
   blocks of half `n` rounded up to `unroll_n`, at most `GEMM_Q` (`:91`), down to the larger of
   `2 * unroll_n` and `dtb_entries` (upstream: one thread below 64, `lauum.c`; #722).
   Each `herk` and `trmm` takes at most the workers its public entry point would, where upstream gives each the whole count (measured, [#841](https://github.com/randyos-org/rstd/issues/841)); the bits never depend on the workers.
