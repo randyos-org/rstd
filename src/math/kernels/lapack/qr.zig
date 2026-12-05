@@ -37,8 +37,14 @@ pub fn blockSize(m: usize, n: usize) usize {
 /// taking the block factors; returns the rank faer estimates. Asserts `h`'s
 /// shape (internal callers size it).
 pub fn factor(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T)) Error!usize {
+    return factorBy(al, io, T, a, h, true);
+}
+
+/// `factor`, each block's panel from halves (faer) or with `halves` false
+/// by single reflections, as `dgeqrf.f`'s `dgeqr2` (issue #1377).
+fn factorBy(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T), halves: bool) Error!usize {
     std.debug.assert(h.rows > 0 and h.cols == @min(a.rows, a.cols));
-    const rank = try blocked(al, io, T, a, h, 0, 0);
+    const rank = try blocked(al, io, T, a, h, 0, 0, halves);
     const bs = h.rows;
     const n = h.cols;
     for (rank..n) |j| @memset(h.col(j)[0..bs], ops.zero(T));
@@ -101,15 +107,15 @@ fn unblocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: [*]T, ldh: u
 }
 
 /// `qr_in_place_blocked`: blocks of `h.rows` reflections (not columns: a
-/// block takes columns until it has them all), each from halves recursively;
-/// returns the next row.
-fn blocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T), row_start: usize, col_start: usize) Error!usize {
+/// block takes columns until it has them all), each from halves recursively,
+/// or with `halves` false by single reflections; returns the next row.
+fn blocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T), row_start: usize, col_start: usize, halves: bool) Error!usize {
     const m = a.rows;
     const n = a.cols;
     const size = @min(m, n);
     const bs = h.rows;
     if (bs == 1) return unblocked(al, io, T, a, h.ptr, h.ld, h.cols, row_start, col_start);
-    const sub = if (m * n < blocking_threshold) 1 else bs / 2;
+    const sub = if (!halves or m * n < blocking_threshold) 1 else bs / 2;
     var row = row_start;
     var c = col_start;
     while (row < size and c < n) {
@@ -120,7 +126,7 @@ fn blocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T), row_st
         while (offset < block and c < n) {
             const width = @min(n - c, block - offset);
             const sw = @min(width, sb);
-            const new_row = try blocked(al, io, T, a.sub(0, 0, m, c + width), h.sub(offset, 0, sw, h.cols), row, c);
+            const new_row = try blocked(al, io, T, a.sub(0, 0, m, c + width), h.sub(offset, 0, sw, h.cols), row, c, true);
             const local = new_row - row;
             if (local > 0) {
                 // the halves' factors onto the block's diagonal
@@ -181,7 +187,8 @@ pub fn factorLapack(al: Allocator, io: Io, comptime T: type, a: Mat(T), tau: [*]
     const bs = if (k <= nx) 1 else blockSize(a.rows, a.cols);
     const h = try ops.alloc(T, al, bs, k);
     defer ops.free(T, al, h);
-    try factorZeroed(al, io, T, a, h);
+    const rank = try factorBy(al, io, T, a, h, false);
+    for (rank..k) |j| @memset(a.col(j)[j + 1 .. a.rows], ops.zero(T));
     for (0..k) |j| tau[j] = ops.scalar(T, 1 / ops.re(T, h.get(j % bs, j)));
 }
 
