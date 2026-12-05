@@ -123,10 +123,24 @@ test "small permits: the reference's thresholds" {
     try std.testing.expect(allows(.skylakex, true, true, true, 4, 4, 3));
     try std.testing.expect(allows(.sve, false, true, true, 64, 64, 64));
     try std.testing.expect(!allows(.sve, true, false, false, 64, 64, 65));
-    // `M * N * K` under 16000 (`d` 12000), never a vector shape
-    try std.testing.expect(allows(.vortexm4, false, false, true, 25, 25, 25));
-    try std.testing.expect(!allows(.vortexm4, true, false, true, 25, 25, 25));
-    try std.testing.expect(allows(.vortexm4, true, true, false, 22, 22, 24));
+    // vortexm4 (#1387): `nn` under 16000 (`d` 12000) and `nt` under 48000,
+    // a vector of rows; `tn` under 65536, few rows or a small `C`; `tt` under
+    // 3000; never a vector shape
+    try std.testing.expect(allows(.vortexm4, false, false, false, 25, 25, 25));
+    try std.testing.expect(!allows(.vortexm4, false, false, false, 25, 25, 26));
+    try std.testing.expect(allows(.vortexm4, true, false, false, 22, 22, 24));
+    try std.testing.expect(!allows(.vortexm4, true, false, false, 23, 23, 23));
+    try std.testing.expect(allows(.vortexm4, false, false, false, 4, 8, 8));
+    try std.testing.expect(!allows(.vortexm4, false, false, true, 3, 8, 8));
+    try std.testing.expect(allows(.vortexm4, true, false, true, 2, 8, 8));
+    try std.testing.expect(allows(.vortexm4, true, false, true, 36, 36, 37));
+    try std.testing.expect(!allows(.vortexm4, true, false, true, 40, 40, 30));
+    try std.testing.expect(allows(.vortexm4, false, true, false, 7, 1000, 8));
+    try std.testing.expect(!allows(.vortexm4, false, true, false, 6, 1000, 11));
+    try std.testing.expect(allows(.vortexm4, true, true, false, 8, 48, 8));
+    try std.testing.expect(!allows(.vortexm4, true, true, false, 8, 49, 8));
+    try std.testing.expect(allows(.vortexm4, false, true, true, 14, 14, 15));
+    try std.testing.expect(!allows(.vortexm4, true, true, true, 14, 14, 16));
     try std.testing.expect(!allows(.vortexm4, false, false, false, 1, 8, 8));
     try std.testing.expect(!allows(.vortexm4, false, false, false, 8, 1, 8));
     try std.testing.expect(!allows(.power10, true, false, false, 55, 54, 54));
