@@ -49,17 +49,21 @@ const in_object = @hasDecl(@import("root"), "blaskernel_object");
 /// Linux's `getauxval` in a per-core object: the vector compiler-rt keeps
 /// where the program does not link libc, else libc's `getauxval`, both weak.
 /// Zig 0.17 keeps the vector in std, the object's own copy unset, so it
-/// reads nothing there.
+/// reads nothing there. The weak addresses go through `var`s, as Zig takes
+/// a weak `@extern` for non-null at compile time (issue #1373).
 fn auxvObject(n: usize) usize {
     if (comptime @hasDecl(std.os.linux, "elf_aux_maybe")) return std.os.linux.getauxval(n);
-    if (@extern(?*const [*]const std.elf.Auxv, .{ .name = "__zig_elf_auxv", .linkage = .weak })) |v| {
+    var vector = @extern(?*const [*]const std.elf.Auxv, .{ .name = "__zig_elf_auxv", .linkage = .weak });
+    var libc = @extern(?*const fn (usize) callconv(.c) usize, .{ .name = "getauxval", .linkage = .weak });
+    _ = .{ &vector, &libc };
+    if (vector) |v| {
         var i: usize = 0;
         while (v.*[i].a_type != std.elf.AT.NULL) : (i += 1) {
             if (v.*[i].a_type == n) return v.*[i].a_un.a_val;
         }
         return 0;
     }
-    const f = @extern(?*const fn (usize) callconv(.c) usize, .{ .name = "getauxval", .linkage = .weak }) orelse return 0;
+    const f = libc orelse return 0;
     return f(n);
 }
 
