@@ -57,13 +57,14 @@ pub fn syevd(allocator: Allocator, io: Io, comptime T: type, jobz: VectorJob, up
 
 /// The order from which the values alone come from `stebr.zig`'s divide and
 /// conquer rather than `sterf` (both drivers, real and complex), by the
-/// tridiagonal's type. On Zen 3, one thread (issue #1354), `stebr` took of
-/// `sterf`'s time, f64: 1.03 to 1.28 at 192 on random, clustered, graded and
-/// 1-2-1 matrices, 0.75 to 1.09 at 224, 0.70 to 0.94 at 256; f32: 0.70 on
-/// random at 128 (1.03 at 100) but 1.1 to 2.4 clustered and graded to 512.
-/// (T186 had raced `stebr` against faer's slower QR iteration: from 40.)
+/// tridiagonal's type; f64 never, as `dsyevd.f`. Timed on what the drivers
+/// reduce, dense matrices of five spectra (semicircle, uniform, clustered,
+/// graded, low rank), Zen 3, one thread (issue #1383): `stebr` took of
+/// `sterf`'s time, f64: 1.39 to 1.57 at 256, 1.06 to 1.59 at 1024, 0.91
+/// (graded) to 1.21 at 2048; f32: 1.00 to 1.11 random and 0.39 to 0.86 the
+/// rest at 512, 0.48 to 1.25 at 256. (#1354 timed random tridiagonals.)
 pub fn stebrFrom(comptime F: type) usize {
-    return if (F == f32) 128 else 224;
+    return if (F == f32) 512 else std.math.maxInt(usize);
 }
 
 /// `?SYEV`, `?HEEV`: as `syevd`, the tridiagonal's vectors by QR iteration.
@@ -120,7 +121,7 @@ pub fn symmetric(al: Allocator, io: Io, comptime T: type, vectors: bool, lower: 
 /// overwritten) into `s`, nondecreasing: LAPACK's blocked `?SYTRD`/`?HETRD`
 /// (`sytrd.zig`; faer's unblocked reduction ran at 0.13 to 0.77 of
 /// OpenBLAS's `syevd` rate, issue #552), then `stebr`, or below
-/// `stebrFrom` `sterf` (`dsterf.f`, issue #1354).
+/// `stebrFrom` `sterf` (`dsterf.f`, issues #1354 and #1383).
 fn values(al: Allocator, io: Io, comptime T: type, trid: Mat(T), s: []Float(T)) (ops.Error || error{NoConvergence})!void {
     const F = Float(T);
     const n = trid.rows;

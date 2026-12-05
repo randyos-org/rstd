@@ -1023,9 +1023,9 @@ allows.
   `self_adjoint_evd`: tridiagonalize, take the real tridiagonal (a complex subdiagonal's
   phases moved into the vectors), decompose it by divide and conquer from LAPACK's `SMLSIZ` (25) up, not faer's 128
   ([#1118](https://github.com/randyos-org/rstd/issues/1118); `syevd`, as the reference's `xSTEDC`) or by QR iteration (`syev`, as `xSTEQR`), apply the reflections.
-  Values alone, in both drivers, come from Reference-LAPACK's `xSTEBR` (`stebr.zig`, T186,
-  [#508](https://github.com/randyos-org/rstd/issues/508)) from `evd.stebrFrom` up and
-  from `xSTERF` (`sterf.zig`, [#1354](https://github.com/randyos-org/rstd/issues/1354)) below it: a divide and conquer that carries only the first and last rows
+  Values alone, in both drivers, come from `xSTERF` (`sterf.zig`, [#1354](https://github.com/randyos-org/rstd/issues/1354)), as `dsyevd.f`'s,
+  but in single precision from `evd.stebrFrom` (512) up, where Reference-LAPACK's `xSTEBR` (`stebr.zig`, T186,
+  [#508](https://github.com/randyos-org/rstd/issues/508); [#1383](https://github.com/randyos-org/rstd/issues/1383)) is faster: a divide and conquer that carries only the first and last rows
   of each block's eigenvectors, over `xLAED4`'s secular solver (`laed4.zig`). `NoConvergence`
   also for a NaN or infinity in `A`, which faer's solvers cannot take; with `jobz` `n`, `A`
   is left as it was.
