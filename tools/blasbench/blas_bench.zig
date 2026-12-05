@@ -16,6 +16,7 @@ const ext = @import("ext.zig");
 const obx86 = @import("obx86.zig");
 const compensated_bench = @import("compensated_bench.zig");
 const calls_bench = @import("calls_bench.zig");
+const calls2_bench = @import("calls2_bench.zig");
 const accroute_bench = @import("accroute_bench.zig");
 const l2thread_bench = @import("l2thread_bench.zig");
 const fft_bench = @import("fft_bench.zig");
@@ -225,6 +226,13 @@ pub fn main(init: std.process.Init) !void {
             libs_loaded = true;
         }
         try calls_bench.run(io, gpa);
+    }
+    if (!alone and want(sections.items, "calls2")) {
+        if (!libs_loaded and (opts.paths.get(.openblas) != null or opts.paths.get(.blis) != null)) {
+            try loadLibs(opts);
+            libs_loaded = true;
+        }
+        try calls2_bench.run(io, gpa);
     }
     if (!alone and want(sections.items, "rotreals")) try rot_reals_bench.run(io, gpa);
     if (!alone and want(sections.items, "accroute")) try accroute_bench.run(io, gpa);
