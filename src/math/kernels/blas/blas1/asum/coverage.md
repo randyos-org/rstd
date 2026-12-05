@@ -164,11 +164,11 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 
 ## zarch
 
-| core          | sasum                         | dasum                         | casum                         | zasum                         | qasum                         | xasum                          |
-| ------------- | ----------------------------- | ----------------------------- | ----------------------------- | ----------------------------- | ----------------------------- | ------------------------------ |
-| Z13           | `../arm/asum.c` → portable    | `dasum.c` +asm → **portable** | `../arm/zasum.c` → portable   | `zasum.c` +asm → **portable** | `asum.S` (missing) → portable | `zasum.S` (missing) → portable |
-| Z14           | `sasum.c` +asm → **portable** | `dasum.c` +asm → **portable** | `casum.c` +asm → **portable** | `zasum.c` +asm → **portable** | `asum.S` (missing) → portable | `zasum.S` (missing) → portable |
-| ZARCH_GENERIC | `../arm/asum.c` → portable    | `../arm/asum.c` → portable    | `../arm/zasum.c` → portable   | `../arm/zasum.c` → portable   | `asum.S` (missing) → portable | `zasum.S` (missing) → portable |
+| core          | sasum                      | dasum                      | casum                       | zasum                       | qasum                         | xasum                          |
+| ------------- | -------------------------- | -------------------------- | --------------------------- | --------------------------- | ----------------------------- | ------------------------------ |
+| Z13           | `../arm/asum.c` → portable | `dasum.c` +asm → C+vec     | `../arm/zasum.c` → portable | `zasum.c` +asm → C+vec      | `asum.S` (missing) → portable | `zasum.S` (missing) → portable |
+| Z14           | `sasum.c` +asm → C+vec     | `dasum.c` +asm → C+vec     | `casum.c` +asm → C+vec      | `zasum.c` +asm → C+vec      | `asum.S` (missing) → portable | `zasum.S` (missing) → portable |
+| ZARCH_GENERIC | `../arm/asum.c` → portable | `../arm/asum.c` → portable | `../arm/zasum.c` → portable | `../arm/zasum.c` → portable | `asum.S` (missing) → portable | `zasum.S` (missing) → portable |
 
 ## sparc
 
@@ -201,14 +201,12 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: riscv64 4, zarch 6.
+The roles a core runs portable where upstream is tuned. By architecture: riscv64 4.
 
 | architecture | core  | roles                      |
 | ------------ | ----- | -------------------------- |
 | riscv64      | C910V | sasum, dasum, casum, zasum |
-| zarch        | Z13   | dasum, zasum               |
-| zarch        | Z14   | sasum, dasum, casum, zasum |
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `vec` 142, `portable` 284, `C+vec` 40, `n/a` 48, `asm` 224. 10 gaps.
+(core, role) pairs by what rstd serves: `vec` 142, `portable` 278, `C+vec` 46, `n/a` 48, `asm` 224. 4 gaps.

@@ -10,10 +10,12 @@ const registry = @import("../registry.zig");
 
 pub const Core = coretypes.S390xCoreType;
 
-/// Every routine with kernels here: `axpy`'s own module, which adds the
-/// kernels upstream writes in C, and gemm's.
+/// Every routine with kernels here: the own modules of `axpy`, `asum` and
+/// `sum`, which add the kernels upstream writes in C, and gemm's.
 const modules = .{
     @import("../blas1/axpy/s390x/kernel.zig"),
+    @import("../blas1/asum/s390x/kernel.zig"),
+    @import("../blas1/sum/s390x/kernel.zig"),
     @import("../blas3/kernels.zig").Registry(Core),
 };
 

@@ -223,4 +223,5 @@ test "POWER8 to 10's asum ports sum in upstream's order, bit for bit, on any mac
 
 test {
     _ = @import("mips/_test/msa.zig");
+    _ = @import("s390x/_test/zarch.zig");
 }
