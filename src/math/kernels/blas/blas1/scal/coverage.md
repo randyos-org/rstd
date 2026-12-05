@@ -166,8 +166,8 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 
 | core          | sscal                         | dscal                         | cscal                         | zscal                         | bscal                          | qscal                         | xscal                          |
 | ------------- | ----------------------------- | ----------------------------- | ----------------------------- | ----------------------------- | ------------------------------ | ----------------------------- | ------------------------------ |
-| Z13           | `../arm/scal.c` → portable    | `dscal.c` +asm → **portable** | `../arm/zscal.c` → portable   | `zscal.c` +asm → **portable** | `../generic/scal.c` → portable | `scal.S` (missing) → portable | `zscal.S` (missing) → portable |
-| Z14           | `sscal.c` +asm → **portable** | `dscal.c` +asm → **portable** | `cscal.c` +asm → **portable** | `zscal.c` +asm → **portable** | `../generic/scal.c` → portable | `scal.S` (missing) → portable | `zscal.S` (missing) → portable |
+| Z13           | `../arm/scal.c` → portable    | `dscal.c` +asm → **portable** | `../arm/zscal.c` → portable   | `zscal.c` +asm → C+vec        | `../generic/scal.c` → portable | `scal.S` (missing) → portable | `zscal.S` (missing) → portable |
+| Z14           | `sscal.c` +asm → **portable** | `dscal.c` +asm → **portable** | `cscal.c` +asm → C+vec        | `zscal.c` +asm → C+vec        | `../generic/scal.c` → portable | `scal.S` (missing) → portable | `zscal.S` (missing) → portable |
 | ZARCH_GENERIC | `../arm/scal.c` → portable    | `../arm/scal.c` → portable    | `../arm/zscal.c` → portable   | `../arm/zscal.c` → portable   | `../generic/scal.c` → portable | `scal.S` (missing) → portable | `zscal.S` (missing) → portable |
 
 ## sparc
@@ -201,7 +201,7 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: power 6, riscv64 4, zarch 6.
+The roles a core runs portable where upstream is tuned. By architecture: power 6, riscv64 4, zarch 3.
 
 | architecture | core    | roles                      |
 | ------------ | ------- | -------------------------- |
@@ -209,9 +209,9 @@ The roles a core runs portable where upstream is tuned. By architecture: power 6
 | power        | POWER8  | sscal, dscal               |
 | power        | POWER9  | sscal, dscal               |
 | riscv64      | C910V   | sscal, dscal, cscal, zscal |
-| zarch        | Z13     | dscal, zscal               |
-| zarch        | Z14     | sscal, dscal, cscal, zscal |
+| zarch        | Z13     | dscal                      |
+| zarch        | Z14     | sscal, dscal               |
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `asm` 216, `portable` 525, `C+asm` 22, `C+vec` 22, `n/a` 56, `vec` 20. 16 gaps.
+(core, role) pairs by what rstd serves: `asm` 216, `portable` 522, `C+asm` 22, `C+vec` 25, `n/a` 56, `vec` 20. 13 gaps.

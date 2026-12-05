@@ -164,11 +164,11 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 
 ## zarch
 
-| core          | srot                         | drot                         | csrot                        | zdrot                        | qrot                         | xqrot                         |
-| ------------- | ---------------------------- | ---------------------------- | ---------------------------- | ---------------------------- | ---------------------------- | ----------------------------- |
-| Z13           | `../arm/rot.c` → portable    | `drot.c` +asm → **portable** | `../arm/zrot.c` → portable   | `zrot.c` +asm → **portable** | `rot.S` (missing) → portable | `zrot.S` (missing) → portable |
-| Z14           | `srot.c` +asm → **portable** | `drot.c` +asm → **portable** | `crot.c` +asm → **portable** | `zrot.c` +asm → **portable** | `rot.S` (missing) → portable | `zrot.S` (missing) → portable |
-| ZARCH_GENERIC | `../arm/rot.c` → portable    | `../arm/rot.c` → portable    | `../arm/zrot.c` → portable   | `../arm/zrot.c` → portable   | `rot.S` (missing) → portable | `zrot.S` (missing) → portable |
+| core          | srot                      | drot                      | csrot                      | zdrot                      | qrot                         | xqrot                         |
+| ------------- | ------------------------- | ------------------------- | -------------------------- | -------------------------- | ---------------------------- | ----------------------------- |
+| Z13           | `../arm/rot.c` → portable | `drot.c` +asm → C+vec     | `../arm/zrot.c` → portable | `zrot.c` +asm → C+vec      | `rot.S` (missing) → portable | `zrot.S` (missing) → portable |
+| Z14           | `srot.c` +asm → C+vec     | `drot.c` +asm → C+vec     | `crot.c` +asm → C+vec      | `zrot.c` +asm → C+vec      | `rot.S` (missing) → portable | `zrot.S` (missing) → portable |
+| ZARCH_GENERIC | `../arm/rot.c` → portable | `../arm/rot.c` → portable | `../arm/zrot.c` → portable | `../arm/zrot.c` → portable | `rot.S` (missing) → portable | `zrot.S` (missing) → portable |
 
 ## sparc
 
@@ -201,15 +201,13 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: power 2, riscv64 4, zarch 6.
+The roles a core runs portable where upstream is tuned. By architecture: power 2, riscv64 4.
 
 | architecture | core   | roles                    |
 | ------------ | ------ | ------------------------ |
 | power        | PPC440 | csrot, zdrot             |
 | riscv64      | C910V  | srot, drot, csrot, zdrot |
-| zarch        | Z13    | drot, zdrot              |
-| zarch        | Z14    | srot, drot, csrot, zdrot |
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `asm` 324, `portable` 314, `C` 4, `n/a` 48, `C+vec` 22, `vec` 26. 12 gaps.
+(core, role) pairs by what rstd serves: `asm` 324, `portable` 308, `C` 4, `n/a` 48, `C+vec` 28, `vec` 26. 6 gaps.

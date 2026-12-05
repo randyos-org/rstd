@@ -195,4 +195,5 @@ test "portable scal with a zero alpha: the flag makes NaN and Inf stay NaN" {
 
 test {
     _ = @import("mips/_test/msa.zig");
+    _ = @import("s390x/_test/zarch.zig");
 }
