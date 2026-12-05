@@ -369,9 +369,12 @@ fn sparseProduct(al: Allocator, io: Io, comptime F: type, a: Mat(F), b: Mat(F), 
         defer ops.free(F, al, gb);
         const gc = try ops.alloc(F, al, rows, nd);
         defer ops.free(F, al, gc);
-        for (kept, 0..) |i, q| {
-            @memcpy(ga.col(q)[0..rows], a.col(i)[lo..blk[1]]);
-            for (dense, 0..) |j, r| gb.at(q, r).* = b.get(i, j);
+        for (kept, 0..) |i, q| @memcpy(ga.col(q)[0..rows], a.col(i)[lo..blk[1]]);
+        // by columns of `b`: by rows it cost 1.5 to 2 times (issue #1384)
+        for (dense, 0..) |j, r| {
+            const bj = b.col(j);
+            const gbr = gb.col(r);
+            for (kept, 0..) |i, q| gbr[q] = bj[i];
         }
         try blas_calls.gemmUpTo(al, io, F, .n, .n, 1, ga, gb, 0, gc, want);
         for (dense, 0..) |j, r| @memcpy(c.col(j)[lo..blk[1]], gc.col(r)[0..rows]);
