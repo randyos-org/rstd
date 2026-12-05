@@ -108,6 +108,8 @@ one() {
     kpid=$!
     wait $pid
     rc=$?
+    # QEMU exits 0 whatever the bench does; the guest's init tells
+    if [ $own = 1 ] && [ $rc = 0 ] && ! grep -q '^linuxtest: /test exited 0' "$R/$name.log"; then rc=1; fi
     kill $kpid $wpid 2> /dev/null
     wait $kpid $wpid 2> /dev/null
     {
@@ -257,7 +259,8 @@ m6)
     printf '%s' "${FLYOFF_OWN:-}" > "$D/own"
     "${ssh[@]}" 'rm -rf rstd-flyoff' || exit 1
     scp -q -r "$D" "$mac:rstd-flyoff" || exit 1
-    "${ssh[@]}" 'cd rstd-flyoff && chmod +x blas_bench && (nohup caffeinate -is bash flyoff.sh mac-run . > run.log 2>&1 < /dev/null &)' || exit 1
+    # through bash: the Mac's zsh runs a backgrounded `nohup` at nice 5
+    "${ssh[@]}" 'cd rstd-flyoff && chmod +x blas_bench && bash -c "nohup caffeinate -is bash flyoff.sh mac-run . > run.log 2>&1 < /dev/null &"' || exit 1
     echo "flyoff: started on $mac in ~/rstd-flyoff; waiting for DONE (Ctrl-C leaves it running; collect with flyoff.sh m6 --collect)"
     until "${ssh[@]}" 'test -e rstd-flyoff/DONE' 2> /dev/null; do sleep 300; done
   fi

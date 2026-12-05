@@ -81,6 +81,7 @@ const Unmqr = eu.Unm(false);
 //   `band_rows` (a `band` shape's, default `2 band_k + 1`); `rows` (`B`'s
 //   and `C`'s of an `mm` shape, default n); `named_only` (races only when
 //   `--only` names it); `complex_only` (races the complex types alone);
+//   `no_eigen` (the Eigen shim lacks the call's form and would abort);
 // - `flops(n)`, real; a complex call counts 4 times as many;
 // - `sym(p)` (default `p.name ++ name`), `Sig(p)` and `lib(p, f, w)`: the
 //   Fortran-ABI call (`lookupF`); a library without it shows `-`;
