@@ -122,3 +122,18 @@ test "beta folded into the first slice gives the bits of a separate pass first" 
         }
     }
 }
+
+/// The drivers' `symm` and `trmm` kernels and inner copies (`droot.usesOp`)
+/// are gemm's, as no core fills those slots with its own yet (issue #528).
+fn ownSlots(vt: *const Vtable) !void {
+    inline for (.{ f32, f64, types.XDouble, types.Complex32, types.Complex64, types.ComplexXD }) |T| {
+        const ops = if (comptime isComplex(T)) .{ .gemm_kernel_n, .gemm_kernel_l, .gemm_kernel_r, .gemm_kernel_b, .gemm_incopy, .gemm_itcopy } else .{ .gemm_kernel, .gemm_incopy, .gemm_itcopy };
+        inline for (.{ droot.Uses.symm, .trmm }) |u| inline for (ops) |op| {
+            try std.testing.expect(portable.kernel(T, vt, comptime droot.usesOp(T, u, op)) == portable.kernel(T, vt, op));
+        };
+    }
+}
+
+test "symm's and trmm's own kernels and inner copies are gemm's on every linked core" {
+    try check.eachCore(ownSlots);
+}

@@ -13,6 +13,7 @@ const sysinfo = @import("builtin");
 const blas = @import("__root__.zig");
 const Config = @import("Config.zig");
 const coretypes = @import("cpu/coretypes.zig");
+const osinfo = @import("cpu/osinfo.zig");
 const rules = @import("threading/rules.zig");
 const chunking = @import("threading/chunks.zig");
 const region = @import("threading/region.zig");
@@ -29,6 +30,7 @@ pub const Chunks = chunking.Chunks;
 pub const Family = rules.Family;
 pub const Tier = rules.Tier;
 pub const Rule = rules.Rule;
+pub const Memory = rules.Memory;
 pub const rule = rules.rule;
 pub const product = rules.product;
 pub const team_grain = grain.team_grain;
@@ -66,6 +68,25 @@ pub fn cpuCount() u32 {
     if (comptime !has_cpu_count) return 1;
     const n = std.Thread.getCpuCount() catch return 1;
     return std.math.cast(u32, n) orelse std.math.maxInt(u32);
+}
+
+/// 0 unknown, else the count.
+var barrier_cpus: std.atomic.Value(u32) = .init(0);
+
+/// Workers for work whose every pass ends at a barrier: `cpuCount()` without
+/// the slowest cores where the OS ranks them (`osinfo.fastCores`: Apple's
+/// efficiency cores, which pace each pass; issue #1058), and at most one per
+/// physical core (`osinfo.physicalCores`), as a preempted worker stalls the
+/// pass: Zen 3 at 16 and 12 of 16 fell to 0.08 to 0.5 of one thread, never
+/// at 8 (#1082). Asked of the OS once.
+pub fn barrierCpuCount() u32 {
+    const known = barrier_cpus.load(.monotonic);
+    if (known != 0) return known;
+    const all = cpuCount();
+    var w: u32 = if (osinfo.fastCores()) |f| @intCast(std.math.clamp(f, 1, all)) else all;
+    if (osinfo.physicalCores(all)) |p| w = @intCast(std.math.clamp(p, 1, w));
+    barrier_cpus.store(w, .monotonic);
+    return w;
 }
 
 /// `min(cpu_count, ceiling, size_max)`, at least 1; 1 in `single_threaded` builds.
@@ -117,8 +138,9 @@ pub fn plan(comptime family: Family, comptime T: type, work: u64, len: usize, sh
 /// `serial_max`, so small problems make many chunks.
 pub var test_serial_max: ?u64 = null;
 
-/// `plan` from `cfg` and `r`; only `workers` reads `cfg`.
+/// `plan` from `cfg` and `r`; `cfg` sets only the worker count.
 pub fn planWith(cfg: *const Config, r: Rule, work: u64, len: usize, shape: Shape, quantum: usize) Plan {
     const chunks: Chunks = .init(len, r.chunkCount(work), shape, quantum);
-    return .{ .chunks = chunks, .workers = workers(cfg, @min(r.sizeMax(work), @as(u32, @intCast(chunks.count)))) };
+    const w = workers(cfg, @min(r.sizeMax(work), r.memoryMax(work, cfg.l3_bytes), @as(u32, @intCast(chunks.count))));
+    return .{ .chunks = chunks, .workers = if (w < r.min) 1 else w };
 }

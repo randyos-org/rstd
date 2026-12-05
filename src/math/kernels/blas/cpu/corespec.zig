@@ -106,6 +106,7 @@ pub fn arm(core: coretypes.ArmCoreType) Spec {
 // ---- power (`Makefile.power`) -----------------------------------------------
 
 pub const no_altivec = [_][]const u8{"altivec"};
+pub const no_isel = [_][]const u8{"isel"};
 
 pub fn power(core: coretypes.PowerCoreType) Spec {
     return switch (core) {
@@ -120,7 +121,8 @@ pub fn power(core: coretypes.PowerCoreType) Spec {
         .power4 => .{ .model = "pwr4", .without = &no_altivec },
         .power5 => .{ .model = "pwr5", .without = &no_altivec },
         .ppc970, .cell => .{ .model = "970", .without = &no_altivec },
-        .ppc440, .ppc440fp2 => .{ .model = "440" },
+        // LLVM's 440 has `isel`, which the 440 lacks (issue #1078)
+        .ppc440, .ppc440fp2 => .{ .model = "440", .without = &no_isel },
         .ppcg4 => .{ .model = "g4", .without = &no_altivec },
     };
 }
@@ -155,10 +157,11 @@ pub fn mips(core: coretypes.MipsCoreType) Spec {
         // do (`fma.fused_madd`)
         .loongson3r4 => .{ .features = &.{ "msa", "mips64r5" }, .fuse_fma = true },
         // `Makefile.mips`, `Makefile.mips64`: release 5 and release 6 cores with
-        // the SIMD architecture; the 24K and 1004K have none
+        // the SIMD architecture; the 24K and 1004K have none. GCC contracts the
+        // MSA kernels' vectors into `fmadd` there (`Makefile.system:1020`; #136)
         .mips24k, .mips1004k => .{ .model = "mips32r2" },
-        .p5600 => .{ .model = "p5600", .features = &mips_simd },
-        .i6400, .i6500, .p6600 => .{ .model = "mips64r6", .features = &.{"msa"} },
+        .p5600 => .{ .model = "p5600", .features = &mips_simd, .fuse_fma = true },
+        .i6400, .i6500, .p6600 => .{ .model = "mips64r6", .features = &.{"msa"}, .fuse_fma = true },
         // `Makefile.system`'s `-march=loongson3a`, release 2 to gcc; the
         // 4-operand `madd.s` needs it
         .loongson3r3 => .{ .features = &.{"mips64r2"}, .fuse_fma = true },
@@ -186,12 +189,11 @@ pub fn s390x(core: coretypes.S390xCoreType) Spec {
     };
 }
 
-// ---- sparc (`Makefile.sparc`: `-mcpu=v9`) -----------------------------------
+// ---- sparc (`Makefile.sparc`: `-mcpu=v9`, 32-bit builds too) ------------------
 
 pub fn sparc(core: coretypes.SparcCoreType) Spec {
     return switch (core) {
-        .sparc => .{ .model = "v9" },
-        .sparcv7 => .{},
+        .sparc, .sparcv7 => .{ .model = "v9" },
     };
 }
 
@@ -310,6 +312,9 @@ pub fn runsOn(cpu: std.Target.Cpu, core: anytype) bool {
         },
         // a module's features are fixed when it is built: no SIMD128, no SIMD core
         coretypes.WasmCoreType => core == .wasm_generic or cpu.has(.wasm, .simd128),
+        // the reference's 32-bit SPARC is V8+, V9 code in 32-bit mode
+        // (`Makefile.sparc`); a V8 CPU takes the portable kernels
+        coretypes.SparcCoreType => cpu.has(.sparc, .v9),
         else => true,
     };
 }

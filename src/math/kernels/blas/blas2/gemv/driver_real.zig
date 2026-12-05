@@ -1,17 +1,16 @@
-//! The real gemv drivers (`driver.zig`): `gemv_n_4.c`, `gemv_t_4.c` and their C blocks.
+//! The real gemv drivers (`driver.zig`): `gemv_n_4.c`, `gemv_t_4.c` and their C
+//! blocks; POWER's `[sd]gemv_n.c` and `dgemv_n_power10.c` take `GemvN` too.
 
 const util = @import("../../util.zig");
 const types = @import("../../types.zig");
 const fma = @import("../../fma.zig");
-const coretypes = @import("../../cpu/coretypes.zig");
 const driver = @import("driver.zig");
 const block_names = @import("names.zig");
 
 const BlasLong = types.BlasLong;
 const Slot = util.Slot;
-const Core = coretypes.X86CoreType;
 const Elem = driver.Elem;
-const nbmax = driver.nbmax;
+const Walk = driver.Walk;
 const off = driver.off;
 const N4x8 = driver.N4x8;
 const N4 = driver.N4;
@@ -25,7 +24,7 @@ const names = block_names.names;
 /// A chain `p0 + p1 + ... ` of the products `a[k]*b[k]`, as clang contracts
 /// it: the first product fused with the second, each later one fused into
 /// the running sum.
-inline fn chain(comptime F: type, comptime fuse: bool, a: anytype, b: anytype) F {
+pub inline fn chain(comptime F: type, comptime fuse: bool, a: anytype, b: anytype) F {
     var r = fma.madd(fuse, F, a[0], b[0], a[1] * b[1]);
     inline for (2..a.len) |k| r = fma.madd(fuse, F, a[k], b[k], r);
     return r;
@@ -114,18 +113,20 @@ pub fn Fallback(comptime F: type, comptime fuse: bool) type {
 /// assembly needs.
 const has_sse3 = util.x86Has(.sse3);
 
-/// `gemv_n_4.c`'s `CNAME` of `slot` on `core`, around blocks `M` (the
-/// microkernel's) and `O` (the driver's own), and for `sgemv` on Skylake-X
-/// `S`'s (`sgemv_n_microk_skylakex-8.c`: `n128`, `n64`), else void.
-pub fn GemvN(comptime slot: Slot, comptime core: Core, comptime M: type, comptime O: type, comptime fuse: bool, comptime S: type) type {
+/// `gemv_n_4.c`'s `CNAME` of `slot` walking `A` by `walk`, around blocks `M`
+/// (the microkernel's) and `O` (the driver's own), and for `sgemv` on
+/// Skylake-X `S`'s (`sgemv_n_microk_skylakex-8.c`: `n128`, `n64`), else void.
+pub fn GemvN(comptime slot: Slot, comptime walk: Walk, comptime M: type, comptime O: type, comptime fuse: bool, comptime S: type) type {
     const F = Elem(slot);
     const nm = names(slot);
     const C = Fallback(F, fuse);
-    const k4x8 = if (nm.k4x8) |name| choose(N4x8(F), M, O, name, &C.n4x8) else undefined;
+    // eight columns a step: `sgemv` from a contiguous `x`, a `wide` walk always
+    const by8 = (F == f32 and !walk.narrow) or walk.wide;
+    const k4x8 = if (by8) choose(N4x8(F), M, O, nm.k4x8.?, &C.n4x8) else undefined;
     const k4x4 = choose(N4(F), M, O, nm.k4x4, &C.n4x4);
     const k4x2 = if (S != void) undefined else choose(N4(F), M, O, nm.k4x2, null);
     const k4x1 = choose(N1(F), M, O, nm.k4x1, null);
-    const nb_max = nbmax(slot, core);
+    const nb_max = walk.nbmax;
     return struct {
         /// `y` (stride `inc`) plus `src`, as `add_y` does where `inc` is not 1.
         fn addY(n: BlasLong, src: [*]F, dest: [*]F, inc_dest: BlasLong) void {
@@ -169,8 +170,7 @@ pub fn GemvN(comptime slot: Slot, comptime core: Core, comptime M: type, comptim
             const lda8 = lda << 3;
             var xbuffer: [8]F = undefined;
 
-            // `sgemv` takes eight columns a step from a contiguous `x`
-            const eight = F == f32 and inc_x == 1;
+            const eight = (F == f32 and inc_x == 1 and !walk.narrow) or walk.wide;
             const n1 = if (eight) n >> 3 else n >> 2;
             const n2 = if (eight) n & 7 else n & 3;
             const m3 = m & 3;
@@ -193,15 +193,15 @@ pub fn GemvN(comptime slot: Slot, comptime core: Core, comptime M: type, comptim
                 if (inc_y != 1) @memset(ybuffer[0..@intCast(nb)], 0) else ybuffer = y_ptr;
 
                 if (inc_x == 1) {
-                    const step: BlasLong = if (F == f32) lda8 else lda4;
+                    const step: BlasLong = if (by8) lda8 else lda4;
                     var i: BlasLong = 0;
                     while (i < n1) : (i += 1) {
-                        if (F == f32) k4x8(nb, &ap, x_ptr, ybuffer, lda4, pa) else k4x4(nb, &ap, x_ptr, ybuffer, pa);
+                        if (by8) k4x8(nb, &ap, x_ptr, ybuffer, lda4, pa) else k4x4(nb, &ap, x_ptr, ybuffer, pa);
                         for (&ap) |*q| q.* += @intCast(step);
                         a_ptr += @intCast(step);
-                        x_ptr += if (F == f32) 8 else 4;
+                        x_ptr += if (by8) 8 else 4;
                     }
-                    if (F == f32 and n2 & 4 != 0) {
+                    if (by8 and n2 & 4 != 0) {
                         k4x4(nb, &ap, x_ptr, ybuffer, pa);
                         for (&ap) |*q| q.* += @intCast(lda4);
                         a_ptr += @intCast(lda4);
@@ -216,18 +216,27 @@ pub fn GemvN(comptime slot: Slot, comptime core: Core, comptime M: type, comptim
                         if (S != void) S.n64(nb, 1, alpha, a_ptr, lda, x_ptr, ybuffer) else k4x1(nb, a_ptr, x_ptr, ybuffer, pa);
                     }
                 } else {
+                    const w = if (walk.wide) 8 else 4;
                     var i: BlasLong = 0;
                     while (i < n1) : (i += 1) {
+                        for (0..w) |k| {
+                            xbuffer[k] = x_ptr[0];
+                            x_ptr = off(F, x_ptr, inc_x);
+                        }
+                        if (walk.wide) k4x8(nb, &ap, &xbuffer, ybuffer, lda4, pa) else k4x4(nb, &ap, &xbuffer, ybuffer, pa);
+                        for (&ap) |*q| q.* += @intCast(lda * w);
+                        a_ptr += @intCast(lda * w);
+                    }
+                    if (walk.wide and n2 & 4 != 0) {
                         for (0..4) |k| {
                             xbuffer[k] = x_ptr[0];
                             x_ptr = off(F, x_ptr, inc_x);
                         }
                         k4x4(nb, &ap, &xbuffer, ybuffer, pa);
-                        for (&ap) |*q| q.* += @intCast(lda4);
                         a_ptr += @intCast(lda4);
                     }
                     i = 0;
-                    while (i < n2) : (i += 1) {
+                    while (i < n2 & 3) : (i += 1) {
                         xbuffer[0] = x_ptr[0];
                         x_ptr = off(F, x_ptr, inc_x);
                         k4x1(nb, a_ptr, &xbuffer, ybuffer, pa);
@@ -289,10 +298,10 @@ pub fn GemvN(comptime slot: Slot, comptime core: Core, comptime M: type, comptim
     };
 }
 
-/// `gemv_t_4.c`'s `CNAME` of `slot` on `core`, around blocks `M` (the
-/// microkernel's) and `O` (the driver's own), and for `sgemv` on Skylake-X
-/// `S`'s (`sgemv_t_microk_skylakex.c`: `t`), else void.
-pub fn GemvT(comptime slot: Slot, comptime core: Core, comptime M: type, comptime O: type, comptime fuse: bool, comptime S: type) type {
+/// `gemv_t_4.c`'s `CNAME` of `slot` walking `A` by `walk`, around blocks `M`
+/// (the microkernel's) and `O` (the driver's own), and for `sgemv` on
+/// Skylake-X `S`'s (`sgemv_t_microk_skylakex.c`: `t`), else void.
+pub fn GemvT(comptime slot: Slot, comptime walk: Walk, comptime M: type, comptime O: type, comptime fuse: bool, comptime S: type) type {
     const F = Elem(slot);
     const nm = names(slot);
     const C = Fallback(F, fuse);
@@ -300,12 +309,14 @@ pub fn GemvT(comptime slot: Slot, comptime core: Core, comptime M: type, comptim
     const k4x4 = choose(T4(F), M, own, nm.k4x4, &C.t4x4);
     const k4x2 = choose(T2(F), M, own, nm.k4x2, if (F == f64) &C.t4x2 else null);
     const k4x1 = choose(T1(F), M, own, nm.k4x1, if (F == f64) &C.t4x1 else null);
-    const add_asm = own != void and @hasDecl(own, "add_y_asm");
-    const nb_max = nbmax(slot, core);
+    // the microkernel's `add_y_asm` (zarch's), else the driver's own
+    const adder = if (M != void and @hasDecl(M, "add_y_asm")) M else own;
+    const add_asm = adder != void and @hasDecl(adder, "add_y_asm");
+    const nb_max = walk.nbmax;
     return struct {
         /// `y` (stride `inc_dest`) plus `da` times `src`: the C where the
-        /// stride is not 1, else the assembly's (`add_y_asm`) unfused SSE
-        /// products, the same arithmetic in Zig where it is left out.
+        /// stride is not 1, else the assembly's (`add_y_asm`: SSE's unfused
+        /// products, zarch's fused), the unfused ones in Zig where it is left out.
         fn addY(n: BlasLong, da: F, src: [*]F, dest: [*]F, inc_dest: BlasLong) void {
             if (inc_dest != 1) {
                 var d: BlasLong = 0;
@@ -316,7 +327,7 @@ pub fn GemvT(comptime slot: Slot, comptime core: Core, comptime M: type, comptim
                 }
                 return;
             }
-            if (add_asm) return own.add_y_asm(n, da, src, dest, inc_dest);
+            if (add_asm) return adder.add_y_asm(n, da, src, dest, inc_dest);
             for (0..@intCast(n)) |i| dest[i] += src[i] * da;
         }
 
@@ -425,35 +436,34 @@ pub fn GemvT(comptime slot: Slot, comptime core: Core, comptime M: type, comptim
                 x = off(F, x, nb * inc_x);
             }
 
-            if (m3 == 0) return 0;
-            // the last rows of `A`: every column's dot product with those of `x`
-            const rows: usize = @intCast(m3);
-            var xtemp: [3]F = undefined;
-            var x_ptr = x;
-            for (0..rows) |r| {
-                xtemp[r] = x_ptr[0] * alpha;
-                if (r + 1 < rows) x_ptr = off(F, x_ptr, inc_x);
-            }
-            // every C loop here (packed, `lda` apart, strided `y`) does the
-            // same per column
-            var aj = a;
-            var y_ptr = y;
-            for (0..@intCast(n)) |_| {
-                y_ptr[0] = column(rows, aj, &xtemp, y_ptr[0]);
-                y_ptr = off(F, y_ptr, inc_y);
-                aj += @intCast(lda);
-            }
+            if (m3 > 0) lastRowsT(F, fuse, m3, n, alpha, a, lda, x, inc_x, y, inc_y);
             return 0;
         }
-
-        /// `y += aj[0]*xtemp0 + ...` over the last rows, as clang contracts
-        /// it: one row fuses into `y`, more make a chain added to it.
-        inline fn column(rows: usize, aj: [*]F, xtemp: *const [3]F, yv: F) F {
-            return switch (rows) {
-                3 => yv + chain(F, fuse, aj[0..3].*, xtemp.*),
-                2 => yv + chain(F, fuse, aj[0..2].*, xtemp[0..2].*),
-                else => fma.madd(fuse, F, aj[0], xtemp[0], yv),
-            };
-        }
     };
+}
+
+/// The `t` drivers' last `m3` rows of `A` (`gemv_t_4.c`, POWER's
+/// `[sd]gemv_t.c`): every column's dot product with those of `x`, `alpha`
+/// first. Every C loop here (packed, `lda` apart, strided `y`) does the same
+/// per column.
+pub fn lastRowsT(comptime F: type, comptime fuse: bool, m3: BlasLong, n: BlasLong, alpha: F, a: [*]F, lda: BlasLong, x: [*]F, inc_x: BlasLong, y: [*]F, inc_y: BlasLong) void {
+    const rows: usize = @intCast(m3);
+    var xtemp: [3]F = undefined;
+    var x_ptr = x;
+    for (0..rows) |r| {
+        xtemp[r] = x_ptr[0] * alpha;
+        if (r + 1 < rows) x_ptr = off(F, x_ptr, inc_x);
+    }
+    var aj = a;
+    var y_ptr = y;
+    for (0..@intCast(n)) |_| {
+        // as clang contracts it: one row fuses into `y`, more make a chain added to it
+        y_ptr[0] = switch (rows) {
+            3 => y_ptr[0] + chain(F, fuse, aj[0..3].*, xtemp),
+            2 => y_ptr[0] + chain(F, fuse, aj[0..2].*, xtemp[0..2].*),
+            else => fma.madd(fuse, F, aj[0], xtemp[0], y_ptr[0]),
+        };
+        y_ptr = off(F, y_ptr, inc_y);
+        aj += @intCast(lda);
+    }
 }

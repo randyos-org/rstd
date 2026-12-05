@@ -16,6 +16,10 @@ const ext = @import("ext.zig");
 const obx86 = @import("obx86.zig");
 const compensated_bench = @import("compensated_bench.zig");
 const calls_bench = @import("calls_bench.zig");
+const calls2_bench = @import("calls2_bench.zig");
+const accroute_bench = @import("accroute_bench.zig");
+const l2thread_bench = @import("l2thread_bench.zig");
+const fft_bench = @import("fft_bench.zig");
 const matcopy_bench = @import("matcopy_bench.zig");
 const sparse_bench = @import("sparse_bench.zig");
 const potrf_bench = @import("potrf_bench.zig");
@@ -144,6 +148,7 @@ pub fn main(init: std.process.Init) !void {
             }
         } else try sections.append(init.arena.allocator(), a);
     }
+    if (opts.ob_core) |c| try libs.setCoreType(c);
 
     // Accelerate takes its own count unless `--threads` sets one
     if (comptime os_tag.isDarwin()) {
@@ -163,6 +168,10 @@ pub fn main(init: std.process.Init) !void {
     } else std.debug.print("zig {s}, {t}-{t}, cpu model {s}; the libraries alone, rstd never initialized\n", .{ sysinfo.zig_version_string, sysinfo.target.cpu.arch, os_tag, sysinfo.target.cpu.model.name });
     // before anything selects rstd's core, which reads its ceiling then
     try setThreadEnv(opts.threads);
+    // every section's calls into rstd take `--rstd-accelerate`, not only the
+    // libraries' (issue #903); `potrf`, `l2thread` and `accroute` set their own
+    if (!alone) std.debug.print("rstd accelerate: {}\n", .{blas.useAccelerate(opts.rstd_accelerate)});
+    if (!alone) std.debug.print("rstd relapack: {}\n", .{rstd.math.kernels.lapack.uses_relapack});
     // OpenBLAS's workers would spin through rstd's timed calls (issue #690): idle
     // here, its own rates from the alone run; a caller's value stands
     if (!alone and opts.threads != 1 and init.environ_map.get("OPENBLAS_THREAD_TIMEOUT") == null) {
@@ -218,7 +227,17 @@ pub fn main(init: std.process.Init) !void {
         }
         try calls_bench.run(io, gpa);
     }
+    if (!alone and want(sections.items, "calls2")) {
+        if (!libs_loaded and (opts.paths.get(.openblas) != null or opts.paths.get(.blis) != null)) {
+            try loadLibs(opts);
+            libs_loaded = true;
+        }
+        try calls2_bench.run(io, gpa);
+    }
     if (!alone and want(sections.items, "rotreals")) try rot_reals_bench.run(io, gpa);
+    if (!alone and want(sections.items, "accroute")) try accroute_bench.run(io, gpa);
+    if (!alone and want(sections.items, "l2thread")) try l2thread_bench.run(io, gpa);
+    if (!alone and want(sections.items, "fft")) try fft_bench.run(io, gpa);
     const lib_sections = want(sections.items, "lib1") or want(sections.items, "lib2") or want(sections.items, "lib3") or want(sections.items, "lapack");
     if (lib_sections or (all and (opts.paths.get(.openblas) != null or alone))) {
         // each library alone on its own threads first: rstd's init makes

@@ -11,12 +11,14 @@ const blas_calls = @import("blas_calls.zig");
 const auxiliary = @import("auxiliary.zig");
 const hh = @import("householder.zig");
 const qr = @import("qr.zig");
-const tridiag = @import("tridiag.zig");
 const tevd = @import("tridiag_evd.zig");
 const stebr_dc = @import("stebr.zig");
+const sterf_ql = @import("sterf.zig");
 const sytrd = @import("sytrd.zig");
+const ormtr = @import("ormtr.zig");
 const hessenberg = @import("hessenberg.zig");
 const real_schur = @import("real_schur.zig");
+const schur_multishift = @import("schur_multishift.zig");
 const complex_schur = @import("complex_schur.zig");
 const balance = @import("balance.zig");
 const schur = @import("schur.zig");
@@ -40,9 +42,11 @@ pub const VectorJob = interface.VectorJob;
 /// small; `NoConvergence`, also for a NaN or infinity in `A`.
 pub const SyevError = interface.TriangleError || error{NoConvergence} || Allocator.Error || Io.Cancelable;
 
-/// `SelfAdjointEvdParams::auto`'s `recursion_threshold`: below it, divide
-/// and conquer is QR iteration.
-pub const dc_threshold = 128;
+/// Below it, divide and conquer is QR iteration: LAPACK's `SMLSIZ`
+/// (`stebr.smlsiz`), not faer's `recursion_threshold` (128). On the M6 the
+/// tridiagonal's vectors took 1.1 to 2.1 times as long with 128 from n = 64
+/// to 1024 in `f64`, at a larger residual (#1118), as in `svd` (#900).
+pub const dc_threshold = stebr_dc.smlsiz;
 
 /// `?SYEVD`, `?HEEVD`: the eigenvalues of the `n x n` symmetric (Hermitian)
 /// `A`, from its `uplo` triangle, into `w` (`n`, nondecreasing); with
@@ -52,12 +56,15 @@ pub fn syevd(allocator: Allocator, io: Io, comptime T: type, jobz: VectorJob, up
 }
 
 /// The order from which the values alone come from `stebr.zig`'s divide and
-/// conquer rather than QR iteration (both drivers, real and complex). On
-/// Zen 3, one thread, f64, two runs (T186, 2026-11-19), `stebr` took of
-/// `qrAlgorithm`'s time 0.90 to 0.94 at n = 26 on random and 1-2-1
-/// matrices but 1.12 clustered, 0.72 to 0.91 at 40 on all three, 0.42 to
-/// 0.48 at 100. Below 26 `stebr` is `qrAlgorithm`.
-pub const stebr_crossover = 40;
+/// conquer rather than `sterf` (both drivers, real and complex), by the
+/// tridiagonal's type. On Zen 3, one thread (issue #1354), `stebr` took of
+/// `sterf`'s time, f64: 1.03 to 1.28 at 192 on random, clustered, graded and
+/// 1-2-1 matrices, 0.75 to 1.09 at 224, 0.70 to 0.94 at 256; f32: 0.70 on
+/// random at 128 (1.03 at 100) but 1.1 to 2.4 clustered and graded to 512.
+/// (T186 had raced `stebr` against faer's slower QR iteration: from 40.)
+pub fn stebrFrom(comptime F: type) usize {
+    return if (F == f32) 128 else 224;
+}
 
 /// `?SYEV`, `?HEEV`: as `syevd`, the tridiagonal's vectors by QR iteration.
 pub fn syev(allocator: Allocator, io: Io, comptime T: type, jobz: VectorJob, uplo: Uplo, n: usize, a: []T, lda: usize, w: []Float(T)) SyevError!void {
@@ -112,7 +119,8 @@ pub fn symmetric(al: Allocator, io: Io, comptime T: type, vectors: bool, lower: 
 /// The eigenvalues alone of the self-adjoint `trid` (lower triangle,
 /// overwritten) into `s`, nondecreasing: LAPACK's blocked `?SYTRD`/`?HETRD`
 /// (`sytrd.zig`; faer's unblocked reduction ran at 0.13 to 0.77 of
-/// OpenBLAS's `syevd` rate, issue #552), then `stebr` or QR iteration.
+/// OpenBLAS's `syevd` rate, issue #552), then `stebr`, or below
+/// `stebrFrom` `sterf` (`dsterf.f`, issue #1354).
 fn values(al: Allocator, io: Io, comptime T: type, trid: Mat(T), s: []Float(T)) (ops.Error || error{NoConvergence})!void {
     const F = Float(T);
     const n = trid.rows;
@@ -123,32 +131,34 @@ fn values(al: Allocator, io: Io, comptime T: type, trid: Mat(T), s: []Float(T)) 
     @memset(offdiag, 0);
     const tau = try al.alloc(T, @max(n, 2) - 1);
     defer al.free(tau);
-    try sytrd.sytrd(al, io, T, trid, diag, offdiag[0 .. n - 1], tau);
-    if (n < stebr_crossover) {
-        try tevd.qrAlgorithm(F, diag, offdiag, null);
+    try sytrd.tridiagonalize(al, io, T, false, trid, diag, offdiag[0 .. n - 1], tau);
+    if (n < stebrFrom(F)) {
+        try sterf_ql.sterf(F, diag, offdiag[0 .. n - 1]);
     } else try stebr_dc.stebr(al, F, diag, offdiag[0 .. n - 1]);
     @memcpy(s, diag);
 }
 
 /// `self_adjoint_evd`: `trid`'s lower triangle (overwritten) to the
-/// eigenvalues in `s`, nondecreasing, and the vectors in `u` if given.
+/// eigenvalues in `s`, nondecreasing, and the vectors in `u` if given. The
+/// vectors follow `dsyevd.f`'s steps, not faer's: the blocked `?SYTRD`
+/// (`sytrd.zig`), the real tridiagonal's vectors by QR iteration or divide
+/// and conquer, and `?ORMTR`/`?UNMTR`'s blocked back-transform (`ormtr.zig`).
+/// faer's reduction was most of the time on Zen 3, one thread, n = 1024:
+/// 163 of 275 ms for `f32`, 607 of 874 for complex `f32` (issue #974).
 pub fn selfAdjointEvd(al: Allocator, io: Io, comptime T: type, trid: Mat(T), s: []Float(T), u: ?Mat(T), threshold: usize) (ops.Error || error{NoConvergence})!void {
     const F = Float(T);
     const n = trid.rows;
     if (n == 0) return;
     if (u == null) return values(al, io, T, trid, s);
-    const bs = qr.blockSize(n, n);
-    const h = try ops.alloc(T, al, bs, @max(n, 2) - 1);
-    defer ops.free(T, al, h);
-    try tridiag.tridiagonalize(al, io, T, trid, h.sub(0, 0, bs, n - 1));
     const real = try al.alloc(F, 2 * n);
     defer al.free(real);
     const diag = real[0..n];
     const offdiag = real[n..];
-    for (0..n) |i| {
-        diag[i] = ops.re(T, trid.get(i, i));
-        offdiag[i] = if (i + 1 < n) (if (comptime isComplex(T)) ops.abs(T, trid.get(i + 1, i)) else trid.get(i + 1, i)) else 0;
-    }
+    @memset(offdiag, 0);
+    const tau = try al.alloc(T, @max(n, 2) - 1);
+    defer al.free(tau);
+    // the Hermitian tridiagonal's subdiagonal comes out real (`zhetrd.f`)
+    try sytrd.tridiagonalize(al, io, T, false, trid, diag, offdiag[0 .. n - 1], tau);
     const um = u.?;
     const ur: Mat(F) = if (comptime isComplex(T)) try ops.alloc(F, al, n, n) else um;
     defer if (comptime isComplex(T)) ops.free(F, al, ur);
@@ -157,15 +167,14 @@ pub fn selfAdjointEvd(al: Allocator, io: Io, comptime T: type, trid: Mat(T), s: 
     } else {
         try tevd.divideAndConquer(al, io, F, diag, offdiag, ur, threshold);
     }
-    if (comptime isComplex(T)) {
-        // U = diag(phases) Ur, the phases the subdiagonal's
-        var x = ops.one(T);
-        for (0..n) |i| {
-            if (i > 0) x = ops.normalized(T, ops.mul(T, trid.get(i, i - 1), x));
-            for (0..n) |j| um.at(i, j).* = ops.mulReal(T, x, ur.get(i, j));
-        }
+    if (comptime isComplex(T)) for (0..n) |j| for (0..n) |i| {
+        um.at(i, j).* = ops.scalar(T, ur.get(i, j));
+    };
+    if (n > 1) {
+        const a = trid.ptr[0 .. (n - 1) * trid.ld + n];
+        const c = um.ptr[0 .. (n - 1) * um.ld + n];
+        ormtr.ormtr(al, io, T, .l, .l, .n, n, n, a, trid.ld, tau, c, um.ld) catch |e| return ops.narrow(ops.Error, e);
     }
-    if (n > 1) try hh.applySequence(al, io, T, trid.sub(1, 0, n - 1, n - 1), h.sub(0, 0, bs, n - 1), false, um.sub(1, 0, n - 1, n));
     @memcpy(s, diag);
 }
 
@@ -220,9 +229,9 @@ pub fn geev(allocator: Allocator, io: Io, comptime T: type, jobvl: VectorJob, jo
     // `dgeev.f:398-404`: after a failure only `w[info..n]` is scaled back
     var info: usize = 0;
     const res = if (comptime isComplex(T))
-        general(allocator, io, T, am, w[0..un], null, ul, ur, &info)
+        general(allocator, io, T, am, w[0..un], null, ul, ur, false, &info)
     else
-        general(allocator, io, T, am, w.re[0..un], w.im[0..un], ul, ur, &info);
+        general(allocator, io, T, am, w.re[0..un], w.im[0..un], ul, ur, false, &info);
     res catch |e| if (e != error.NoConvergence) return e;
     if (to) |t| {
         const ws = if (comptime isComplex(T)) [_][*]T{w.ptr} else [_][*]T{ w.re.ptr, w.im.ptr };
@@ -244,12 +253,14 @@ pub fn geev(allocator: Allocator, io: Io, comptime T: type, jobvl: VectorJob, jo
 
 /// `evd_imp`: `a` (overwritten) to its eigenvalues (`s`, with `s_im` for
 /// real), left vectors into `ul`, right into `ur` (unnormalized, real ones
-/// packed as `geev`'s).
+/// packed as `geev`'s). `schur_form` leaves the Schur form in `a`
+/// without vectors too (`dgeevx.f`'s `DHSEQR` job `S`).
 /// On `NoConvergence`, `info` gets the QR iteration's `INFO`: `s[info..]`
 /// converged.
-pub fn general(al: Allocator, io: Io, comptime T: type, a: Mat(T), s: []T, s_im: ?[]T, ul: ?Mat(T), ur: ?Mat(T), info: *usize) (ops.Error || error{NoConvergence})!void {
+pub fn general(al: Allocator, io: Io, comptime T: type, a: Mat(T), s: []T, s_im: ?[]T, ul: ?Mat(T), ur: ?Mat(T), schur_form: bool, info: *usize) (ops.Error || error{NoConvergence})!void {
     const n = a.rows;
     const want = ul != null or ur != null;
+    const want_t = want or schur_form;
     const bs = qr.blockSize(n - 1, n - 1);
     const h = try ops.alloc(T, al, bs, @max(n, 2) - 1);
     defer ops.free(T, al, h);
@@ -264,7 +275,17 @@ pub fn general(al: Allocator, io: Io, comptime T: type, a: Mat(T), s: []T, s_im:
     for (0..n) |j| for (@min(j + 2, n)..n) |i| {
         a.at(i, j).* = ops.zero(T);
     };
-    info.* = if (comptime isComplex(T)) complex_schur.lahqr(T, want, a, z, s, 0, n) else real_schur.lahqr(io, T, want, a, z, s, s_im.?, 0, n);
+    // faer's multishift QR from `schur_multishift.routeFrom`, its workspace
+    // below the subdiagonal cleared after, as `dhseqr.f` does
+    const multi = n >= schur_multishift.routeFrom(T);
+    const vals: schur_multishift.Values(T) = if (comptime isComplex(T)) s else .{ .re = s, .im = s_im.? };
+    info.* = if (multi)
+        try schur_multishift.multishift(al, io, T, want_t, a, z, vals, 0, n)
+    else
+        schur_multishift.lahqr(io, T, want_t, a, z, vals, 0, n);
+    if (multi) for (0..n) |j| for (@min(j + 2, n)..n) |i| {
+        a.at(i, j).* = ops.zero(T);
+    };
     if (info.* != 0) return error.NoConvergence;
     const zm = z orelse return;
     // `xTREVC3`'s vectors of the Schur form, then `Z X` (its blocked
@@ -286,7 +307,7 @@ pub fn general(al: Allocator, io: Io, comptime T: type, a: Mat(T), s: []T, s_im:
 /// `dgeev.f:430-487`, `zgeev.f:420-460`: each vector (a real pair as one)
 /// to unit 2-norm, then turned so its largest entry (the first largest
 /// `|v(k)|²`) is real.
-fn normalizeVectors(io: Io, comptime T: type, v: Mat(T), wi: ?[*]const T) void {
+pub fn normalizeVectors(io: Io, comptime T: type, v: Mat(T), wi: ?[*]const T) void {
     const n = v.rows;
     if (comptime isComplex(T)) {
         for (0..n) |j| {

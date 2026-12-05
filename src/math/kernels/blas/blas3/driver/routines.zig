@@ -19,6 +19,7 @@ const Error = droot.Error;
 const Matrix = droot.Matrix;
 const Pack = droot.Pack;
 const Region = droot.Region;
+const Uses = droot.Uses;
 const isOne = droot.isOne;
 const isZero = droot.isZero;
 const raw = droot.raw;
@@ -37,9 +38,9 @@ pub fn gemm(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, t
         return;
     }
     const cj = comptime isComplex(T);
-    // upstream takes the SME2 kernels before the small-matrix ones
-    if (comptime !cj) if (try sme2.gemm(allocator, io, T, vt, ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc, want)) return;
+    // a target's small-matrix kernels come before its SME2 ones (`interface/gemm.c`)
     if (small.gemm(T, vt, ta, tb, cj and conj.ofA(), cj and conj.ofB(), m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)) return;
+    if (comptime !cj) if (try sme2.gemm(allocator, io, T, vt, ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc, want)) return;
     const x: Matrix(T) = .{ .p = @constCast(a), .ld = lda };
     const y: Matrix(T) = .{ .p = @constCast(b), .ld = ldb };
     const d: Desc = .{ .rows = if (ta) .t else .n, .cols = if (tb) .t else .n, .conj = if (comptime isComplex(T)) conj else .n };
@@ -59,8 +60,10 @@ pub fn gemmBlocked(allocator: Allocator, io: Io, comptime T: type, vt: *const Vt
 /// `m x m` `C`, `op(A)` being `m x k`: `gemm`'s operands over `syrk`'s
 /// triangle. Upstream's `interface/gemmt.c` took a `gemv` per column
 /// instead at commit a69062524, conjugating `B` in place for it; this
-/// reads `B` only. `m` positive.
-pub fn gemmt(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upper: bool, ta: bool, tb: bool, conj: Conj, m: usize, k: usize, alpha: T, a: [*]const T, lda: usize, b: [*]const T, ldb: usize, beta: T, c: [*]T, ldc: usize) Error!void {
+/// reads `B` only. `m` positive. Up to `want` workers run it, over the rank-k
+/// updates' split, as `interface/gemmt.c` takes `syrk_thread` since
+/// OpenBLAS PR 6060.
+pub fn gemmt(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upper: bool, ta: bool, tb: bool, conj: Conj, m: usize, k: usize, alpha: T, a: [*]const T, lda: usize, b: [*]const T, ldb: usize, beta: T, c: [*]T, ldc: usize, want: u32) Error!void {
     const region: Region = if (upper) .upper else .lower;
     if (k == 0 or isZero(T, alpha)) {
         if (!isOne(T, beta)) scaleBlock(T, vt, region, false, 0, m, 0, m, beta, c, ldc);
@@ -69,7 +72,7 @@ pub fn gemmt(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, 
     const x: Matrix(T) = .{ .p = @constCast(a), .ld = lda };
     const y: Matrix(T) = .{ .p = @constCast(b), .ld = ldb };
     const d: Desc = .{ .rows = if (ta) .t else .n, .cols = if (tb) .t else .n, .conj = if (comptime isComplex(T)) conj else .n, .region = region };
-    try run(allocator, io, T, vt, d, m, m, k, alpha, x, y, null, unlessOne(T, beta), c, ldc, 1);
+    try run(allocator, io, T, vt, d, m, m, k, alpha, x, y, null, unlessOne(T, beta), c, ldc, want);
 }
 
 /// `C := alpha*S*B + beta*C` (`left`) or `alpha*B*S + beta*C`, `S` the
@@ -85,7 +88,9 @@ pub fn symm(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, c
     const g: Matrix(T) = .{ .p = @constCast(b), .ld = ldb };
     const t: Pack = if (upper) .upper else .lower;
     // `hemm`'s right side packs `S^T`: the kernel conjugates it (`NC`)
-    const d: Desc = if (left) .{ .rows = t, .cols = .n, .herm = herm } else .{ .rows = .n, .cols = t, .herm = herm, .conj = if (herm) .r else .n };
+    // `symm` has a kernel and copies of its own; `hemm` takes gemm's (`zhemm_k.c`)
+    const uses: Uses = if (herm) .gemm else .symm;
+    const d: Desc = if (left) .{ .rows = t, .cols = .n, .herm = herm, .uses = uses } else .{ .rows = .n, .cols = t, .herm = herm, .conj = if (herm) .r else .n, .uses = uses };
     try run(allocator, io, T, vt, d, m, n, if (left) m else n, alpha, if (left) s else g, if (left) g else s, null, unlessOne(T, beta), c, ldc, want);
 }
 

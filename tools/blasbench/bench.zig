@@ -25,23 +25,39 @@ pub const Call = struct {
 /// The most contestants one race takes.
 pub const max_calls = 16;
 
+/// A contestant takes no more batches once its batches have run this long in
+/// all, so a call that collapsed (issue #1123) costs seconds, not hours.
+pub const max_batch_ns: i96 = 5 * std.time.ns_per_s;
+
 /// Seconds per call of each of `calls` into `out`, from each one's fastest
-/// batch; the batches go round the contestants in turn.
+/// batch; the batches go round the contestants in turn, fewer past
+/// `max_batch_ns`.
 pub fn race(io: Io, t: Timing, calls: []const Call, out: []f64) error{TooManyCalls}!void {
     if (calls.len > max_calls or out.len < calls.len) return error.TooManyCalls;
     var reps: [max_calls]usize = undefined;
+    var spent: [max_calls]i96 = undefined;
     for (calls, 0..) |c, i| {
         c.run(c.ctx); // warm up
         reps[i] = 1;
-        while (batch(io, c, reps[i]) < t.min_ns) reps[i] *= 2;
-        out[i] = std.math.inf(f64);
+        var ns = batch(io, c, 1);
+        while (ns < t.min_ns) : (ns = batch(io, c, reps[i])) reps[i] *= 2;
+        // past the cap, the sizing batch is the only one
+        spent[i] = ns;
+        out[i] = if (ns >= max_batch_ns) perCall(ns, reps[i]) else std.math.inf(f64);
     }
     for (0..t.batches) |_| {
         for (calls, 0..) |c, i| {
-            const s = @as(f64, @floatFromInt(batch(io, c, reps[i]))) / 1e9 / @as(f64, @floatFromInt(reps[i]));
-            out[i] = @min(out[i], s);
+            if (spent[i] >= max_batch_ns) continue;
+            const ns = batch(io, c, reps[i]);
+            spent[i] += ns;
+            out[i] = @min(out[i], perCall(ns, reps[i]));
         }
     }
+}
+
+/// Seconds per call of a batch of `reps` calls that took `ns`.
+fn perCall(ns: i96, reps: usize) f64 {
+    return @as(f64, @floatFromInt(ns)) / 1e9 / @as(f64, @floatFromInt(reps));
 }
 
 /// Nanoseconds for `reps` calls of `c`.

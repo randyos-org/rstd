@@ -1,18 +1,20 @@
 //! `rfftp`'s backward (halfcomplex to real) passes from PocketFFT
 //! (`pocketfft_hdronly.h`, cpp branch, commit 4d865cba, BSD-3, LICENSE):
-//! `radb2`, `radb3`, `radb4`, `radb5`.
+//! `radb2`, `radb3`, `radb4`, `radb5`. `T` a float or a vector of them
+//! (`ix.zig`).
 
 const ix = @import("ix.zig");
 
 pub fn Backward(comptime T: type) type {
     return struct {
-        const taur: T = -0.5;
-        const taui: T = 0.8660254037844386467637231707529362;
-        const sqrt2: T = 1.414213562373095048801688724209698;
-        const tr11: T = 0.3090169943749474241022934171828191;
-        const ti11: T = 0.9510565162951535721164393333793821;
-        const tr12: T = -0.8090169943749474241022934171828191;
-        const ti12: T = 0.5877852522924731291687059546390728;
+        const taur: T = ix.sp(T, -0.5);
+        const taui: T = ix.sp(T, 0.8660254037844386467637231707529362);
+        const sqrt2: T = ix.sp(T, 1.414213562373095048801688724209698);
+        const tr11: T = ix.sp(T, 0.3090169943749474241022934171828191);
+        const ti11: T = ix.sp(T, 0.9510565162951535721164393333793821);
+        const tr12: T = ix.sp(T, -0.8090169943749474241022934171828191);
+        const ti12: T = ix.sp(T, 0.5877852522924731291687059546390728);
+        const two: T = ix.sp(T, 2);
 
         /// `MULPM` into `CH(i, k, j)` and `CH(i - 1, k, j)`.
         inline fn twiddleOut(x: ix.Backward(T), i: usize, k: usize, j: usize, di: T, dr: T) void {
@@ -21,12 +23,12 @@ pub fn Backward(comptime T: type) type {
             x.CH(i - 1, k, j).* = m.b;
         }
 
-        pub fn radb2(ido: usize, l1: usize, cc: [*]const T, ch: [*]T, wa: [*]const T) void {
+        pub fn radb2(ido: usize, l1: usize, cc: ix.ConstPtr(T), ch: ix.Ptr(T), wa: [*]const ix.Scalar(T)) void {
             const x: ix.Backward(T) = .{ .ido = ido, .l1 = l1, .cdim = 2, .cc = cc, .ch = ch, .wa = wa };
             for (0..l1) |k| ix.pm(T, x.CH(0, k, 0), x.CH(0, k, 1), x.CC(0, 0, k), x.CC(ido - 1, 1, k));
             if (ido & 1 == 0) for (0..l1) |k| {
-                x.CH(ido - 1, k, 0).* = 2 * x.CC(ido - 1, 0, k);
-                x.CH(ido - 1, k, 1).* = -2 * x.CC(0, 1, k);
+                x.CH(ido - 1, k, 0).* = two * x.CC(ido - 1, 0, k);
+                x.CH(ido - 1, k, 1).* = -two * x.CC(0, 1, k);
             };
             if (ido <= 2) return;
             for (0..l1) |k| {
@@ -42,13 +44,13 @@ pub fn Backward(comptime T: type) type {
             }
         }
 
-        pub fn radb3(ido: usize, l1: usize, cc: [*]const T, ch: [*]T, wa: [*]const T) void {
+        pub fn radb3(ido: usize, l1: usize, cc: ix.ConstPtr(T), ch: ix.Ptr(T), wa: [*]const ix.Scalar(T)) void {
             const x: ix.Backward(T) = .{ .ido = ido, .l1 = l1, .cdim = 3, .cc = cc, .ch = ch, .wa = wa };
             for (0..l1) |k| {
-                const tr2 = 2 * x.CC(ido - 1, 1, k);
+                const tr2 = two * x.CC(ido - 1, 1, k);
                 const cr2 = x.CC(0, 0, k) + taur * tr2;
                 x.CH(0, k, 0).* = x.CC(0, 0, k) + tr2;
-                const ci3 = 2 * taui * x.CC(0, 2, k);
+                const ci3 = two * taui * x.CC(0, 2, k);
                 ix.pm(T, x.CH(0, k, 2), x.CH(0, k, 1), cr2, ci3);
             }
             if (ido == 1) return;
@@ -74,13 +76,13 @@ pub fn Backward(comptime T: type) type {
             }
         }
 
-        pub fn radb4(ido: usize, l1: usize, cc: [*]const T, ch: [*]T, wa: [*]const T) void {
+        pub fn radb4(ido: usize, l1: usize, cc: ix.ConstPtr(T), ch: ix.Ptr(T), wa: [*]const ix.Scalar(T)) void {
             const x: ix.Backward(T) = .{ .ido = ido, .l1 = l1, .cdim = 4, .cc = cc, .ch = ch, .wa = wa };
             for (0..l1) |k| {
                 const tr2 = x.CC(0, 0, k) + x.CC(ido - 1, 3, k);
                 const tr1 = x.CC(0, 0, k) - x.CC(ido - 1, 3, k);
-                const tr3 = 2 * x.CC(ido - 1, 1, k);
-                const tr4 = 2 * x.CC(0, 2, k);
+                const tr3 = two * x.CC(ido - 1, 1, k);
+                const tr4 = two * x.CC(0, 2, k);
                 ix.pm(T, x.CH(0, k, 0), x.CH(0, k, 2), tr2, tr3);
                 ix.pm(T, x.CH(0, k, 3), x.CH(0, k, 1), tr1, tr4);
             }
@@ -122,7 +124,7 @@ pub fn Backward(comptime T: type) type {
             }
         }
 
-        pub fn radb5(ido: usize, l1: usize, cc: [*]const T, ch: [*]T, wa: [*]const T) void {
+        pub fn radb5(ido: usize, l1: usize, cc: ix.ConstPtr(T), ch: ix.Ptr(T), wa: [*]const ix.Scalar(T)) void {
             const x: ix.Backward(T) = .{ .ido = ido, .l1 = l1, .cdim = 5, .cc = cc, .ch = ch, .wa = wa };
             for (0..l1) |k| {
                 const ti5 = x.CC(0, 2, k) + x.CC(0, 2, k);

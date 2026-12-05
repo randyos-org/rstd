@@ -1,10 +1,12 @@
 //! `rstd.math.fft` (`design.md`, #611): transforms of whole vectors, as
 //! NumPy's `fft`, `ifft`, `rfft` and `irfft`. Each plans per call over
 //! `kernels.fft` and allocates its result; the `*With` siblings take
-//! `FftOptions`.
+//! `FftOptions`. Also its spectrum helpers, `fftfreq` to `ifftshift`, and
+//! the trigonometric transforms, `dct` to `imdct`.
 
 const std = @import("std");
 const kernels_fft = @import("kernels/fft/__root__.zig");
+const trig = @import("trig_transforms.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -20,6 +22,31 @@ pub const FftOptions = struct {
 
 pub const FftError = error{ OutOfMemory, ZeroLength, Canceled };
 pub const IrfftError = FftError || error{LengthMismatch};
+
+/// The spectrum helpers, `kernels.fft`'s: NumPy's `fftfreq`, `rfftfreq`,
+/// `fftshift` and `ifftshift`.
+pub const LengthError = kernels_fft.LengthError;
+pub const binFrequencies = kernels_fft.binFrequencies;
+pub const realBinFrequencies = kernels_fft.realBinFrequencies;
+pub const centerZeroFrequency = kernels_fft.centerZeroFrequency;
+pub const uncenterZeroFrequency = kernels_fft.uncenterZeroFrequency;
+
+/// The trigonometric transforms, SciPy's `dct`, `idct`, `dst` and `idst`, and
+/// the MDCT (`trig_transforms.zig`).
+pub const TrigType = trig.TrigType;
+pub const TrigOptions = trig.TrigOptions;
+pub const TrigError = trig.TrigError;
+pub const MdctError = trig.MdctError;
+pub const dct = trig.dct;
+pub const idct = trig.idct;
+pub const dst = trig.dst;
+pub const idst = trig.idst;
+pub const dctWith = trig.dctWith;
+pub const idctWith = trig.idctWith;
+pub const dstWith = trig.dstWith;
+pub const idstWith = trig.idstWith;
+pub const mdct = trig.mdct;
+pub const imdct = trig.imdct;
 
 /// The DFT of `x`, `exp(-2πi jk/n)`.
 pub fn fft(allocator: Allocator, io: Io, comptime T: type, x: []const Complex(T)) FftError![]Complex(T) {
@@ -108,4 +135,5 @@ fn transformError(e: kernels_fft.TransformIntoError) FftError {
 
 test {
     _ = @import("_test/fft.zig");
+    _ = @import("_test/fft_trig.zig");
 }

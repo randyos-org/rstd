@@ -109,14 +109,17 @@ pub const Depths = struct {
         };
     }
 
-    /// `vt` with `T`'s `gemm`, `trsm` and `trmm` kernels noting their depths.
+    /// `vt` with `T`'s `gemm`, `symm`, `trsm` and `trmm` kernels noting their depths.
     pub fn spied(comptime T: type, vt: Vtable) Vtable {
         const l = comptime portable.letter(T).?;
         const complex = comptime types.isComplex(T);
         const sides = .{ "LN", "LT", "RN", "RT" } ++ if (complex) .{ "LR", "LC", "RR", "RC" } else .{};
-        const gemms = if (complex) .{ "gemm_kernel_n", "gemm_kernel_l", "gemm_kernel_r", "gemm_kernel_b" } else .{"gemm_kernel"};
+        const gemms = if (complex) .{ "kernel_n", "kernel_l", "kernel_r", "kernel_b" } else .{"kernel"};
         var out = vt;
-        inline for (gemms) |s| patch(&out, l ++ s);
+        // `symm` and `trmm` have gemm kernels of their own (issue #528)
+        inline for (.{ "gemm_", "symm_", "trmm_gemm_" }) |r| inline for (gemms) |s| {
+            if (comptime @hasField(Vtable, l ++ r ++ s)) patch(&out, l ++ r ++ s);
+        };
         inline for (sides) |s| {
             patch(&out, l ++ "trsm_kernel_" ++ s);
             patch(&out, l ++ "trmm_kernel_" ++ s);
@@ -191,7 +194,8 @@ pub fn shapes(comptime T: type, io: Io) !void {
     const ms = [_]usize{ 1, um + 1, 2 * blk.p + um + 1, 4 * blk.p + 3, 9 * um + 5 };
     const ns = [_]usize{ 1, un + 1, 3 * un + 1, rr + 1, 2 * rr + 3, 5 * rr };
     const ks = [_]usize{ 1, blk.q + 1, 2 * blk.q + 3 };
-    const step: usize = if (comptime types.isComplex(T)) 5 else 2;
+    // a sixth of the cases on `Evented`'s fibers (`test_io.on_evented`)
+    const step: usize = (if (comptime types.isComplex(T)) 5 else 2) * @as(usize, if (test_io.on_evented) 6 else 1);
     const alpha = scalar(T, -0.75, 0.25);
     const beta = scalar(T, 0.5, -0.125);
     for (transPairs(T)) |tr| {

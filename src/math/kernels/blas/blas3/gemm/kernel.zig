@@ -18,6 +18,7 @@ const S390x = std.Target.s390x.Feature;
 pub const copyFrom = kpack.copyFrom;
 pub const pack = kpack.pack;
 pub const packWith = kpack.packWith;
+pub const packTriangle = kpack.packTriangle;
 pub const sideKernel = kpack.sideKernel;
 const RealKernels = kreal.RealKernels;
 const ComplexKernels = kcplx.ComplexKernels;
@@ -49,6 +50,7 @@ fn vectorBits(comptime T: type, comptime cpu: std.Target.Cpu) u16 {
     const double = T == f64;
     if ((T != f32 and T != f64) or !util.vectorIeeeOn(T, cpu)) return 0;
     return switch (cpu.arch) {
+        // self-hosted x86_64 has no EVEX: 512-bit vectors run as ymm halves (issue #1312)
         .x86_64, .x86 => if (cpu.has(.x86, .avx512f) and sysinfo.zig_backend != .stage2_x86_64)
             512
         else if (cpu.has(.x86, .avx))

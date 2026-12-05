@@ -1,13 +1,14 @@
 //! `cfftp::passg` from PocketFFT (`pocketfft_hdronly.h`, cpp branch, commit
 //! 4d865cba, BSD-3, LICENSE): one pass of a prime factor past 11. The
 //! result lands in `cc`; `ch` is scratch. `wal` is read from `csarr` on the
-//! fly rather than copied per call, so a transform allocates nothing.
+//! fly rather than copied per call, so a transform allocates nothing. `T` is
+//! a float, or a vector of them, a transform per lane (`../cmplx.zig`).
 
 const cmplx = @import("../cmplx.zig");
 
 const C = cmplx.C;
 
-pub fn passg(comptime T: type, comptime fwd: bool, ido: usize, ip: usize, l1: usize, cc: [*]C(T), ch: [*]C(T), wa: [*]const C(T), csarr: [*]const C(T)) void {
+pub fn passg(comptime T: type, comptime fwd: bool, ido: usize, ip: usize, l1: usize, cc: cmplx.Ptr(T), ch: cmplx.Ptr(T), wa: [*]const C(cmplx.Scalar(T)), csarr: [*]const C(cmplx.Scalar(T))) void {
     const add = cmplx.add;
     const sub = cmplx.sub;
     const cdim = ip;
@@ -138,32 +139,33 @@ fn G(comptime T: type, comptime fwd: bool) type {
         l1: usize,
         cdim: usize,
         idl1: usize,
-        cc: [*]C(T),
-        ch: [*]C(T),
-        csarr: [*]const C(T),
+        cc: cmplx.Ptr(T),
+        ch: cmplx.Ptr(T),
+        csarr: [*]const C(cmplx.Scalar(T)),
 
         const Self = @This();
+        const P = *align(@alignOf(cmplx.Scalar(T))) C(T);
 
-        inline fn CH(s: Self, a: usize, b: usize, c: usize) *C(T) {
+        inline fn CH(s: Self, a: usize, b: usize, c: usize) P {
             return &s.ch[a + s.ido * (b + s.l1 * c)];
         }
         inline fn CC(s: Self, a: usize, b: usize, c: usize) C(T) {
             return s.cc[a + s.ido * (b + s.cdim * c)];
         }
-        inline fn CX(s: Self, a: usize, b: usize, c: usize) *C(T) {
+        inline fn CX(s: Self, a: usize, b: usize, c: usize) P {
             return &s.cc[a + s.ido * (b + s.l1 * c)];
         }
-        inline fn CX2(s: Self, a: usize, b: usize) *C(T) {
+        inline fn CX2(s: Self, a: usize, b: usize) P {
             return &s.cc[a + s.idl1 * b];
         }
         inline fn CH2(s: Self, a: usize, b: usize) C(T) {
             return s.ch[a + s.idl1 * b];
         }
-        /// `wal[i]`: `csarr[i]`, conjugated forward; `wal[0] = 1`.
+        /// `wal[i]`: `csarr[i]`, conjugated forward; `wal[0] = 1`; in every lane.
         inline fn wal(s: Self, i: usize) C(T) {
-            if (i == 0) return .{ .re = 1, .im = 0 };
+            if (i == 0) return .{ .re = cmplx.splat(T, 1), .im = cmplx.splat(T, 0) };
             const w = s.csarr[i];
-            return .{ .re = w.re, .im = if (fwd) -w.im else w.im };
+            return .{ .re = cmplx.splat(T, w.re), .im = cmplx.splat(T, if (fwd) -w.im else w.im) };
         }
     };
 }

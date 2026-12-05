@@ -1,21 +1,12 @@
-//! The `Io` entries UEFI has no backing for: networking, processes and
+//! The `Io` entries UEFI has no backing for: Unix sockets, processes and
 //! progress reporting.
 
 const std = @import("std");
 const Io = std.Io;
 
-pub const netListenIp = Io.failingNetListenIp;
-pub const netBindIp = Io.failingNetBindIp;
-pub const netConnectIp = Io.failingNetConnectIp;
 pub const netListenUnix = Io.failingNetListenUnix;
 pub const netConnectUnix = Io.failingNetConnectUnix;
 pub const netSocketCreatePair = Io.failingNetSocketCreatePair;
-pub const netWriteFile = Io.failingNetWriteFile;
-pub const netClose = Io.unreachableNetClose;
-pub const netShutdown = Io.failingNetShutdown;
-pub const netInterfaceNameResolve = Io.failingNetInterfaceNameResolve;
-pub const netInterfaceName = Io.unreachableNetInterfaceName;
-pub const netLookup = Io.failingNetLookup;
 
 pub const processExecutableOpen = Io.failingProcessExecutableOpen;
 pub const processExecutablePath = Io.failingProcessExecutablePath;

@@ -12,6 +12,7 @@ const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const hh = @import("householder.zig");
 const qr = @import("qr.zig");
+const scratch_block = @import("scratch.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -136,8 +137,7 @@ pub fn orglq(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
 /// `?ORMLQ`, `?UNMLQ`: `C := op(Q) C` (side `l`) or `C op(Q)` (side `r`),
 /// `op` by `trans` (`t` and `c` both `Qᴴ`), for the `m x n` `C` and the
 /// `Q` of `k` reflections in `A`'s first `k` rows (`m` columns for `l`, `n`
-/// for `r`). Only `A`'s strictly upper part is read. A right-side product
-/// works on `Cᴴ`, so takes `m n` elements of workspace.
+/// for `r`). Only `A`'s strictly upper part is read.
 pub fn ormlq(allocator: Allocator, io: Io, comptime T: type, side: Side, trans: Trans, m: usize, n: usize, k: usize, a: []const T, lda: usize, tau: []const T, c: []T, ldc: usize) OrmlqError!void {
     comptime ops.requireFloat(T, "ormlq");
     try interface.takesAdjoint(T, trans);
@@ -149,21 +149,19 @@ pub fn ormlq(allocator: Allocator, io: Io, comptime T: type, side: Side, trans: 
     if (m == 0 or n == 0 or k == 0) return;
     const am: Mat(T) = .{ .ptr = @constCast(a.ptr), .rows = k, .cols = nq, .ld = lda };
     const cm: Mat(T) = .{ .ptr = c.ptr, .rows = m, .cols = n, .ld = ldc };
-    const v = try basisOf(allocator, T, am, k);
-    defer ops.free(T, allocator, v);
-    const h = try qr.factorsOf(allocator, io, T, v, tau.ptr);
-    defer ops.free(T, allocator, h);
-    // Q = Q_bᴴ; Q C = Q_bᴴ C; C Q = (Q_b Cᴴ)ᴴ
-    const adj = trans != .n;
+    try scratch_block.call(allocator, qr.multiplyBytes(T, side, nq, k, m, n), Error!void, multiply, .{ io, T, side, trans != .n, am, tau.ptr, cm });
+}
+
+/// `ormlq` after its checks: `adjoint` takes `Qᴴ`.
+fn multiply(al: Allocator, io: Io, comptime T: type, side: Side, adjoint_q: bool, am: Mat(T), tau: [*]const T, cm: Mat(T)) Error!void {
+    const v = try basisOf(al, T, am, am.rows);
+    defer ops.free(T, al, v);
+    const h = try qr.factorsOf(al, io, T, v, tau);
+    defer ops.free(T, al, h);
+    // Q = Q_bᴴ; Q C = Q_bᴴ C; C Q = C Q_bᴴ
     switch (side) {
-        .l => if (adj) try hh.applySequence(allocator, io, T, v, h, false, cm) else try hh.applySequenceTransposed(allocator, io, T, v, h, true, cm),
-        .r => {
-            const wk = try ops.alloc(T, allocator, cm.cols, cm.rows);
-            defer ops.free(T, allocator, wk);
-            adjoint(T, cm, wk);
-            if (adj) try hh.applySequenceTransposed(allocator, io, T, v, h, true, wk) else try hh.applySequence(allocator, io, T, v, h, false, wk);
-            adjoint(T, wk, cm);
-        },
+        .l => if (adjoint_q) try hh.applySequence(al, io, T, v, h, false, cm) else try hh.applySequenceTransposed(al, io, T, v, h, true, cm),
+        .r => try hh.applySequenceRight(al, io, T, v, h, false, !adjoint_q, cm),
     }
 }
 
@@ -178,20 +176,6 @@ const blas = @import("../blas/__root__.zig");
 const test_types = lcheck.test_types;
 
 const thresh = lcheck.thresh;
-
-/// `C := op(A) op(B)` by loops, in `T`.
-fn mul(comptime T: type, ta: bool, a: Mat(T), tb: bool, b: Mat(T), c: Mat(T)) void {
-    const k = if (ta) a.rows else a.cols;
-    for (0..c.cols) |j| for (0..c.rows) |i| {
-        var s = ops.zero(T);
-        for (0..k) |p| {
-            const x = if (ta) ops.conj(T, a.get(p, i)) else a.get(i, p);
-            const y = if (tb) ops.conj(T, b.get(j, p)) else b.get(p, j);
-            s = ops.add(T, s, ops.mul(T, x, y));
-        }
-        c.at(i, j).* = s;
-    };
-}
 
 /// `dlqt01.f`'s ratios: `‖L - A Qᴴ‖ / (n ‖A‖ eps)` and `‖I - Q Qᴴ‖ /
 /// (n eps)` below the threshold, `Q` (`n x n`) from `orglq`; then
@@ -222,7 +206,7 @@ fn lqCase(comptime T: type, al: Allocator, m: usize, n: usize, seed: u64) !void 
     // L = A Qᴴ, zero right of its diagonal
     const l = try ops.alloc(T, al, m, n);
     defer ops.free(T, al, l);
-    mul(T, false, a0, true, q, l);
+    lcheck.mul(T, false, a0, true, q, l);
     const want = try ops.alloc(T, al, m, n);
     defer ops.free(T, al, want);
     for (0..n) |j| for (0..m) |i| {
@@ -231,7 +215,7 @@ fn lqCase(comptime T: type, al: Allocator, m: usize, n: usize, seed: u64) !void 
     try lcheck.expectNear(T, "gelqf L", l, want, thresh * nf * eps * @max(anorm, 1));
     const g = try ops.alloc(T, al, n, n);
     defer ops.free(T, al, g);
-    mul(T, false, q, true, q, g);
+    lcheck.mul(T, false, q, true, q, g);
     const id = try ops.alloc(T, al, n, n);
     defer ops.free(T, al, id);
     id.identity();
@@ -248,7 +232,7 @@ fn lqCase(comptime T: type, al: Allocator, m: usize, n: usize, seed: u64) !void 
         const r = try ops.alloc(T, al, cr, cc);
         defer ops.free(T, al, r);
         // Q here is orglq's full n x n, op(Q) = Q or Qᴴ
-        if (side == .l) mul(T, tr != .n, q, false, c, r) else mul(T, false, c, tr != .n, q, r);
+        if (side == .l) lcheck.mul(T, tr != .n, q, false, c, r) else lcheck.mul(T, false, c, tr != .n, q, r);
         try ormlq(al, check.io, T, side, tr, cr, cc, k, a.slice(), a.ld, tau, c.slice(), c.ld);
         try lcheck.expectNear(T, "ormlq", c, r, thresh * nf * eps * 4);
     };
