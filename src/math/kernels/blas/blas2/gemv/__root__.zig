@@ -159,4 +159,5 @@ test {
     _ = @import("wasm/_test/wasm.zig");
     _ = @import("mips/_test/msa.zig");
     _ = @import("mips/_test/cmsa.zig");
+    _ = @import("mips/_test/loongson3a.zig");
 }
