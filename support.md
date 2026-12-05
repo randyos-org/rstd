@@ -46,7 +46,7 @@ after it. Rig names are `zig build` steps: `qemu-test-<rig>` unless named in ful
 | `s390x-freestanding-none` | 3 | | `s390x` |
 | `wasm32-wasi` | 3 | | `wasm-test` (`wasm-test-simd128`, `wasm-test-portable`) |
 | `sparc64-freestanding-none` | 4 | | `sparc64`, `sparc64-debug` on `sun4u` (OpenBIOS); the boot maps the image past the firmware's 4 MiB window (T39); in CI's tier 3 and 4 legs, run by hand |
-| `sparc-freestanding-none` (32-bit) | 4 | | stub: lld cannot link 32-bit SPARC (T48) |
+| `sparc-freestanding-none` (32-bit) | 4 | | `sparc` on `sun4m` (OpenBIOS, `SS-5`), in the sparc64 rig's parts; GNU ld links it, as lld cannot (T48), so it needs that linker on `PATH` (notes) and is not in `qemu-test`; a V8 CPU, so the portable kernels; only the parts with no `f128` or `f80` test pass, as Zig's returns of those types break the ABI there (T362); run by hand |
 | `x86-linux` | 4 | | `linux-i386`: nixpkgs' x86_64 kernel running it through IA-32 emulation, under HVF (the Intel Mac) or KVM only, as TCG's x87 page-crossing bug breaks it ([#221](https://github.com/randyos-org/rstd/issues/221)); `rstd-test-x87` runs it on an x86 Linux host |
 | `s390x-linux`, `mips64el-linux` | 4 | | no rig: nixpkgs has no kernel for them ([#656](https://github.com/randyos-org/rstd/issues/656)); CI's qemu-user legs run them (T49) |
 | `loongarch64-linux`, `powerpc64-linux`, `sparc64-linux`, 32-bit `mips-linux` | 4 | | no Linux rig (T71) |
@@ -62,6 +62,7 @@ Notes:
   under SPIR-V, Vulkan's precision rules apply (design.md, Settled decisions).
 - **macOS 11 and 12** never run: the Intel Mac has macOS 15.8 and the M6 27.2.
 - **The Intel Mac** replaces Rosetta 2 and the macOS VM (`x86_64-macos`, TCG; retired by [#98](https://github.com/randyos-org/rstd/issues/98)) as x86_64 macOS coverage; Rosetta 2's steps stay for comparison.
+- **32-bit SPARC's linker** (T48): GNU ld and objcopy from nixpkgs' cross binutils, built from source in about ten minutes, with their `bin` on `PATH`: `nix build --impure --expr 'let p = import (builtins.getFlake "nixpkgs") { crossSystem.config = "sparc-unknown-linux-gnu"; }; in p.buildPackages.binutils-unwrapped'`.
 - **Hardware-only paths** (T47): Linux ppc64 `mfpvr`, the mips `cpucfg` decode, the sparc `sllx`
   rewrite. The Windows arm64 registry MIDR and feature probes and the arm64 sysfs fallback are
   tested with recorded inputs (design.md, Core detection and selection), not on hardware.
@@ -154,7 +155,7 @@ and every POWER core is tier 3.
 | `ppc440`, `ppc440fp2` | no rig runs a 440; compile-checked only | T41 |
 | `power10` in 32-bit POWER builds | the dev toolchain's LLVM cannot build 32-bit compiler-rt for it, so it does not link | T105 |
 | every sparc64 object | sparc64 is tier 4; its rigs run by hand or in CI's tier 3 and 4 legs only | T39 |
-| every 32-bit SPARC object | lld cannot link 32-bit SPARC | T48 |
+| every 32-bit SPARC object | the reference's 32-bit SPARC is V8+, V9 code in 32-bit mode (`Makefile.sparc`), and `sun4m` emulates only V8 CPUs, so no rig runs them; a V8 target takes the portable kernels | T48 |
 | `c910v` (RISC-V) | no `xtheadvector` in LLVM; no object | [`readme.md`](src/math/kernels/blas/readme.md#not-supported-by-zig) |
 | POWER BG/P (double FPU) | LLVM cannot assemble its instructions; not converted | [`readme.md`](src/math/kernels/blas/readme.md#not-supported-by-zig) |
 

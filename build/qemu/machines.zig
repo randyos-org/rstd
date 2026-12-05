@@ -101,6 +101,9 @@ pub const Boot = union(enum) {
         /// where Nix's QEMU ships it; no linker script then. Test host only:
         /// `tools/nix/run.sh` finds that directory.
         firmware: ?[]const u8 = null,
+        /// The GNU binutils prefix whose ld links the image, where lld cannot
+        /// (`gnu_ld.zig`); the image is then a flat binary.
+        gnu_ld: ?[]const u8 = null,
     };
 
     pub const Window = struct { base: u64, size: u64 };
