@@ -154,4 +154,5 @@ pub fn installGeneric(vt: *Vtable) void {
 test {
     _ = extended;
     _ = @import("sme2/_test/sme2.zig");
+    _ = @import("power/_test/power.zig");
 }

@@ -51,6 +51,11 @@ pub fn nbmax(comptime slot: Slot, comptime core: Core) BlasLong {
     };
 }
 
+/// How a real driver walks `A`: `NBMAX` rows a block, and in `gemv_n`
+/// whether `dgemv` takes eight columns a step too, from any `x` (POWER10's
+/// `dgemv_n_power10.c`).
+pub const Walk = struct { nbmax: BlasLong, wide: bool = false };
+
 /// `p` moved by `k` elements, either way.
 pub inline fn off(comptime F: type, p: [*]F, k: BlasLong) [*]F {
     return @ptrCast(util.at(F, p, k));
@@ -98,8 +103,8 @@ pub fn entryOf(comptime slot: Slot, comptime core: Core, comptime e: uk.Entry, c
         .none => struct {},
     };
     return switch (slot) {
-        .sgemv_n, .dgemv_n => &GemvN(slot, core, M, e.own, fma.fuse, void).call,
-        .sgemv_t, .dgemv_t => &GemvT(slot, core, M, e.own, fma.fuse, void).call,
+        .sgemv_n, .dgemv_n => &GemvN(slot, .{ .nbmax = nbmax(slot, core) }, M, e.own, fma.fuse, void).call,
+        .sgemv_t, .dgemv_t => &GemvT(slot, .{ .nbmax = nbmax(slot, core) }, M, e.own, fma.fuse, void).call,
         .cgemv_n, .cgemv_r, .cgemv_o, .cgemv_s, .zgemv_n, .zgemv_r, .zgemv_o, .zgemv_s => &ZgemvN(slot, M, fma.fuse).call,
         .cgemv_t, .cgemv_c, .cgemv_u, .cgemv_d, .zgemv_t, .zgemv_c, .zgemv_u, .zgemv_d => &ZgemvT(slot, M, fma.fuse).call,
         else => @compileError(@tagName(slot) ++ " is not driven here"),
@@ -109,11 +114,11 @@ pub fn entryOf(comptime slot: Slot, comptime core: Core, comptime e: uk.Entry, c
 /// Skylake-X's `sgemv_n`: `sgemv_n_4.c` around Haswell's block `e` (its
 /// index entry) and `S`, the intrinsics block (`sgemv_n_microk_skylakex-8.c`).
 pub fn skylakeN(comptime e: uk.Entry, comptime S: type) Kernel(.sgemv_n) {
-    return &GemvN(.sgemv_n, .skylakex, e.module, e.own, fma.fuse, S).call;
+    return &GemvN(.sgemv_n, .{ .nbmax = nbmax(.sgemv_n, .skylakex) }, e.module, e.own, fma.fuse, S).call;
 }
 
 /// Skylake-X's `sgemv_t`: `sgemv_t_4.c` around Haswell's block `e` and `S`
 /// (`sgemv_t_microk_skylakex.c`).
 pub fn skylakeT(comptime e: uk.Entry, comptime S: type) Kernel(.sgemv_t) {
-    return &GemvT(.sgemv_t, .skylakex, e.module, e.own, fma.fuse, S).call;
+    return &GemvT(.sgemv_t, .{ .nbmax = nbmax(.sgemv_t, .skylakex) }, e.module, e.own, fma.fuse, S).call;
 }
