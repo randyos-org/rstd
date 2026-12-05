@@ -497,3 +497,7 @@ test "portable dsdot accumulates in double, where a sum in f32 would lose" {
     var xs: [3]f32 = .{ 16777216, 1, 1 };
     try std.testing.expectEqual(@as(f64, 16777216.0 * 16777216.0 + 2), dsdot_generic(3, &xs, 1, &xs, 1));
 }
+
+test {
+    _ = @import("mips/_test/msa.zig");
+}
