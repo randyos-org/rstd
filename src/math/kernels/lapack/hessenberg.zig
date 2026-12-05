@@ -53,7 +53,10 @@ pub fn hessenberg(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T))
 pub fn hessenbergWith(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T), threshold: usize) Error!void {
     const n = a.rows;
     if (n == 0) return;
-    if (n * n >= threshold) return blocked_form.blocked(al, io, T, a, h);
+    if (n * n >= threshold) {
+        _ = try blocked_form.blocked(al, io, T, a, h, n);
+        return;
+    }
     const buf = try al.alloc(T, 4 * n);
     defer al.free(buf);
     const y = buf[0..n];
@@ -204,7 +207,8 @@ fn block(n: usize, lo: usize, hi: usize, a_len: usize, lda: usize, tau_len: usiz
 /// `tau`, faer's reciprocal) with `v` below the subdiagonal and its `tau` in
 /// `tau` (`n - 1`, 0 outside `lo..hi - 1`). Up to `nh = hi - lo` of
 /// `gehd2.maxOrder` by `?GEHD2`, as `dgehrd.f` (issue #1355); past it by
-/// faer's reduction (above).
+/// faer's reduction (above), blocked up to its last `maxOrder` columns and
+/// those by `?GEHD2` (#1382).
 pub fn gehrd(allocator: Allocator, io: Io, comptime T: type, n: usize, lo: usize, hi: usize, a: []T, lda: usize, tau: []T) GehrdError!void {
     comptime ops.requireFloat(T, "gehrd");
     try block(n, lo, hi, a.len, lda, tau.len);
@@ -223,13 +227,30 @@ pub fn gehrd(allocator: Allocator, io: Io, comptime T: type, n: usize, lo: usize
     const h = try ops.alloc(T, allocator, bs, nh - 1);
     defer ops.free(T, allocator, h);
     const blk = am.sub(lo, lo, nh, nh);
-    try hessenberg(allocator, io, T, blk, h);
-    for (0..nh - 1) |j| tau[lo + j] = ops.scalar(T, 1 / ops.re(T, h.get(j % bs, j)));
-    const basis = blk.sub(1, 0, nh - 1, nh - 1);
-    // the rows above the block take `Q` from the right, the columns past it
-    // `Qᴴ` from the left
-    if (lo > 0) try hh.applySequenceRight(allocator, io, T, basis, h, false, false, am.sub(0, lo + 1, lo, nh - 1));
-    if (hi < un) try hh.applySequenceTransposed(allocator, io, T, basis, h, true, am.sub(lo + 1, hi, nh - 1, un - hi));
+    // the blocked form leaves its last `maxOrder` columns to `?GEHD2`, as
+    // `dgehrd.f` its last `NX` (issue #1382)
+    const done = if (nh * nh >= coreThreshold())
+        try blocked_form.blocked(allocator, io, T, blk, h, nh - 1 - unblocked.maxOrder(T))
+    else full: {
+        try hessenberg(allocator, io, T, blk, h);
+        break :full nh - 1;
+    };
+    for (0..done) |j| tau[lo + j] = ops.scalar(T, 1 / ops.re(T, h.get(j % bs, j)));
+    if (done > 0) {
+        const basis = blk.sub(1, 0, nh - 1, done);
+        const hd = h.sub(0, 0, bs, done);
+        // the rows above the block take `Q` from the right, the columns past
+        // it `Qᴴ` from the left
+        if (lo > 0) try hh.applySequenceRight(allocator, io, T, basis, hd, false, false, am.sub(0, lo + 1, lo, nh - 1));
+        if (hi < un) try hh.applySequenceTransposed(allocator, io, T, basis, hd, true, am.sub(lo + 1, hi, nh - 1, un - hi));
+    }
+    if (done < nh - 1) {
+        // the tail's reflections reach the rows above and columns past the
+        // block themselves, after the blocked ones
+        const work = try allocator.alloc(T, un);
+        defer allocator.free(work);
+        try unblocked.gehd2(allocator, io, T, am, lo + done, hi, tau, work);
+    }
 }
 
 /// `?ORGHR`, `?UNGHR` (`dorghr.f`, `zunghr.f`): `gehrd`'s `Q` (`n x n`) in
@@ -310,8 +331,9 @@ test "gehrd, orghr: Qᴴ A Q = H on the lo..hi block, Q unitary, real and comple
     inline for (.{ f64, types.Complex64, f32, types.Complex32 }) |T| {
         const F = Float(T);
         // n, lo, hi; an empty block leaves Q = I; nh = 96 takes faer's
-        // reduction for f64 only, nh = 132 for every type (`gehd2.maxOrder`)
-        for ([_][3]usize{ .{ 1, 0, 1 }, .{ 2, 0, 2 }, .{ 5, 0, 5 }, .{ 9, 2, 7 }, .{ 9, 0, 4 }, .{ 9, 5, 9 }, .{ 40, 4, 33 }, .{ 5, 2, 2 }, .{ 140, 3, 135 }, .{ 100, 2, 98 } }) |c| {
+        // reduction for f64 only, nh = 132 for every type (`gehd2.maxOrder`),
+        // then its tail by gehd2; nh = 285 several blocks before the tail
+        for ([_][3]usize{ .{ 1, 0, 1 }, .{ 2, 0, 2 }, .{ 5, 0, 5 }, .{ 9, 2, 7 }, .{ 9, 0, 4 }, .{ 9, 5, 9 }, .{ 40, 4, 33 }, .{ 5, 2, 2 }, .{ 140, 3, 135 }, .{ 100, 2, 98 }, .{ 300, 5, 290 } }) |c| {
             const n = c[0];
             const lo = c[1];
             const hi = c[2];

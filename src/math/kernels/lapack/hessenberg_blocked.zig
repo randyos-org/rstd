@@ -22,8 +22,10 @@ const one = ops.one;
 const zero = ops.zero;
 
 /// `hessenberg_gqvdg_blocked`: `a` is `n x n`, `h` `b x (n - 1)`, its
-/// rows the block size.
-pub fn blocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T)) Error!void {
+/// rows the block size; blocks start while before `stop` (`n`: all), as
+/// `dgehrd.f` leaves its last `NX` columns to `?GEHD2`. Returns the column
+/// it stopped at, `A` updated by every reflection before it.
+pub fn blocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T), stop: usize) Error!usize {
     const n = a.rows;
     const b = h.rows;
     const z = try ops.alloc(T, al, n, b);
@@ -38,7 +40,7 @@ pub fn blocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T)) Er
     const l1 = try ops.alloc(T, al, b, b);
     defer ops.free(T, al, l1);
     var j: usize = 0;
-    while (j < n) {
+    while (j < @min(stop, n)) {
         const bs = @min(b, n - j);
         const bu = @min(bs, n - j - 1);
         const t11 = h.sub(0, j, bu, bu);
@@ -80,6 +82,7 @@ pub fn blocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T)) Er
         };
         j += bs;
     }
+    return j;
 }
 
 /// `hessenberg_gqvdg_unblocked`: the first `h.rows` reflections of the
