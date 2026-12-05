@@ -189,12 +189,11 @@ pub fn s390x(core: coretypes.S390xCoreType) Spec {
     };
 }
 
-// ---- sparc (`Makefile.sparc`: `-mcpu=v9`) -----------------------------------
+// ---- sparc (`Makefile.sparc`: `-mcpu=v9`, 32-bit builds too) ------------------
 
 pub fn sparc(core: coretypes.SparcCoreType) Spec {
     return switch (core) {
-        .sparc => .{ .model = "v9" },
-        .sparcv7 => .{},
+        .sparc, .sparcv7 => .{ .model = "v9" },
     };
 }
 
@@ -313,6 +312,9 @@ pub fn runsOn(cpu: std.Target.Cpu, core: anytype) bool {
         },
         // a module's features are fixed when it is built: no SIMD128, no SIMD core
         coretypes.WasmCoreType => core == .wasm_generic or cpu.has(.wasm, .simd128),
+        // the reference's 32-bit SPARC is V8+, V9 code in 32-bit mode
+        // (`Makefile.sparc`); a V8 CPU takes the portable kernels
+        coretypes.SparcCoreType => cpu.has(.sparc, .v9),
         else => true,
     };
 }

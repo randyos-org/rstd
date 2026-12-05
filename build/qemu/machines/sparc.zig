@@ -6,30 +6,33 @@ const machines = @import("../machines.zig");
 const Machine = machines.Machine;
 const small_filters = machines.small_filters;
 
+/// The optimized rigs' parts. On sparc64 they date from OpenBIOS's 4 MiB window
+/// (0x400000 to 0x800000), which `test/qemu/sparc64.zig` maps past at boot
+/// since issue #131, and keep each image's run short; 32-bit SPARC's images
+/// must end below QEMU's command line, at 0x7ff000 (`hw/sparc/sun4m.c`).
+const fast_parts = [_]machines.Part{
+    .{ .name = "blas1", .filters = &.{ "math.kernels.blas.blas1.", "math.kernels.blas._test.blas1.", "math.kernels.blas._test.check.", "math.kernels.blas._test.bitwise." } },
+    .{ .name = "blas2-dense", .filters = &.{ "math.kernels.blas.blas2.__root__.", "math.kernels.blas.blas2.gemv.", "math.kernels.blas._test.blas2.gemv.", "math.kernels.blas._test.bf16.", "math.kernels.blas.blas2.ger.", "math.kernels.blas.blas2.hemv.", "math.kernels.blas.blas2.symv." } },
+    .{ .name = "blas2-banded", .filters = &.{ "math.kernels.blas._test.blas2.banded.", "math.kernels.blas.blas2.symmetric." } },
+    .{ .name = "blas2-triangular", .filters = &.{"math.kernels.blas._test.blas2.triangular."} },
+    .{ .name = "blas2-interface", .filters = &.{ "math.kernels.blas._test.blas2.interface.", "math.kernels.blas._test.blas2.interface_any." } },
+    .{ .name = "blas2-edge", .filters = &.{"math.kernels.blas._test.blas2.edge."} },
+    // one per routine family: together past the window
+    .{ .name = "blas3-gemm", .filters = &.{ "math.kernels.blas.blas3.__root__.", "math.kernels.blas.blas3.gemm.", "math.kernels.blas._test.blas3.params." } },
+    .{ .name = "blas3-symm", .filters = &.{"math.kernels.blas.blas3.symm."} },
+    .{ .name = "blas3-rank", .filters = &.{ "math.kernels.blas.blas3.syrk.", "math.kernels.blas.blas3.syr2k." } },
+    .{ .name = "blas3-tri", .filters = &.{ "math.kernels.blas.blas3.trmm.", "math.kernels.blas.blas3.trsm.", "math.kernels.lapack." } },
+    .{ .name = "blas3-interface", .filters = &.{"math.kernels.blas._test.blas3.interface."} },
+    .{ .name = "openblas", .filters = &.{"math.kernels.blas._test.from_openblas."} },
+    .{ .name = "rest", .filters = &.{ "math.kernels.blas._test.select.", "math.kernels.blas.Config.", "math.kernels.blas.cpu." } },
+    .{ .name = "small", .filters = &small_filters },
+};
+
 pub const list = [_]Machine{
     .{
         .name = "sparc64",
         .optimize = .fast,
-        // the parts date from OpenBIOS's 4 MiB window (0x400000 to 0x800000),
-        // which `test/qemu/sparc64.zig` maps past at boot since issue #131;
-        // they keep each image's run short
-        .parts = &.{
-            .{ .name = "blas1", .filters = &.{ "math.kernels.blas.blas1.", "math.kernels.blas._test.blas1.", "math.kernels.blas._test.check.", "math.kernels.blas._test.bitwise." } },
-            .{ .name = "blas2-dense", .filters = &.{ "math.kernels.blas.blas2.__root__.", "math.kernels.blas.blas2.gemv.", "math.kernels.blas._test.blas2.gemv.", "math.kernels.blas._test.bf16.", "math.kernels.blas.blas2.ger.", "math.kernels.blas.blas2.hemv.", "math.kernels.blas.blas2.symv." } },
-            .{ .name = "blas2-banded", .filters = &.{ "math.kernels.blas._test.blas2.banded.", "math.kernels.blas.blas2.symmetric." } },
-            .{ .name = "blas2-triangular", .filters = &.{"math.kernels.blas._test.blas2.triangular."} },
-            .{ .name = "blas2-interface", .filters = &.{ "math.kernels.blas._test.blas2.interface.", "math.kernels.blas._test.blas2.interface_any." } },
-            .{ .name = "blas2-edge", .filters = &.{"math.kernels.blas._test.blas2.edge."} },
-            // one per routine family: together past the window
-            .{ .name = "blas3-gemm", .filters = &.{ "math.kernels.blas.blas3.__root__.", "math.kernels.blas.blas3.gemm.", "math.kernels.blas._test.blas3.params." } },
-            .{ .name = "blas3-symm", .filters = &.{"math.kernels.blas.blas3.symm."} },
-            .{ .name = "blas3-rank", .filters = &.{ "math.kernels.blas.blas3.syrk.", "math.kernels.blas.blas3.syr2k." } },
-            .{ .name = "blas3-tri", .filters = &.{ "math.kernels.blas.blas3.trmm.", "math.kernels.blas.blas3.trsm.", "math.kernels.lapack." } },
-            .{ .name = "blas3-interface", .filters = &.{"math.kernels.blas._test.blas3.interface."} },
-            .{ .name = "openblas", .filters = &.{"math.kernels.blas._test.from_openblas."} },
-            .{ .name = "rest", .filters = &.{ "math.kernels.blas._test.select.", "math.kernels.blas.Config.", "math.kernels.blas.cpu." } },
-            .{ .name = "small", .filters = &small_filters },
-        },
+        .parts = &fast_parts,
         .query = .{ .cpu_arch = .sparc64, .os_tag = .freestanding, .abi = .none, .cpu_model = .{ .explicit = &std.Target.sparc.cpu.v9 } },
         .qemu = "qemu-system-sparc64",
         .args = &.{ "-M", "sun4u" },
@@ -159,15 +162,19 @@ pub const list = [_]Machine{
         } },
     },
     .{
-        // OpenBIOS on sun4m, as sparc64's on sun4u
+        // OpenBIOS on sun4m, as sparc64's on sun4u; GNU ld links the image, as
+        // lld cannot link 32-bit SPARC and Zig's own ELF linker crashes on it
+        // (issue #189)
         .name = "sparc",
+        .optimize = .fast,
+        .parts = &fast_parts,
         .query = .{ .cpu_arch = .sparc, .os_tag = .freestanding, .abi = .none, .cpu_model = .{ .explicit = &std.Target.sparc.cpu.v8 } },
         .qemu = "qemu-system-sparc",
         .args = &.{ "-M", "SS-5" },
         .memory = "256M",
-        .stub = "lld cannot link 32-bit SPARC, and Zig's own ELF linker crashes on it (issue #189)",
         .boot = .{ .kernel = .{
-            .linker_script = "",
+            .linker_script = "test/qemu/sparc.ld",
+            .gnu_ld = "sparc-unknown-linux-gnu",
         } },
     },
 };
