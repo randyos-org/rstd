@@ -109,13 +109,13 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 | core      | sasum                                    | dasum                                    | casum                                     | zasum                                     | qasum               | xasum                |
 | --------- | ---------------------------------------- | ---------------------------------------- | ----------------------------------------- | ----------------------------------------- | ------------------- | -------------------- |
 | CELL      | `asum_cell.S` → asm                      | `asum_cell.S` → asm                      | `zasum_cell.S` → asm                      | `zasum_cell.S` → asm                      | `asum.S` → portable | `zasum.S` → portable |
-| POWER10   | `sasum.c` +asm → **portable**            | `dasum.c` +asm → **portable**            | `casum.c` → portable                      | `zasum.c` → portable                      | `asum.S` → portable | `zasum.S` → portable |
+| POWER10   | `sasum.c` +asm → C+vec                   | `dasum.c` +asm → C+vec                   | `casum.c` → portable                      | `zasum.c` → portable                      | `asum.S` → portable | `zasum.S` → portable |
 | POWER3    | `asum.S` → asm                           | `asum.S` → asm                           | `zasum.S` → asm                           | `zasum.S` → asm                           | `asum.S` → portable | `zasum.S` → portable |
 | POWER4    | `asum.S` → asm                           | `asum.S` → asm                           | `zasum.S` → asm                           | `zasum.S` → asm                           | `asum.S` → portable | `zasum.S` → portable |
 | POWER5    | `asum.S` → asm                           | `asum.S` → asm                           | `zasum.S` → asm                           | `zasum.S` → asm                           | `asum.S` → portable | `zasum.S` → portable |
 | POWER6    | `asum.S` → asm                           | `asum.S` → asm                           | `zasum.S` → asm                           | `zasum.S` → asm                           | `asum.S` → portable | `zasum.S` → portable |
-| POWER8    | `sasum.c` +asm → **portable**            | `dasum.c` +asm → **portable**            | `casum.c` → portable                      | `zasum.c` → portable                      | `asum.S` → portable | `zasum.S` → portable |
-| POWER9    | `sasum.c` +asm → **portable**            | `dasum.c` +asm → **portable**            | `casum.c` → portable                      | `zasum.c` → portable                      | `asum.S` → portable | `zasum.S` → portable |
+| POWER8    | `sasum.c` +asm → C+vec                   | `dasum.c` +asm → C+vec                   | `casum.c` → portable                      | `zasum.c` → portable                      | `asum.S` → portable | `zasum.S` → portable |
+| POWER9    | `sasum.c` +asm → C+vec                   | `dasum.c` +asm → C+vec                   | `casum.c` → portable                      | `zasum.c` → portable                      | `asum.S` → portable | `zasum.S` → portable |
 | PPC440    | `asum_ppc440.S` → asm                    | `asum_ppc440.S` → asm                    | `zasum_ppc440.S` → asm                    | `zasum_ppc440.S` → asm                    | `asum.S` → portable | `zasum.S` → portable |
 | PPC440FP2 | `asum_hummer.S` (unsupported) → portable | `asum_hummer.S` (unsupported) → portable | `zasum_hummer.S` (unsupported) → portable | `zasum_hummer.S` (unsupported) → portable | `asum.S` → portable | `zasum.S` → portable |
 | PPC970    | `asum.S` → asm                           | `asum.S` → asm                           | `zasum.S` → asm                           | `zasum.S` → asm                           | `asum.S` → portable | `zasum.S` → portable |
@@ -201,13 +201,10 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: power 6, mips64 16, mips 4, riscv64 4, zarch 6.
+The roles a core runs portable where upstream is tuned. By architecture: mips64 16, mips 4, riscv64 4, zarch 6.
 
 | architecture | core        | roles                      |
 | ------------ | ----------- | -------------------------- |
-| power        | POWER10     | sasum, dasum               |
-| power        | POWER8      | sasum, dasum               |
-| power        | POWER9      | sasum, dasum               |
 | mips64       | I6400       | sasum, dasum, casum, zasum |
 | mips64       | I6500       | sasum, dasum, casum, zasum |
 | mips64       | LOONGSON3R4 | sasum, dasum, casum, zasum |
@@ -219,4 +216,4 @@ The roles a core runs portable where upstream is tuned. By architecture: power 6
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `vec` 142, `portable` 310, `C+vec` 14, `n/a` 48, `asm` 224. 36 gaps.
+(core, role) pairs by what rstd serves: `vec` 142, `portable` 304, `C+vec` 20, `n/a` 48, `asm` 224. 30 gaps.
