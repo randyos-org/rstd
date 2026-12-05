@@ -826,8 +826,8 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 
 | core          | S n                               | S t                               | D n                               | D t                               | C n                               | C t                               | Z n                               | Z t                               | Q n                             | Q t                             | X n                              | X t                              |
 | ------------- | --------------------------------- | --------------------------------- | --------------------------------- | --------------------------------- | --------------------------------- | --------------------------------- | --------------------------------- | --------------------------------- | ------------------------------- | ------------------------------- | -------------------------------- | -------------------------------- |
-| Z13           | `../arm/gemv_n.c` → portable      | `../arm/gemv_t.c` → portable      | `dgemv_n_4.c` +asm → **portable** | `dgemv_t_4.c` +asm → **portable** | `../arm/zgemv_n.c` → portable     | `../arm/zgemv_t.c` → portable     | `zgemv_n_4.c` +asm → **portable** | `zgemv_t_4.c` +asm → **portable** | `gemv_n.S` (missing) → portable | `gemv_t.S` (missing) → portable | `zgemv_n.S` (missing) → portable | `zgemv_t.S` (missing) → portable |
-| Z14           | `sgemv_n_4.c` +asm → **portable** | `sgemv_t_4.c` +asm → **portable** | `dgemv_n_4.c` +asm → **portable** | `dgemv_t_4.c` +asm → **portable** | `cgemv_n_4.c` +asm → **portable** | `cgemv_t_4.c` +asm → **portable** | `zgemv_n_4.c` +asm → **portable** | `zgemv_t_4.c` +asm → **portable** | `gemv_n.S` (missing) → portable | `gemv_t.S` (missing) → portable | `zgemv_n.S` (missing) → portable | `zgemv_t.S` (missing) → portable |
+| Z13           | `../arm/gemv_n.c` → portable      | `../arm/gemv_t.c` → portable      | `dgemv_n_4.c` +asm → C+vec        | `dgemv_t_4.c` +asm → C+vec        | `../arm/zgemv_n.c` → portable     | `../arm/zgemv_t.c` → portable     | `zgemv_n_4.c` +asm → **portable** | `zgemv_t_4.c` +asm → **portable** | `gemv_n.S` (missing) → portable | `gemv_t.S` (missing) → portable | `zgemv_n.S` (missing) → portable | `zgemv_t.S` (missing) → portable |
+| Z14           | `sgemv_n_4.c` +asm → C+vec        | `sgemv_t_4.c` +asm → C+vec        | `dgemv_n_4.c` +asm → C+vec        | `dgemv_t_4.c` +asm → C+vec        | `cgemv_n_4.c` +asm → **portable** | `cgemv_t_4.c` +asm → **portable** | `zgemv_n_4.c` +asm → **portable** | `zgemv_t_4.c` +asm → **portable** | `gemv_n.S` (missing) → portable | `gemv_t.S` (missing) → portable | `zgemv_n.S` (missing) → portable | `zgemv_t.S` (missing) → portable |
 | ZARCH_GENERIC | `../arm/gemv_n.c` → portable      | `../arm/gemv_t.c` → portable      | `../arm/gemv_n.c` → portable      | `../arm/gemv_t.c` → portable      | `../arm/zgemv_n.c` → portable     | `../arm/zgemv_t.c` → portable     | `../arm/zgemv_n.c` → portable     | `../arm/zgemv_t.c` → portable     | `gemv_n.S` (missing) → portable | `gemv_t.S` (missing) → portable | `zgemv_n.S` (missing) → portable | `zgemv_t.S` (missing) → portable |
 
 ### zarch ger
@@ -1001,7 +1001,7 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: arm64 32, riscv64 32, zarch 30.
+The roles a core runs portable where upstream is tuned. By architecture: arm64 32, riscv64 32, zarch 24.
 
 | architecture | core            | roles                                                                                                                                                                                                                                                                                          |
 | ------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1013,12 +1013,12 @@ The roles a core runs portable where upstream is tuned. By architecture: arm64 3
 | arm64        | CORTEXX2        | ssymv_U, ssymv_L, dsymv_U, dsymv_L                                                                                                                                                                                                                                                             |
 | arm64        | NEOVERSEV1      | sger, dger, ssymv_U, ssymv_L, dsymv_U, dsymv_L                                                                                                                                                                                                                                                 |
 | riscv64      | C910V           | sgemv_n, sgemv_t, dgemv_n, dgemv_t, cgemv_n, cgemv_r, cgemv_o, cgemv_s, cgemv_t, cgemv_c, cgemv_u, cgemv_d, zgemv_n, zgemv_r, zgemv_o, zgemv_s, zgemv_t, zgemv_c, zgemv_u, zgemv_d, ssymv_U, ssymv_L, dsymv_U, dsymv_L, chemv_U, chemv_L, chemv_V, chemv_M, zhemv_U, zhemv_L, zhemv_V, zhemv_M |
-| zarch        | Z13             | dgemv_n, dgemv_t, zgemv_n, zgemv_r, zgemv_o, zgemv_s, zgemv_t, zgemv_c, zgemv_u, zgemv_d                                                                                                                                                                                                       |
-| zarch        | Z14             | sgemv_n, sgemv_t, dgemv_n, dgemv_t, cgemv_n, cgemv_r, cgemv_o, cgemv_s, cgemv_t, cgemv_c, cgemv_u, cgemv_d, zgemv_n, zgemv_r, zgemv_o, zgemv_s, zgemv_t, zgemv_c, zgemv_u, zgemv_d                                                                                                             |
+| zarch        | Z13             | zgemv_n, zgemv_r, zgemv_o, zgemv_s, zgemv_t, zgemv_c, zgemv_u, zgemv_d                                                                                                                                                                                                                         |
+| zarch        | Z14             | cgemv_n, cgemv_r, cgemv_o, cgemv_s, cgemv_t, cgemv_c, cgemv_u, cgemv_d, zgemv_n, zgemv_r, zgemv_o, zgemv_s, zgemv_t, zgemv_c, zgemv_u, zgemv_d                                                                                                                                                 |
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `portable` 5841, `vec` 151, `asm` 1287, `C` 187, `C+asm` 176, `C+vec` 293, `n/a` 552. 94 gaps.
+(core, role) pairs by what rstd serves: `portable` 5835, `vec` 151, `asm` 1287, `C` 187, `C+asm` 176, `C+vec` 299, `n/a` 552. 88 gaps.
 
 ## Sources
 
