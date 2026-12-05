@@ -106,20 +106,20 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 
 ## power
 
-| core      | srot                         | drot                         | csrot                                             | zdrot                                             | qrot               | xqrot               |
-| --------- | ---------------------------- | ---------------------------- | ------------------------------------------------- | ------------------------------------------------- | ------------------ | ------------------- |
-| CELL      | `rot.S` → asm                | `rot.S` → asm                | `zrot.S` → asm                                    | `zrot.S` → asm                                    | `rot.S` → portable | `zrot.S` → portable |
-| POWER10   | `srot.c` +asm → C+vec        | `drot.c` +asm → C+vec        | `crot.c` +asm → C+vec                             | `zrot.c` +asm → C+vec                             | `rot.S` → portable | `zrot.S` → portable |
-| POWER3    | `rot.S` → asm                | `rot.S` → asm                | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
-| POWER4    | `rot.S` → asm                | `rot.S` → asm                | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
-| POWER5    | `rot.S` → asm                | `rot.S` → asm                | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
-| POWER6    | `rot.S` → asm                | `rot.S` → asm                | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
-| POWER8    | `srot.c` +asm → C+vec        | `drot.c` +asm → C+vec        | `crot.c` +asm → C+vec                             | `zrot.c` +asm → C+vec                             | `rot.S` → portable | `zrot.S` → portable |
-| POWER9    | `srot.c` +asm → C+vec        | `drot.c` +asm → C+vec        | `crot.c` +asm → C+vec                             | `zrot.c` +asm → C+vec                             | `rot.S` → portable | `zrot.S` → portable |
-| PPC440    | `rot_ppc440.S` → asm         | `rot_ppc440.S` → asm         | `zrot_ppc440.S` \| `../arm/zrot.c` → **portable** | `zrot_ppc440.S` \| `../arm/zrot.c` → **portable** | `rot.S` → portable | `zrot.S` → portable |
-| PPC440FP2 | `rot_ppc440.S` → asm         | `rot_ppc440.S` → asm         | `zrot_ppc440.S` → asm                             | `zrot_ppc440.S` → asm                             | `rot.S` → portable | `zrot.S` → portable |
-| PPC970    | `../arm/rot.c` → portable    | `../arm/rot.c` → portable    | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
-| PPCG4     | `rot_ppc440.S` → asm         | `rot_ppc440.S` → asm         | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
+| core      | srot                      | drot                      | csrot                                             | zdrot                                             | qrot               | xqrot               |
+| --------- | ------------------------- | ------------------------- | ------------------------------------------------- | ------------------------------------------------- | ------------------ | ------------------- |
+| CELL      | `rot.S` → asm             | `rot.S` → asm             | `zrot.S` → asm                                    | `zrot.S` → asm                                    | `rot.S` → portable | `zrot.S` → portable |
+| POWER10   | `srot.c` +asm → C+vec     | `drot.c` +asm → C+vec     | `crot.c` +asm → C+vec                             | `zrot.c` +asm → C+vec                             | `rot.S` → portable | `zrot.S` → portable |
+| POWER3    | `rot.S` → asm             | `rot.S` → asm             | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
+| POWER4    | `rot.S` → asm             | `rot.S` → asm             | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
+| POWER5    | `rot.S` → asm             | `rot.S` → asm             | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
+| POWER6    | `rot.S` → asm             | `rot.S` → asm             | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
+| POWER8    | `srot.c` +asm → C+vec     | `drot.c` +asm → C+vec     | `crot.c` +asm → C+vec                             | `zrot.c` +asm → C+vec                             | `rot.S` → portable | `zrot.S` → portable |
+| POWER9    | `srot.c` +asm → C+vec     | `drot.c` +asm → C+vec     | `crot.c` +asm → C+vec                             | `zrot.c` +asm → C+vec                             | `rot.S` → portable | `zrot.S` → portable |
+| PPC440    | `rot_ppc440.S` → asm      | `rot_ppc440.S` → asm      | `zrot_ppc440.S` \| `../arm/zrot.c` → **portable** | `zrot_ppc440.S` \| `../arm/zrot.c` → **portable** | `rot.S` → portable | `zrot.S` → portable |
+| PPC440FP2 | `rot_ppc440.S` → asm      | `rot_ppc440.S` → asm      | `zrot_ppc440.S` → asm                             | `zrot_ppc440.S` → asm                             | `rot.S` → portable | `zrot.S` → portable |
+| PPC970    | `../arm/rot.c` → portable | `../arm/rot.c` → portable | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
+| PPCG4     | `rot_ppc440.S` → asm      | `rot_ppc440.S` → asm      | `../arm/zrot.c` → portable                        | `../arm/zrot.c` → portable                        | `rot.S` → portable | `zrot.S` → portable |
 
 ## mips64
 
@@ -140,7 +140,7 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 | generic   | `../arm/rot.c` → n/a                                                   | `../arm/rot.c` → n/a                                                   | `../arm/zrot.c` → n/a                                                   | `../arm/zrot.c` → n/a                                                   | `rot.S` (missing) → n/a      | `zrot.S` (missing) → n/a      |
 | MIPS1004K | `../mips/srot_msa.c` +intrinsics (no msa) \| `../arm/rot.c` → portable | `../mips/drot_msa.c` +intrinsics (no msa) \| `../arm/rot.c` → portable | `../mips/crot_msa.c` +intrinsics (no msa) \| `../arm/zrot.c` → portable | `../mips/zrot_msa.c` +intrinsics (no msa) \| `../arm/zrot.c` → portable | `rot.S` (missing) → portable | `zrot.S` (missing) → portable |
 | MIPS24K   | `../mips/srot_msa.c` +intrinsics (no msa) \| `../arm/rot.c` → portable | `../mips/drot_msa.c` +intrinsics (no msa) \| `../arm/rot.c` → portable | `../mips/crot_msa.c` +intrinsics (no msa) \| `../arm/zrot.c` → portable | `../mips/zrot_msa.c` +intrinsics (no msa) \| `../arm/zrot.c` → portable | `rot.S` (missing) → portable | `zrot.S` (missing) → portable |
-| P5600     | `../mips/srot_msa.c` +intrinsics \| `../arm/rot.c` → **portable**      | `../mips/drot_msa.c` +intrinsics \| `../arm/rot.c` → **portable**      | `../mips/crot_msa.c` +intrinsics \| `../arm/zrot.c` → **portable**      | `../mips/zrot_msa.c` +intrinsics \| `../arm/zrot.c` → **portable**      | `rot.S` (missing) → portable | `zrot.S` (missing) → portable |
+| P5600     | `../mips/srot_msa.c` +intrinsics \| `../arm/rot.c` → C+vec             | `../mips/drot_msa.c` +intrinsics \| `../arm/rot.c` → C+vec             | `../mips/crot_msa.c` +intrinsics \| `../arm/zrot.c` → C+vec             | `../mips/zrot_msa.c` +intrinsics \| `../arm/zrot.c` → C+vec             | `rot.S` (missing) → portable | `zrot.S` (missing) → portable |
 
 ## riscv64
 
@@ -201,16 +201,15 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: power 2, mips 4, riscv64 4, zarch 6.
+The roles a core runs portable where upstream is tuned. By architecture: power 2, riscv64 4, zarch 6.
 
-| architecture | core    | roles                    |
-| ------------ | ------- | ------------------------ |
-| power        | PPC440  | csrot, zdrot             |
-| mips         | P5600   | srot, drot, csrot, zdrot |
-| riscv64      | C910V   | srot, drot, csrot, zdrot |
-| zarch        | Z13     | drot, zdrot              |
-| zarch        | Z14     | srot, drot, csrot, zdrot |
+| architecture | core   | roles                    |
+| ------------ | ------ | ------------------------ |
+| power        | PPC440 | csrot, zdrot             |
+| riscv64      | C910V  | srot, drot, csrot, zdrot |
+| zarch        | Z13    | drot, zdrot              |
+| zarch        | Z14    | srot, drot, csrot, zdrot |
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `asm` 324, `portable` 318, `C` 4, `n/a` 48, `C+vec` 18, `vec` 26. 16 gaps.
+(core, role) pairs by what rstd serves: `asm` 324, `portable` 314, `C` 4, `n/a` 48, `C+vec` 22, `vec` 26. 12 gaps.
