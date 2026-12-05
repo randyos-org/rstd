@@ -30,7 +30,7 @@ pub fn get(comptime tag: Tag) usize {
     if (comptime n == null) return 0;
     switch (comptime sysinfo.target.os.tag) {
         // with libc linked, std leaves `getauxval` to it
-        .linux => return if (sysinfo.link_libc) std.c.getauxval(n.?) else std.os.linux.getauxval(n.?),
+        .linux => return if (sysinfo.link_libc) std.c.getauxval(n.?) else if (in_object) auxvObject(n.?) else std.os.linux.getauxval(n.?),
         // FreeBSD fills the same vector and answers through libc
         .freebsd => {
             if (comptime !sysinfo.link_libc) return 0;
@@ -40,6 +40,27 @@ pub fn get(comptime tag: Tag) usize {
         },
         else => return 0,
     }
+}
+
+/// Whether this is a per-core object (`_kernel.zig`), built without libc
+/// whether or not the program links it (issue #1323).
+const in_object = @hasDecl(@import("root"), "blaskernel_object");
+
+/// Linux's `getauxval` in a per-core object: the vector compiler-rt keeps
+/// where the program does not link libc, else libc's `getauxval`, both weak.
+/// Zig 0.17 keeps the vector in std, the object's own copy unset, so it
+/// reads nothing there.
+fn auxvObject(n: usize) usize {
+    if (comptime @hasDecl(std.os.linux, "elf_aux_maybe")) return std.os.linux.getauxval(n);
+    if (@extern(?*const [*]const std.elf.Auxv, .{ .name = "__zig_elf_auxv", .linkage = .weak })) |v| {
+        var i: usize = 0;
+        while (v.*[i].a_type != std.elf.AT.NULL) : (i += 1) {
+            if (v.*[i].a_type == n) return v.*[i].a_un.a_val;
+        }
+        return 0;
+    }
+    const f = @extern(?*const fn (usize) callconv(.c) usize, .{ .name = "getauxval", .linkage = .weak }) orelse return 0;
+    return f(n);
 }
 
 pub fn hwcap() usize {
