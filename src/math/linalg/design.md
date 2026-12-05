@@ -854,10 +854,12 @@ allows.
   (`lapack/potrf/potrf_U_single.c:113-114`; `:108` for the `dtb_entries / 2` case), each
   factored recursively, then `trsm` on its panel and `herk` (`syrk`) on the rest through the
   level-3 drivers, which upstream fuses per column block. Up to `dtb_entries / 2` columns it is
-  `potf2_[UL].c` and `zpotf2_[UL].c` as plain loops. Two departures, both the reference's
+  `potf2_[UL].c` and `zpotf2_[UL].c` on the core's kernels (`dot`, `gemv`, then `scal` by the
+  pivot's reciprocal, [#1358](https://github.com/randyos-org/rstd/issues/1358)), the public `potf2` as plain loops. Two
+  departures, both the reference's
   `xPOTRF2`: a NaN pivot fails (`DISNAN`, `lapack-netlib/SRC/dpotrf2.f:168`), where upstream `ajj <= 0`
   (`lapack/potf2/potf2_U.c:71`) passes it and reports success; and
-  the base case divides by the pivot, as `trsm` does, where upstream multiplies by its
+  the public `potf2` divides by the pivot, as `trsm` does, where upstream multiplies by its
   reciprocal (`potf2_U.c:86`). The drivers are called directly, so Accelerate never runs them;
   on macOS the whole `potrf` goes to Accelerate's `?potrf_` while routing is on
   ([Apple Accelerate](#apple-accelerate)). `potf2` is the base case, public.

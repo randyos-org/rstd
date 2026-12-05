@@ -16,12 +16,16 @@ const threading = @import("../blas/threading.zig");
 const interface = @import("interface.zig");
 const Kept = @import("Kept.zig");
 const tri = @import("triangular.zig");
+const level2 = @import("../blas/blas2/ops.zig");
+const sym = @import("../blas/blas2/symmetric.zig");
+const portable = @import("../blas/portable.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const Uplo = types.Uplo;
 const Float = types.Float;
 const isComplex = types.isComplex;
+const BlasLong = types.BlasLong;
 const scalar = ops.scalar;
 const re = ops.re;
 const abs2 = ops.abs2;
@@ -124,20 +128,26 @@ pub fn potf2(comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) Potf2Er
 /// that is not positive, or null. Each fuses the panel's `trsm` with the
 /// update's `herk` as upstream does (`trailingFused`, `trailingFusedLower`).
 fn factor(allocator: Allocator, comptime T: type, vt: *const Vtable, upper: bool, dtb: usize, q: usize, n: usize, a: [*]T, lda: usize) Allocator.Error!?usize {
-    if (n <= dtb / 2) return unblocked(T, upper, n, a, lda);
-    const blk = driver.Blocking.of(T, vt);
     const W = driver.Work(T);
-    const l = Packing(T).lens(blk, n);
+    // the gemv buffer for blocks up to `dtb / 2`, in whole `T`s
+    const g = W.up((gemvLen(T, @min(n, dtb / 2)) + cs(T) - 1) / cs(T));
     var stack: [driver.stack_bytes]u8 align(W.alignment) = undefined;
-    const sc = try util.Scratch(T, W.alignment, W.alignment).init(allocator, &stack, W.up(l[0]) + W.total(l[1..4].*));
+    if (n <= dtb / 2) {
+        const sc = try util.Scratch(T, W.alignment, W.alignment).init(allocator, &stack, g);
+        defer sc.deinit(allocator);
+        return kernelUnblocked(T, vt, upper, n, a, lda, util.raw(T, sc.ptr));
+    }
+    const blk = driver.Blocking.of(T, vt);
+    const l = Packing(T).lens(blk, n);
+    const sc = try util.Scratch(T, W.alignment, W.alignment).init(allocator, &stack, g + W.up(l[0]) + W.total(l[1..4].*));
     defer sc.deinit(allocator);
-    const pk: Packing(T) = .{ .tri = sc.ptr, .w = W.at(sc.ptr + W.up(l[0]), l[1..4].*) };
+    const pk: Packing(T) = .{ .gemv = util.raw(T, sc.ptr), .tri = sc.ptr + g, .w = W.at(sc.ptr + g + W.up(l[0]), l[1..4].*) };
     return factorOn(T, vt, blk, upper, dtb, q, n, a, lda, pk);
 }
 
 /// `factor`'s loop on `pk`.
 fn factorOn(comptime T: type, vt: *const Vtable, blk: driver.Blocking, upper: bool, dtb: usize, q: usize, n: usize, a: [*]T, lda: usize, pk: Packing(T)) ?usize {
-    if (n <= dtb / 2) return unblocked(T, upper, n, a, lda);
+    if (n <= dtb / 2) return kernelUnblocked(T, vt, upper, n, a, lda, pk.gemv);
     // `(n + 3) / 4` and `n / 4` as upstream has them
     const blocking = if (n > 4 * q) q else if (upper) (n + 3) / 4 else @max(1, n / 4);
     var j: usize = 0;
@@ -152,10 +162,12 @@ fn factorOn(comptime T: type, vt: *const Vtable, blk: driver.Blocking, upper: bo
     return null;
 }
 
-/// `factor`'s packing space on one worker: `tri` the factored block's
-/// triangle, `w` `herk`'s rows, `A12`'s columns (`R` of them) and a tile.
+/// `factor`'s packing space on one worker: `gemv` the base case's gemv
+/// buffer, `tri` the factored block's triangle, `w` `herk`'s rows, `A12`'s
+/// columns (`R` of them) and a tile.
 fn Packing(comptime T: type) type {
     return struct {
+        gemv: [*]Float(T),
         tri: [*]T,
         w: driver.Work(T),
 
@@ -327,6 +339,61 @@ pub fn potrs(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     // `u`: `Uᴴ Y = B`, then `U X = Y`; `l`: `L Y = B`, then `Lᴴ X = Y`
     try driver.trsm(allocator, io, T, vt, true, upper, upper, upper and complex, false, n, nrhs, one, a.ptr, lda, b.ptr, ldb, 1);
     try driver.trsm(allocator, io, T, vt, true, upper, !upper, !upper and complex, false, n, nrhs, one, a.ptr, lda, b.ptr, ldb, 1);
+}
+
+/// `unblocked` on `vt`'s kernels, as `potf2_U.c`, `potf2_L.c` and their `z`
+/// forms call them: `DOTU_K` (`DOTC_K`'s real part), `GEMV_T` (`GEMV_U`) or
+/// `GEMV_N` (`GEMV_O`), then `SCAL_K` by `1 / ajj` (issue #1358); `buf` is
+/// the gemv buffer (upstream's `sb`).
+fn kernelUnblocked(comptime T: type, vt: *const Vtable, upper: bool, n: usize, a: [*]T, lda: usize, buf: [*]Float(T)) ?usize {
+    const F = Float(T);
+    const complex = comptime isComplex(T);
+    const k: level2.Ops(T) = .{ .vt = vt };
+    const ld: BlasLong = @intCast(lda);
+    const minus = scalar(T, -1);
+    for (0..n) |j| {
+        const djj = &a[j * (lda + 1)];
+        // `upper`: column `j` above the diagonal; else row `j` left of it
+        const v = if (upper) a + j * lda else a + j;
+        const s: BlasLong = if (upper) 1 else ld;
+        const len: BlasLong = @intCast(j);
+        const sum: F = if (complex)
+            types.complexOf(portable.kernel(T, vt, .dotc_k)(len, util.raw(T, v), s, util.raw(T, v), s)).re
+        else
+            portable.kernel(T, vt, .dot_k)(len, v, s, v, s);
+        const ajj = re(T, djj.*) - sum;
+        // `!(ajj > 0)`: NaN fails too, as `xPOTRF2`'s `DISNAN`
+        if (!(ajj > 0)) {
+            djj.* = scalar(T, ajj);
+            return j;
+        }
+        const d = @sqrt(ajj);
+        djj.* = scalar(T, d);
+        if (j + 1 == n) continue;
+        const rest: BlasLong = @intCast(n - j - 1);
+        if (upper) {
+            // row `j` right of the diagonal less `U(:j, j)ᴴ U(:j, k)`
+            const r = a + j + (j + 1) * lda;
+            k.gemvK(comptime portable.gemvOp(if (complex) .u else .t), len, rest, minus, a + (j + 1) * lda, ld, v, 1, r, ld, buf);
+            k.scal(rest, scalar(T, 1 / d), r, ld);
+        } else {
+            // column `j` below the diagonal less `L(k, :j) L(j, :j)ᴴ`
+            const c = a + j + 1 + j * lda;
+            k.gemvK(comptime portable.gemvOp(if (complex) .o else .n), rest, len, minus, a + j + 1, ld, v, ld, c, 1, buf);
+            k.scal(rest, scalar(T, 1 / d), c, 1);
+        }
+    }
+    return null;
+}
+
+/// Elements of `F` that `kernelUnblocked`'s gemv takes at order `n`.
+fn gemvLen(comptime T: type, n: usize) usize {
+    return sym.gemvLen(Float(T), cs(T), n, n);
+}
+
+/// Floats per element: 2 complex, else 1.
+fn cs(comptime T: type) usize {
+    return if (comptime isComplex(T)) 2 else 1;
 }
 
 /// `potf2_U.c`, `potf2_L.c` and their `z` forms: the unblocked factor, with
