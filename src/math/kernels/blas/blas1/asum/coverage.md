@@ -123,15 +123,15 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 
 ## mips64
 
-| core           | sasum                                                               | dasum                                                               | casum                                                                | zasum                                                                | qasum               | xasum                |
-| -------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------- | -------------------- |
-| generic        | `../arm/asum.c` → n/a                                               | `../arm/asum.c` → n/a                                               | `../arm/zasum.c` → n/a                                               | `../arm/zasum.c` → n/a                                               | `asum.S` → n/a      | `zasum.S` → n/a      |
-| I6400          | `../mips/sasum_msa.c` +intrinsics \| `../arm/asum.c` → **portable** | `../mips/dasum_msa.c` +intrinsics \| `../arm/asum.c` → **portable** | `../mips/casum_msa.c` +intrinsics \| `../arm/zasum.c` → **portable** | `../mips/zasum_msa.c` +intrinsics \| `../arm/zasum.c` → **portable** | `asum.S` → portable | `zasum.S` → portable |
-| I6500          | `../mips/sasum_msa.c` +intrinsics \| `../arm/asum.c` → **portable** | `../mips/dasum_msa.c` +intrinsics \| `../arm/asum.c` → **portable** | `../mips/casum_msa.c` +intrinsics \| `../arm/zasum.c` → **portable** | `../mips/zasum_msa.c` +intrinsics \| `../arm/zasum.c` → **portable** | `asum.S` → portable | `zasum.S` → portable |
-| LOONGSON3R3    | `asum.S` → asm                                                      | `asum.S` → asm                                                      | `zasum.S` → asm                                                      | `zasum.S` → asm                                                      | `asum.S` → portable | `zasum.S` → portable |
-| LOONGSON3R4    | `../mips/sasum_msa.c` +intrinsics → **portable**                    | `../mips/dasum_msa.c` +intrinsics → **portable**                    | `../mips/casum_msa.c` +intrinsics → **portable**                     | `../mips/zasum_msa.c` +intrinsics → **portable**                     | `asum.S` → portable | `zasum.S` → portable |
-| MIPS64_GENERIC | `../arm/asum.c` → portable                                          | `../arm/asum.c` → portable                                          | `../arm/zasum.c` → portable                                          | `../arm/zasum.c` → portable                                          | `asum.S` → portable | `zasum.S` → portable |
-| P6600          | `../mips/sasum_msa.c` +intrinsics \| `../arm/asum.c` → **portable** | `../mips/dasum_msa.c` +intrinsics \| `../arm/asum.c` → **portable** | `../mips/casum_msa.c` +intrinsics \| `../arm/zasum.c` → **portable** | `../mips/zasum_msa.c` +intrinsics \| `../arm/zasum.c` → **portable** | `asum.S` → portable | `zasum.S` → portable |
+| core           | sasum                                                        | dasum                                                        | casum                                                         | zasum                                                         | qasum               | xasum                |
+| -------------- | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------- | ------------------- | -------------------- |
+| generic        | `../arm/asum.c` → n/a                                        | `../arm/asum.c` → n/a                                        | `../arm/zasum.c` → n/a                                        | `../arm/zasum.c` → n/a                                        | `asum.S` → n/a      | `zasum.S` → n/a      |
+| I6400          | `../mips/sasum_msa.c` +intrinsics \| `../arm/asum.c` → C+vec | `../mips/dasum_msa.c` +intrinsics \| `../arm/asum.c` → C+vec | `../mips/casum_msa.c` +intrinsics \| `../arm/zasum.c` → C+vec | `../mips/zasum_msa.c` +intrinsics \| `../arm/zasum.c` → C+vec | `asum.S` → portable | `zasum.S` → portable |
+| I6500          | `../mips/sasum_msa.c` +intrinsics \| `../arm/asum.c` → C+vec | `../mips/dasum_msa.c` +intrinsics \| `../arm/asum.c` → C+vec | `../mips/casum_msa.c` +intrinsics \| `../arm/zasum.c` → C+vec | `../mips/zasum_msa.c` +intrinsics \| `../arm/zasum.c` → C+vec | `asum.S` → portable | `zasum.S` → portable |
+| LOONGSON3R3    | `asum.S` → asm                                               | `asum.S` → asm                                               | `zasum.S` → asm                                               | `zasum.S` → asm                                               | `asum.S` → portable | `zasum.S` → portable |
+| LOONGSON3R4    | `../mips/sasum_msa.c` +intrinsics → C+vec                    | `../mips/dasum_msa.c` +intrinsics → C+vec                    | `../mips/casum_msa.c` +intrinsics → C+vec                     | `../mips/zasum_msa.c` +intrinsics → C+vec                     | `asum.S` → portable | `zasum.S` → portable |
+| MIPS64_GENERIC | `../arm/asum.c` → portable                                   | `../arm/asum.c` → portable                                   | `../arm/zasum.c` → portable                                   | `../arm/zasum.c` → portable                                   | `asum.S` → portable | `zasum.S` → portable |
+| P6600          | `../mips/sasum_msa.c` +intrinsics \| `../arm/asum.c` → C+vec | `../mips/dasum_msa.c` +intrinsics \| `../arm/asum.c` → C+vec | `../mips/casum_msa.c` +intrinsics \| `../arm/zasum.c` → C+vec | `../mips/zasum_msa.c` +intrinsics \| `../arm/zasum.c` → C+vec | `asum.S` → portable | `zasum.S` → portable |
 
 ## mips
 
@@ -140,7 +140,7 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 | generic   | `../arm/asum.c` → n/a                                                    | `../arm/asum.c` → n/a                                                    | `../arm/zasum.c` → n/a                                                    | `../arm/zasum.c` → n/a                                                    | `asum.S` (missing) → n/a      | `zasum.S` (missing) → n/a      |
 | MIPS1004K | `../mips/sasum_msa.c` +intrinsics (no msa) \| `../arm/asum.c` → portable | `../mips/dasum_msa.c` +intrinsics (no msa) \| `../arm/asum.c` → portable | `../mips/casum_msa.c` +intrinsics (no msa) \| `../arm/zasum.c` → portable | `../mips/zasum_msa.c` +intrinsics (no msa) \| `../arm/zasum.c` → portable | `asum.S` (missing) → portable | `zasum.S` (missing) → portable |
 | MIPS24K   | `../mips/sasum_msa.c` +intrinsics (no msa) \| `../arm/asum.c` → portable | `../mips/dasum_msa.c` +intrinsics (no msa) \| `../arm/asum.c` → portable | `../mips/casum_msa.c` +intrinsics (no msa) \| `../arm/zasum.c` → portable | `../mips/zasum_msa.c` +intrinsics (no msa) \| `../arm/zasum.c` → portable | `asum.S` (missing) → portable | `zasum.S` (missing) → portable |
-| P5600     | `../mips/sasum_msa.c` +intrinsics \| `../arm/asum.c` → **portable**      | `../mips/dasum_msa.c` +intrinsics \| `../arm/asum.c` → **portable**      | `../mips/casum_msa.c` +intrinsics \| `../arm/zasum.c` → **portable**      | `../mips/zasum_msa.c` +intrinsics \| `../arm/zasum.c` → **portable**      | `asum.S` (missing) → portable | `zasum.S` (missing) → portable |
+| P5600     | `../mips/sasum_msa.c` +intrinsics \| `../arm/asum.c` → C+vec             | `../mips/dasum_msa.c` +intrinsics \| `../arm/asum.c` → C+vec             | `../mips/casum_msa.c` +intrinsics \| `../arm/zasum.c` → C+vec             | `../mips/zasum_msa.c` +intrinsics \| `../arm/zasum.c` → C+vec             | `asum.S` (missing) → portable | `zasum.S` (missing) → portable |
 
 ## riscv64
 
@@ -201,19 +201,14 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: mips64 16, mips 4, riscv64 4, zarch 6.
+The roles a core runs portable where upstream is tuned. By architecture: riscv64 4, zarch 6.
 
-| architecture | core        | roles                      |
-| ------------ | ----------- | -------------------------- |
-| mips64       | I6400       | sasum, dasum, casum, zasum |
-| mips64       | I6500       | sasum, dasum, casum, zasum |
-| mips64       | LOONGSON3R4 | sasum, dasum, casum, zasum |
-| mips64       | P6600       | sasum, dasum, casum, zasum |
-| mips         | P5600       | sasum, dasum, casum, zasum |
-| riscv64      | C910V       | sasum, dasum, casum, zasum |
-| zarch        | Z13         | dasum, zasum               |
-| zarch        | Z14         | sasum, dasum, casum, zasum |
+| architecture | core  | roles                      |
+| ------------ | ----- | -------------------------- |
+| riscv64      | C910V | sasum, dasum, casum, zasum |
+| zarch        | Z13   | dasum, zasum               |
+| zarch        | Z14   | sasum, dasum, casum, zasum |
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `vec` 142, `portable` 304, `C+vec` 20, `n/a` 48, `asm` 224. 30 gaps.
+(core, role) pairs by what rstd serves: `vec` 142, `portable` 284, `C+vec` 40, `n/a` 48, `asm` 224. 10 gaps.

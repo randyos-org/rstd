@@ -123,15 +123,15 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 
 ## mips64
 
-| core           | sscal                                                               | dscal                                                               | cscal                       | zscal                       | bscal                          | qscal               | xscal                |
-| -------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------- | --------------------------- | --------------------------- | ------------------------------ | ------------------- | -------------------- |
-| generic        | `../arm/scal.c` → n/a                                               | `../arm/scal.c` → n/a                                               | `../arm/zscal.c` → n/a      | `../arm/zscal.c` → n/a      | `../generic/scal.c` → n/a      | `scal.S` → n/a      | `zscal.S` → n/a      |
-| I6400          | `../mips/sscal_msa.c` +intrinsics \| `../arm/scal.c` → **portable** | `../mips/dscal_msa.c` +intrinsics \| `../arm/scal.c` → **portable** | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` → portable | `zscal.S` → portable |
-| I6500          | `../mips/sscal_msa.c` +intrinsics \| `../arm/scal.c` → **portable** | `../mips/dscal_msa.c` +intrinsics \| `../arm/scal.c` → **portable** | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` → portable | `zscal.S` → portable |
-| LOONGSON3R3    | `scal.S` → asm                                                      | `scal.S` → asm                                                      | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` → portable | `zscal.S` → portable |
-| LOONGSON3R4    | `../mips/sscal_msa.c` +intrinsics → **portable**                    | `../mips/dscal_msa.c` +intrinsics → **portable**                    | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` → portable | `zscal.S` → portable |
-| MIPS64_GENERIC | `../arm/scal.c` → portable                                          | `../arm/scal.c` → portable                                          | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` → portable | `zscal.S` → portable |
-| P6600          | `../mips/sscal_msa.c` +intrinsics \| `../arm/scal.c` → **portable** | `../mips/dscal_msa.c` +intrinsics \| `../arm/scal.c` → **portable** | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` → portable | `zscal.S` → portable |
+| core           | sscal                                                        | dscal                                                        | cscal                       | zscal                       | bscal                          | qscal               | xscal                |
+| -------------- | ------------------------------------------------------------ | ------------------------------------------------------------ | --------------------------- | --------------------------- | ------------------------------ | ------------------- | -------------------- |
+| generic        | `../arm/scal.c` → n/a                                        | `../arm/scal.c` → n/a                                        | `../arm/zscal.c` → n/a      | `../arm/zscal.c` → n/a      | `../generic/scal.c` → n/a      | `scal.S` → n/a      | `zscal.S` → n/a      |
+| I6400          | `../mips/sscal_msa.c` +intrinsics \| `../arm/scal.c` → C+vec | `../mips/dscal_msa.c` +intrinsics \| `../arm/scal.c` → C+vec | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` → portable | `zscal.S` → portable |
+| I6500          | `../mips/sscal_msa.c` +intrinsics \| `../arm/scal.c` → C+vec | `../mips/dscal_msa.c` +intrinsics \| `../arm/scal.c` → C+vec | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` → portable | `zscal.S` → portable |
+| LOONGSON3R3    | `scal.S` → asm                                               | `scal.S` → asm                                               | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` → portable | `zscal.S` → portable |
+| LOONGSON3R4    | `../mips/sscal_msa.c` +intrinsics → C+vec                    | `../mips/dscal_msa.c` +intrinsics → C+vec                    | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` → portable | `zscal.S` → portable |
+| MIPS64_GENERIC | `../arm/scal.c` → portable                                   | `../arm/scal.c` → portable                                   | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` → portable | `zscal.S` → portable |
+| P6600          | `../mips/sscal_msa.c` +intrinsics \| `../arm/scal.c` → C+vec | `../mips/dscal_msa.c` +intrinsics \| `../arm/scal.c` → C+vec | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` → portable | `zscal.S` → portable |
 
 ## mips
 
@@ -140,7 +140,7 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 | generic   | `../arm/scal.c` → n/a                                                    | `../arm/scal.c` → n/a                                                    | `../arm/zscal.c` → n/a      | `../arm/zscal.c` → n/a      | `../generic/scal.c` → n/a      | `scal.S` (missing) → n/a      | `zscal.S` (missing) → n/a      |
 | MIPS1004K | `../mips/sscal_msa.c` +intrinsics (no msa) \| `../arm/scal.c` → portable | `../mips/dscal_msa.c` +intrinsics (no msa) \| `../arm/scal.c` → portable | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` (missing) → portable | `zscal.S` (missing) → portable |
 | MIPS24K   | `../mips/sscal_msa.c` +intrinsics (no msa) \| `../arm/scal.c` → portable | `../mips/dscal_msa.c` +intrinsics (no msa) \| `../arm/scal.c` → portable | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` (missing) → portable | `zscal.S` (missing) → portable |
-| P5600     | `../mips/sscal_msa.c` +intrinsics \| `../arm/scal.c` → **portable**      | `../mips/dscal_msa.c` +intrinsics \| `../arm/scal.c` → **portable**      | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` (missing) → portable | `zscal.S` (missing) → portable |
+| P5600     | `../mips/sscal_msa.c` +intrinsics \| `../arm/scal.c` → C+vec             | `../mips/dscal_msa.c` +intrinsics \| `../arm/scal.c` → C+vec             | `../arm/zscal.c` → portable | `../arm/zscal.c` → portable | `../generic/scal.c` → portable | `scal.S` (missing) → portable | `zscal.S` (missing) → portable |
 
 ## riscv64
 
@@ -201,22 +201,17 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: power 6, mips64 8, mips 2, riscv64 4, zarch 6.
+The roles a core runs portable where upstream is tuned. By architecture: power 6, riscv64 4, zarch 6.
 
-| architecture | core        | roles                      |
-| ------------ | ----------- | -------------------------- |
-| power        | POWER10     | sscal, dscal               |
-| power        | POWER8      | sscal, dscal               |
-| power        | POWER9      | sscal, dscal               |
-| mips64       | I6400       | sscal, dscal               |
-| mips64       | I6500       | sscal, dscal               |
-| mips64       | LOONGSON3R4 | sscal, dscal               |
-| mips64       | P6600       | sscal, dscal               |
-| mips         | P5600       | sscal, dscal               |
-| riscv64      | C910V       | sscal, dscal, cscal, zscal |
-| zarch        | Z13         | dscal, zscal               |
-| zarch        | Z14         | sscal, dscal, cscal, zscal |
+| architecture | core    | roles                      |
+| ------------ | ------- | -------------------------- |
+| power        | POWER10 | sscal, dscal               |
+| power        | POWER8  | sscal, dscal               |
+| power        | POWER9  | sscal, dscal               |
+| riscv64      | C910V   | sscal, dscal, cscal, zscal |
+| zarch        | Z13     | dscal, zscal               |
+| zarch        | Z14     | sscal, dscal, cscal, zscal |
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `asm` 216, `portable` 535, `C+asm` 22, `C+vec` 12, `n/a` 56, `vec` 20. 26 gaps.
+(core, role) pairs by what rstd serves: `asm` 216, `portable` 525, `C+asm` 22, `C+vec` 22, `n/a` 56, `vec` 20. 16 gaps.

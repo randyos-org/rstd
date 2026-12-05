@@ -192,3 +192,7 @@ test "portable scal with a zero alpha: the flag makes NaN and Inf stay NaN" {
     _ = dscal_generic(4, 0, 0, 0, &v, 1, &v, 1, &v, 0);
     for (v) |e| try std.testing.expectEqual(@as(f64, 0), e);
 }
+
+test {
+    _ = @import("mips/_test/msa.zig");
+}
