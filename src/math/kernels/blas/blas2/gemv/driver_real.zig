@@ -121,7 +121,7 @@ pub fn GemvN(comptime slot: Slot, comptime walk: Walk, comptime M: type, comptim
     const nm = names(slot);
     const C = Fallback(F, fuse);
     // eight columns a step: `sgemv` from a contiguous `x`, a `wide` walk always
-    const by8 = F == f32 or walk.wide;
+    const by8 = (F == f32 and !walk.narrow) or walk.wide;
     const k4x8 = if (by8) choose(N4x8(F), M, O, nm.k4x8.?, &C.n4x8) else undefined;
     const k4x4 = choose(N4(F), M, O, nm.k4x4, &C.n4x4);
     const k4x2 = if (S != void) undefined else choose(N4(F), M, O, nm.k4x2, null);
@@ -170,7 +170,7 @@ pub fn GemvN(comptime slot: Slot, comptime walk: Walk, comptime M: type, comptim
             const lda8 = lda << 3;
             var xbuffer: [8]F = undefined;
 
-            const eight = (F == f32 and inc_x == 1) or walk.wide;
+            const eight = (F == f32 and inc_x == 1 and !walk.narrow) or walk.wide;
             const n1 = if (eight) n >> 3 else n >> 2;
             const n2 = if (eight) n & 7 else n & 3;
             const m3 = m & 3;
@@ -309,12 +309,14 @@ pub fn GemvT(comptime slot: Slot, comptime walk: Walk, comptime M: type, comptim
     const k4x4 = choose(T4(F), M, own, nm.k4x4, &C.t4x4);
     const k4x2 = choose(T2(F), M, own, nm.k4x2, if (F == f64) &C.t4x2 else null);
     const k4x1 = choose(T1(F), M, own, nm.k4x1, if (F == f64) &C.t4x1 else null);
-    const add_asm = own != void and @hasDecl(own, "add_y_asm");
+    // the microkernel's `add_y_asm` (zarch's), else the driver's own
+    const adder = if (M != void and @hasDecl(M, "add_y_asm")) M else own;
+    const add_asm = adder != void and @hasDecl(adder, "add_y_asm");
     const nb_max = walk.nbmax;
     return struct {
         /// `y` (stride `inc_dest`) plus `da` times `src`: the C where the
-        /// stride is not 1, else the assembly's (`add_y_asm`) unfused SSE
-        /// products, the same arithmetic in Zig where it is left out.
+        /// stride is not 1, else the assembly's (`add_y_asm`: SSE's unfused
+        /// products, zarch's fused), the unfused ones in Zig where it is left out.
         fn addY(n: BlasLong, da: F, src: [*]F, dest: [*]F, inc_dest: BlasLong) void {
             if (inc_dest != 1) {
                 var d: BlasLong = 0;
@@ -325,7 +327,7 @@ pub fn GemvT(comptime slot: Slot, comptime walk: Walk, comptime M: type, comptim
                 }
                 return;
             }
-            if (add_asm) return own.add_y_asm(n, da, src, dest, inc_dest);
+            if (add_asm) return adder.add_y_asm(n, da, src, dest, inc_dest);
             for (0..@intCast(n)) |i| dest[i] += src[i] * da;
         }
 

@@ -56,8 +56,9 @@ pub fn nbmax(comptime slot: Slot, comptime core: Core) BlasLong {
 
 /// How a driver walks `A`: `NBMAX` rows a block, and in `gemv_n` whether
 /// `dgemv` and `zgemv` take eight columns a step too, from any `x` (POWER10's
-/// `dgemv_n_power10.c` and `zgemv_n_power10.c`).
-pub const Walk = struct { nbmax: BlasLong, wide: bool = false };
+/// `dgemv_n_power10.c` and `zgemv_n_power10.c`), or `sgemv` only four
+/// (`narrow`: zarch's `sgemv_n_4.c`).
+pub const Walk = struct { nbmax: BlasLong, wide: bool = false, narrow: bool = false };
 
 /// `p` moved by `k` elements, either way.
 pub inline fn off(comptime F: type, p: [*]F, k: BlasLong) [*]F {
