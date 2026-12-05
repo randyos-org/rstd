@@ -1,8 +1,9 @@
 //! The SVD of a real lower bidiagonal matrix, from faer v0.24.4
 //! (<https://codeberg.org/sarah-quinones/faer>, tag `faer-v0.24.4`, MIT):
-//! `faer/src/linalg/svd/bidiag_svd.rs`'s divide and conquer, its secular
-//! solver (`bidiag_secular.zig`) and deflation (`bidiag_deflate.zig`), with
-//! Reference-LAPACK's `xBDSQR` as `qrAlgorithm` (`bdsqr.zig`, T126).
+//! `faer/src/linalg/svd/bidiag_svd.rs`'s divide and conquer and deflation
+//! (`bidiag_deflate.zig`), with Reference-LAPACK's `xBDSQR` as `qrAlgorithm`
+//! (`bdsqr.zig`, T126) and `xLASD4` as the secular solver (`bidiag_secular.zig`,
+//! issue #1356).
 
 const std = @import("std");
 const mem = @import("../../../mem.zig");
@@ -21,7 +22,6 @@ const Io = std.Io;
 const Mat = ops.Mat;
 
 pub const qrAlgorithm = bdsqr.qrAlgorithm;
-const Secular = bidiag_secular.Secular;
 const singularValues = bidiag_secular.singularValues;
 pub const rootFinder = bidiag_secular.rootFinder;
 const deflate = bidiag_deflate.deflate;
@@ -380,7 +380,7 @@ fn sparseProduct(al: Allocator, io: Io, comptime F: type, a: Mat(F), b: Mat(F), 
 
 /// `compute_svd_of_m`: the SVD of the deflated `M` (`col0` in its first
 /// column, `diag` on its diagonal), vectors into `um` and `vm` (zeroed).
-fn svdOfM(al: Allocator, io: Io, comptime F: type, um: Mat(F), vm: ?Mat(F), diag: []F, col0: []const F, outer_perm: []const usize) ops.Error!void {
+fn svdOfM(al: Allocator, io: Io, comptime F: type, um: Mat(F), vm: ?Mat(F), diag: []F, col0: []const F, outer_perm: []const usize) Error!void {
     const n = diag.len;
     diag[0] = 0;
     var actual_n = n;
@@ -393,7 +393,7 @@ fn svdOfM(al: Allocator, io: Io, comptime F: type, um: Mat(F), vm: ?Mat(F), diag
         o += 1;
     };
     const perm = perm_buf[0..o];
-    const scratch = try al.alloc(F, 2 * o + 4 * n);
+    const scratch = try al.alloc(F, 5 * o + 4 * n);
     defer al.free(scratch);
     const col0_perm = scratch[0..o];
     const diag_perm = scratch[o .. 2 * o];
@@ -405,8 +405,7 @@ fn svdOfM(al: Allocator, io: Io, comptime F: type, um: Mat(F), vm: ?Mat(F), diag
         col0_perm[kk] = col0[p];
         diag_perm[kk] = diag[p];
     }
-    const sec: Secular(F) = .{ .col0_perm = col0_perm, .diag_perm = diag_perm };
-    singularValues(io, F, shifts, mus, s, diag, col0, sec);
+    try singularValues(io, F, shifts, mus, s, diag, col0, perm, col0_perm, diag_perm, scratch[2 * o + 4 * n ..]);
     perturbCol0(F, zhat, col0, diag, perm, s, shifts, mus);
     const col_perm = try al.alloc(usize, 2 * actual_n);
     defer al.free(col_perm);
