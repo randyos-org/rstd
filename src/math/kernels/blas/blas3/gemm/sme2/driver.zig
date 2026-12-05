@@ -25,7 +25,7 @@ pub const Error = Allocator.Error || Io.Cancelable;
 
 /// Plain loops below this many multiply-adds, where streaming mode costs more
 /// (`S2_SMALL_WORK`, Apple M4, both precisions).
-const small_work = 3000;
+pub const small_work = 3000;
 /// Parts from this many multiply-adds (`1 << 22`).
 const parts_work = 1 << 22;
 /// The most parts (`S2_MAX_PARTS`).
