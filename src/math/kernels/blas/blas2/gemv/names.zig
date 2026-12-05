@@ -6,7 +6,8 @@ const util = @import("../../util.zig");
 
 const Slot = util.Slot;
 
-/// `k4x8` is `sgemv_n`'s alone, `add_y` the complex `n` microkernel's.
+/// `k4x8` is `sgemv_n`'s and POWER10's `dgemv_n`'s, `add_y` the complex `n`
+/// microkernel's.
 pub const Names = struct {
     k4x8: ?[:0]const u8 = null,
     k4x4: [:0]const u8,
@@ -19,7 +20,7 @@ pub const Names = struct {
 pub fn names(comptime slot: Slot) Names {
     return switch (slot) {
         .sgemv_n, .sgemv_t => .{ .k4x8 = "sgemv_kernel_4x8", .k4x4 = "sgemv_kernel_4x4", .k4x2 = "sgemv_kernel_4x2", .k4x1 = "sgemv_kernel_4x1" },
-        .dgemv_n, .dgemv_t => .{ .k4x4 = "dgemv_kernel_4x4", .k4x2 = "dgemv_kernel_4x2", .k4x1 = "dgemv_kernel_4x1" },
+        .dgemv_n, .dgemv_t => .{ .k4x8 = "dgemv_kernel_4x8", .k4x4 = "dgemv_kernel_4x4", .k4x2 = "dgemv_kernel_4x2", .k4x1 = "dgemv_kernel_4x1" },
         .cgemv_n, .cgemv_t => .{ .k4x4 = "cgemv_kernel_4x4", .k4x2 = "cgemv_kernel_4x2", .k4x1 = "cgemv_kernel_4x1", .add_y = "add_y_asm" },
         .cgemv_r, .cgemv_c => .{ .k4x4 = "cgemv_kernel_4x4_c", .k4x2 = "cgemv_kernel_4x2_c", .k4x1 = "cgemv_kernel_4x1_c", .add_y = "add_y_c_asm" },
         .cgemv_o, .cgemv_u => .{ .k4x4 = "cgemv_kernel_4x4_x", .k4x2 = "cgemv_kernel_4x2_x", .k4x1 = "cgemv_kernel_4x1_x", .add_y = "add_y_x_asm" },
