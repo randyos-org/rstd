@@ -164,11 +164,11 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 
 ## zarch
 
-| core          | sdot                    | dsdot                       | ddot                         | cdotu/cdotc                  | zdotu/zdotc                  | sbdot                          | qdot                         | xdotu/xdotc                   |
-| ------------- | ----------------------- | --------------------------- | ---------------------------- | ---------------------------- | ---------------------------- | ------------------------------ | ---------------------------- | ----------------------------- |
-| Z13           | `../arm/dot.c` → routed | `../generic/dot.c` → routed | `ddot.c` +asm → **portable** | `../arm/zdot.c` → portable   | `zdot.c` +asm → **portable** | `../x86_64/sbdot.c` → portable | `dot.S` (missing) → portable | `zdot.S` (missing) → portable |
-| Z14           | `sdot.c` +asm → routed  | `dsdot.c` +asm → routed     | `ddot.c` +asm → **portable** | `cdot.c` +asm → **portable** | `zdot.c` +asm → **portable** | `../x86_64/sbdot.c` → portable | `dot.S` (missing) → portable | `zdot.S` (missing) → portable |
-| ZARCH_GENERIC | `../arm/dot.c` → routed | `../generic/dot.c` → routed | `../arm/dot.c` → portable    | `../arm/zdot.c` → portable   | `../arm/zdot.c` → portable   | `../x86_64/sbdot.c` → portable | `dot.S` (missing) → portable | `zdot.S` (missing) → portable |
+| core          | sdot                    | dsdot                       | ddot                      | cdotu/cdotc                | zdotu/zdotc                | sbdot                          | qdot                         | xdotu/xdotc                   |
+| ------------- | ----------------------- | --------------------------- | ------------------------- | -------------------------- | -------------------------- | ------------------------------ | ---------------------------- | ----------------------------- |
+| Z13           | `../arm/dot.c` → routed | `../generic/dot.c` → routed | `ddot.c` +asm → C+vec     | `../arm/zdot.c` → portable | `zdot.c` +asm → C+vec      | `../x86_64/sbdot.c` → portable | `dot.S` (missing) → portable | `zdot.S` (missing) → portable |
+| Z14           | `sdot.c` +asm → routed  | `dsdot.c` +asm → routed     | `ddot.c` +asm → C+vec     | `cdot.c` +asm → C+vec      | `zdot.c` +asm → C+vec      | `../x86_64/sbdot.c` → portable | `dot.S` (missing) → portable | `zdot.S` (missing) → portable |
+| ZARCH_GENERIC | `../arm/dot.c` → routed | `../generic/dot.c` → routed | `../arm/dot.c` → portable | `../arm/zdot.c` → portable | `../arm/zdot.c` → portable | `../x86_64/sbdot.c` → portable | `dot.S` (missing) → portable | `zdot.S` (missing) → portable |
 
 ## sparc
 
@@ -201,7 +201,7 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: x86_64 2, power 4, riscv64 5, zarch 8.
+The roles a core runs portable where upstream is tuned. By architecture: x86_64 2, power 4, riscv64 5.
 
 | architecture | core           | roles                            |
 | ------------ | -------------- | -------------------------------- |
@@ -209,9 +209,7 @@ The roles a core runs portable where upstream is tuned. By architecture: x86_64 
 | x86_64       | SAPPHIRERAPIDS | sbdot                            |
 | power        | PPC440         | cdotu, cdotc, zdotu, zdotc       |
 | riscv64      | C910V          | ddot, cdotu, cdotc, zdotu, zdotc |
-| zarch        | Z13            | ddot, zdotu, zdotc               |
-| zarch        | Z14            | ddot, cdotu, cdotc, zdotu, zdotc |
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `vec` 410, `portable` 652, `C+asm` 47, `C+vec` 24, `n/a` 88, `asm` 114, `routed` 18. 29 gaps.
+(core, role) pairs by what rstd serves: `vec` 410, `portable` 644, `C+asm` 47, `C+vec` 32, `n/a` 88, `asm` 114, `routed` 18. 21 gaps.

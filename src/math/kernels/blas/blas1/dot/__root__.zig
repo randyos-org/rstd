@@ -500,4 +500,5 @@ test "portable dsdot accumulates in double, where a sum in f32 would lose" {
 
 test {
     _ = @import("mips/_test/msa.zig");
+    _ = @import("s390x/_test/zarch.zig");
 }
