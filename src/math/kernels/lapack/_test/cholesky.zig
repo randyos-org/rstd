@@ -181,8 +181,8 @@ test "potrf goes to Accelerate where it routes, and agrees with rstd's" {
             defer p.deinit(al);
             const before = accel.calls.load(.monotonic);
             try testing.expectEqual(@as(?usize, null), try p.factorIt(al));
-            // x86_64's complex and real upper `potrf` stay on rstd (`apple_accel/`)
-            const routed = !(sysinfo.target.cpu.arch == .x86_64 and (isComplex(T) or upper));
+            // x86_64's complex `potrf` stays on rstd (`apple_accel/`)
+            const routed = !(sysinfo.target.cpu.arch == .x86_64 and isComplex(T));
             try testing.expectEqual(routed, accel.calls.load(.monotonic) > before);
             p.expectFactor() catch |e| {
                 check.say("Accelerate's {s}potrf_\n", .{@typeName(T)});

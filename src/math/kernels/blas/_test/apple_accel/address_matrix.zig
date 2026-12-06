@@ -24,7 +24,7 @@ const L23 = accel.L23;
 
 /// The calls tried, each with the `L23` slot it goes by; `potrf`, `lauum`,
 /// `trtri`, `potri` and `lu` (`getrf` then `getrs`) are LAPACK's, `potrf_uf` and `potrf_lf` on a matrix
-/// that is not positive definite, so `A` holds the partial factor.
+/// that is not positive definite, whose `INFO` alone is checked (issue #1235).
 const Call = enum { gemv_n, gemv_t, ger, gerc, symv, hemv, syr2, her2, trmv_un, trmv_lt, trsv_un, trsv_lt, tbsv, tpmv, tpsv, gemm, symm_l, symm_r, hemm, syrk, herk, syr2k, her2k, trmm_lu, trmm_rl, trsm_lu, trsm_rl, trsm_llt, potrf_u, potrf_l, potrf_uf, potrf_lf, lauum_u, lauum_l, trtri_u, trtri_l, potri_u, potri_l, lu };
 
 fn slot(c: Call) ?L23 {
@@ -98,7 +98,12 @@ fn digest(comptime T: type, comptime c: Call, n: usize, o: [nops][]T) !?u64 {
         .trsm_lu => try l3.trsm(al, io, T, .l, .u, .n, .n, m, m, al1, a, m, b, m),
         .trsm_rl => try l3.trsm(al, io, T, .r, .l, .n, .n, m, m, al1, a, m, b, m),
         .trsm_llt => try l3.trsm(al, io, T, .l, .l, tr, .n, m, m, al1, a, m, b, m),
-        .potrf_u, .potrf_l, .potrf_uf, .potrf_lf => _ = accel.potrf(T, if (c == .potrf_u or c == .potrf_uf) .u else .l, m, a, m) orelse return null,
+        .potrf_u, .potrf_l => _ = accel.potrf(T, if (c == .potrf_u) .u else .l, m, a, m) orelse return null,
+        // a failure's partial factor is exempt (design.md): its `INFO` alone
+        .potrf_uf, .potrf_lf => {
+            const info = accel.potrf(T, if (c == .potrf_uf) .u else .l, m, a, m) orelse return null;
+            return @bitCast(@as(i64, info));
+        },
         .lauum_u, .lauum_l => _ = accel.lauum(T, if (c == .lauum_u) .u else .l, m, a, m) orelse return null,
         .trtri_u, .trtri_l => _ = accel.trtri(T, if (c == .trtri_u) .u else .l, .n, m, a, m) orelse return null,
         .potri_u, .potri_l => _ = accel.potri(T, if (c == .potri_u) .u else .l, m, a, m) orelse return null,

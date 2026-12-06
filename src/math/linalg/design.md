@@ -1585,9 +1585,11 @@ routine and matches the reference; `apple_accel.zig` binds it and routes to it.
   mixed magnitudes, so a pass never rests on where the allocator put it. On x86_64 (macOS
   15.8, Intel Mac) the unit-stride `ddot`, `dasum`, `dzasum` and `caxpby` follow the address
   ([#1063](https://github.com/randyos-org/rstd/issues/1063)), by `y` (`ddot`, `caxpby`) or
-  `x` (`dasum`, `dzasum`) modulo 32 or 16 bytes, and so does the partial factor a real upper
-  `potrf` leaves when it fails (n = 64, `A` one element on), so every real upper `potrf` stays
-  on rstd's kernels there ([#1070](https://github.com/randyos-org/rstd/issues/1070)); their
+  `x` (`dasum`, `dzasum`) modulo 32 or 16 bytes; so does the partial factor a real upper
+  `potrf` leaves when it fails (n = 64, `A` one element on;
+  [#1070](https://github.com/randyos-org/rstd/issues/1070)), and on arm64 too for `s` and `d`,
+  which "No address dependence" exempts, so `potrf` goes to Accelerate on both
+  ([#1235](https://github.com/randyos-org/rstd/issues/1235)); their
   strided calls, levels 2 and 3, the lower and successful upper `potrf`, and `getrf` with
   `getrs` (not routed there) gave the same bits at every placement, in the test to n = 100 and
   in a scratch probe of Accelerate called directly to n = 513.
@@ -2135,7 +2137,9 @@ Questions decided once, with the reason, so they are not reopened without new ev
   its several partial sums bound the error more tightly than one running sum
   ([`readme.md`](../kernels/blas/readme.md), "No address dependence"). Accelerate's calls
   that follow the address run rstd's kernels ([Apple Accelerate](#apple-accelerate), "Kept
-  for address independence").
+  for address independence"). One exemption: the partial factor a failing `potrf` leaves in
+  `A`, whose contract is the error and the failing pivot (user, 2026-12-06,
+  [#1235](https://github.com/randyos-org/rstd/issues/1235)).
 - **Column-major only** (2026-10-29). Rstd has no row-major entry points, and nothing upstream
   reaches only from CBLAS's row-major path survives: the Hermitian `Uplo` letters `v`/`m` go
   from `hpmv`, `her`, `hpr`, `her2` and `hpr2`.

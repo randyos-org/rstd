@@ -17,13 +17,12 @@ const use = accel.use;
 const mat = accel.mat;
 const calls = &accel.calls;
 
-/// `?potrf_`'s `INFO`, or null where rstd runs it (`address.potrfFollows`).
-/// Accelerate's LAPACK runs on its BLAS, single-threaded as `load` sets it.
+/// `?potrf_`'s `INFO`, or null where rstd runs it. Accelerate's LAPACK runs
+/// on its BLAS, single-threaded as `load` sets it. A failure's partial factor
+/// may follow `A`'s address, which design.md exempts (issue #1235).
 pub inline fn potrf(comptime T: type, ul: types.Uplo, n: isize, a: [*]T, lda: isize) ?isize {
-    if (comptime !covers(T) or (x86_64 and isComplex(T))) return null else {
-        if (address.potrfFollows(T, ul == .u)) return null;
-        return triangle(.potrf, T, ul, 'N', n, a, lda);
-    }
+    if (comptime !covers(T) or (x86_64 and isComplex(T))) return null;
+    return triangle(.potrf, T, ul, 'N', n, a, lda);
 }
 
 /// `?lauum_`'s `INFO`, or null where rstd runs it: x86_64, untimed there,
