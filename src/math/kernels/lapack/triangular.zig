@@ -251,13 +251,14 @@ pub fn lauu2(comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) ArgErro
     unblockedProduct(T, uplo == .u, n, a.ptr, lda);
 }
 
-/// `lauum`'s algorithm: with `want` (`interface.threads`), the parallel one on
-/// up to that many workers, else the single one.
+/// `lauum`'s algorithm: the single form at every size, its `herk` and `trmm`
+/// on up to `want` workers (`interface.threads`), else one. Upstream's
+/// `lauum_[UL]_parallel.c`, blocks of half `n`, took 0.72 to 1.45 times
+/// this one's time on one thread, 0.96 to 1.88 on 16 (Zen 3, issue #1357).
 pub fn product(allocator: Allocator, io: Io, comptime T: type, upper: bool, n: usize, a: [*]T, lda: usize, want: ?u32) driver.Error!void {
     const vt = interface.table(T);
     const blk = driver.Blocking.of(T, vt);
-    if (want) |w| return productParallel(allocator, io, T, vt, upper, blk, n, a, lda, w);
-    return productSingle(allocator, io, T, vt, upper, interface.dtbOf(vt), blk.q, n, a, lda);
+    return productSingle(allocator, io, T, vt, upper, interface.dtbOf(vt), blk.q, n, a, lda, want orelse 1);
 }
 
 /// `lauum_U_single.c` and `lauum_L_single.c`: `lauu2` up to `dtb_entries`
@@ -265,7 +266,7 @@ pub fn product(allocator: Allocator, io: Io, comptime T: type, upper: bool, n: u
 /// quarter of `n` up to `4 * Q`, each first adding
 /// its off-diagonal part's product into the part already made, then
 /// multiplied by its diagonal block, then that block recursively.
-fn productSingle(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upper: bool, dtb: usize, q: usize, n: usize, a: [*]T, lda: usize) driver.Error!void {
+fn productSingle(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upper: bool, dtb: usize, q: usize, n: usize, a: [*]T, lda: usize, want: u32) driver.Error!void {
     if (n <= dtb) {
         if (comptime isComplex(T)) return kernelProduct(allocator, T, vt, upper, n, a, lda);
         return unblockedProduct(T, upper, n, a, lda);
@@ -274,25 +275,8 @@ fn productSingle(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtab
     var j: usize = 0;
     while (j < n) : (j += blocking) {
         const bk = @min(n - j, blocking);
-        try offDiagonal(allocator, io, T, vt, upper, j, bk, a, lda, 1);
-        try productSingle(allocator, io, T, vt, upper, dtb, q, bk, a + j * (lda + 1), lda);
-    }
-}
-
-/// `lauum_U_parallel.c` and `lauum_L_parallel.c`: the single form up to
-/// `2 * unroll_n` or `dtb_entries`, the larger (issue #722), else blocks
-/// of half `n` rounded up to `unroll_n`, at most `Q`, each block as there,
-/// recursively, on up to `want` workers. Upstream
-/// drops to the single form for one thread too; here only the size does.
-fn productParallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upper: bool, blk: driver.Blocking, n: usize, a: [*]T, lda: usize, want: u32) driver.Error!void {
-    const dtb = interface.dtbOf(vt);
-    if (n <= @max(2 * blk.un, dtb)) return productSingle(allocator, io, T, vt, upper, dtb, blk.q, n, a, lda);
-    const blocking = @min((n / 2 + blk.un - 1) / blk.un * blk.un, blk.q);
-    var i: usize = 0;
-    while (i < n) : (i += blocking) {
-        const bk = @min(n - i, blocking);
-        try offDiagonal(allocator, io, T, vt, upper, i, bk, a, lda, want);
-        try productParallel(allocator, io, T, vt, upper, blk, bk, a + i * (lda + 1), lda, want);
+        try offDiagonal(allocator, io, T, vt, upper, j, bk, a, lda, want);
+        try productSingle(allocator, io, T, vt, upper, dtb, q, bk, a + j * (lda + 1), lda, want);
     }
 }
 

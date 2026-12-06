@@ -873,7 +873,7 @@ allows.
   is left for the single form; the panel's `trsm` and the update's `herk` take the workers.
   Two departures, both measured (T193, [#546](https://github.com/randyos-org/rstd/issues/546); [`threading.md`](../kernels/blas/threading.md#lapack)): each of those calls takes one worker per `team_grain` (`threading.crew`), where upstream gives each its whole count, and a block whose first `trsm` and `herk` would each take one worker at `block_grain` goes to the single form, where upstream does so only on one thread. Sizes alone decide both, so the bits still never depend on the workers. The packing space is kept from one call to the next (`Kept.zig`), as upstream's one buffer per interface call.
 - **`potri`** (`cholesky.zig`, `interface/lapack/potri.c`): `trtri` (non-unit), then `lauum`,
-  both single or both parallel by `potri`'s rule. A zero on the factor's diagonal is
+  both on one worker or both threaded by `potri`'s rule. A zero on the factor's diagonal is
   `error.Singular` before `A` is touched, as `xPOTRI` has it through `xTRTRI`; upstream skips
   that check and divides ([#239](https://github.com/randyos-org/rstd/issues/239)). On arm64
   macOS the upper one goes to Accelerate's `?potri_` from `accel.potriFrom` while routing is
@@ -895,9 +895,7 @@ allows.
   `lauu2_[UL].c` and `zlauu2_[UL].c` run in upstream order (`scal`, then `dot` and `gemv`), not
   the reference's (`dot` and `gemv` with `beta`): inside `lauum` complex on the core's kernels,
   real and the public `lauu2` as loops (measured,
-  [#722](https://github.com/randyos-org/rstd/issues/722)). Threaded, `lauum_[UL]_parallel.c`:
-  blocks of half `n` rounded up to `unroll_n`, at most `GEMM_Q` (`:91`), down to the larger of
-  `2 * unroll_n` and `dtb_entries` (upstream: one thread below 64, `lauum.c`; #722).
+  [#722](https://github.com/randyos-org/rstd/issues/722)). Threaded, the same blocks, not `lauum_[UL]_parallel.c`'s halves, which took 0.72 to 1.45 times the time on one thread and 0.96 to 1.88 on 16 ([#1357](https://github.com/randyos-org/rstd/issues/1357)); one thread below 64, as `lauum.c`.
   Each `herk` and `trmm` takes at most the workers its public entry point would, where upstream gives each the whole count (measured, [#841](https://github.com/randyos-org/rstd/issues/841)); the bits never depend on the workers.
 - **`trtrs`** (`triangular.zig`): `trtrs_single.c` and `ztrtrs_single.c`, `trsm` through the
   driver, `trsv` for one right-hand side; `trtrs_parallel.c` is that `trsm` on threads. It
