@@ -42,23 +42,23 @@ win_sample() {
     END { n = split(last, v, "\",\""); for (i = 2; i <= n; i++) { x = v[i]; gsub(/"/, "", x); if (name[i] == "queue") q = x; else if (name[i] != "_Total" && name[i] != "Idle") printf "%.1f\t%s\n", x, name[i] } printf "queue\t%s\n", q }'
 }
 
-# the same rule here: the processor queue under 2 stands for the load; this
-# script's own tools are out of the 15% test
+# a workstation in use is never quiet (#1395): a run waits only for another
+# QEMU or the other processes passing 4 cores together; this script's tools
+# are left out
 idle_windows() {
-  local q s procs top5 maxp ql why
+  local q s procs top5 sum ql why
   q=$(tasklist //FO CSV //NH 2>/dev/null | grep -ci '^"qemu-system')
   s=$(win_sample)
   ql=$(echo "$s" | awk -F '\t' '$1=="queue"{print $2}')
   procs=$(echo "$s" | awk -F '\t' '$1!="queue" && $2 !~ /^(typeperf|bash|sh|ssh|conhost|tasklist|awk|Taskmgr)(#[0-9]+)?$/' | sort -t "$TAB" -k1,1 -g -r)
   top5=$(echo "$procs" | head -5 | awk -F '\t' '{printf "%s %s; ", $2, $1}')
-  maxp=$(echo "$procs" | head -1 | cut -f1)
+  sum=$(echo "$procs" | awk -F '\t' '{s+=$1} END{printf "%.0f", s}')
   why=""
   [ "$q" != 0 ] && why="${why}qemu "
-  awk -v l="${ql:-0}" 'BEGIN{exit !(l>=2)}' && why="${why}queue "
-  awk -v t="${maxp:-0}" 'BEGIN{exit !(t>15)}' && why="${why}proc "
+  [ "${sum:-0}" -gt 400 ] && why="${why}others "
   local st=IDLE
   [ -n "$why" ] && st="BUSY(${why% })"
-  echo "$(date '+%Y-%m-%d %H:%M:%S') queue=$ql qemu=$q top5=[${top5%; }] $st $1" >> "$D/poll.log"
+  echo "$(date '+%Y-%m-%d %H:%M:%S') queue=$ql others=$sum qemu=$q top5=[${top5%; }] $st $1" >> "$D/poll.log"
   [ -z "$why" ]
 }
 
@@ -89,25 +89,37 @@ watch1() {
 
 # one run: name sections command
 one() {
-  local name=$1 secs=$2 cmd=$3 t pid wpid kpid rc start own=0
+  local name=$1 secs=$2 cmd=$3 t pid wpid kpid rc start tok w own=0
   case $cmd in *qemu-system*) own=1 ;; esac
+  # a restarted session keeps the runs it finished
+  if grep -qx 'rc=0 secs=[0-9]*' "$R/$name.after" 2> /dev/null; then
+    say "kept $name"
+    return 0
+  fi
   for t in 1 2 3 4; do
     waitidle "(before $name)"
     say "start $name try $t: $secs"
     snap BEFORE > "$R/$name.before" 2>&1
     : > "$R/$name.watch"
-    (while :; do
-      watch1 "$own" >> "$R/$name.watch"
+    # the watch and the timer stop with this try's marker: MSYS2's kill can
+    # miss a subshell waiting on a Windows process, and an orphaned watch
+    # wrote into later runs' files
+    tok="$R/.$name.$t.running"
+    touch "$tok"
+    (while [ -e "$tok" ]; do
+      w=$(watch1 "$own")
+      [ -e "$tok" ] && [ -n "$w" ] && echo "$w" >> "$R/$name.watch"
       sleep 20
     done) &
     wpid=$!
     start=$(date +%s)
     (cd "$D" && eval "${cmd//@/$secs}") > "$R/$name.log" 2>&1 < /dev/null &
     pid=$!
-    (sleep 7200 && kill $pid) 2> /dev/null &
+    (sleep 7200 && [ -e "$tok" ] && kill $pid) 2> /dev/null &
     kpid=$!
     wait $pid
     rc=$?
+    rm -f "$tok"
     # QEMU exits 0 whatever the bench does; the guest's init tells
     if [ $own = 1 ] && [ $rc = 0 ] && ! grep -q '^linuxtest: /test exited 0' "$R/$name.log"; then rc=1; fi
     kill $kpid $wpid 2> /dev/null
@@ -119,8 +131,9 @@ one() {
     say "end $name rc=$rc watch=$(wc -l < "$R/$name.watch" | tr -d ' ')"
     # disturbed: a minute of it (3 samples). Passes with single spikes to 77%
     # matched clean ones as closely as clean ones match each other (M6,
-    # 2026-11-19: median 0.3%, 90th percentile 3%)
-    if [ "$(wc -l < "$R/$name.watch")" -lt 3 ] || [ $t = 4 ]; then return 0; fi
+    # 2026-11-19: median 0.3%, 90th percentile 3%). Windows keeps every run:
+    # its watch only records (#1395)
+    if [ "$rule" = windows ] || [ "$(wc -l < "$R/$name.watch")" -lt 3 ] || [ $t = 4 ]; then return 0; fi
     for f in before after log watch; do mv "$R/$name.$f" "$R/$name.dist$t.$f"; done
     say "disturbed $name: $(tr '\n' ' ' < "$R/$name.dist$t.watch")"
   done
