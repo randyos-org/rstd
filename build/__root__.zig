@@ -73,6 +73,9 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
     if (tsan and target.result.os.tag == .linux and target.result.abi.isGnu()) test_mod.sanitize_thread = true;
     test_mod.addImport("rstd_test_fonts", try testfonts.module(b));
     const t = b.addTest(.{ .root_module = test_mod, .filters = filters });
+    // x86_64 ELF defaults to the self-hosted backend, which fails the MRRR
+    // tests (issue #1391)
+    if (target.result.cpu.arch == .x86_64) t.use_llvm = true;
     // POWER: the Debug test object passes a branch's 32 MiB reach; with function
     // sections the linker adds long-branch stubs (issue #265)
     if (target.result.cpu.arch == .powerpc64 or target.result.cpu.arch == .powerpc64le) {
