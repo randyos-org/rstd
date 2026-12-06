@@ -5,6 +5,7 @@
 //! `xLANST('M')`, which `stebr.zig` shares.
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const laev2 = @import("laev2.zig");
@@ -110,7 +111,7 @@ fn reduceQl(comptime F: type, d: []F, e: []F, l_start: usize, lend: usize, eps2:
             if (i != m - 1) e[i + 1] = s * r;
             const oldc = c;
             c = p / r;
-            s = bb / r;
+            s = unpaired(F, bb / r);
             const oldgam = gamma;
             const alpha = d[i];
             gamma = c * (alpha - sigma) - s * oldgam;
@@ -165,7 +166,7 @@ fn reduceQr(comptime F: type, d: []F, e: []F, l_start: usize, lend: usize, eps2:
             if (i != m) e[i - 1] = s * r;
             const oldc = c;
             c = p / r;
-            s = bb / r;
+            s = unpaired(F, bb / r);
             const oldgam = gamma;
             const alpha = d[i + 1];
             gamma = c * (alpha - sigma) - s * oldgam;
@@ -188,4 +189,17 @@ pub fn lanst(comptime F: type, d: []const F, e: []const F) F {
 /// `x` as a one-column matrix, for `auxiliary`'s routines.
 pub fn column(comptime F: type, x: []F) Mat(F) {
     return .{ .ptr = x.ptr, .rows = x.len, .cols = 1, .ld = @max(x.len, 1) };
+}
+
+/// `x` through an empty `asm`, so LLVM's SLP vectorizer cannot pack `s = bb / r`
+/// with `c = p / r`: packed, the shuffles and the blend lengthened the
+/// division chain, and `sterf` ran 1.07 to 1.10 times `dsterf_`'s time; kept
+/// apart, 0.85 to 0.95 times the packed time, same bits (Zen 3, issue #1385).
+fn unpaired(comptime F: type, x: F) F {
+    const sse = sysinfo.target.cpu.arch == .x86_64 and sysinfo.target.cpu.has(.x86, .sse2);
+    if (!sse or (F != f32 and F != f64)) return x;
+    return asm (""
+        : [y] "=x" (-> F),
+        : [x] "0" (x),
+    );
 }
