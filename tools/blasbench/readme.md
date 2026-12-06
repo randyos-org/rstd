@@ -87,7 +87,11 @@ One command per host, from the rstd root under MSYS2's bash (MSYS2's `ssh` and `
 tools/blasbench/flyoff.sh zen3 <dir>/bin/libopenblas.dll
 # M6: macOS, then the Linux VM under HVF, all on the Mac
 tools/blasbench/flyoff.sh m6
+# a Linux host with Nix (#1397): natively, no VM, at this checkout's HEAD (pushed) in the host's rstd clone
+FLYOFF_BUILD_ARGS='--cache-dir $HOME/<cache> -j16' tools/blasbench/flyoff.sh linux <ssh alias>
 ```
+
+The Linux host runs `flyoff.sh native` in its clone (`$FLYOFF_DIR`, default `rstd-work/rstd`, with `$FLYOFF_ZIG`): `zig build flyoff-stage-native`, the libraries from `tools/nix/blas.sh` linked under `zig-out/flyoff-native/libs` (with the Eigen shim built for the host's CPU), and the bench under nixpkgs' glibc loader, as NixOS has none at `/lib64`. `flyoff.sh linux <alias>` waits for it and copies the results to `zig-out/flyoff-<alias>`; `--collect` collects a run already finished.
 
 Each stages its files (`zig build flyoff-stage-<host>`), then runs every configuration under the timing rule: one thread with `lib1 lib2 lib3 lapack`, and default threads with `lib3 lapack` (indicative); on macOS also rstd on its own kernels (`--rstd-accelerate=0`). The M6's run lives on the Mac (`~/rstd-flyoff`, detached under `caffeinate`), so the Windows host may sleep or reboot; `flyoff.sh m6` waits for it and copies the results back, and `flyoff.sh m6 --collect` collects a run already finished. Results land in `zig-out/flyoff-<host>/runs`: per configuration `<cfg>.merged.md` and `<cfg>.report`, and each run's `.log`, `.before`, `.after` and `.watch`.
 
@@ -95,7 +99,7 @@ Each stages its files (`zig build flyoff-stage-<host>`), then runs every configu
 
 - Quiet the host first: on the Mac `tools/macos/configure_mac_host_arm.sh` (auto-login, indexing daemons off with SIP off). A first window starts when the host is idle twice two minutes apart.
 - A run starts when no QEMU runs, the one-minute load is under 2, and no other process passes 15% of a core in a 5 s sample. Activity Monitor and `sysmond` are left out of the 15% test, their share added to the load limit. A Windows workstation in use is never that quiet ([#1395](https://github.com/randyos-org/rstd/issues/1395)): there a run waits only while another QEMU runs or the other processes together pass 4 cores, sampled with `typeperf`.
-- A watch every 20 s notes any other process over 15% of a core or another QEMU; on macOS a run with three or more such samples (a minute) is set aside and repeated, 3 times at most. On Windows the watch only records, and the rows' agreement across runs (below) decides what is noise. Brief spikes are let through: on the M6, passes with single spikes up to 77% matched clean ones as closely as clean ones match each other ([#542](https://github.com/randyos-org/rstd/issues/542)). `uptime` and the top processes are recorded before and after each run.
+- A watch every 20 s notes any other process over 15% of a core or another QEMU; on macOS a run with three or more such samples (a minute) is set aside and repeated, 3 times at most. On Windows the watch only records, and the rows' agreement across runs (below) decides what is noise. A native Linux host takes macOS's rule from `/proc/loadavg` and `top`, with `atopweb`, a monitoring service that stays on one host, in Activity Monitor's place. Brief spikes are let through: on the M6, passes with single spikes up to 77% matched clean ones as closely as clean ones match each other ([#542](https://github.com/randyos-org/rstd/issues/542)). `uptime` and the top processes are recorded before and after each run.
 - A session started again continues: `progress.log` is appended to, a configuration whose `final` line is there is skipped, and so is a run whose `.after` says `rc=0`.
 - Each configuration runs twice; a row counts when the two agree within 3% on every rate (`blas_bench --merge`); sections with rows apart run again, up to 3 more times, and a row still apart is marked noisy.
 - A ratio from 0.97 to 1.03 is within noise; multithreaded rows are indicative only.

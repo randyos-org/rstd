@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# `flyoff.sh zen3 <OpenBLAS dll>` or `flyoff.sh m6 [--collect]`: the flyoff's timing runs under the timing rule (readme.md), from the
-# rstd root under MSYS2's bash ($ZIG, $MAC default macmini-m6). `flyoff.sh run <macos|windows> <dir> <name>:<sections>:<command>...`
+# `flyoff.sh zen3 <OpenBLAS dll>`, `flyoff.sh m6 [--collect]` or `flyoff.sh linux <ssh alias> [--collect]`: the flyoff's timing runs
+# under the timing rule (readme.md), from the rstd root under MSYS2's bash ($ZIG, $MAC default macmini-m6); `flyoff.sh native` is the
+# Linux host's own run, which `linux` starts there. `flyoff.sh run <macos|windows> <dir> <name>:<sections>:<command>...`
 # is each host's engine: <command> in <dir> with `@` as the sections, output to runs/<name>-<i>.log. `FLYOFF_OWN="inline sparse"` makes `m6` run those sections, threaded `lapack` with and without Accelerate and `l1`, in place of the flyoff. From the R4 runs' script (2026-10-29).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -62,6 +63,33 @@ idle_windows() {
   [ -z "$why" ]
 }
 
+# Linux's per-process CPU (% of one core) over 5 s, as "<cpu>\t<name>" lines,
+# busiest first
+lin_sample() {
+  top -b -n 2 -d 5 -w 200 | awk '/^top -/ {n++; next} n==2 && $1 ~ /^[0-9]+$/ && $9 > 0 && $12 != "top" {print $9 "\t" $12}' | sort -t "$TAB" -k1,1 -g -r
+}
+
+# a native Linux host (#1397): macOS's rule, from /proc/loadavg and top;
+# atopweb, a monitoring service that stays, is out of the 15% test, its
+# share added to the load limit
+idle_linux() {
+  local q l procs top5 maxp lim why
+  q=$(pgrep -c qemu-system || true)
+  l=$(cut -d ' ' -f1 /proc/loadavg)
+  procs=$(lin_sample | awk -F '\t' '$2 !~ /^(sshd|sshd-session|bash)$/')
+  top5=$(echo "$procs" | head -5 | awk -F '\t' '{printf "%s %s; ", $2, $1}')
+  maxp=$(echo "$procs" | awk -F '\t' '$2 != "atopweb"' | head -1 | cut -f1)
+  lim=$(echo "$procs" | awk -F '\t' '$2 == "atopweb" {s+=$1} END{printf "%.2f", 2+s/100}')
+  why=""
+  [ "${q:-0}" != 0 ] && why="${why}qemu "
+  awk -v l="$l" -v m="$lim" 'BEGIN{exit !(l>=m)}' && why="${why}load "
+  awk -v t="${maxp:-0}" 'BEGIN{exit !(t>15)}' && why="${why}proc "
+  local st=IDLE
+  [ -n "$why" ] && st="BUSY(${why% })"
+  echo "$(date '+%Y-%m-%d %H:%M:%S') load=$l (under $lim) qemu=$q top5=[${top5%; }] $st $1" >> "$D/poll.log"
+  [ -z "$why" ]
+}
+
 waitidle() { until "idle_$rule" "$1"; do sleep 30; done; }
 
 snap() {
@@ -70,6 +98,10 @@ snap() {
     uptime
     top -l 2 -s 5 -n 8 -o cpu -stats command,cpu | tail -9
     echo "QEMU $(ps -Ao comm= | grep -c qemu-system)"
+  elif [ "$rule" = linux ]; then
+    uptime
+    lin_sample | head -9
+    echo "QEMU $(pgrep -c qemu-system || true)"
   else
     win_sample | sort -t "$TAB" -k1,1 -g -r | head -9
     echo "QEMU $(tasklist //FO CSV //NH 2>/dev/null | grep -ci '^"qemu-system')"
@@ -82,6 +114,8 @@ snap() {
 watch1() {
   if [ "$rule" = macos ]; then
     ps -Ao pcpu=,comm= | awk -v own="$1" -v t="$(date +%H:%M:%S)" '{c=$2; sub(/.*\//,"",c)} c ~ /^qemu-system/ {q++} $1>15 && c !~ /^(blas_bench|qemu-system|sshd|nix|Activity|sysmond|ps$)/ {s=s c "=" $1 " "} END {if (q>own) s=s "qemu=" q; if (s!="") print t, s}'
+  elif [ "$rule" = linux ]; then
+    lin_sample | awk -F '\t' -v own="$1" -v t="$(date +%H:%M:%S)" '$2 ~ /^qemu-system/ {q++} $1>15 && $2 !~ /^(blas_bench|ld\.so|qemu-system|atopweb|sshd|sshd-session|bash)$/ {s=s $2 "=" $1 " "} END {if (q>own) s=s "qemu=" q; if (s!="") print t, s}'
   else
     win_sample | awk -F '\t' -v own="$1" -v t="$(date +%H:%M:%S)" '$1=="queue"{next} $2 ~ /^qemu-system/ {q++} $1>15 && $2 !~ /^(blas_bench|qemu-system|typeperf|bash|sh|ssh|conhost|tasklist|awk|Taskmgr)(#[0-9]+)?$/ {s=s $2 "=" $1 " "} END {if (q>own) s=s "qemu=" q; if (s!="") print t, s}'
   fi
@@ -166,6 +200,7 @@ engine() {
   mkdir -p "$R"
   merge=$D/blas_bench
   [ -x "$merge.exe" ] && merge=$merge.exe
+  [ -x "$D/merge" ] && merge=$D/merge
   trap 'say exit; [ -e "$D/DONE" ] || echo "ended early $(date "+%F %T"); see progress.log" > "$D/DONE"' EXIT
   rm -f "$D/DONE"
   # the first window: idle, then idle again 2 minutes on
@@ -219,6 +254,63 @@ zen3)
     "win-thr:$thr_secs:$bench --threads=default @" \
     "lx-1t:$all_secs:$(vm_cmd '' 1)" \
     "lx-thr:$thr_secs:$(vm_cmd '' default)"
+  ;;
+native)
+  # on a Linux host with Nix, from the rstd root (#1397): the bench and the
+  # libraries natively, no VM; $FLYOFF_BUILD_ARGS go to `zig build`
+  D=$(pwd)/zig-out/flyoff-native
+  mkdir -p "$D"
+  touch "$D/progress.log"
+  # shellcheck disable=SC2086
+  "$zig" build flyoff-stage-native ${FLYOFF_BUILD_ARGS:-} >> "$D/progress.log" 2>&1 || {
+    say "zig build flyoff-stage-native failed"
+    echo "ended early: zig build" > "$D/DONE"
+    exit 1
+  }
+  sys=$(uname -m)-linux
+  rev=$(sed -n 's/.*"rev": *"\([0-9a-f]*\)".*/\1/p' tools/nix/flake.lock | head -1)
+  say "flyoff start; $(uname -sr); $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-); $(nproc) CPUs"
+  # the Eigen shim for this CPU, as Zig names it
+  [ -n "${EIGEN_MCPU:-}" ] || EIGEN_MCPU=$("$zig" build-obj --show-builtin 2> /dev/null | sed -n 's/.*\.model = &.*\.cpu\.\([a-z0-9_]*\),.*/\1/p')
+  export EIGEN_MCPU
+  bash tools/nix/blas.sh "$sys" "$rev" "$(pwd)/tools/blasbench/nix" "$D/libs" >> "$D/progress.log" 2>&1 || {
+    say "blas.sh $sys failed"
+    echo "ended early: blas.sh $sys" > "$D/DONE"
+    exit 1
+  }
+  L=$D/libs
+  # NixOS has no /lib64 loader: the bench, and the engine's `--merge`, run under nixpkgs' glibc's
+  printf '#!/usr/bin/env bash\nexec "%s/ld.so" "%s/blas_bench" "$@"\n' "$L" "$D" > "$D/merge"
+  chmod +x "$D/merge"
+  bench="$L/ld.so ./blas_bench --openblas=$L/openblasCompat/lib/libopenblas.so --reference=$L/lapack-reference/lib/liblapack.so --eigen=$L/eigen/lib/libeigen_shim.so"
+  [ -e "$L/blis" ] && bench="$bench --blis=$L/blis/lib/libblis.so"
+  [ -e "$L/amd-libflame" ] && bench="$bench --aocl-libflame=$L/amd-libflame/lib/libflame.so"
+  engine linux "$D" \
+    "lx-1t:$all_secs:$bench --threads=1 @" \
+    "lx-thr:$thr_secs:$bench --threads=default @"
+  ;;
+linux)
+  # from here: `native` on the Linux host at SSH alias $2, in its rstd clone
+  # ($FLYOFF_DIR, default rstd-work/rstd) at this checkout's HEAD, which must
+  # be on GitHub; results to zig-out/flyoff-<alias>. $FLYOFF_ZIG is the
+  # host's Zig, $EIGEN_MCPU the Eigen shim's CPU there (blas.sh).
+  [ $# -ge 2 ] || {
+    echo "usage: flyoff.sh linux <ssh alias> [--collect]" >&2
+    exit 2
+  }
+  host=$2
+  dir=${FLYOFF_DIR:-rstd-work/rstd}
+  D=$(pwd)/zig-out/flyoff-$host
+  ssh=(ssh -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=30 "$host")
+  if [ "${3:-}" != --collect ]; then
+    sha=$(git rev-parse HEAD)
+    "${ssh[@]}" "cd $dir && git fetch -q origin && git checkout -q --detach $sha && rm -rf zig-out/flyoff-native && mkdir -p zig-out/flyoff-native && ZIG=\${FLYOFF_ZIG:-\$HOME/zig-toolchain/current/bin/zig} EIGEN_MCPU=${EIGEN_MCPU:-} FLYOFF_BUILD_ARGS=\"${FLYOFF_BUILD_ARGS:-}\" bash -c 'nohup bash tools/blasbench/flyoff.sh native > zig-out/flyoff-native/run.log 2>&1 < /dev/null &'" || exit 1
+    echo "flyoff: started on $host in ~/$dir at ${sha:0:8}; waiting for DONE (Ctrl-C leaves it running; collect with flyoff.sh linux $host --collect)"
+    until "${ssh[@]}" "test -e $dir/zig-out/flyoff-native/DONE" 2> /dev/null; do sleep 300; done
+  fi
+  "${ssh[@]}" "cat $dir/zig-out/flyoff-native/DONE"
+  mkdir -p "$D"
+  scp -q -r "$host:$dir/zig-out/flyoff-native/runs" "$host:$dir/zig-out/flyoff-native/progress.log" "$host:$dir/zig-out/flyoff-native/poll.log" "$D/" && echo "flyoff: results in $D/runs"
   ;;
 mac-run)
   # on the Mac, in the staged directory: the libraries, then the runs

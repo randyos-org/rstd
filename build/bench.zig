@@ -141,6 +141,9 @@ fn addNativeBench(b: *Build, libs: BenchLibs, openblas_src: ?[]const u8) !void {
     const step = b.step("bench-native", "Race rstd's BLAS against -Dopenblas-lib and -Dblis-lib on this machine");
     const exe = try benchExe(b, b.graph.host, openblas_src);
     b.step("bench-native-build", "Build what bench-native runs, without running it").dependOn(&exe.step);
+    // a Linux host's flyoff runs natively (`flyoff.sh native`, issue #1397)
+    const stage = b.step("flyoff-stage-native", "Stage this Linux host's flyoff bench in zig-out/flyoff-native (tools/blasbench/flyoff.sh native)");
+    stage.dependOn(&b.addInstallArtifact(exe, .{ .dest_dir = .{ .override = .{ .custom = "flyoff-native" } } }).step);
     const openblas = libs.openblas orelse {
         step.dependOn(&b.addFail("bench-native needs -Dopenblas-lib=<OpenBLAS library>").step);
         return;
