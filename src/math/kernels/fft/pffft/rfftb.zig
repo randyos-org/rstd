@@ -4,11 +4,14 @@
 
 const std = @import("std");
 const simd_file = @import("simd.zig");
+const runners = @import("runner.zig");
 
-/// The steps over `lanes`-wide vectors.
-pub fn For(comptime lanes: comptime_int) type {
+const Range = runners.RealRange;
+
+/// The steps over `lanes`-wide vectors of `T`.
+pub fn For(comptime T: type, comptime lanes: comptime_int) type {
     return struct {
-        const simd = simd_file.For(lanes);
+        const simd = simd_file.For(T, lanes);
 
         const V = simd.V;
         const Ptr = simd.Ptr;
@@ -20,22 +23,24 @@ pub fn For(comptime lanes: comptime_int) type {
         const smsub = simd.smsub;
         const cplxMul = simd.cplxMul;
 
-        noinline fn radb2(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const f32) void {
-            const minus_two: f32 = -2;
+        noinline fn radb2(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const T, rg: Range) void {
+            const minus_two: T = -2;
             const l1ido = l1 * ido;
-            var k: usize = 0;
-            while (k < l1ido) : (k += ido) {
+            const k0 = rg.k0 * ido;
+            const k1 = rg.k1 * ido;
+            var k: usize = k0;
+            if (rg.j0 == 0) while (k < k1) : (k += ido) {
                 const a = cc[2 * k];
                 const b = cc[2 * (k + ido) - 1];
                 ch[k] = a + b;
                 ch[k + l1ido] = a - b;
-            }
+            };
             if (ido < 2) return;
             if (ido != 2) {
-                k = 0;
-                while (k < l1ido) : (k += ido) {
-                    var i: usize = 2;
-                    while (i < ido) : (i += 2) {
+                k = k0;
+                while (k < k1) : (k += ido) {
+                    var i: usize = 2 + 2 * rg.j0;
+                    while (i < @min(ido, 2 + 2 * rg.j1)) : (i += 2) {
                         const a = cc[i - 1 + 2 * k];
                         const b = cc[2 * (k + ido) - i - 1];
                         const c = cc[i + 0 + 2 * k];
@@ -51,8 +56,9 @@ pub fn For(comptime lanes: comptime_int) type {
                 }
                 if (ido % 2 == 1) return;
             }
-            k = 0;
-            while (k < l1ido) : (k += ido) {
+            if (!rg.last(ido)) return;
+            k = k0;
+            while (k < k1) : (k += ido) {
                 const a = cc[2 * k + ido - 1];
                 const b = cc[2 * k + ido];
                 ch[k + ido - 1] = a + a;
@@ -60,11 +66,11 @@ pub fn For(comptime lanes: comptime_int) type {
             }
         }
 
-        fn radb3(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const f32, wa2: [*]const f32) void {
-            const taur: f32 = -0.5; // cos(2 pi / 3)
+        fn radb3(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const T, wa2: [*]const T, rg: Range) void {
+            const taur: T = -0.5; // cos(2 pi / 3)
             const taui = lit(0.86602540378443864676); // sin(2 pi / 3)
             const taui_2 = lit(1.7320508075688772935); // 2 sin(2 pi / 3)
-            for (0..l1) |k| {
+            if (rg.j0 == 0) for (rg.k0..rg.k1) |k| {
                 var tr2 = cc[ido - 1 + (3 * k + 1) * ido];
                 tr2 = tr2 + tr2;
                 const cr2 = smadd(taur, tr2, cc[3 * k * ido]);
@@ -72,15 +78,16 @@ pub fn For(comptime lanes: comptime_int) type {
                 const ci3 = smul(taui_2, cc[(3 * k + 2) * ido]);
                 ch[(k + l1) * ido] = cr2 - ci3;
                 ch[(k + 2 * l1) * ido] = cr2 + ci3;
-            }
+            };
             if (ido == 1) return;
             if (ido == 3) {
+                if (rg.j0 > 0 or rg.j1 == 0) return;
                 // the inner loop's one pass, i = 2 and ic = 1
                 const wa1_r = ld(wa1[0]);
                 const wa1_i = ld(wa1[1]);
                 const wa2_r = ld(wa2[0]);
                 const wa2_i = ld(wa2[1]);
-                for (0..l1) |k| {
+                for (rg.k0..rg.k1) |k| {
                     const tr2 = cc[1 + (3 * k + 2) * ido] + cc[0 + (3 * k + 1) * ido];
                     const cr2 = smadd(taur, tr2, cc[1 + 3 * k * ido]);
                     ch[1 + k * ido] = cc[1 + 3 * k * ido] + tr2;
@@ -102,9 +109,9 @@ pub fn For(comptime lanes: comptime_int) type {
                 }
                 return;
             }
-            for (0..l1) |k| {
-                var i: usize = 2;
-                while (i < ido) : (i += 2) {
+            for (rg.k0..rg.k1) |k| {
+                var i: usize = 2 + 2 * rg.j0;
+                while (i < @min(ido, 2 + 2 * rg.j1)) : (i += 2) {
                     const ic = ido - i;
                     const tr2 = cc[i - 1 + (3 * k + 2) * ido] + cc[ic - 1 + (3 * k + 1) * ido];
                     const cr2 = smadd(taur, tr2, cc[i - 1 + 3 * k * ido]);
@@ -128,14 +135,16 @@ pub fn For(comptime lanes: comptime_int) type {
             }
         }
 
-        noinline fn radb4(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const f32, wa2: [*]const f32, wa3: [*]const f32) void {
+        noinline fn radb4(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const T, wa2: [*]const T, wa3: [*]const T, rg: Range) void {
             const minus_sqrt2 = lit(-simd.m_sqrt2); // -2 sin(pi / 4)
-            const two: f32 = 2;
+            const two: T = 2;
             const l1ido = l1 * ido;
-            {
-                var c = cc;
-                var h = ch;
-                const end = ch + l1ido;
+            const k0 = rg.k0 * ido;
+            const k1 = rg.k1 * ido;
+            if (rg.j0 == 0) {
+                var c = cc + 4 * k0;
+                var h = ch + k0;
+                const end = ch + k1;
                 while (@intFromPtr(h) < @intFromPtr(end)) {
                     const a = c[0];
                     const b = c[4 * ido - 1];
@@ -154,8 +163,9 @@ pub fn For(comptime lanes: comptime_int) type {
                 }
             }
             if (ido < 2) return;
-            var k: usize = 0;
+            var k: usize = k0;
             if (ido == 3) {
+                if (rg.j0 > 0 or rg.j1 == 0) return;
                 // the inner loop's one pass, i = 2 and ic = 1
                 const wa1_r = ld(wa1[0]);
                 const wa1_i = ld(wa1[1]);
@@ -163,7 +173,7 @@ pub fn For(comptime lanes: comptime_int) type {
                 const wa2_i = ld(wa2[1]);
                 const wa3_r = ld(wa3[0]);
                 const wa3_i = ld(wa3[1]);
-                while (k < l1ido) : (k += ido) {
+                while (k < k1) : (k += ido) {
                     const tr1 = cc[1 + 4 * k] - cc[9 + 4 * k];
                     const tr2 = cc[1 + 4 * k] + cc[9 + 4 * k];
                     const ti4 = cc[7 + 4 * k] - cc[3 + 4 * k];
@@ -196,12 +206,12 @@ pub fn For(comptime lanes: comptime_int) type {
                 return;
             }
             if (ido != 2) {
-                while (k < l1ido) : (k += ido) {
+                while (k < k1) : (k += ido) {
                     // pffft's `cc - 1 + 4 k`, one before `cc`'s start at k = 0
                     const pc = cc + 4 * k;
-                    var ph = ch + k + 1;
-                    var i: usize = 2;
-                    while (i < ido) : (i += 2) {
+                    var ph = ch + k + 1 + 2 * rg.j0;
+                    var i: usize = 2 + 2 * rg.j0;
+                    while (i < @min(ido, 2 + 2 * rg.j1)) : (i += 2) {
                         const tr1 = pc[i - 1] - pc[4 * ido - i - 1];
                         const tr2 = pc[i - 1] + pc[4 * ido - i - 1];
                         const ti4 = pc[2 * ido + i - 1] - pc[2 * ido - i - 1];
@@ -238,8 +248,9 @@ pub fn For(comptime lanes: comptime_int) type {
                 }
                 if (ido % 2 == 1) return;
             }
-            k = 0;
-            while (k < l1ido) : (k += ido) {
+            if (!rg.last(ido)) return;
+            k = k0;
+            while (k < k1) : (k += ido) {
                 const ia = 4 * k + ido;
                 const c = cc[ia - 1];
                 const d = cc[ia + 2 * ido - 1];
@@ -256,7 +267,7 @@ pub fn For(comptime lanes: comptime_int) type {
             }
         }
 
-        fn radb5(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const f32, wa2: [*]const f32, wa3: [*]const f32, wa4: [*]const f32) void {
+        fn radb5(ido: usize, l1: usize, cc: ConstPtr, ch: Ptr, wa1: [*]const T, wa2: [*]const T, wa3: [*]const T, wa4: [*]const T, rg: Range) void {
             const tr11 = lit(0.30901699437494742410); // cos(2 pi / 5)
             const ti11 = lit(0.95105651629515357212); // sin(2 pi / 5)
             const tr12 = lit(-0.80901699437494742410); // cos(4 pi / 5)
@@ -275,7 +286,7 @@ pub fn For(comptime lanes: comptime_int) type {
             };
             const r: R = .{ .ido = ido, .l1 = l1 };
 
-            for (1..l1 + 1) |k| {
+            if (rg.j0 == 0) for (rg.k0 + 1..rg.k1 + 1) |k| {
                 const ti5 = cc[r.c(1, 3, k)] + cc[r.c(1, 3, k)];
                 const ti4 = cc[r.c(1, 5, k)] + cc[r.c(1, 5, k)];
                 const tr2 = cc[r.c(ido, 2, k)] + cc[r.c(ido, 2, k)];
@@ -289,12 +300,12 @@ pub fn For(comptime lanes: comptime_int) type {
                 ch[r.h(1, k, 3)] = cr3 - ci4;
                 ch[r.h(1, k, 4)] = cr3 + ci4;
                 ch[r.h(1, k, 5)] = cr2 + ci5;
-            }
+            };
             if (ido == 1) return;
             const idp2 = ido + 2;
-            for (1..l1 + 1) |k| {
-                var i: usize = 3;
-                while (i <= ido) : (i += 2) {
+            for (rg.k0 + 1..rg.k1 + 1) |k| {
+                var i: usize = 3 + 2 * rg.j0;
+                while (i <= @min(ido, 2 + 2 * rg.j1)) : (i += 2) {
                     const ic = idp2 - i;
                     const ti5 = cc[r.c(i, 3, k)] + cc[r.c(ic, 2, k)];
                     const ti2 = cc[r.c(i, 3, k)] - cc[r.c(ic, 2, k)];
@@ -339,9 +350,40 @@ pub fn For(comptime lanes: comptime_int) type {
             }
         }
 
+        /// One pass's operands; `exec` runs a `Range` of it.
+        const Pass = struct {
+            ip: usize,
+            ido: usize,
+            l1: usize,
+            in: ConstPtr,
+            out: Ptr,
+            wa: [*]const T,
+
+            fn exec(p: Pass, r: Range) void {
+                const w = p.wa;
+                const d = p.ido;
+                switch (p.ip) {
+                    5 => radb5(d, p.l1, p.in, p.out, w, w + d, w + 2 * d, w + 3 * d, r),
+                    4 => radb4(d, p.l1, p.in, p.out, w, w + d, w + 2 * d, r),
+                    3 => radb3(d, p.l1, p.in, p.out, w, w + d, r),
+                    2 => radb2(d, p.l1, p.in, p.out, w, r),
+                    else => unreachable,
+                }
+            }
+
+            fn rows(p: Pass, k0: usize, k1: usize) void {
+                p.exec(.{ .k0 = k0, .k1 = k1, .j0 = 0, .j1 = Range.pairs(p.ido) });
+            }
+
+            fn pairs(p: Pass, j0: usize, j1: usize) void {
+                p.exec(.{ .k0 = 0, .k1 = p.l1, .j0 = j0, .j1 = j1 });
+            }
+        };
+
         /// `rfftb1_ps`: the backward passes over `n` vectors, ping-ponging between
-        /// `work1` and `work2`; returns the buffer holding the result.
-        pub noinline fn rfftb1(n: usize, input: ConstPtr, work1: Ptr, work2: Ptr, wa: [*]const f32, ifac: []const usize) ConstPtr {
+        /// `work1` and `work2`; returns the buffer holding the result. Each
+        /// pass runs through `runner` as `rfftf1`'s do.
+        pub noinline fn rfftb1(n: usize, input: ConstPtr, work1: Ptr, work2: Ptr, wa: [*]const T, ifac: []const usize, runner: anytype) @TypeOf(runner).Error!ConstPtr {
             var in: ConstPtr = input;
             var out: Ptr = if (in == work2) work1 else work2;
             const nf = ifac[1];
@@ -352,25 +394,11 @@ pub fn For(comptime lanes: comptime_int) type {
                 const ip = ifac[k1 + 1];
                 const l2 = ip * l1;
                 const ido = n / l2;
-                switch (ip) {
-                    5 => {
-                        const ix2 = iw + ido;
-                        const ix3 = ix2 + ido;
-                        const ix4 = ix3 + ido;
-                        radb5(ido, l1, in, out, wa + iw, wa + ix2, wa + ix3, wa + ix4);
-                    },
-                    4 => {
-                        const ix2 = iw + ido;
-                        const ix3 = ix2 + ido;
-                        radb4(ido, l1, in, out, wa + iw, wa + ix2, wa + ix3);
-                    },
-                    3 => {
-                        const ix2 = iw + ido;
-                        radb3(ido, l1, in, out, wa + iw, wa + ix2);
-                    },
-                    2 => radb2(ido, l1, in, out, wa + iw),
-                    else => unreachable,
-                }
+                const p: Pass = .{ .ip = ip, .ido = ido, .l1 = l1, .in = in, .out = out, .wa = wa + iw };
+                const np = Range.pairs(ido);
+                if (l1 >= runner.parts or np < 2) {
+                    try runner.run(l1, p, Pass.rows);
+                } else try runner.run(np, p, Pass.pairs);
                 l1 = l2;
                 iw += (ip - 1) * ido;
                 if (out == work2) {

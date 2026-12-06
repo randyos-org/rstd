@@ -1,12 +1,15 @@
 //! Polynomials as coefficient slices, highest power first (MATLAB's
 //! order): `roots` by the companion matrix's eigenvalues, `poly` from the
-//! roots, `charPoly` of a square matrix. Replaces matlab88's `POLY` and
-//! `ROOTS` (`matlab/matrixfun.zig`, issue #328).
+//! roots, `charPoly` of a square matrix, `polyval` and the least-squares
+//! `polyfit` (#1193). Replaces matlab88's `POLY` and `ROOTS`
+//! (`matlab/matrixfun.zig`, issue #328).
 
 const std = @import("std");
 const matrix = @import("matrix.zig");
 const vector = @import("vector.zig");
 const linalg = @import("__root__.zig");
+const dense = @import("dense/__root__.zig");
+const dsp = @import("../kernels/dsp/__root__.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -98,6 +101,75 @@ pub fn charPoly(allocator: Allocator, io: Io, comptime T: type, a: ConstView(T))
     return out;
 }
 
+pub const PolyvalError = Allocator.Error || Io.Cancelable;
+pub const PolyvalIntoError = Io.Cancelable || error{SliceTooShort};
+
+/// `p` (highest power first) at each `x`, a new slice the caller owns
+/// (NumPy's and MATLAB's `polyval`), by Horner over
+/// `kernels.dsp.evaluatePolynomial`; real floats.
+pub fn polyval(allocator: Allocator, io: Io, comptime T: type, p: []const T, x: []const T) PolyvalError![]T {
+    const y = try allocator.alloc(T, x.len);
+    errdefer allocator.free(y);
+    polyvalInto(io, T, y, p, x) catch |e| switch (e) {
+        error.SliceTooShort => unreachable,
+        error.Canceled => |c| return c,
+    };
+    return y;
+}
+
+/// `polyval` into `out[0..x.len]`.
+pub fn polyvalInto(io: Io, comptime T: type, out: []T, p: []const T, x: []const T) PolyvalIntoError!void {
+    if (out.len < x.len) return error.SliceTooShort;
+    dsp.evaluatePolynomial(io, T, p, .of(x), .of(out[0..x.len])) catch |e| switch (e) {
+        error.LengthMismatch => unreachable,
+        error.Canceled => |c| return c,
+    };
+}
+
+pub const PolyfitError = error{ EmptyInput, LengthMismatch } || dense.LsqminnormError;
+
+/// The degree-`deg` polynomial (highest power first, `deg + 1`
+/// coefficients the caller owns) nearest `(x, y)` in least squares, NumPy
+/// 2.3.5's `polyfit` (`numpy/lib/_polynomial_impl.py`): the Vandermonde
+/// matrix, powers by repeated products as `vander` takes them, its columns
+/// scaled to unit norm (a zero column at scale 1, as `numpy.polynomial`'s
+/// fit), the minimum-norm solution with the rank cut at `len(x) · eps`
+/// (`lsqminnormWith`'s `gelsy`, where NumPy's `lstsq` is `gelsd`: the same
+/// solution at full rank), unscaled. Real `f32` and `f64`.
+pub fn polyfit(allocator: Allocator, io: Io, comptime T: type, x: []const T, y: []const T, deg: usize) PolyfitError![]T {
+    if (@typeInfo(T) != .float) @compileError("rstd.math.linalg.poly.polyfit: " ++ @typeName(T) ++ " is not a float type");
+    if (x.len == 0) return error.EmptyInput;
+    if (x.len != y.len) return error.LengthMismatch;
+    const m = x.len;
+    const order = deg + 1;
+    const v = try Mat(T).init(allocator, m, order);
+    defer v.deinit(allocator);
+    for (x, 0..) |xi, i| {
+        var p: T = 1;
+        for (0..order) |k| {
+            v.data[i + (deg - k) * m] = p;
+            p *= xi;
+        }
+    }
+    const scale = try allocator.alloc(T, order);
+    defer allocator.free(scale);
+    for (scale, 0..) |*s, j| {
+        var q: T = 0;
+        for (v.data[j * m ..][0..m]) |e| q += e * e;
+        s.* = if (q == 0) 1 else @sqrt(q);
+        for (v.data[j * m ..][0..m]) |*e| e.* /= s.*;
+    }
+    const b = try Mat(T).init(allocator, m, 1);
+    defer b.deinit(allocator);
+    @memcpy(b.data, y);
+    const rcond = @as(T, @floatFromInt(m)) * std.math.floatEps(T);
+    const c = try dense.lsqminnormWith(allocator, io, v.constView(), b.constView(), .{ .rcond = rcond });
+    defer c.deinit(allocator);
+    const out = try allocator.alloc(T, order);
+    for (out, c.data, scale) |*o, ci, s| o.* = ci / s;
+    return out;
+}
+
 fn scalar(comptime T: type, x: Real(T)) T {
     return if (comptime isComplex(T)) T.init(x, 0) else x;
 }
@@ -136,6 +208,10 @@ fn expectSameRoots(want: []const Complex(f64), got: []const Complex(f64), tol: f
         } else return error.TestExpectedEqual;
         used[k] = true;
     }
+}
+
+test {
+    _ = @import("_test/poly.zig");
 }
 
 test "roots: real, complex pairs, leading and trailing zeros" {

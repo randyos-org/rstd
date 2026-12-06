@@ -10,6 +10,7 @@ const portable = @import("../portable.zig");
 const types = @import("../types.zig");
 const util = @import("../util.zig");
 const Vtable = @import("../Vtable.zig");
+const coretypes = @import("../cpu/coretypes.zig");
 const gemv_kernels = @import("gemv/__root__.zig");
 const check = @import("../_test/check.zig");
 const guard = @import("../_test/guard.zig");
@@ -36,10 +37,18 @@ pub fn symvP() usize {
     return if (p > 0) @intCast(p) else 16;
 }
 
-const page = 4096;
+/// Where the composed form's regions start, in bytes from its buffer's start:
+/// the reference puts each on a page, which kept the buffer on the heap and
+/// a page or more long at any order (#1285).
+const region = 64;
 
-fn pageUp(addr: usize) usize {
-    return (addr + page - 1) & ~@as(usize, page - 1);
+fn regionUp(bytes: usize) usize {
+    return std.mem.alignForward(usize, bytes, region);
+}
+
+/// The composed form's largest block for `m` rows: `SYMV_P`, or `m` below it.
+fn blockOrder(m: usize) usize {
+    return @min(m, symvP());
 }
 
 /// Elements of the buffer a gemv kernel of `m` by `n` gets
@@ -51,23 +60,23 @@ pub fn gemvLen(comptime F: type, comptime cs: usize, m: usize, n: usize) usize {
     return (cs * (m + n) + pad + 3) & ~@as(usize, 3);
 }
 
-/// Bytes the generic symv and hemv need from a page-aligned buffer: the block
-/// copy, then `x` and `y` copies of `m` on a page of their own where the
-/// strides are not 1, then the gemv buffer.
+/// Bytes the generic symv and hemv need from a 64-byte aligned buffer: the
+/// block copy (`blockOrder` square), then `y` and `x` copies of `m` where the
+/// strides are not 1, then the gemv buffer, each on a `region` boundary.
 pub fn composeBytes(comptime F: type, comptime cs: usize, m: usize, unit_x: bool, unit_y: bool) usize {
-    const p = symvP();
+    const q = blockOrder(m);
     const es = cs * @sizeOf(F);
-    var at = pageUp(p * p * es);
-    if (!unit_y) at = pageUp(at + m * es);
-    if (!unit_x) at = pageUp(at + m * es);
-    return at + gemvLen(F, cs, m, p) * @sizeOf(F);
+    var at = regionUp(q * q * es);
+    if (!unit_y) at = regionUp(at + m * es);
+    if (!unit_x) at = regionUp(at + m * es);
+    return at + gemvLen(F, cs, m, q) * @sizeOf(F);
 }
 
 /// What the SSE `symv` and `hemv` assembly of x86_64 needs, whatever the
 /// buffer's alignment: `x` copied, a gap of up to 512 bytes, then `y` copied
 /// (`symv_L_sse2.S`, `zsymv_U_sse2.S` and the rest), and 4 elements of
-/// slack past each. The 1280 bytes are ours: the 512 with room to spare,
-/// not derived.
+/// slack past each, as their loops load the next 4 before the last pass
+/// ends. The 1280 bytes are ours: the 512 with room to spare, not derived.
 pub fn sseBytes(comptime F: type, comptime cs: usize, m: usize) usize {
     return 2 * cs * m * @sizeOf(F) + 1280;
 }
@@ -195,29 +204,32 @@ pub fn Compose(comptime pre: []const u8, comptime T: type, comptime lower: bool,
         fn at(p: [*]F, i: BlasLong) [*]F {
             return p + cs * @as(usize, @intCast(i));
         }
-        fn pageAt(addr: usize) [*]F {
-            return @ptrFromInt(addr);
+        /// The region `bytes` into `buffer` (`composeBytes`' layout).
+        fn regionAt(buffer: [*]F, bytes: usize) [*]F {
+            return @ptrCast(@alignCast(@as([*]u8, @ptrCast(buffer)) + bytes));
         }
         fn run(m: BlasLong, offset: BlasLong, ar: F, ai: F, a: [*]F, lda: BlasLong, x: [*]F, incx: BlasLong, y: [*]F, incy: BlasLong, buffer: [*]F) void {
             const copy = blas.kernel(portable.slotTag(.from(pre), .copy_k));
             const p: BlasLong = @intCast(symvP());
+            const mu: usize = @intCast(m);
+            const q = blockOrder(mu);
             const symbuffer = buffer;
-            var gemvbuffer = pageUp(@intFromPtr(buffer) + @as(usize, @intCast(p * p)) * es);
+            var gemvbuffer = regionUp(q * q * es);
             var buffer_x = gemvbuffer;
             var xs = x;
             var ys = y;
             if (incy != 1) {
-                ys = pageAt(gemvbuffer);
-                buffer_x = pageUp(gemvbuffer + @as(usize, @intCast(m)) * es);
+                ys = regionAt(buffer, gemvbuffer);
+                buffer_x = regionUp(gemvbuffer + mu * es);
                 gemvbuffer = buffer_x;
                 _ = copy(m, y, incy, ys, 1);
             }
             if (incx != 1) {
-                xs = pageAt(buffer_x);
-                gemvbuffer = pageUp(buffer_x + @as(usize, @intCast(m)) * es);
+                xs = regionAt(buffer, buffer_x);
+                gemvbuffer = regionUp(buffer_x + mu * es);
                 _ = copy(m, x, incx, xs, 1);
             }
-            const gb = pageAt(gemvbuffer);
+            const gb = regionAt(buffer, gemvbuffer);
             var is: BlasLong = if (lower) 0 else m - offset;
             const end: BlasLong = if (lower) offset else m;
             while (is < end) : (is += p) {
@@ -248,27 +260,57 @@ pub fn Compose(comptime pre: []const u8, comptime T: type, comptime lower: bool,
     };
 }
 
+/// The order `m` from which `Auto` composes on `core` (`blas.coreType()`)
+/// where its gemv is its own. On `vortexm4` (the M6, one worker) the direct
+/// loops ran up to 1.9 times the composed form below these orders, which
+/// ran 0.98 to 1.8 times theirs from them on (issue #127). On `haswell`
+/// (the Intel Mac) the direct loops ran up to 1.8 times below 16 (`symv`)
+/// and 24 (`hemv`), the composed form 0.96 to 1.4 times from there; on
+/// `zen` (Zen 3) up to 2.1 times below 24 and 32 (`c`) or 32 and 40 (`z`),
+/// ties going direct, which needs no buffer (#127). Every order elsewhere.
+pub fn composeFrom(comptime T: type, comptime kind: Kind, core: anytype) BlasLong {
+    // `symv`'s, `hemv`'s
+    const from: [2]BlasLong = if (@TypeOf(core) == ?coretypes.Arm64CoreType and core == .vortexm4) switch (T) {
+        types.Complex32 => .{ 32, 40 },
+        types.Complex64 => .{ 48, 64 },
+        else => return 0,
+    } else if (@TypeOf(core) == ?coretypes.X86CoreType and core == .haswell) switch (T) {
+        types.Complex32, types.Complex64 => .{ 16, 24 },
+        else => return 0,
+    } else if (@TypeOf(core) == ?coretypes.X86CoreType and core == .zen) switch (T) {
+        types.Complex32 => .{ 24, 32 },
+        types.Complex64 => .{ 32, 40 },
+        else => return 0,
+    } else return 0;
+    return from[@intFromBool(kind != .symmetric)];
+}
+
 /// Which kernels the product runs on: the composed form, the reference's,
-/// with a native gemv; else the direct loops, 5 times faster over the
-/// portable gemv (haswell, n to 1024, our timing for daa7a2d).
+/// with a native gemv from `composeFrom`'s order on; else the direct loops,
+/// 5 times faster over the portable gemv (haswell, n to 1024, our timing for
+/// daa7a2d).
 pub fn Auto(comptime pre: []const u8, comptime T: type, comptime lower: bool, comptime kind: Kind) type {
     const F = types.Float(T);
     const C = Compose(pre, T, lower, kind);
     const D = Direct(T, lower, kind);
     return struct {
-        /// Whether the running core's gemv is its own, so the composed form
-        /// runs; the direct loops need no buffer.
+        /// Whether the running core's gemv is its own; the direct loops need
+        /// no buffer.
         pub fn native() bool {
             inline for ([_]portable.Op{ C.first_gemv, C.second_gemv, .gemv_n }) |op| {
                 if (portable.slotPtr(blas.table(), .from(pre), op).* != portable.slotPtr(&portable_gemv, .from(pre), op).*) return true;
             }
             return false;
         }
+        /// Whether the product of order `m` runs composed.
+        pub fn composes(m: BlasLong) bool {
+            return native() and m >= composeFrom(T, kind, blas.coreType());
+        }
         pub fn real(m: BlasLong, offset: BlasLong, alpha: F, a: [*]F, lda: BlasLong, x: [*]F, inc_x: BlasLong, y: [*]F, inc_y: BlasLong, buffer: [*]F) callconv(.c) i32 {
-            return if (native()) C.real(m, offset, alpha, a, lda, x, inc_x, y, inc_y, buffer) else D.real(m, offset, alpha, a, lda, x, inc_x, y, inc_y, buffer);
+            return if (composes(m)) C.real(m, offset, alpha, a, lda, x, inc_x, y, inc_y, buffer) else D.real(m, offset, alpha, a, lda, x, inc_x, y, inc_y, buffer);
         }
         pub fn cplx(m: BlasLong, offset: BlasLong, alpha_r: F, alpha_i: F, a: [*]F, lda: BlasLong, x: [*]F, inc_x: BlasLong, y: [*]F, inc_y: BlasLong, buffer: [*]F) callconv(.c) i32 {
-            return if (native()) C.cplx(m, offset, alpha_r, alpha_i, a, lda, x, inc_x, y, inc_y, buffer) else D.cplx(m, offset, alpha_r, alpha_i, a, lda, x, inc_x, y, inc_y, buffer);
+            return if (composes(m)) C.cplx(m, offset, alpha_r, alpha_i, a, lda, x, inc_x, y, inc_y, buffer) else D.cplx(m, offset, alpha_r, alpha_i, a, lda, x, inc_x, y, inc_y, buffer);
         }
     };
 }
@@ -363,6 +405,26 @@ test "gemvLen pads whole elements covering the reference's bytes" {
     inline for (.{ [3]u32, f80, f128 }) |F| {
         try std.testing.expect(gemvLen(F, 1, 0, 0) * @sizeOf(F) >= 128 + if (win) 160 else 0);
     }
+}
+
+test "composeFrom: the direct loops below the measured orders on vortexm4, haswell and zen only" {
+    const m4: ?coretypes.Arm64CoreType = .vortexm4;
+    try std.testing.expectEqual(32, composeFrom(types.Complex32, .symmetric, m4));
+    try std.testing.expectEqual(40, composeFrom(types.Complex32, .hermitian_rev, m4));
+    try std.testing.expectEqual(64, composeFrom(types.Complex64, .hermitian, m4));
+    try std.testing.expectEqual(0, composeFrom(f64, .symmetric, m4));
+    const hsw: ?coretypes.X86CoreType = .haswell;
+    try std.testing.expectEqual(16, composeFrom(types.Complex32, .symmetric, hsw));
+    try std.testing.expectEqual(24, composeFrom(types.Complex32, .hermitian_rev, hsw));
+    try std.testing.expectEqual(24, composeFrom(types.Complex64, .hermitian, hsw));
+    try std.testing.expectEqual(0, composeFrom(f32, .symmetric, hsw));
+    const zen: ?coretypes.X86CoreType = .zen;
+    try std.testing.expectEqual(24, composeFrom(types.Complex32, .symmetric, zen));
+    try std.testing.expectEqual(32, composeFrom(types.Complex32, .hermitian, zen));
+    try std.testing.expectEqual(40, composeFrom(types.Complex64, .hermitian_rev, zen));
+    try std.testing.expectEqual(0, composeFrom(types.Complex64, .hermitian, @as(?coretypes.Arm64CoreType, .vortex)));
+    try std.testing.expectEqual(0, composeFrom(types.Complex64, .hermitian, @as(?coretypes.X86CoreType, .sandybridge)));
+    try std.testing.expectEqual(0, composeFrom(types.Complex64, .hermitian, null));
 }
 
 test "block copies match symcopy.h" {

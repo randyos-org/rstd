@@ -101,6 +101,9 @@ pub const Boot = union(enum) {
         /// where Nix's QEMU ships it; no linker script then. Test host only:
         /// `tools/nix/run.sh` finds that directory.
         firmware: ?[]const u8 = null,
+        /// The GNU binutils prefix whose ld links the image, where lld cannot
+        /// (`gnu_ld.zig`); the image is then a flat binary.
+        gnu_ld: ?[]const u8 = null,
     };
 
     pub const Window = struct { base: u64, size: u64 };
@@ -149,10 +152,6 @@ pub const sve_parts = [_]Part{
     .{ .name = "blas3", .filters = &.{ "math.kernels.blas.blas3.gemm.", "math.kernels.blas.blas3.gemm3m.", "math.kernels.blas.blas3.gemmt.", "math.kernels.blas.blas3.hemm.", "math.kernels.blas.blas3.hemm3m.", "math.kernels.blas.blas3.symm.", "math.kernels.blas.blas3.symm3m." } },
     .{ .name = "lapack-lu", .filters = &.{ "math.kernels.lapack._test.lu.", "math.kernels.lapack._test.lu_solve.", "math.kernels.lapack._test.cholesky." } },
 };
-
-/// Tier 4 (user, 2026-11-01): the images outgrow OpenBIOS's window faster
-/// than parts split them (rstd issue #131).
-pub const sparc64_stub = "tier 4: its images outgrow OpenBIOS's 4 MiB window (rstd issue #131)";
 
 /// Every rig.
 pub const all = base_machines ++ x87Safe(&.{ "i386", "i386-max" }) ++ quad(&.{"aarch64"});

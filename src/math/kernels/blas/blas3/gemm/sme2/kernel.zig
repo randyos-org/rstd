@@ -2,16 +2,17 @@
 //! `sme_dgemm_kernel`): `s2_drive` of OpenBLAS `kernel/arm64/sme2_gemm_impl.h`
 //! and its micro-kernels (`s2_kernel`, `sme2_gemm_tile.h`), `v0.3.34-794-gdbf2c24c9`,
 //! BSD-3-Clause, the OpenBLAS Project, on one job of `job.zig`. The loops and
-//! the packing of `A` and of `B` with contiguous columns are Zig; each run of
-//! micro-kernels is one `asm` block that commits a caller's lazy ZA save,
+//! the packing of `A` with contiguous columns are Zig; each run of
+//! micro-kernels, and each transposing pack (`A`'s rows, `B`'s columns,
+//! through ZA), is one `asm` block that commits a caller's lazy ZA save,
 //! enters streaming mode and leaves it (`smstart`, `smstop`), so no compiled
-//! code runs streaming. Upstream moves `A`'s rows through ZA to transpose
-//! them; the values are the same. `B` with contiguous rows is packed online
-//! by the first row panel's kernels, as upstream. Tests in `_test/sme2.zig`.
+//! code runs streaming. `B` with contiguous rows is packed online by the
+//! first row panel's kernels, as upstream. Tests in `_test/sme2.zig`.
 
 const std = @import("std");
 const util = @import("../../../util.zig");
 const job = @import("job.zig");
+const streaming = @import("streaming.zig");
 
 const Slot = util.Slot;
 
@@ -179,26 +180,68 @@ fn Kernel(comptime F: type) type {
         /// folded in unless 1 (`s2_pack_a_rows`, `_scaled`); rows past `rows`
         /// are zero.
         fn packARows(rows: usize, kb: usize, a: [*]const F, ld: usize, alpha: F, d: [*]F) void {
-            const scale = alpha != 1;
-            for (0..rows) |r| {
-                const s = a + r * ld;
-                for (0..kb) |l| d[l * vl + r] = if (scale) s[l] * alpha else s[l];
-            }
-            if (rows < vl) for (0..kb) |l| @memset(d[l * vl + rows .. (l + 1) * vl], 0);
+            packT(rows, kb, a, ld, alpha, d, vl);
         }
 
-        /// A panel of `ncols` (at most `w`) columns of `B` with contiguous
-        /// columns, `kb` rows of `w` (`s2_pack_b_cols`); columns past `ncols`
-        /// are zero.
-        fn packBCols(kb: usize, ncols: usize, w: usize, b: [*]const F, ld: usize, d: [*]F) void {
-            for (0..w) |cl| {
-                if (cl < ncols) {
-                    const s = b + cl * ld;
-                    for (0..kb) |l| d[l * w + cl] = s[l];
-                } else for (0..kb) |l| {
-                    d[l * w + cl] = 0;
-                }
+        /// `s2_pack_t`: `rows` (at most `vl`) rows of `kb` contiguous
+        /// elements into `d[l * w + r]`, `alpha` folded in unless 1; rows
+        /// past `rows` are zero. Not inlined, as upstream's `S2_NOINL` packs
+        /// (inlined, Zig 0.18's LLVM asserts: issue #1030).
+        noinline fn packT(rows: usize, kb: usize, s: [*]const F, ld: usize, alpha: F, d: [*]F, w: usize) void {
+            if (rows == 0) {
+                for (0..kb) |l| @memset(d[l * w ..][0..vl], 0);
+                return;
             }
+            const args: PackArgs = .{ .rows = rows, .kb = kb, .src = @intFromPtr(s), .ld = ld * @sizeOf(F), .dst = @intFromPtr(d), .alpha = @as(Bits, @bitCast(alpha)), .scale = @intFromBool(alpha != 1), .dstr = w * @sizeOf(F) };
+            asm volatile (pack_text
+                :
+                : [args] "{x0}" (&args),
+                : clobbers);
+        }
+
+        /// `packT`'s operands, read by its `asm` from memory.
+        const PackArgs = extern struct { rows: u64, kb: u64, src: u64, ld: u64, dst: u64, alpha: u64, scale: u64, dstr: u64 };
+
+        const clobbers = streaming.clobbers;
+        const enter = streaming.enter;
+
+        /// `packT`'s `asm` (`s2_pack_t`): `nt * vl` columns of the
+        /// panel's rows a pass, in as ZA's horizontal slices, out as its
+        /// vertical ones, `alpha` on the way out; rows past `rows` zero.
+        /// Registers: `x1` the rows, `x2` the depth, `x3` the source, `x4`
+        /// its row stride, `x5` the panel, `x16` its row stride, `x7`
+        /// whether to scale, `x8` the pass's first column, `x9` its columns.
+        const pack_text = blk: {
+            @setEvalBranchQuota(1_000_000);
+            const ch = nt * vl;
+            var t: []const u8 = ".arch_extension sme2\n.arch_extension sme-f64f64\n" ++ line("ldp x1, x2, [x0, #0]", .{}) ++ line("ldp x3, x4, [x0, #16]", .{}) ++
+                line("ldp x5, x6, [x0, #32]", .{}) ++ line("ldp x7, x16, [x0, #48]", .{}) ++ enter ++
+                line("ptrue p0.{s}", .{es}) ++ line("dup z31.{s}, {s}6", .{ es, if (F == f32) "w" else "x" }) ++ "mov x8, #0\n";
+            t = t ++ "20:\ncmp x8, x2\nb.ge 29f\n" ++ line("sub x9, x2, x8\nmov x10, #{d}\ncmp x9, x10\ncsel x9, x9, x10, lt", .{ch}) ++ "zero {za}\n";
+            // the pass's columns, four vectors a counter predicate
+            for (0..nt / 4) |g| t = t ++ line("mov x10, #{d}\nwhilelt pn{d}.{s}, x10, x9, vlx4", .{ 4 * g * vl, 8 + g, es });
+            // the rows in
+            t = t ++ line("mov w12, #0\nadd x11, x3, x8, lsl #{d}", .{std.math.log2_int(usize, @sizeOf(F))}) ++ "21:\ncmp x12, x1\nb.ge 22f\n";
+            for (0..nt / 4) |g| t = t ++ line("{s} {{z{d}.{s}-z{d}.{s}}}, pn{d}/z, [x11, #{d}, mul vl]", .{ ld1, 4 * g, es, 4 * g + 3, es, 8 + g, 4 * g });
+            for (0..nt) |q| t = t ++ line("mova za{d}h.{s}[w12, 0], p0/m, z{d}.{s}", .{ q, es, q, es });
+            t = t ++ "add x11, x11, x4\nadd w12, w12, #1\nb 21b\n22:\n";
+            // the columns out, a vector of the panel each
+            for (0..nt) |q| {
+                t = t ++ line("subs x13, x9, #{d}\nb.le 28f\nmov x14, #{d}\ncmp x13, x14\ncsel x13, x13, x14, lt\nmov w12, #0", .{ q * vl, vl });
+                t = t ++ line("{d}:\nmova z0.{s}, p0/m, za{d}v.{s}[w12, 0]\ncbz x7, {d}f\nfmul z0.{s}, z0.{s}, z31.{s}", .{ 30 + q, es, q, es, 50 + q, es, es, es });
+                t = t ++ line("{d}:\n{s} {{z0.{s}}}, p0, [x5]\nadd x5, x5, x16\nadd w12, w12, #1\ncmp x12, x13\nb.lt {d}b", .{ 50 + q, st1, es, 30 + q });
+            }
+            t = t ++ line("28:\nadd x8, x8, #{d}\nb 20b\n29:\nsmstop", .{ch});
+            break :blk t;
+        };
+
+        /// A panel of `ncols` (at most `w`) columns of `B` with contiguous
+        /// columns, `kb` rows of `w`, a group of `vl` columns at a time
+        /// through ZA (`s2_pack_b_cols`, `s2_pack_b_group`); columns past
+        /// `ncols` are zero.
+        fn packBCols(kb: usize, ncols: usize, w: usize, b: [*]const F, ld: usize, d: [*]F) void {
+            var g: usize = 0;
+            while (g < w) : (g += vl) packT(if (ncols > g) @min(ncols - g, vl) else 0, kb, b + g * ld, ld, 1, d + g, w);
         }
 
         /// The micro-kernels of `tm x tn` tiles over `args`' run (`s2_kernel`,
@@ -207,7 +250,7 @@ fn Kernel(comptime F: type) type {
             asm volatile (text(tm, tn, online)
                 :
                 : [args] "{x0}" (args),
-                : .{ .x1 = true, .x2 = true, .x3 = true, .x4 = true, .x5 = true, .x6 = true, .x7 = true, .x8 = true, .x9 = true, .x10 = true, .x11 = true, .x12 = true, .x13 = true, .x14 = true, .x15 = true, .x16 = true, .x17 = true, .x19 = true, .x20 = true, .x21 = true, .x22 = true, .x23 = true, .x24 = true, .x25 = true, .z0 = true, .z1 = true, .z2 = true, .z3 = true, .z4 = true, .z5 = true, .z6 = true, .z7 = true, .z8 = true, .z9 = true, .z10 = true, .z11 = true, .z12 = true, .z13 = true, .z14 = true, .z15 = true, .z16 = true, .z17 = true, .z18 = true, .z19 = true, .z20 = true, .z21 = true, .z22 = true, .z23 = true, .z24 = true, .z25 = true, .z26 = true, .z27 = true, .z28 = true, .z29 = true, .z30 = true, .z31 = true, .d8 = true, .d9 = true, .d10 = true, .d11 = true, .d12 = true, .d13 = true, .d14 = true, .d15 = true, .p0 = true, .p1 = true, .p2 = true, .p3 = true, .p4 = true, .p5 = true, .p6 = true, .p7 = true, .p8 = true, .p9 = true, .p10 = true, .p11 = true, .p12 = true, .p13 = true, .p14 = true, .p15 = true, .ffr = true, .nzcv = true, .fpsr = true, .memory = true });
+                : clobbers);
         }
 
         const es = if (F == f32) "s" else "d";
@@ -221,9 +264,7 @@ fn Kernel(comptime F: type) type {
             return if (tn == nt) 0 else 1 + q;
         }
 
-        fn line(comptime fmt: []const u8, args: anytype) []const u8 {
-            return std.fmt.comptimePrint(fmt ++ "\n", args);
-        }
+        const line = streaming.line;
 
         /// The `asm` of `block`. Registers: `x25` the depth, `x1` `A`,
         /// `x2` its panel stride, `x5` `ldb`, `x8` `ldc`, `x9` the rows,
@@ -232,13 +273,11 @@ fn Kernel(comptime F: type) type {
         /// `z0` to `z15` `B` and `C`, `z31` `beta`.
         fn text(comptime tm: usize, comptime tn: usize, comptime online: bool) []const u8 {
             comptime {
-                @setEvalBranchQuota(100_000);
+                @setEvalBranchQuota(1_000_000);
                 var t: []const u8 = ".arch_extension sme2\n.arch_extension sme-f64f64\n";
                 t = t ++ line("ldp x25, x1, [x0, #0]", .{}) ++ line("ldp x2, x3, [x0, #16]", .{}) ++ line("ldp x4, x5, [x0, #32]", .{}) ++
                     line("ldp x6, x7, [x0, #48]", .{}) ++ line("ldp x8, x9, [x0, #64]", .{}) ++ line("ldp x10, x11, [x0, #80]", .{}) ++ line("ldr x19, [x0, #96]", .{});
-                // a caller's ZA under a lazy save goes to its buffer first
-                // (AAPCS64's SME support routine `__arm_tpidr2_save`)
-                t = t ++ "mrs x13, tpidr2_el0\ncbz x13, 1f\nldr x14, [x13]\nldrh w15, [x13, #8]\ncbz x14, 2f\nmov w12, #0\n3:\ncmp w12, w15\nb.hs 2f\nstr za[w12, 0], [x14]\naddsvl x14, x14, #1\nadd w12, w12, #1\nb 3b\n2:\nmsr tpidr2_el0, xzr\n1:\nsmstart\n";
+                t = t ++ enter;
                 t = t ++ line("ptrue p0.{s}", .{es}) ++ line("ptrue pn12.{s}", .{es}) ++ line("dup z31.{s}, {s}11", .{ es, if (F == f32) "w" else "x" });
                 t = t ++ "mov x20, x3\nmov x21, x4\nmov x22, x7\nmov x23, x6\n4:\n";
                 // the main kernel takes whole panels only, and governing predicates are p0 to p7
@@ -247,8 +286,10 @@ fn Kernel(comptime F: type) type {
                 };
                 // `C` in (`s2_c_load`)
                 t = t ++ "cbnz x10, 5f\nzero {za}\nb 6f\n5:\n";
+                const four = tm == 1 and tn == nt;
                 for (0..tm) |p| {
-                    t = t ++ rowsHead(p, 100, 200);
+                    // the main kernel loads four rows a move (`s2_c_load`'s `S2_LOAD`)
+                    t = t ++ if (four) rowsSetup(0, 200) ++ line("cmp x10, #1\nb.ne {d}f", .{100}) ++ rows4(true, 160, 200) ++ line("{d}:", .{100}) else rowsHead(p, 100, 200);
                     for (0..tn) |q| t = t ++ line("{s} {{z{d}.{s}}}, p{d}/z, [x16, #{d}, mul vl]", .{ ld1, q, es, colPred(tn, q), q });
                     t = t ++ line("cmp x10, #2", .{}) ++ line("b.ne {d}f", .{120 + p});
                     for (0..tn) |q| t = t ++ line("fmul z{d}.{s}, z{d}.{s}, z31.{s}", .{ q, es, q, es, es });
@@ -279,7 +320,7 @@ fn Kernel(comptime F: type) type {
                 t = t ++ "addvl x14, x14, #1\nsub x13, x13, #1\nb 9b\n10:\n";
                 // `C` out (`s2_c_store`)
                 for (0..tm) |p| {
-                    t = t ++ rowsHead(p, 140, 220);
+                    t = t ++ if (four) rowsSetup(0, 220) ++ rows4(false, 170, 220) ++ line("{d}:", .{140}) else rowsHead(p, 140, 220);
                     for (0..tn) |q| t = t ++ line("mova z{d}.{s}, p0/m, za{d}h.{s}[w12, 0]", .{ q, es, p * tn + q, es });
                     for (0..tn) |q| t = t ++ line("{s} {{z{d}.{s}}}, p{d}, [x16, #{d}, mul vl]", .{ st1, q, es, colPred(tn, q), q });
                     t = t ++ rowsEnd(p, 140, 220);
@@ -295,8 +336,38 @@ fn Kernel(comptime F: type) type {
         /// row `p * vl` (`x16`), `w12` counting them; skips to `skip + p`
         /// when there are none. `rowsEnd` closes the loop.
         fn rowsHead(comptime p: usize, comptime top: usize, comptime skip: usize) []const u8 {
+            return rowsSetup(p, skip) ++ line("{d}:", .{top + p});
+        }
+
+        fn rowsSetup(comptime p: usize, comptime skip: usize) []const u8 {
             return line("subs x14, x9, #{d}", .{p * vl}) ++ line("b.le {d}f", .{skip + p}) ++ line("cmp x14, #{d}", .{vl}) ++ line("mov x15, #{d}", .{vl}) ++
-                "csel x14, x14, x15, lt\n" ++ line("mov x15, #{d}", .{p * vl}) ++ "madd x16, x15, x8, x22\nmov w12, #0\n" ++ line("{d}:", .{top + p});
+                "csel x14, x14, x15, lt\n" ++ line("mov x15, #{d}", .{p * vl}) ++ "madd x16, x15, x8, x22\nmov w12, #0\n";
+        }
+
+        /// The main kernel's rows four at a time (`s2_rows_in4`, `s2_rows_out4`):
+        /// strided four-register moves put four rows of one tile in
+        /// `z<4q>` to `z<4q + 3>`, one `mova` vg4 a tile, `f64`'s eight tiles
+        /// in two halves. From row `w12` (`x16`) while four are left; then
+        /// to `skip` if no row is, else on to the one-slice loop. Rows use
+        /// `x16`, `x17`, `x24`, `x11`.
+        fn rows4(comptime in: bool, comptime label: usize, comptime skip: usize) []const u8 {
+            comptime {
+                @setEvalBranchQuota(1_000_000);
+                var t: []const u8 = line("{d}:", .{label}) ++ "add x13, x12, #4\ncmp x13, x14\n" ++ line("b.gt {d}f", .{label + 1}) ++
+                    "add x17, x16, x8\nadd x24, x17, x8\nadd x11, x24, x8\n";
+                const rows = .{ "x16", "x17", "x24", "x11" };
+                for (0..nt / 4) |h| {
+                    const off = if (h == 0) "" else std.fmt.comptimePrint(", #{d}, mul vl", .{4 * h});
+                    if (in) {
+                        for (rows, 0..) |r, s| t = t ++ line("{s} {{z{d}.{s}, z{d}.{s}, z{d}.{s}, z{d}.{s}}}, pn12/z, [{s}{s}]", .{ ld1, s, es, s + 4, es, s + 8, es, s + 12, es, r, off });
+                        for (0..4) |q| t = t ++ line("mova za{d}h.{s}[w12, 0:3], {{z{d}.{s}-z{d}.{s}}}", .{ 4 * h + q, es, 4 * q, es, 4 * q + 3, es });
+                    } else {
+                        for (0..4) |q| t = t ++ line("mova {{z{d}.{s}-z{d}.{s}}}, za{d}h.{s}[w12, 0:3]", .{ 4 * q, es, 4 * q + 3, es, 4 * h + q, es });
+                        for (rows, 0..) |r, s| t = t ++ line("{s} {{z{d}.{s}, z{d}.{s}, z{d}.{s}, z{d}.{s}}}, pn12, [{s}{s}]", .{ st1, s, es, s + 4, es, s + 8, es, s + 12, es, r, off });
+                    }
+                }
+                return t ++ "add x16, x11, x8\nadd w12, w12, #4\n" ++ line("b {d}b", .{label}) ++ line("{d}:", .{label + 1}) ++ "cmp x12, x14\n" ++ line("b.ge {d}f", .{skip});
+            }
         }
 
         fn rowsEnd(comptime p: usize, comptime top: usize, comptime skip: usize) []const u8 {

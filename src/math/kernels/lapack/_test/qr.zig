@@ -87,8 +87,9 @@ test "faer qr: geqrf and orgqr, Q R = A and Qᴴ Q = I in LAPACK's layout" {
     const al = testing.allocator;
     inline for (test_types) |T| {
         const F = Float(T);
-        // m, n, rank (0 full, else a product; n + 1 a zero column)
-        for ([_][3]usize{ .{ 1, 1, 0 }, .{ 5, 3, 0 }, .{ 3, 5, 0 }, .{ 40, 17, 0 }, .{ 17, 40, 0 }, .{ 70, 70, 0 }, .{ 130, 60, 0 }, .{ 64, 64, 3 }, .{ 30, 20, 21 } }) |c| {
+        // m, n, rank (0 full, else a product; n + 1 a zero column); 150 x 140
+        // takes the blocked path (`qr.nx`)
+        for ([_][3]usize{ .{ 1, 1, 0 }, .{ 5, 3, 0 }, .{ 3, 5, 0 }, .{ 40, 17, 0 }, .{ 17, 40, 0 }, .{ 70, 70, 0 }, .{ 130, 60, 0 }, .{ 150, 140, 0 }, .{ 64, 64, 3 }, .{ 30, 20, 21 } }) |c| {
             const m = c[0];
             const n = c[1];
             const k = @min(m, n);

@@ -218,6 +218,24 @@ pub fn kernel(comptime k: Kernel, comptime U: comptime_int) util.SlotFn(k.slot) 
     return &@field(if (k.complex) Complex(k.F, U) else Real(k.F, U), @tagName(k.f));
 }
 
+/// The vectors a step of `k`'s kernel on `core`: four, but one for the
+/// extremes on Zen 3 and Haswell, where the one-vector loop led at every
+/// unit-stride length (#849, #1101; Haswell: #122), as their blocks already
+/// take four vectors. Extremes are exact, so the unroll changes no result.
+pub fn unroll(comptime k: Kernel, comptime core: anytype) comptime_int {
+    const extreme = switch (k.f) {
+        .amax, .iamax, .amin, .iamin, .max, .imax, .min, .imin => true,
+        else => false,
+    };
+    if (extreme and @hasField(@TypeOf(core), "zen")) {
+        if (core == .zen) return 1;
+    }
+    if (extreme and @hasField(@TypeOf(core), "haswell")) {
+        if (core == .haswell) return 1;
+    }
+    return 4;
+}
+
 /// The symbol of `slot`'s kernel here for `core`, apart from a converted one's.
 pub fn symbol(comptime slot: Slot, comptime core: anytype) []const u8 {
     return util.kernelSymbol(slot, core) ++ "_vec";
@@ -288,7 +306,8 @@ pub const ported = struct {
     /// Whether this build makes `slot`'s kernel for `installAll`: none over
     /// `f32` whose lanes flush (`util.vectorIeee`), and the half-precision
     /// ones only where a port uses them or the native tests run, since
-    /// `f16` vectors stop LLVM on some targets.
+    /// `f16` vectors stop LLVM on some targets: on 64-bit POWER only
+    /// `sbgemv`'s (POWER8 to 10's ports).
     pub fn builds(comptime slot: Slot) bool {
         const name = @tagName(slot);
         const half = for ([_][]const u8{ "sbgemv", "shgemv", "bgemv" }) |f| {
@@ -296,6 +315,7 @@ pub const ported = struct {
         } else false;
         if (half) return switch (sysinfo.target.cpu.arch) {
             .x86_64, .aarch64, .riscv64 => true,
+            .powerpc64, .powerpc64le => std.mem.startsWith(u8, name, "sbgemv"),
             else => false,
         };
         const single = name[0] == 's' or name[0] == 'c';

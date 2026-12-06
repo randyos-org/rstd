@@ -195,14 +195,13 @@ jobs:
             names=$(jq -cn --arg want "$WANT" '$want | split(",") | map(gsub("^ +| +$"; ""))')
           fi
           # the tier 3 QEMU rigs (build/qemu), legs named `<rig> rig` (rig-tier34);
-          # sparc64 stays out while its images outgrow OpenBIOS's window (T39)
           # the bare-metal and UEFI SVE rigs run whole there, not in parts (#619)
           rigs=$(jq -cn '[
             "i386", "i386-max", "i386-safe", "i386-max-safe",
             "riscv64", "riscv64-vlen128", "riscv64-vlen256",
-            "powerpc64le", "powerpc64le-power10", "powerpc64", "powerpc", "powerpc-pseries", "powerpc-power9",
+            "powerpc64le", "powerpc64le-power10", "powerpc64", "powerpc", "powerpc-pseries", "powerpc-power9", "powerpc-440",
             "mips64r2el", "mips64r2", "mips64r6el", "mips64r6", "mips32r2el", "mips32r2", "mips32r5el", "mips32r5",
-            "loongarch64", "s390x",
+            "loongarch64", "s390x", "sparc64",
             "aarch64-sve", "aarch64-uefi-sve"
           ] | map({ name: "\(.) rig", rig: . })')
           pick() {
@@ -283,7 +282,8 @@ jobs:
         include:
           - name: zfls's targets
             zig: 0.17.1
-            run: zig build rstd-check-zig017 -Dtest-host-off
+            # two compiles at once: four passed 16 GB with swap (issue #1392)
+            run: zig build rstd-check-zig017 -Dtest-host-off -j2
             swap: true
           - name: zig fmt
             zig: 0.17.1

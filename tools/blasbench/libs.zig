@@ -112,6 +112,11 @@ pub var n_max: usize = std.math.maxInt(usize);
 pub var only: ?[]const u8 = null;
 
 /// Whether `--only` leaves `name` in.
+/// Whether `--only` names `name`.
+pub fn named(name: []const u8) bool {
+    return only != null and wanted(name);
+}
+
 pub fn wanted(name: []const u8) bool {
     const list = only orelse return true;
     var it = std.mem.splitScalar(u8, list, ',');
@@ -183,12 +188,18 @@ pub fn lookupF(comptime src: Src, comptime T: type, comptime base: []const u8) ?
     return h.lookup(T, std.fmt.comptimePrint("{s}_", .{base}));
 }
 
+/// `--ob-core`'s `OPENBLAS_CORETYPE`, for OpenBLAS and rstd alike: set before
+/// rstd's init reads it, so every section runs that core (issue #1094).
+pub fn setCoreType(core: []const u8) !void {
+    var buf: [64]u8 = undefined;
+    setEnv("OPENBLAS_CORETYPE", try std.mem.printSentinel(&buf, "{s}", .{core}, 0));
+}
+
 /// Opens the libraries given, at `--threads` each (`setThreadEnv`), and
 /// prints how each is configured, and rstd. OpenBLAS is required unless
 /// `alone`; the reference binaries are skipped when they cannot load.
 pub fn loadLibs(opts: LibOptions) !void {
     var buf: [64]u8 = undefined;
-    if (opts.ob_core) |c| setEnv("OPENBLAS_CORETYPE", try std.mem.printSentinel(&buf, "{s}", .{c}, 0));
     const paths = opts.paths;
     if (paths.get(.openblas) == null and !bb.alone) return error.NeedOpenblasPath;
     var it = lib_handles.iterator();

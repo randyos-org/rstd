@@ -2,8 +2,12 @@ ENTRY(_start)
 SECTIONS
 {
     . = 0x400000;
-    .text : { *(.text.boot) *(.text .text.*) }
+    /* OpenBIOS enters at the image's first byte and maps only its first 4 MiB, so
+       `_start` and its mapping of the rest come first, then what they read
+       (issue #131). */
+    .text.boot : { *(.text.boot) }
     .rodata : { *(.rodata .rodata.*) }
+    .text : { *(.text .text.*) }
     /* The firmware maps the image as loaded, so bss and the stack are in the
        file too, as part of .data. */
     .data : {
@@ -19,4 +23,5 @@ SECTIONS
         . += 0x80000;
         __stack_top = .;
     }
+    __image_end = .;
 }

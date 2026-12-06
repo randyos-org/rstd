@@ -6,6 +6,8 @@ const std = @import("std");
 const types = @import("../../types.zig");
 const util = @import("../../util.zig");
 const gk = @import("../gemm/kernel.zig");
+const complex_diagonal = @import("complex_diagonal.zig");
+const complex_fused = @import("complex_fused.zig");
 
 const BlasLong = types.BlasLong;
 
@@ -22,36 +24,16 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
     return struct {
         // ---- copies --------------------------------------------------------
 
-        const Source = struct {
-            a: [*]const E,
-            ld: usize,
-            x: usize,
-            y: usize,
-            across: bool,
-            upper: bool,
-            unit: bool,
-
-            pub fn at(s: Source, j: usize, l: usize) ?E {
-                const line = s.y + j;
-                const depth = s.x + l;
-                const row = if (s.across) line else depth;
-                const col = if (s.across) depth else line;
-                if (if (s.upper) row > col else row < col) return null;
-                if (s.unit and row == col) return if (complex) .{ 1, 0 } else 1;
-                return s.a[row + col * s.ld];
-            }
-        };
-
-        fn copy(u: usize, upper: bool, across: bool, unit: bool, m: BlasLong, n: BlasLong, a: [*]F, lda: BlasLong, posX: BlasLong, posY: BlasLong, b: [*]F) i32 {
-            const src: Source = .{ .a = @ptrCast(a), .ld = @intCast(lda), .x = @intCast(posX), .y = @intCast(posY), .across = across, .upper = upper, .unit = unit };
-            return gk.copyFrom(E, u, m, n, b, src);
-        }
-
         /// The copy `trmm_<io><ul><nt><un>copy`.
         fn Copy(comptime u: usize, comptime upper: bool, comptime across: bool, comptime unit: bool) type {
             return struct {
                 fn f(m: BlasLong, n: BlasLong, a: [*]F, lda: BlasLong, posX: BlasLong, posY: BlasLong, b: [*]F) callconv(cc) i32 {
-                    return copy(u, upper, across, unit, m, n, a, lda, posX, posY, b);
+                    const ld: usize = @intCast(lda);
+                    const x: usize = @intCast(posX);
+                    const y: usize = @intCast(posY);
+                    const base = @as([*]const E, @ptrCast(a)) + if (across) y + x * ld else x + y * ld;
+                    gk.packTriangle(E, upper, across, unit, u, @intCast(m), @intCast(n), @ptrCast(b), base, ld, @as(isize, @intCast(y)) - @as(isize, @intCast(x)));
+                    return 0;
                 }
             };
         }
@@ -72,6 +54,16 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         pub const trmm_olnncopy = Copy(nr, false, false, false).f;
         pub const trmm_oltucopy = Copy(nr, false, true, true).f;
         pub const trmm_oltncopy = Copy(nr, false, true, false).f;
+
+        // `trmm`'s own gemm kernel and inner copies (`TRMM_GEMM_KERNEL`, `TRMM_ITCOPY`):
+        // gemm's, as `kernel/Makefile.L3` builds them unless a core names its own (issue #528)
+        pub const trmm_gemm_kernel = if (complex) {} else G.gemm_kernel;
+        pub const trmm_gemm_kernel_n = if (complex) G.gemm_kernel_n else {};
+        pub const trmm_gemm_kernel_l = if (complex) G.gemm_kernel_l else {};
+        pub const trmm_gemm_kernel_r = if (complex) G.gemm_kernel_r else {};
+        pub const trmm_gemm_kernel_b = if (complex) G.gemm_kernel_b else {};
+        pub const trmm_incopy = G.gemm_incopy;
+        pub const trmm_itcopy = G.gemm_itcopy;
 
         // ---- kernels -------------------------------------------------------
 
@@ -125,11 +117,21 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                     const width: isize = @intCast(if (left) w else wn);
                     const d0 = clip(off, k);
                     const d1 = clip(off + width, k);
+                    if (vector_diag and w == mr) {
+                        fused(left, from, wn, ku, d0, d1, off, @ptrCast(pa), @ptrCast(pb), @ptrCast(pc), ld, alpha[0]);
+                        r0 += w;
+                        continue;
+                    }
+                    if (vector_complex_fused and w == mr) {
+                        ComplexFused.fused(left, from, conj, wn, ku, d0, d1, off, @ptrCast(pa), @ptrCast(pb), @ptrCast(pc), ld, alpha);
+                        r0 += w;
+                        continue;
+                    }
                     const rest: [2]usize = if (from) .{ d1, ku } else .{ 0, d0 };
                     for (0..wn) |j| @memset(pc[j * ld ..][0..w], zero);
                     if (rest[1] > rest[0]) gk.sideKernel(G, F, complex, left, conj, w, wn, rest[1] - rest[0], alpha, pa + rest[0] * w, pb + rest[0] * wn, pc, ld);
-                    if (vector_diag and w == mr) {
-                        diagonal(left, from, wn, d0, d1, off, @ptrCast(pa), @ptrCast(pb), @ptrCast(pc), ld, alpha[0]);
+                    if (vector_complex_diag and w == mr) {
+                        ComplexDiagonal.diagonal(left, from, conj, wn, d0, d1, off, @ptrCast(pa), @ptrCast(pb), @ptrCast(pc), ld, alpha);
                     } else diagonalScalar(left, from, conj, w, wn, d0, d1, off, pa, pb, pc, ld, alpha);
                     r0 += w;
                 }
@@ -157,7 +159,7 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                         const yi: A = if (conj and !left) -@as(A, y[1]) else y[1];
                         sr += @as(A, x[0]) * y[0] - xi * yi;
                         si += @as(A, x[0]) * yi + xi * y[0];
-                    } else sr += @as(A, x) * y;
+                    } else sr = gk.madd(A, 1, x, y, sr);
                 }
                 const p = &pc[i + j * ld];
                 if (comptime complex) {
@@ -171,34 +173,131 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// Whether a whole tile's diagonal block runs `mr` lanes at a time:
         /// real, on vectors that keep denormals (`geo.vl`), summed in `F`.
         pub const vector_diag = !complex and geo.vl > 1 and A == F;
+        /// The complex form of `vector_diag`, in `complex_diagonal.zig`.
+        pub const vector_complex_diag = complex and geo.vl > 1 and A == F;
+        pub const ComplexDiagonal = complex_diagonal.ComplexDiagonal(F, geo);
+        /// Whole complex tiles in one pass, on contracted geometries (`complex_fused.zig`).
+        pub const vector_complex_fused = complex and geo.contracted;
+        pub const ComplexFused = complex_fused.ComplexFused(T, geo);
         pub const tile_rows = mr;
 
-        /// The diagonal block of a whole tile, `mr` rows by `wn` columns, as
-        /// `run`'s scalar loop sums it, a column of rows at a time: a product
-        /// outside the triangle becomes an exact zero, which no sum here
-        /// changes by, so an infinity meets no zero and the bits are its own,
-        /// a NaN's sign and payload aside (LLVM keeps neither).
+        /// The diagonal block of a whole tile, `mr` rows by `wn` columns, added
+        /// into `pc`: `fused`'s masked depths alone, which `trmm_diagonal.zig`
+        /// checks against `diagonalScalar`. A lane outside the triangle keeps its
+        /// sum, so an infinity meets no zero and the bits are its own, a NaN's
+        /// sign and payload aside (LLVM keeps neither). Each element sums its
+        /// depths in order. Left, the block's depths go in segments of `vl`:
+        /// in segment `q`, half `q` of the tile's rows is cut by the triangle,
+        /// the halves on its kept side are whole and the others are skipped
+        /// (#719: the masked product of every lane was 62% of `f32` trmm's
+        /// time at n = 64 on Zen 3).
         pub fn diagonal(left: bool, from: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, pc: [*]F, ld: usize, alpha: F) void {
-            const V = @Vector(mr, F);
-            const I = @Vector(mr, isize);
-            const zero: V = @splat(0);
-            // left: row `i` of the tile is row `off + i` of `op(A)`
-            const rows: I = @as(I, @splat(off)) + std.simd.iota(isize, mr);
-            for (0..wn) |j| {
-                // right: column `j` of the tile is column `off + j`
-                const col: isize = off + @as(isize, @intCast(j));
-                var s: V = zero;
-                for (d0..d1) |d| {
-                    const di: isize = @intCast(d);
-                    const p = @as(V, pa[d * mr ..][0..mr].*) * @as(V, @splat(pb[d * wn + j]));
-                    if (left) {
-                        const at: I = @splat(di);
-                        s += @select(F, if (from) at >= rows else at <= rows, p, zero);
-                    } else if (if (from) di >= col else di <= col) s += p;
-                }
-                const c = pc + j * ld;
-                c[0..mr].* = @as(V, c[0..mr].*) + @as(V, @splat(alpha)) * s;
+            var s: [nr][mv]H = @splat(@splat(@splat(0)));
+            if (left) {
+                if (from) leftBlock(true, wn, d0, d1, off, pa, pb, &s) else leftBlock(false, wn, d0, d1, off, pa, pb, &s);
+            } else if (from) rightBlock(true, wn, d0, d1, off, pa, pb, &s) else rightBlock(false, wn, d0, d1, off, pa, pb, &s);
+            inline for (0..nr) |j| if (j < wn) inline for (0..mv) |h| {
+                const c = pc + j * ld + h * vl;
+                c[0..vl].* = @as(H, c[0..vl].*) + @as(H, @splat(alpha)) * s[j][h];
+            };
+        }
+
+        /// A whole tile, `mr` rows by `wn` columns: its diagonal block and the
+        /// rest of its depths in one set of sums, in depth order, then `alpha`
+        /// times them into `pc`, which is not read, as upstream's kernels
+        /// store (#719: the memset, a second pass over `C` and the call per
+        /// tile cost `f32` trmm a third at n = 64 on Zen 3).
+        pub fn fused(left: bool, from: bool, wn: usize, k: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, pc: [*]F, ld: usize, alpha: F) void {
+            switch (wn) {
+                inline 1...nr => |cw| switch (left) {
+                    inline else => |l| switch (from) {
+                        inline else => |f| fusedTile(l, f, cw, k, d0, d1, off, pa, pb, pc, ld, alpha),
+                    },
+                },
+                else => unreachable,
             }
+        }
+
+        fn fusedTile(comptime left: bool, comptime from: bool, comptime wn: usize, k: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, pc: [*]F, ld: usize, alpha: F) void {
+            @setEvalBranchQuota(100_000);
+            var s: [nr][mv]H = @splat(@splat(@splat(0)));
+            const block = if (left) leftBlock else rightBlock;
+            if (from) {
+                @call(.always_inline, block, .{ from, wn, d0, d1, off, pa, pb, &s });
+                plain(wn, d1, k, pa, pb, &s);
+            } else {
+                plain(wn, 0, d0, pa, pb, &s);
+                @call(.always_inline, block, .{ from, wn, d0, d1, off, pa, pb, &s });
+            }
+            inline for (0..wn) |j| inline for (0..mv) |h| {
+                // pointer offsets, not `0 * ld + h * vl` (issue #487, MIPS R6)
+                (pc + j * ld + h * vl)[0..vl].* = @as(H, @splat(alpha)) * s[j][h];
+            };
+        }
+
+        /// Depths `lo` to `hi` of a whole tile, every lane kept.
+        inline fn plain(comptime wn: usize, lo: usize, hi: usize, pa: [*]const F, pb: [*]const F, s: *[nr][mv]H) void {
+            for (lo..hi) |d| {
+                var x: [mv]H = undefined;
+                inline for (0..mv) |h| x[h] = pa[d * mr + h * vl ..][0..vl].*;
+                inline for (0..wn) |j| {
+                    const y: H = @splat(pb[d * wn + j]);
+                    inline for (0..mv) |h| s[j][h] = madd(x[h], y, s[j][h]);
+                }
+            }
+        }
+
+        const vl = geo.vl;
+        const mv = geo.mv;
+        // row numbers as lanes as wide as `F`'s: one compare per vector
+        const Ix = if (@bitSizeOf(F) == 64) i64 else i32;
+        const H = @Vector(vl, F);
+        const IH = @Vector(vl, Ix);
+
+        /// Left: row `i` of the tile is row `off + i` of `op(A)`, kept at depth
+        /// `d` when `d >= off + i` (`from`), else when `d <= off + i`.
+        fn leftBlock(comptime from: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[nr][mv]H) void {
+            inline for (0..mv) |q| {
+                const base = off + @as(isize, @intCast(q * vl));
+                const lo = clamp(base, d0, d1);
+                const hi = clamp(base + vl, d0, d1);
+                const rows = @as(IH, @splat(@as(Ix, @intCast(base)))) + std.simd.iota(Ix, vl);
+                for (lo..hi) |d| {
+                    const at: IH = @splat(@as(Ix, @intCast(d)));
+                    const keep = if (from) at >= rows else at <= rows;
+                    inline for (0..mv) |h| if (h == q or (if (from) h < q else h > q)) {
+                        const x: H = pa[d * mr + h * vl ..][0..vl].*;
+                        inline for (0..nr) |j| if (j < wn) {
+                            const f = madd(x, @splat(pb[d * wn + j]), s[j][h]);
+                            s[j][h] = if (h == q) @select(F, keep, f, s[j][h]) else f;
+                        };
+                    };
+                }
+            }
+        }
+
+        /// Right: column `j` of the tile is column `off + j`, kept at depth `d`
+        /// when `d >= off + j` (`from`), else when `d <= off + j`.
+        fn rightBlock(comptime from: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[nr][mv]H) void {
+            for (d0..d1) |d| {
+                const di: isize = @intCast(d);
+                inline for (0..mv) |h| {
+                    const x: H = pa[d * mr + h * vl ..][0..vl].*;
+                    inline for (0..nr) |j| if (j < wn and (if (from) di >= off + j else di <= off + j)) {
+                        s[j][h] = madd(x, @splat(pb[d * wn + j]), s[j][h]);
+                    };
+                }
+            }
+        }
+
+        /// `gk.madd` once per type: inline, its branch count charges every
+        /// unrolled call.
+        fn madd(x: H, y: H, c: H) H {
+            return gk.madd(F, vl, x, y, c);
+        }
+
+        fn clamp(v: isize, lo: usize, hi: usize) usize {
+            return @intCast(std.math.clamp(v, @as(isize, @intCast(lo)), @as(isize, @intCast(hi))));
         }
 
         fn clip(v: isize, k: isize) usize {

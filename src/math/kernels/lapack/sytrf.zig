@@ -7,6 +7,7 @@ const std = @import("std");
 const types = @import("../blas/types.zig");
 const driver = @import("../blas/blas3/driver.zig");
 const ops = @import("ops.zig");
+const blas_calls = @import("blas_calls.zig");
 const interface = @import("interface.zig");
 const relapack = @import("relapack.zig");
 const indefinite = @import("indefinite.zig");
@@ -104,7 +105,7 @@ fn sytrfBlocked(al: Allocator, io: Io, comptime T: type, comptime herm: bool, co
             var kb = m;
             var iinfo: ?usize = null;
             if (k + nb < n) {
-                const r = panel(T, herm, rook, false, m, nb, d, lda, p, w, ldw);
+                const r = try panel(al, io, T, herm, rook, false, m, nb, d, lda, p, w, ldw);
                 kb = r.kb;
                 iinfo = r.info;
                 // A22 -= L21 W21ᵀ (`xLASYF`), then L21 in LAPACK's form
@@ -122,7 +123,7 @@ fn sytrfBlocked(al: Allocator, io: Io, comptime T: type, comptime herm: bool, co
         var kb = k;
         var iinfo: ?usize = null;
         if (k > nb) {
-            const r = panel(T, herm, rook, true, k, nb, a, lda, ipiv, w, ldw);
+            const r = try panel(al, io, T, herm, rook, true, k, nb, a, lda, ipiv, w, ldw);
             kb = r.kb;
             iinfo = r.info;
             // A11 -= U12 W12ᵀ (`xLASYF`), W's last `kb` columns
@@ -141,18 +142,13 @@ fn sytrfBlocked(al: Allocator, io: Io, comptime T: type, comptime herm: bool, co
 /// relapack.crossover (`CROSSOVER_XGEMMT`, `sytrf`'s), then `gemv` per column.
 fn gemmtRec(al: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, k: usize, alpha: T, a: [*]const T, lda: usize, b: [*]const T, ldb: usize, beta: T, c: [*]T, ldc: usize) Error!void {
     if (n <= relapack.crossover) {
-        // `RELAPACK_?gemmt_rec2`: `xGEMV` `N` per column, `beta` first
+        // `RELAPACK_?gemmt_rec2`: `xGEMV` `N` per column of the triangle (issue #1226),
+        // on rstd's kernels but for `f32`, as the panel's (`indefinite_panel.zig`'s `update`)
         for (0..n) |i| {
             const lo = if (uplo == .l) i else 0;
             const hi = if (uplo == .l) n else i + 1;
-            const y = c + i * ldc;
-            if (!ops.isZero(T, ops.sub(T, beta, scalar(T, 1)))) for (lo..hi) |r| {
-                y[r] = if (ops.isZero(T, beta)) scalar(T, 0) else ops.mul(T, beta, y[r]);
-            };
-            for (0..k) |j| {
-                const t = ops.mul(T, alpha, b[i + j * ldb]);
-                for (lo..hi) |r| y[r] = ops.add(T, y[r], ops.mul(T, t, a[r + j * lda]));
-            }
+            const m: ops.Mat(T) = .{ .ptr = @constCast(a + lo), .rows = hi - lo, .cols = k, .ld = lda };
+            try blas_calls.gemvKept(al, io, T, .n, alpha, m, @constCast(b + i), ldb, beta, c + lo + i * ldc, 1);
         }
         return;
     }

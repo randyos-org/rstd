@@ -11,6 +11,7 @@ const apple_accel = @import("apple_accel.zig");
 const cpu = @import("cpu/__root__.zig");
 const util = @import("util.zig");
 const Config = @import("Config.zig");
+const cache = @import("cpu/detect/cache.zig");
 const Vtable = @import("Vtable.zig");
 
 const InitPhase = enum(u8) { uninit, running, ready };
@@ -88,6 +89,7 @@ fn initWith(env: Config.Env) bool {
     if (!claim()) return false;
     blas.config = .fromEnv(env);
     blas.config.cpu_count = threading.cpuCount();
+    blas.config.l3_bytes = @as(u64, @intCast(@max(cache.detect().l3_kb, 0))) * 1024;
 
     const chosen = cpu.choose(blas.config.coreType(), blas.config.ld_hwcap_mask, LogSink{});
     // the core whose kernels run, as `gotoblas_corename` names it

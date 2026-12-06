@@ -12,8 +12,10 @@ const hh = @import("householder.zig");
 const qr = @import("qr.zig");
 const bidiag = @import("bidiag.zig");
 const bsvd = @import("bidiag_svd.zig");
+const lasq = @import("lasq.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
+const scratch_block = @import("scratch.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -35,12 +37,12 @@ pub const GesvdError = error{ConflictingJobs} || interface.ShapeError || error{N
 /// NaN, `NoConvergence`.
 pub const GesddError = interface.ShapeError || interface.NanError || error{NoConvergence} || Allocator.Error || Io.Cancelable;
 
-/// `SvdParams::auto`'s `recursion_threshold`: below it, divide and conquer
-/// is QR iteration.
-pub const dc_threshold = 128;
+/// Below it, divide and conquer is QR iteration: LAPACK's `SMLSIZ` (25), not
+/// faer's `recursion_threshold` (128), whose larger leaves cost more (#900).
+pub const dc_threshold = 25;
 
 /// `SvdParams::auto`'s `qr_ratio_threshold`.
-const qr_ratio = 11.0 / 6.0;
+pub const qr_ratio = 11.0 / 6.0;
 
 /// `?GESVD`: `A = U Σ Vᴴ` for the `m x n` `A`; the singular values into `s`
 /// (`min(m, n)`, nonincreasing, nonnegative), `U` by `jobu` into `u` (`ldu`)
@@ -102,9 +104,19 @@ pub fn gesdd(allocator: Allocator, io: Io, comptime T: type, jobz: SingularVecto
 
 const RunError = error{ NanInA, NoConvergence } || ops.Error;
 
+/// `runIn` on scratch from one block (`scratch.zig`, #1130), holding its
+/// peak: about `6 max(m, n)` by `min(m, n)` elements of `T` (`A`'s copies,
+/// `U`'s and `V`'s, the level 3 packing) and `9 min(m, n)²` of its real
+/// type (the bidiagonal's vectors and divide and conquer).
+fn run(al: Allocator, io: Io, comptime T: type, jobu: SingularVectorJob, jobvt: SingularVectorJob, m: usize, n: usize, a: [*]T, lda: usize, s: [*]Float(T), u: [*]T, ldu: usize, vt: [*]T, ldvt: usize, threshold: usize, unconverged: ?*usize) RunError!void {
+    const k = @min(m, n) + 2;
+    const bytes = 6 * (@max(m, n) + 2) * k * @sizeOf(T) + 9 * k * k * @sizeOf(Float(T)) + 64 * k * @sizeOf(usize);
+    return scratch_block.call(al, bytes, RunError!void, runIn, .{ io, T, jobu, jobvt, m, n, a, lda, s, u, ldu, vt, ldvt, threshold, unconverged });
+}
+
 /// Both drivers after their checks: the scaling of `dgesvd.f:652-667` and
 /// `dgesdd.f:585-606`, faer's SVD, and the vectors where the jobs put them.
-fn run(al: Allocator, io: Io, comptime T: type, jobu: SingularVectorJob, jobvt: SingularVectorJob, m: usize, n: usize, a: [*]T, lda: usize, s: [*]Float(T), u: [*]T, ldu: usize, vt: [*]T, ldvt: usize, threshold: usize, unconverged: ?*usize) RunError!void {
+fn runIn(al: Allocator, io: Io, comptime T: type, jobu: SingularVectorJob, jobvt: SingularVectorJob, m: usize, n: usize, a: [*]T, lda: usize, s: [*]Float(T), u: [*]T, ldu: usize, vt: [*]T, ldvt: usize, threshold: usize, unconverged: ?*usize) RunError!void {
     const F = Float(T);
     const minmn = @min(m, n);
     const am: Mat(T) = .{ .ptr = a, .rows = m, .cols = n, .ld = lda };
@@ -301,6 +313,13 @@ fn realBidiagSvd(al: Allocator, io: Io, comptime F: type, diag: []F, subdiag: []
         if (unconverged) |c| c.* = n - 1;
         return error.NoConvergence;
     };
+    // `xBDSQR` with no vectors: dqds, the QR iteration finishing what it
+    // leaves (`dbdsqr.f:337-346`)
+    if (u == null and v == null and n > 0) {
+        const work = try al.alloc(F, 4 * n);
+        defer al.free(work);
+        if (lasq.lasq1(F, diag, subdiag[0 .. n - 1], work) == .converged) return;
+    }
     if (n < threshold) {
         if (u) |x| x.identity();
         if (v) |x| x.identity();

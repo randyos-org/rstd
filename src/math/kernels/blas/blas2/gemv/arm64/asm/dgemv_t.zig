@@ -1,4 +1,4 @@
-//! `dgemv_t` for ampere1, armv8, cortexa53, cortexa55, cortexa57, cortexa72, cortexa73, cortexa76, cortexx1, emag8180, falkor, ft2000, neoversen1, thunderx, thunderx2t99, thunderx3t110, tsv110, vortex, vortexm4, from OpenBLAS `kernel/arm64/gemv_t.S` (`v0.3.34-794-gdbf2c24c9`); converted by `tools/blas_asm` (retired: issue #618) and maintained by hand.
+//! `dgemv_t` for ampere1, armv8, cortexa53, cortexa55, cortexa57, cortexa72, cortexa73, cortexa76, cortexx1, emag8180, falkor, ft2000, neoversen1, thunderx, thunderx2t99, thunderx3t110, tsv110, vortex, from OpenBLAS `kernel/arm64/gemv_t.S` (`v0.3.34-794-gdbf2c24c9`); converted by `tools/blas_asm` (retired: issue #618) and maintained by hand.
 
 /// Each function's core and variant.
 pub const keys = .{
@@ -20,7 +20,6 @@ pub const keys = .{
     .{ .core = .thunderx3t110, .variant = "" },
     .{ .core = .tsv110, .variant = "" },
     .{ .core = .vortex, .variant = "" },
-    .{ .core = .vortexm4, .variant = "" },
 };
 
 pub const Body = struct {

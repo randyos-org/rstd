@@ -10,6 +10,7 @@ const types = @import("../types.zig");
 const strided = @import("../strided.zig");
 const core = @import("interface.zig");
 const compensated = @import("compensated.zig");
+const binned = @import("binned.zig");
 const fast = @import("fast.zig");
 const util = @import("../util.zig");
 
@@ -28,9 +29,11 @@ pub const Extreme = core.Extreme;
 /// single precision in `f32` lanes: `asum`, `sum` and complex `dot` on the
 /// core's own kernels, OpenBLAS's where it has one, so their bits may differ
 /// between cores (issue #584); real `dot` in `fast.zig`; `.plain` for wider
-/// types. The four are inline, so a mode known at the call compiles to its
-/// path alone, without the others' frame (issue #677).
-pub const Summation = enum { plain, compensated, fast };
+/// types. `.reproducible`: binned (`binned.zig`, #574), the same bits on any
+/// machine, core or vector width, at a few times `.compensated`'s cost. The
+/// four are inline, so a mode known at the call compiles to its path alone,
+/// without the others' frame (issue #677).
+pub const Summation = enum { plain, compensated, fast, reproducible };
 
 /// What a routine of two vectors that may thread returns.
 pub const PairError = LengthError || Io.Cancelable;
@@ -129,6 +132,7 @@ inline fn dotsWith(io: Io, comptime T: type, comptime conj: bool, x: ConstStride
     const px = util.first(T, ptr(T, x), len(x), inc(x));
     const py = util.first(T, ptr(T, y), len(y), inc(y));
     if (comptime fast.serves(T) and !types.isComplex(T)) if (s == .fast) return fast.dot(io, x.n, px, inc(x), py, inc(y));
+    if (s == .reproducible) return binned.dot(io, T, conj, x.n, px, inc(x), py, inc(y));
     return compensated.dot(io, T, conj, x.n, px, inc(x), py, inc(y));
 }
 
@@ -166,6 +170,7 @@ pub inline fn asumWith(io: Io, comptime T: type, x: ConstStrided(T), s: Summatio
     return switch (s) {
         .plain => asum(io, T, x),
         .compensated => compensated.asum(io, T, x.n, ptr(T, x), step(x)),
+        .reproducible => binned.asum(io, T, x.n, ptr(T, x), step(x)),
         // the core's own kernel, OpenBLAS's where it has one (issue #584)
         .fast => core.asumFast(io, T, len(x), ptr(T, x), step(x)) catch |e| return canceled(e),
     };
@@ -176,6 +181,7 @@ pub inline fn sumWith(io: Io, comptime T: type, x: ConstStrided(T), s: Summation
     return switch (s) {
         .plain => sum(io, T, x),
         .compensated => compensated.sum(io, T, x.n, ptr(T, x), step(x)),
+        .reproducible => binned.sum(io, T, x.n, ptr(T, x), step(x)),
         .fast => core.sumFast(io, T, len(x), ptr(T, x), step(x)) catch |e| return canceled(e),
     };
 }

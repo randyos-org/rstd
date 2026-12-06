@@ -104,7 +104,7 @@ pub fn raceExt(io: Io, gpa: std.mem.Allocator, comptime E: type, comptime table_
         lookupF(.blis, Sig, sym),
         lookupF(.accelerate, Sig, sym),
         lookupF(.reference, Sig, sym),
-        lookupF(.eigen, Sig, sym),
+        if (comptime @hasDecl(E, "no_eigen")) null else lookupF(.eigen, Sig, sym),
         lookupF(.aoclflame, Sig, sym),
     };
     const EC = ExtCall(E, p);

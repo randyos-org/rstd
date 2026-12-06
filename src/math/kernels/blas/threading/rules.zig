@@ -3,6 +3,7 @@
 const std = @import("std");
 const types = @import("../types.zig");
 const coretypes = @import("../cpu/coretypes.zig");
+const osinfo = @import("../cpu/osinfo.zig");
 
 const chunks_max = @import("chunks.zig").chunks_max;
 
@@ -28,10 +29,15 @@ pub const Family = enum {
     asum,
     /// `index`, `extreme`: `n`.
     index,
-    /// `gemv`: `m * n`.
+    /// `gemv` without a transpose: `m * n`.
     gemv,
+    /// `gemv` with `A` transposed: `m * n`; `gemv`'s rule but where a core
+    /// splits them (`vortexm4`).
+    gemv_t,
     /// `gbmv`: `m * n`.
     gbmv,
+    /// `sbmv`, `hbmv`: `n * n`, as `gbmv` for `kl = ku = k`.
+    sbmv,
     /// `ger`: `m * n`.
     ger,
     /// `symv`, `spmv`, `hpmv`: `n`.
@@ -40,7 +46,9 @@ pub const Family = enum {
     hemv,
     /// `trmv`: `n`.
     trmv,
-    /// `tbmv`, `tpmv`: `n`.
+    /// `tbmv`: `n`.
+    tbmv,
+    /// `tpmv`: `n`.
     tpmv,
     /// `syr`, `spr`, `syr2`, `spr2`, real and complex symmetric: `n`.
     syr,
@@ -48,6 +56,8 @@ pub const Family = enum {
     her,
     /// `gemm`: `m * n * k`.
     gemm,
+    /// `gemmt`: `(m + 1) * m * k`.
+    gemmt,
     /// `syrk`, `herk`: `(n + 1) * n * k`.
     syrk,
     /// `syr2k`, `her2k`: `n * k`.
@@ -68,6 +78,11 @@ fn upTo(x: u64, max: u32) Tier {
     return .{ .below = x + 1, .max = max };
 }
 
+/// A memory-bound call's cap: touching more than the last-level cache
+/// (`work * bytes_per_unit` past `Config.l3_bytes`), it runs at most `max`
+/// workers, as more only contend for memory.
+pub const Memory = struct { bytes_per_unit: u64, max: u32 };
+
 /// A family's threshold for one element type and core.
 pub const Rule = struct {
     /// The most work run serially, as one chunk.
@@ -78,13 +93,27 @@ pub const Rule = struct {
     tiers: []const Tier = &.{},
     /// Units a chunk past `serial_max`; 0 for `serial_max`.
     chunk: u64 = 0,
+    /// The most workers at any size.
+    max: u32 = std.math.maxInt(u32),
+    /// Fewer workers than this run the call as one.
+    min: u32 = 0,
+    /// The cap once a call outgrows the last-level cache.
+    memory: ?Memory = null,
+
+    /// `memory.max` once `work` outgrows an `l3_bytes` cache (0 unknown), else
+    /// no cap.
+    pub fn memoryMax(r: Rule, work: u64, l3_bytes: u64) u32 {
+        const m = r.memory orelse return std.math.maxInt(u32);
+        if (l3_bytes == 0 or work *| m.bytes_per_unit <= l3_bytes) return std.math.maxInt(u32);
+        return m.max;
+    }
 
     /// The most workers `work` justifies.
     pub fn sizeMax(r: Rule, work: u64) u32 {
         if (work <= r.serial_max) return 1;
-        for (r.tiers) |t| if (work < t.below) return t.max;
-        if (!r.per_unit) return std.math.maxInt(u32);
-        return std.math.cast(u32, work / @max(r.serial_max, 1)) orelse std.math.maxInt(u32);
+        for (r.tiers) |t| if (work < t.below) return @min(t.max, r.max);
+        if (!r.per_unit) return r.max;
+        return @min(r.max, std.math.cast(u32, work / @max(r.serial_max, 1)) orelse std.math.maxInt(u32));
     }
 
     /// One chunk up to `serial_max`; above, chunks of about `chunk` (else
@@ -96,11 +125,166 @@ pub const Rule = struct {
     }
 };
 
+/// rstd's own level-2 thresholds on `haswell` (Coffee Lake, the Intel Mac), a
+/// worker per call from each order up: where a second one paid in the bench's
+/// `l2thread` runs (issue #845), against OpenBLAS's 50 to 100, below which
+/// rstd's pool costs more than the call. The complex symmetric `syr` keeps
+/// OpenBLAS's, untimed.
+/// `tbmv` pays later than `tpmv`, its columns `k + 1` long: from n = 1024 at
+/// `k = 32` (1536 `s`), 768 at 128, 1536 at 8 (issue #854); chunked as
+/// `tpmv`.
+fn haswellLevel2(comptime family: Family, comptime T: type, core: anytype) ?Rule {
+    if (!isX86(core, .haswell)) return null;
+    const complex = comptime types.isComplex(T);
+    const F = types.Float(T);
+    return switch (family) {
+        .syr => if (complex) null else .{ .serial_max = 511 },
+        .tpmv => .{ .serial_max = 511 },
+        .tbmv => .{ .serial_max = if (!complex and F == f32) 1535 else 1023, .chunk = 511 },
+        .her => .{ .serial_max = 255 },
+        .trmv => .{ .serial_max = if (!complex) 511 else if (F == f32) 383 else 255 },
+        else => null,
+    };
+}
+
+/// rstd's own level-2 thresholds on `vortexm4` (the M6), as `haswellLevel2`:
+/// where 12 workers paid over one in the bench's `l2thread` runs (issue
+/// #853), against OpenBLAS's 50 to 200, from which they ran down to 0.07
+/// times one. Complex `tpmv` keeps OpenBLAS's 2 workers below 500, as timed;
+/// `symv` keeps OpenBLAS's, as the fused tridiagonalization plans by it too
+/// (#885), and so does the complex symmetric `syr`.
+/// `tbmv` paid only from 1536 (`z`); `s`, `d` and `c` lost to 2048.
+/// `sbmv` and `hbmv` at `k = 32` paid from 1024 `c` and 512 `z`; real lost
+/// to n = 2560 and paid at 3072, so serial below that (issue #881); past
+/// those chunked as `gbmv`.
+fn vortexm4Level2(comptime family: Family, comptime T: type, core: anytype) ?Rule {
+    if (!is(core, .vortexm4)) return null;
+    const complex = comptime types.isComplex(T);
+    const F = types.Float(T);
+    const two = comptime &[_]Tier{.{ .below = 500, .max = 2 }};
+    return switch (family) {
+        .syr => if (complex) null else .{ .serial_max = 767 },
+        .her => .{ .serial_max = if (F == f32) 383 else 255 },
+        .trmv => .{ .serial_max = if (complex) (if (F == f32) 383 else 255) else if (F == f32) 1023 else 511 },
+        .tpmv => if (complex) .{ .serial_max = 383, .tiers = two } else .{ .serial_max = if (F == f32) 1023 else 767 },
+        .tbmv => .{ .serial_max = if (complex and F == f64) 1535 else 2047 },
+        .sbmv => .{ .serial_max = if (!complex) 3071 * 3071 else if (F == f32) 1023 * 1023 else 511 * 511, .chunk = if (complex) 124999 else 249999 },
+        // `interface/gemv.c`'s `get_gemv_optimal_nthreads_vortexm4` (clang
+        // builds); `serialFloor` reads only `serial_max`, at comptime
+        .gemv => if (complex) null else .{ .serial_max = (8 << 20) / @sizeOf(F), .max = if (@inComptime()) std.math.maxInt(u32) else smeUnits() },
+        // past it at least 6 workers, on `t.zig`'s NEON path, which streamed
+        // faster than the one SME unit from 6 and slower at 2 (issue #1050)
+        .gemv_t => if (complex) null else .{ .serial_max = (8 << 20) / @sizeOf(F), .min = 6 },
+        else => null,
+    };
+}
+
+/// 0 unknown, else the count.
+var sme_units: std.atomic.Value(u32) = .init(0);
+
+/// `num_cpu_avail(3)`'s cap on `vortexm4` (`common_thread.h`'s
+/// `sme_level3_threads`): an SME unit per cluster of the fastest cores on
+/// Apple's systems, asked of the OS once; no cap elsewhere.
+fn smeUnits() u32 {
+    const known = sme_units.load(.monotonic);
+    if (known != 0) return known;
+    var u: u32 = std.math.maxInt(u32);
+    if (osinfo.sysctlInt("hw.perflevel0.physicalcpu")) |cpus| {
+        const per = osinfo.sysctlInt("hw.perflevel0.cpusperl2") orelse 0;
+        u = if (per > 0 and cpus / per > 1) @intCast(cpus / per) else 1;
+    }
+    sme_units.store(u, .monotonic);
+    return u;
+}
+
+/// rstd's own level-2 thresholds on `zen` (Zen 3, 16 threads), as
+/// `haswellLevel2`: where 16 workers paid over one in the bench's `l2thread`
+/// runs on mains (issue #853), against OpenBLAS's 50 to 200, from which they
+/// ran down to 0.05 times one. Each family takes its members' worst. `symv`
+/// and `hemv` keep OpenBLAS's, as the fused tridiagonalization plans by them
+/// too (#885), and so does the complex symmetric `syr`. `tbmv` lost to 2048
+/// (0.42 to 0.62 there), complex double `trmv` too (1.00), real `f64` `sbmv`
+/// too; the bench stops at 2048.
+fn zenLevel2(comptime family: Family, comptime T: type, core: anytype) ?Rule {
+    if (!isX86(core, .zen)) return null;
+    const complex = comptime types.isComplex(T);
+    const F = types.Float(T);
+    const single = F == f32;
+    return switch (family) {
+        .syr => if (complex) null else .{ .serial_max = if (single) 1535 else 1023 },
+        .her => .{ .serial_max = if (single) 767 else 511 },
+        .trmv => .{ .serial_max = if (complex) (if (single) 1535 else 2047) else if (single) 1535 else 1023 },
+        .tpmv => .{ .serial_max = if (complex) (if (single) 1023 else 767) else if (single) 1535 else 1023 },
+        .tbmv => .{ .serial_max = 2047 },
+        .sbmv => .{ .serial_max = if (!complex and single) 1535 * 1535 else 2047 * 2047, .chunk = if (complex) 124999 else 249999 },
+        else => null,
+    };
+}
+
+/// rstd's own `axpy` and `dot` split on `vortexm4` (the M6: 6 fast cores, 6
+/// efficiency ones): 5000-element chunks, at most 2 workers to 20000, 4 to
+/// 40000 and 6 to 70000, so a slow core never holds a large share. At 12
+/// threads 1.3 to 1.9 times the generic rule (a chunk and a worker each 10000)
+/// at n = 65536; 0.84 to 0.99 for real `f64` and complex `f32` at 32768 and
+/// real `f32` at 131072 (issue #728).
+fn vortexm4Level1(comptime family: Family, core: anytype) ?Rule {
+    if (!is(core, .vortexm4)) return null;
+    return switch (family) {
+        .axpy, .dot => .{ .serial_max = 10000, .chunk = 5000, .tiers = comptime &.{ upTo(20000, 2), upTo(40000, 4), upTo(70000, 6) } },
+        else => null,
+    };
+}
+
+/// Real `asum` and `sum` on `haswell` (the Intel Mac): a worker per 25000
+/// elements from 50000, against `dasum.c`'s serial 100000. Two workers took
+/// 0.47 to 0.66 of one at 50000, four 0.26 to 0.37 at 100000 (issue #123).
+fn haswellLevel1(comptime family: Family, comptime T: type, core: anytype) ?Rule {
+    if (comptime types.isComplex(T)) return null;
+    if (!isX86(core, .haswell)) return null;
+    return switch (family) {
+        .asum => .{ .serial_max = 25000, .per_unit = true },
+        else => null,
+    };
+}
+
+/// Level 1's caps past the last-level cache on `zen` (Zen 3, 16 MB L3, 16
+/// threads), where every worker count paid within it: 2 to 4 times one
+/// thread at 8. Past it, the speed of 2, 4 and 8 workers over one: `axpy`
+/// and `copy` 1.01 to 1.24, 0.93 to 1.20 and 0.90 to 1.19; `scal` 1.06 to
+/// 1.22 at 2, 0.84 to 1.13 at 4; `swap` 0.86 to 1.21 at 2, 0.76 to 1.03 at
+/// 4; `rot` 0.80 to 1.09 at 2, 0.58 to 0.83 at 4. `sum` and `asum` took 0.42
+/// to 0.64 of one thread's time at 4, up to 0.84 at 8; `dot` 0.50 to 0.88 at
+/// 4, up to 1.16 at 8 (issue #123).
+fn zenMemory(comptime family: Family, comptime T: type, core: anytype) ?Memory {
+    if (!isX86(core, .zen)) return null;
+    const s: u64 = @sizeOf(T);
+    return switch (family) {
+        .axpy, .copy, .swap => .{ .bytes_per_unit = 2 * s, .max = 2 },
+        .scal => .{ .bytes_per_unit = s, .max = 2 },
+        .rot => .{ .bytes_per_unit = 2 * s, .max = 1 },
+        .dot => .{ .bytes_per_unit = 2 * s, .max = 4 },
+        .asum => .{ .bytes_per_unit = s, .max = 4 },
+        else => null,
+    };
+}
+
 /// `family`'s rule for `T` on `core` (`blas.coreType()`; any architecture's
 /// core enum, or null for none): OpenBLAS's
 /// interface or kernel thresholds, with its per-core overrides as a
-/// `DYNAMIC_ARCH` build applies them.
+/// `DYNAMIC_ARCH` build applies them, and rstd's own (`zenMemory` and the
+/// like).
 pub fn rule(comptime family: Family, comptime T: type, core: anytype) Rule {
+    var r = threshold(family, T, core);
+    if (zenMemory(family, T, core)) |m| r.memory = m;
+    return r;
+}
+
+fn threshold(comptime family: Family, comptime T: type, core: anytype) Rule {
+    if (haswellLevel2(family, T, core)) |r| return r;
+    if (vortexm4Level2(family, T, core)) |r| return r;
+    if (zenLevel2(family, T, core)) |r| return r;
+    if (vortexm4Level1(family, core)) |r| return r;
+    if (haswellLevel1(family, T, core)) |r| return r;
     const complex = comptime types.isComplex(T);
     const F = types.Float(T);
     const s: u64 = @sizeOf(F);
@@ -112,12 +296,13 @@ pub fn rule(comptime family: Family, comptime T: type, core: anytype) Rule {
         .copy => .{ .serial_max = 10000 },
         .rot => .{ .serial_max = 100000 },
         .dot => (if (complex) null else dotCore(F, core)) orelse .{ .serial_max = 10000 },
-        .asum => .{ .serial_max = if (complex) 10000 else 100000, .per_unit = true },
+        .asum => asumCore(core) orelse .{ .serial_max = if (complex) 10000 else 100000, .per_unit = true },
         // `kernel/arm64/iamax_thunderx2t99.c`, `izamax_thunderx2t99.c`: `n <= 10000`
         .index => .{ .serial_max = 10000 },
-        .gemv => if (complex) .{ .serial_max = 1024 * mt - 1 } else gemvCore(F, core) orelse .{ .serial_max = 115200 * mt - 1 },
+        .gemv, .gemv_t => if (complex) .{ .serial_max = 1024 * mt - 1 } else gemvCore(F, core) orelse .{ .serial_max = 115200 * mt - 1 },
         // `gbmv.c`, `zgbmv.c`: `m * n < 250000` (125000 complex); their `kl + ku < 15` is the interface's
-        .gbmv => .{ .serial_max = if (complex) 124999 else 249999 },
+        // (`sbmv.c`, `zsbmv.c`, `zhbmv.c` thread every call)
+        .gbmv, .sbmv => .{ .serial_max = if (complex) 124999 else 249999 },
         .ger => if (complex) .{ .serial_max = 36 * s * s * mt } else .{ .serial_max = 2048 * mt, .tiers = comptime &.{upTo(20480 * mt, 3)} },
         // `ztrmv`'s `n*n > 36*s*s*4` and `n*n < 64*s*s*4`, as bounds on `n`
         .trmv => if (complex) .{ .serial_max = 12 * s, .tiers = comptime &.{.{ .below = 16 * s, .max = 2 }} } else .{ .serial_max = 49, .tiers = comptime &.{.{ .below = 500, .max = 2 }} },
@@ -131,8 +316,10 @@ pub fn rule(comptime family: Family, comptime T: type, core: anytype) Rule {
         // of `zsymv.c`'s 50 columns, not 361, which ran 2 or 3 workers (#706)
         .hemv => .{ .serial_max = 361, .chunk = 50 },
         // `tbmv.c`, `tpmv.c`, `ztbmv.c`, `ztpmv.c`: `n < 50`, `n < 500`
-        .tpmv => .{ .serial_max = 49, .tiers = comptime &.{.{ .below = 500, .max = 2 }} },
+        .tbmv, .tpmv => .{ .serial_max = 49, .tiers = comptime &.{.{ .below = 500, .max = 2 }} },
         .gemm => (if (complex) null else gemmCore(F, core)) orelse .{ .serial_max = @as(u64, if (complex) 8192 else 65536) * mt, .per_unit = true },
+        // `gemmt.c`: `(m + 1) * m * k <= SMP_THRESHOLD_MIN * GEMM_MULTITHREAD_THRESHOLD`
+        .gemmt => .{ .serial_max = @as(u64, if (complex) 8192 else 65536) * mt },
         .syrk => .{ .serial_max = @as(u64, if (complex) 14824 else 109944) * mt },
         // `syr2k.c`: `n * k < 1000`
         .syr2k => .{ .serial_max = 999 },
@@ -149,6 +336,25 @@ fn is(core: anytype, comptime c: coretypes.Arm64CoreType) bool {
     if (C == coretypes.Arm64CoreType) return core == c;
     if (C == ?coretypes.Arm64CoreType) return if (core) |k| k == c else false;
     return false;
+}
+
+/// Whether `core` (`rule`'s) is the x86_64 core `c`.
+fn isX86(core: anytype, comptime c: coretypes.X86CoreType) bool {
+    const C = @TypeOf(core);
+    if (C == coretypes.X86CoreType) return core == c;
+    if (C == ?coretypes.X86CoreType) return if (core) |k| k == c else false;
+    return false;
+}
+
+/// The arm64 cores whose `KERNEL.<core>` takes `?asum_thunderx2t99.c`.
+const thunder_asum = [_]coretypes.Arm64CoreType{ .thunderx2t99, .neoversen1, .neoversev1, .neoversev2, .neoversen2, .thunderx3t110, .armv8sve, .a64fx, .armv9sme, .vortex, .vortexm4, .cortexa510, .cortexa710, .cortexx2, .ampere1 };
+
+/// `kernel/arm64/?asum_thunderx2t99.c`: past `n <= 10000`, every thread
+/// (issue #728); `?sum_thunderx2t99.c`, on `neoversen1`, `vortex`,
+/// `vortexm4` and `ampere1`, alike. Elsewhere `kernel/x86_64/dasum.c`'s.
+fn asumCore(core: anytype) ?Rule {
+    inline for (thunder_asum) |c| if (is(core, c)) return .{ .serial_max = 10000 };
+    return null;
 }
 
 /// `kernel/arm64/dot.c`'s tables.

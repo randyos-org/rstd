@@ -1,7 +1,10 @@
 //! Tests of `potri` on `potrf`'s factor.
 
 const std = @import("std");
+const sysinfo = @import("builtin");
+const blas = @import("../../../blas/__root__.zig");
 const types = @import("../../../blas/types.zig");
+const accel = @import("../../../blas/apple_accel.zig");
 const Vtable = @import("../../../blas/Vtable.zig");
 const ops = @import("../../ops.zig");
 const cholesky = @import("../../cholesky.zig");
@@ -30,8 +33,13 @@ const shrunk_sizes = ch.shrunk_sizes;
 /// of `|A| |X|`, `X` Hermitian from its stored triangle, nothing outside
 /// it written.
 pub fn inverseCase(comptime T: type, al: Allocator, p: *fixtures.CholProblem(T)) !void {
-    const n = p.n;
     _ = try p.factorIt(al);
+    return inverseOfFactor(T, al, p);
+}
+
+/// `inverseCase` on `p` already factored.
+fn inverseOfFactor(comptime T: type, al: Allocator, p: *fixtures.CholProblem(T)) !void {
+    const n = p.n;
     var poison: guard.Poison = .{ .child = al };
     try potri(poison.allocator(), check.io, T, if (p.upper) .u else .l, n, p.a, p.lda);
     const eps: f128 = std.math.floatEps(Float(T));
@@ -83,6 +91,28 @@ pub fn inverseOn(comptime T: type, v: *const Vtable, vi: usize) anyerror!void {
 
 test "potri: A X = I on potrf's factor, both triangles, on every linked core" {
     try check.eachCore(inverseCases);
+}
+
+test "potri goes to Accelerate where it routes, within rstd's bound, the other triangle untouched" {
+    _ = blas.coreName();
+    if (!accel.routing()) return error.SkipZigTest;
+    const al = testing.allocator;
+    inline for (.{ f32, f64, types.Complex32, types.Complex64 }) |T| for ([_]bool{ true, false }) |upper| {
+        for ([_]usize{ 1, 7, 70, 130, 300 }) |n| {
+            var p = try fixtures.CholProblem(T).init(al, n, upper, n * 9 + @as(u64, @intFromBool(upper)));
+            defer p.deinit(al);
+            _ = try p.factorIt(al);
+            const before = accel.calls.load(.monotonic);
+            inverseOfFactor(T, al, &p) catch |e| {
+                check.say("Accelerate's {s}potri_\n", .{@typeName(T)});
+                return e;
+            };
+            // x86_64's stay on rstd, the small ones (`accel.potriFrom`) and the
+            // lower ones, whose bits follow the address
+            const routed = sysinfo.target.cpu.arch != .x86_64 and upper and n >= accel.potriFrom(T);
+            try testing.expectEqual(routed, accel.calls.load(.monotonic) > before);
+        }
+    };
 }
 
 test "potri: a zero on the factor's diagonal before A is touched; bad arguments" {

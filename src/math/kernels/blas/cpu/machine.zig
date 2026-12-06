@@ -5,6 +5,7 @@ const corespec = @import("corespec.zig");
 
 const Spec = corespec.Spec;
 const no_altivec = corespec.no_altivec;
+const no_isel = corespec.no_isel;
 const mips_simd = corespec.mips_simd;
 
 /// RV64GC as features: Zig 0.17 has no such model.
@@ -92,7 +93,8 @@ pub fn machine(core: anytype) Spec {
             .cortexa9 => .{ .model = "cortex_a9", .features = &.{"neon"} },
             .cortexa15 => .{ .model = "cortex_a15", .features = &.{ "neon", "vfp4" } },
         },
-        // LLVM's POWER3 to POWER5 have AltiVec, which the CPUs do not
+        // LLVM's POWER3 to POWER5 have AltiVec, which the CPUs do not, and its 440
+        // `isel` (issue #1078)
         coretypes.PowerCoreType => switch (core) {
             .unknown => .{},
             .power3 => .{ .model = "pwr3", .without = &no_altivec },
@@ -103,7 +105,7 @@ pub fn machine(core: anytype) Spec {
             .power9 => .{ .model = "pwr9" },
             .power10 => .{ .model = "pwr10" },
             .ppc970, .cell => .{ .model = "970" },
-            .ppc440, .ppc440fp2 => .{ .model = "440" },
+            .ppc440, .ppc440fp2 => .{ .model = "440", .without = &no_isel },
             .ppcg4 => .{ .model = "g4" },
         },
         // `runnable`: by guaranteed vector length only

@@ -339,7 +339,7 @@ Not reproduced, by design: the reference's accumulation order elsewhere (`generi
   (`fusible`), so the setting's 128 never makes a software `fma` call there.
 - **Hardware.** The default, `fusedMulAddBits`, by width: x86 with FMA, AArch64, ARM with
   VFPv4, PowerPC, RISC-V D, LoongArch D and s390x to `f64`; single-precision VFPv4, RISC-V F and
-  LoongArch F to `f32`; MIPS release 6 to `f64`, but none with MSA under LLVM. Not on SPARC (its FMA extension of SPARC64 VI and `sparc4`, Oracle Solaris Studio 12.4 Fortran guide, `-xarch`, <https://docs.oracle.com/cd/E37069_01/html/E37076/aevia.html>, is left off, as OpenBLAS's gcc builds take `-mcpu=v9` without `-mfmaf`, `Makefile.sparc:7`), WebAssembly
+  LoongArch F to `f32`; MIPS release 6 to `f64` (its scalars take `maddf.fmt` by inline asm, as `@mulAdd` is a libm `fma` call there: [#195](https://github.com/randyos-org/rstd/issues/195)), but none with MSA under LLVM. Not on SPARC (its FMA extension of SPARC64 VI and `sparc4`, Oracle Solaris Studio 12.4 Fortran guide, `-xarch`, <https://docs.oracle.com/cd/E37069_01/html/E37076/aevia.html>, is left off, as OpenBLAS's gcc builds take `-mcpu=v9` without `-mfmaf`, `Makefile.sparc:7`), WebAssembly
   or earlier MIPS, whose `madd` rounds the product (Loongson 3A's fuses, and LLVM uses it for a
   plain `a*b + c`: [#196](https://github.com/randyos-org/rstd/issues/196)). WebAssembly's `relaxed_simd` madd is not used: `@mulAdd` there
   is a software `fma` per lane.
@@ -347,7 +347,8 @@ Not reproduced, by design: the reference's accumulation order elsewhere (`generi
   before release 6 that means `madd.fmt` fuses (`fused_madd`): their multiply-adds are inline
   `madd.s`/`madd.d`, `@mulAdd` being a libm `fma` call there, and `loongson3r4`'s vectors MSA
   `fmadd` by inline asm, past LLVM's swapped operands. LLVM's own `madd.fmt` for a plain `a*b + c`
-  fuses there too. Other MIPS objects and the main library never take the asm.
+  fuses there too.
+- **MSA cores.** The `p5600`, `i6400`, `i6500` and `p6600` objects fuse too, as the reference's GCC build contracts their MSA kernels' vectors into `fmadd` ([#136](https://github.com/randyos-org/rstd/issues/136)): whole MSA registers take `fmadd` by inline asm (`msa_asm`). Their scalars stay unfused: the P5600's `madd.fmt` rounds the product, and the release 6 cores' `maddf.fmt`, which GCC takes, waits on [#1289](https://github.com/randyos-org/rstd/issues/1289), as LLVM aborts on its asm beside MSA. QEMU cannot tell fused from unfused here, so this rests on GCC's output. Other MIPS objects and the main library never take the asm.
 - **Soft float.** A soft-float ABI (Zig's `eabi`, `gnueabi` and the like, which compute every
   float in software) never fuses: `@mulAdd` there is compiler-rt's `fma`, several soft
   operations, and a C compiler's `-msoft-float` has no fused instruction to contract to. On the
@@ -592,7 +593,9 @@ only repeat the portable kernels.
   keeping the skip (OpenBLAS's `syr2`/`spr2` paths have none).
 - **symv and hemv.** `blas2/symmetric.zig` holds the portable kernels, `kernel/generic`'s
   `symv_k.c`, `zsymv_k.c` and `zhemv_k.c`, which compose the running core's copy and `gemv`
-  kernels with the same blocking (`SYMV_P`, the vtable's `symv_p`). `blas2/symv/driver.zig`
+  kernels with the same blocking (`SYMV_P`, the vtable's `symv_p`). `symmetric.Auto`
+  runs them where the core's `gemv` is its own, from `composeFrom`'s order on (32 to 64 on
+  `vortexm4`, 16 and 24 on `haswell`, 24 to 40 on `zen`, #127), else plain loops. `blas2/symv/driver.zig`
   ports the real C drivers of x86_64 (`?symv_[LU].c`) and arm64 (`symv_[LU]_asimd_4x4.c`),
   their 4x4 blocks on `@Vector`s in each core's widths, fusing and reductions (`Shape`).
   arm64's SVE drivers (`symv_[LU]_sve_v1x4.c`) are not ported.
@@ -684,11 +687,12 @@ complex, for every float type, through the same code.
   OpenBLAS ignores it in dynamic builds, which do not link `parameter.c`
   (`driver/others/Makefile:44`).
   Haswell's and Zen's `dgemm` `q` is 128 under `WINDOWS_ABI`, 256 otherwise (`param.h:1614-1620`,
-  `:705-711`); `params_data/` takes 256 on every OS. The cut is for the stack, not tuning:
+  `:705-711`), and `params_data/` follows it (#719). The cut was for the stack:
   `dgemm_kernel_4x8_haswell.S:54-70` keeps a `q * 8 * 12`-byte buffer on the stack and touches
   its pages on Windows (`:82-106`), and 47b22763f ("reduced stack usage on windows to 16K")
   halved `q` to hold it near 16 KiB; Zen took Haswell's values in 832a27278. The Zig kernels
-  keep no such buffer.
+  keep no such buffer, but on Zen 3 under Windows 128 lifted `trmm` at n = 256 from 0.62 to 1.03
+  of OpenBLAS, left `gemm` level, and gives OpenBLAS's `dgemm` bits.
   The packing buffer each core's `r` derives from is its `BUFFER_SIZE` (`common_<arch>.h`),
   preprocessed with `-DDYNAMIC_ARCH` like the kernels (Preprocessing, below), so every POWER
   core takes the dynamic build's 256 MiB (`common_power.h:923-926`), not its static size.
@@ -869,9 +873,11 @@ allows.
   is left for the single form; the panel's `trsm` and the update's `herk` take the workers.
   Two departures, both measured (T193, [#546](https://github.com/randyos-org/rstd/issues/546); [`threading.md`](../kernels/blas/threading.md#lapack)): each of those calls takes one worker per `team_grain` (`threading.crew`), where upstream gives each its whole count, and a block whose first `trsm` and `herk` would each take one worker at `block_grain` goes to the single form, where upstream does so only on one thread. Sizes alone decide both, so the bits still never depend on the workers. The packing space is kept from one call to the next (`Kept.zig`), as upstream's one buffer per interface call.
 - **`potri`** (`cholesky.zig`, `interface/lapack/potri.c`): `trtri` (non-unit), then `lauum`,
-  both single or both parallel by `potri`'s rule. A zero on the factor's diagonal is
+  both on one worker or both threaded by `potri`'s rule. A zero on the factor's diagonal is
   `error.Singular` before `A` is touched, as `xPOTRI` has it through `xTRTRI`; upstream skips
-  that check and divides ([#239](https://github.com/randyos-org/rstd/issues/239)).
+  that check and divides ([#239](https://github.com/randyos-org/rstd/issues/239)). On arm64
+  macOS the upper one goes to Accelerate's `?potri_` from `accel.potriFrom` while routing is
+  on ([Apple Accelerate](#apple-accelerate)).
 - **`trtri`, `trti2`** (`triangular.zig`): `trtri_U_single.c` and `trtri_L_single.c`, blocks of
   `GEMM_Q` (upper, `trti2` up to `GEMM_Q`; lower, below it), each multiplied by the inverse
   already made (`trmm`), solved by its diagonal block with -1 (`trsm`), then inverted by
@@ -880,14 +886,17 @@ allows.
   `dtb_entries` (`:87`), blocks of `GEMM_Q` or a quarter of `n` below `4 * GEMM_Q` (`:93`),
   right-looking: `trsm`, the block recursively, then `gemm` and `trmm` on the rest. A zero on
   the diagonal (non-unit) is `error.Singular` before `A` is touched, found by `==`, where
-  upstream asks `amin` and `iamin`. `trti2` has no check, as the reference's.
+  upstream asks `amin` and `iamin`. On arm64 macOS it then goes to Accelerate's `?trtri_`
+  from `accel.trtriFrom` while routing is on. `trti2` has no check, as the reference's.
 - **`lauum`, `lauu2`** (`triangular.zig`): `lauum_U_single.c` and `lauum_L_single.c`, blocks of
   `GEMM_Q` or a quarter of `n` up to `4 * GEMM_Q`, `lauu2` up to `dtb_entries`; each block adds
   its off-diagonal part's `herk` (`syrk`) into the part already made, multiplies that part by
   its diagonal block (`trmm`), then recurses, which upstream fuses per column block.
-  `lauu2_[UL].c` and `zlauu2_[UL].c` are loops in upstream order (`scal`, then `dot` and
-  `gemv`), not the reference's (`dot` and `gemv` with `beta`). Threaded, `lauum_[UL]_parallel.c`:
-  blocks of half `n` rounded up to `unroll_n`, at most `GEMM_Q` (`:91`), down to `2 * unroll_n`.
+  `lauu2_[UL].c` and `zlauu2_[UL].c` run in upstream order (`scal`, then `dot` and `gemv`), not
+  the reference's (`dot` and `gemv` with `beta`): inside `lauum` complex on the core's kernels,
+  real and the public `lauu2` as loops (measured,
+  [#722](https://github.com/randyos-org/rstd/issues/722)). Threaded, the same blocks, not `lauum_[UL]_parallel.c`'s halves, which took 0.72 to 1.45 times the time on one thread and 0.96 to 1.88 on 16 ([#1357](https://github.com/randyos-org/rstd/issues/1357)); one thread below 64, as `lauum.c`.
+  Each `herk` and `trmm` takes at most the workers its public entry point would, where upstream gives each the whole count (measured, [#841](https://github.com/randyos-org/rstd/issues/841)); the bits never depend on the workers.
 - **`trtrs`** (`triangular.zig`): `trtrs_single.c` and `ztrtrs_single.c`, `trsm` through the
   driver, `trsv` for one right-hand side; `trtrs_parallel.c` is that `trsm` on threads. It
   takes `trans` `r`, as upstream does, and checks its arguments in the reference's order
@@ -910,11 +919,16 @@ allows.
   is on `|p|`, where upstream tests each part. A normal pivot's column is scaled by its
   reciprocal, as both do. `laswp_ncopy` and `neg_tcopy` stay unused ([Extensions](#extensions)).
 - **`getrf` threaded** (`lu.zig`, `getrf_parallel.c`): the lookahead. The first block is
-  factored recursively; then for each block the caller updates the next block's columns
-  (rounded up to whole `unroll_n` panels) and factors that block, while the other workers
+  factored recursively; then for each block every worker first updates the next block's
+  columns (rounded up to whole `unroll_n` panels, in chunks at panel edges;
+  [#908](https://github.com/randyos-org/rstd/issues/908)), and the caller factors that
+  block with its share of the workers by multiply-adds (`panelCrew`, a nested lookahead; [#888](https://github.com/randyos-org/rstd/issues/888)), while the other workers
   update the rest in chunks cut at panel edges (`inner_basic_thread`), each on packing space
-  allocated before the tasks start (`threading.team`). Upstream sizes its blocks by its thread
-  count (`FORMULA1`, `FORMULA2`, `:527`), which would change the bits; here they are
+  allocated before the tasks start (`threading.team`). With no columns past the next block, as
+  at the last block of each level, every worker updates in chunks, one per `team_grain` of
+  the update, and the next block recurses after them ([#839](https://github.com/randyos-org/rstd/issues/839)),
+  where the caller alone did both. Upstream sizes its blocks by its thread count (`FORMULA1`,
+  `FORMULA2`, `:527`), which would change the bits; here they are
   `getrf_single.c`'s, and every column gets the serial kernel calls, so the factors are the
   serial ones. The closing interchanges, threaded upstream, are serial.
 - **`getrs`** (`lu.zig`): `getrs_single.c` and `zgetrs_single.c`, which are `xGETRS`: the
@@ -945,9 +959,12 @@ allows.
   `dgebak.f`, which faer lacks), `trevc.zig` (Reference-LAPACK's `dtrevc3.f`, `ztrevc3.f`
   and `dlaln2.f`, whose scaling faer lacks), and `evd.zig` (`evd/mod.rs`, with `syevd`,
   `syev` and `geev`). Faer's `rayon` parallelism becomes rstd's: the fused bidiagonalization pass
-  splits by column chunks (independent columns, so the same bits at any worker count); the
+  splits by column chunks (independent columns, so the same bits at any worker count), each
+  column in `@Vector`s with faer's four partial sums (`bidiag_fused.zig`, T247); the
   fused tridiagonalization and Hessenberg passes, whose threads each sum a partial
-  product, run serially (faer's `Par::Seq` path), so no sum depends on the worker count;
+  product, run in chunks of columns that `symv`'s and `gemv`'s thread rules fix by size alone,
+  each chunk's row sums into a partial vector folded in chunk order (T251), so no sum depends
+  on the worker count;
   the products thread inside the BLAS; and divide-and-conquer's two halves run in turn, as
   rstd's threading splits flat ranges, not task trees.
 - **`gesvd`, `gesdd`** (`svd.zig`): `dgesvd.f`'s and `dgesdd.f`'s arguments, jobs (`Job`:
@@ -1002,11 +1019,11 @@ allows.
 - **`syevd`, `heevd`, `syev`, `heev`** (`evd.zig`): `dsyevd.f`'s and `dsyev.f`'s
   arguments and scaling into `[sqrt(SMLNUM), sqrt(BIGNUM)]`, over faer's
   `self_adjoint_evd`: tridiagonalize, take the real tridiagonal (a complex subdiagonal's
-  phases moved into the vectors), decompose it by divide and conquer from 128 up (`syevd`, as
-  the reference's `xSTEDC`) or by QR iteration (`syev`, as `xSTEQR`), apply the reflections.
-  Values alone, in both drivers, come from Reference-LAPACK's `xSTEBR` (`stebr.zig`, T186,
-  [#508](https://github.com/randyos-org/rstd/issues/508)) from `evd.stebr_crossover` up and
-  from QR iteration below it: a divide and conquer that carries only the first and last rows
+  phases moved into the vectors), decompose it by divide and conquer from LAPACK's `SMLSIZ` (25) up, not faer's 128
+  ([#1118](https://github.com/randyos-org/rstd/issues/1118); `syevd`, as the reference's `xSTEDC`) or by QR iteration (`syev`, as `xSTEQR`), apply the reflections.
+  Values alone, in both drivers, come from `xSTERF` (`sterf.zig`, [#1354](https://github.com/randyos-org/rstd/issues/1354)), as `dsyevd.f`'s,
+  but in single precision from `evd.stebrFrom` (512) up, where Reference-LAPACK's `xSTEBR` (`stebr.zig`, T186,
+  [#508](https://github.com/randyos-org/rstd/issues/508); [#1383](https://github.com/randyos-org/rstd/issues/1383)) is faster: a divide and conquer that carries only the first and last rows
   of each block's eigenvectors, over `xLAED4`'s secular solver (`laed4.zig`). `NoConvergence`
   also for a NaN or infinity in `A`, which faer's solvers cannot take; with `jobz` `n`, `A`
   is left as it was.
@@ -1026,10 +1043,13 @@ allows.
   eigenvalues that converged, scaled back, and no vectors are computed, as `dgeev.f`
   documents. Fixes to faer ([issues labeled `upstream: faer`](https://github.com/randyos-org/rstd/issues?q=is%3Aissue+label%3A%22upstream%3A+faer%22)): the complex `rotg` returns `r = 1` for
   a zero second entry, here `p`; the tridiagonal QR's and `self_adjoint_evd`'s reciprocals of
-  denormals overflow, here divided by. Not ported yet: faer's multishift QR with
-  aggressive early deflation (`multishift_qr`, from 75 up) and its blocked Hessenberg
-  reduction (from 256 up); the unblocked forms serve every size, as `xLAHQR` and `xGEHD2`
-  can.
+  denormals overflow, here divided by. Faer's multishift QR with
+  aggressive early deflation (`multishift_qr`: `schur_multishift.zig` over `schur_sweep.zig`
+  and `schur_deflate.zig`, one generic form for real and complex,
+  [T284](https://github.com/randyos-org/rstd/issues/927) to
+  [T287](https://github.com/randyos-org/rstd/issues/930)) runs `geev` and `gees` from
+  n = 150 (100 complex), where it passed `lahqr` on the Intel Mac (faer's 75 is the driver's
+  own `lahqr` cutoff); `hseqr`, which takes no allocator for the sweeps' `gemm`s, keeps `lahqr`.
 - **Reference-LAPACK's own** (T115; 3.12.0 as OpenBLAS ships it in `lapack-netlib/SRC/`, the
   fallback where neither faer nor libflame has a method of its own): `lange` with Blue's `xLASSQ`
   and `gecon` with `xLACN2` (its reverse communication a callback) and `xLATRS` (`norm.zig`, `gecon.zig`, `lacn2.zig`, `latrs.zig`);
@@ -1054,6 +1074,15 @@ allows.
   implements, run on `Aᴴ` (LQ of `A` is QR of `Aᴴ`), with the reference's storage (`conj(v)` in
   each row, `tau` its own). No libflame code is ported. As faer's `geqrf`, a complex `L`'s
   diagonal stays complex (`tau` is real instead).
+- **`gerqf`, `orgrq`, `ormrq`** (`rq.zig`): `gelqf`, `orglq` and `ormlq` on `J A J`, `J` the reversal: `J A J = (J R J)(J Q J)` is an LQ, and its reflections and `tau`s, reversed, are the reference's (`dgerqf.f`).
+- **`ggqrf`, `ggrqf`** (`gqr.zig`): `dggqrf.f` and `dggrqf.f` over them: `geqrf`, `ormqr`, `gerqf`, or `gerqf`, `ormrq`, `geqrf`.
+- **`geequ`, `laqge`** (`equilibrate.zig`): `dgeequ.f` and `dlaqge.f`; a zero row or column is `geequ`'s error (the reference's `INFO > 0`), `laqge` returns the `Equilibration` it applied (`EQUED`).
+- **`gesvx`** (`gesvx.zig`): `dgesvx.f` over rstd's `geequ`, `laqge`, `getrf`, `gecon`, `getrs` and `gerfs`; its `LuSolveReport` carries `RCOND`, `RPVGRW` and the reference's `INFO > 0` (the first zero pivot, or `rcond` below `eps`) as fields, not errors, as `getrf` returns its zero pivot.
+- **`stebz`** (`stebz.zig`, `laebz.zig`): `dstebz.f` over `dlaebz.f`'s scalar loop (`ILAENV(1, 'DSTEBZ')` is 1, so the vectorized one never runs); 0-based `iblock` and `isplit` (one past each block), the reference's `INFO` 1 to 3 as `BisectedEigenvalues`' flags and `INFO = 4` as `IntervalTooSmall`.
+- **`stein`** (`stein.zig`, `lagtf.zig`, `laruv.zig`): `dstein.f` and `zstein.f` over `dlagtf.f`, `dlagts.f`'s `JOB = -1` and `dlarnv.f`'s uniform draws from `dlaruv.f`'s generator (its multiplier table copied), so each iteration starts where the reference's does; the unconverged columns' count is the result, their 0-based indices in `ifail`.
+- **`ormtr`, `unmtr`** (`ormtr.zig`): `dormtr.f` over `ormqr` (lower) and `ormql` (upper), the latter `ormqr` on `J A J`'s reflections, `tau` reversed and `C` reversed along the side (`ql.zig`), with the reversal shared with `rq.zig` (`reversal.zig`).
+- **`syevx`, `heevx`** (`syevx.zig`): `dsyevx.f` over `sytrd`, `stebz`, `stein` and `ormtr`, with its scaling (`ISCALE`); every eigenvalue with `abstol <= 0` by the QR algorithm (`DSTERF`, `DSTEQR` in the reference), `Q` applied by `ormtr` rather than formed by `DORGTR`; the reference's `INFO > 0` as `SelectedEigenpairs`' fields; `ifail` follows the sorted columns, where `dsyevx.f` swaps its entries as if they were per column.
+- **`gglse`, `ggglm`** (`gls.zig`): `dgglse.f` and `dggglm.f` over `ggrqf` and `ggqrf`, with 3.12.0's scaling of `A`, `B` and the right-hand sides by powers of two into `[smlnum, bignum)`; each rank deficiency (the reference's `INFO` 1 and 2) is its own error.
 - **Not positive definite:** `potrf`, `potf2` and `pbtrf` return `error.NotPositiveDefinite`
   without the failing minor's order (user, 2026-11-16,
   [Z13](https://github.com/randyos-org/rstd/issues/314)): unlike `getrf`, they stop with half a
@@ -1081,7 +1110,7 @@ allows.
   `stebr.zig` takes it for `xSTERF`'s blocks) and `xLAMC3` (an addition forced through memory
   against extended registers). `xLAMRG` is ported for `stebr.zig` (`auxiliary.zig`), where
   faer merges inline. `xSTEBR`'s own `xLAED9_BR` keeps `xLAED3`'s `sqrt(-W)`.
-- **Implementation notes.** `sytrf`'s one body (`indefinite.zig`) runs the upper triangle as the lower algorithm on the matrix read backwards, which mirrors the reference's upper loops, its pivot ties and its `gemv` sums; its `i?amax` takes the first NaN, else the first largest `|re| + |im|`, and its level-2 loops keep the reference BLAS's order. `geqp3` (`qr_pivot.zig`) scales `A` by its largest column norm and leaves a zero matrix as is, where faer scales it by an infinite reciprocal; its norms are rstd's `nrm2`, whose unscaled sum at an extended type reads a matrix near underflow as zero. The complex `lahqr`'s exceptional shift is faer's, the eigenvalue of a 2 x 2 from the trailing subdiagonal, where `zlahqr.f` takes `0.75 |h(i, i-1)| + h(i, i)`. Complex division is Smith's (`ops.div`, `util.cdiv`) wherever the reference takes `ZLADIV` or `DLADIV`.
+- **Implementation notes.** `sytrf`'s one body (`indefinite.zig`) runs the upper triangle as the lower algorithm on the matrix read backwards, which mirrors the reference's upper loops and its pivot ties; its `i?amax` takes the first NaN, else the first largest `|re| + |im|`; the panel's `W` columns come from the BLAS `gemv`, on the stored matrix in its order either way, as the reference's `xGEMV` calls ([#899](https://github.com/randyos-org/rstd/issues/899)), and its other level-2 loops keep the reference BLAS's order. `geqp3` (`qr_pivot.zig`) scales `A` by its largest column norm and leaves a zero matrix as is, where faer scales it by an infinite reciprocal; its norms are rstd's `nrm2`, whose unscaled sum at an extended type reads a matrix near underflow as zero. The complex `lahqr`'s exceptional shift is faer's, the eigenvalue of a 2 x 2 from the trailing subdiagonal, where `zlahqr.f` takes `0.75 |h(i, i-1)| + h(i, i)`. Complex division is Smith's (`ops.div`, `util.cdiv`) wherever the reference takes `ZLADIV` or `DLADIV`.
 - **Sources.** [`sources.md`](../kernels/lapack/sources.md) lists, per routine, the candidates (OpenBLAS,
   ReLAPACK, faer, libflame, AOCL-libFLAME), which implement it, the choice and its evidence.
 
@@ -1416,7 +1445,7 @@ M16 (2026-11-12): pffft's lane shuffles, for its FFT kernels ([#65](https://gith
 
 ### Sparse matrices
 
-`rstd.math.kernels.sparse` (`src/math/kernels/sparse/`, also `rstd.math.linalg.sparse`; [#610](https://github.com/randyos-org/rstd/issues/610)), T150 ([#84](https://github.com/randyos-org/rstd/issues/84)): the 2025 linear-algebra discussions, as corrected on review (Randy ChatGPT discussions). The iterative solvers `cg` and `gmres` are still stubs ([#85](https://github.com/randyos-org/rstd/issues/85)).
+`rstd.math.kernels.sparse` (`src/math/kernels/sparse/`, also `rstd.math.linalg.sparse`; [#610](https://github.com/randyos-org/rstd/issues/610)), T150 ([#84](https://github.com/randyos-org/rstd/issues/84)): the 2025 linear-algebra discussions, as corrected on review (Randy ChatGPT discussions). The iterative solvers: `cg` and `bicgstab`, from faer, and restarted `gmres` and `minres`, from SciPy ([#161](https://github.com/randyos-org/rstd/issues/161), [#162](https://github.com/randyos-org/rstd/issues/162)).
 
 - **Scope.** The kernels a sparse SQP solver needs, not the Sparse BLAS interface: `A x` and `Aᵀ y` (`mulVec`, all eight `Trans` letters), `A B` with `B` dense (`mulDense`), sparse `axpy`, `dot` and `dotc` against a dense vector (`SparseVector`, a column's view), `scal`, submatrix extraction (`sub`, `selectCols`), `transpose` and `ctranspose`, symbolic and numeric `spgemm`, and triangular solves with sparse `L` and `U` (`solveTriangular`). NIST's Sparse BLAS reference calls no dense BLAS, so the dense kernels are not reused; only the BLAS's threading is.
 - **Storage: CSC (`CompressedColumns`).** `u32` row indices, ascending and unique within each column, and `n + 1` `u32` column starts; explicit zeros may be stored. Constructors narrow with `error.TooLarge`. `Triplets.toCompressedColumns` sorts stably by row, then by column, and sums duplicates in insertion order; `fromDense` drops entries of magnitude at most `drop_below`. `CompressedRows` is the row-major twin: the CSC of `A` is the CSR of `Aᵀ`, the same arrays (`asRowsOfTranspose`, `asColumnsOfTranspose`), and `CompressedRows.mulVec` is the CSC one on that view with the transpose flipped.
@@ -1504,9 +1533,9 @@ routine and matches the reference; `apple_accel.zig` binds it and routes to it.
   `ACCELERATE_NEW_LAPACK`, `ACCELERATE_LAPACK_ILP64`,
   <https://developer.apple.com/documentation/macos-release-notes/macos-13_3-release-notes>).
   The spellings are ours, checked by `_test/apple_accel/binding.zig` on the M6 ("the 32-bit table binds
-  the new names first"). macOS 27 binds 150 of the `Table`'s 154 CBLAS fields: there is no
+  the new names first"). macOS 27 binds 174 of the `Table`'s 178 fields: there is no
   `cblas_i?amin` (seen on the M6; no SDK since 11.3 lists it). `axpby` is
-  `catlas_?axpby`. LAPACK's `?potrf_` is bound as `dpotrf$NEWLAPACK$ILP64` or
+  `catlas_?axpby`. LAPACK's `?potrf_` (and `?getrf_`, `?getrs_`, `?lauum_`, `?trtri_`, `?potri_`) is bound as `dpotrf$NEWLAPACK$ILP64` or
   `dpotrf_$NEWLAPACK$ILP64` (and the 32-bit forms, then the classic `dpotrf_`); the 13.3 SDK
   lists the first. The fallbacks for macOS before 13.3 (zfls supports 11.0), which no Mac here
   runs, are tested with recorded inputs: `bindBlas` against the MacOSX11.3, 12.3 and 13.3 SDKs'
@@ -1522,8 +1551,8 @@ routine and matches the reference; `apple_accel.zig` binds it and routes to it.
   <https://developer.apple.com/documentation/accelerate/blassetthreading(_:)>). One thread cost `gemm` 1.15x at 2000 (our timing for 72b2efc; no results file kept).
   Rstd's workers thread it instead: above a routine's threshold a routed call splits into parts
   of its output fixed by the problem size, one single-threaded Accelerate call each
-  ([`threading.md`](../kernels/blas/threading.md#vendor-backends) has which routines and why). The split's
-  speed against one Accelerate call is untimed (T05).
+  ([`threading.md`](../kernels/blas/threading.md#vendor-backends) has which routines and why). On the
+  M6 one call ran level 3 as fast as its parts or faster on nearly every row at 1 and 12 workers, so arm64 makes one call there ([#729](https://github.com/randyos-org/rstd/issues/729)); level 2 makes one call there to 8 MB of `A` and splits past it, where the parts gain ([#838](https://github.com/randyos-org/rstd/issues/838)); x86_64's split is untimed (T05).
 - **Loading and the off switch.** `blas.init` loads it (`apple_accel.start`), since `setenv` is
   not thread-safe ("need not be thread-safe", POSIX.1-2024,
   <https://pubs.opengroup.org/onlinepubs/9799919799/functions/setenv.html>), unless `RSTD_BLAS_ACCELERATE` is 0 (`Config.accelerate`).
@@ -1536,21 +1565,48 @@ routine and matches the reference; `apple_accel.zig` binds it and routes to it.
 - **Routed:** `copy`, `swap`, `scal`, `dot`, `dotc`, `dsdot`, `sdsdot`, `nrm2`, `asum`, `rot`,
   `rotm`, `axpy`, `axpby`; `gemv`, `gbmv`, `ger`, `gerc`, the real `symv`, `sbmv`, `spmv`,
   `syr`, `spr`, `syr2`, `spr2`, the Hermitian `hemv`, `hbmv`, `hpmv`, `her`, `hpr`, `her2`,
-  `hpr2`, and the six triangular routines; all of level 3, less what is kept for speed (below);
+  `hpr2`, and the six triangular routines; all of level 3; less, in each level, what is kept for
+  speed (below);
   LAPACK's `potrf` (its `INFO` becomes rstd's error, 0-based in `potrfChecked`; after a failure
-  `A` holds Accelerate's partial factor).
+  `A` holds Accelerate's partial factor); on arm64 `getrf`, `getrs` but for `z` (rstd's threaded solve wins there), and with them `gesv` ([#840](https://github.com/randyos-org/rstd/issues/840): Accelerate's single-threaded `getrf` ran 1.2 to 5.8 times OpenBLAS on the M6), `IPIV` 0-based on both sides, with the ILP64 table only, not for an `A` holding NaN or an infinity (Accelerate's `i?amax` does not take the first NaN, which rstd's pivot search does), nor for `getrs` a `B` that is not finite or a tiny pivot, as `trsm`; on arm64 the upper `lauum` (a lower one's bits followed `A`'s address) from the order where Accelerate's single-threaded `?lauum_` beat rstd's on one thread and on 6 (`lauumFrom`: 32 for `s`, 128 for `d`, 96 for `c`, 384 for `z`; [#1119](https://github.com/randyos-org/rstd/issues/1119): 1.1 to 8.3 times rstd's on one thread at n = 1024 and below, whose real level 3 lacks OpenBLAS's SME2 kernels, [#586](https://github.com/randyos-org/rstd/issues/586)); and on arm64 `trtri` and the upper `potri` (a lower one's bits followed `A`'s address, as `lauum`'s) alike (`trtriFrom`: 64 for `s`, 96 for `d`, 32 for `c`, 1024 for `z`; `potriFrom`: 48 for `s` and `c`, 64 for `d`, 512 for `z`; [#1243](https://github.com/randyos-org/rstd/issues/1243): 1.05 to 6.8 times rstd's on one thread at n = 1024 and below, 0.94 to 4.4 on 6).
   Routed, `sdot` is `cblas_dsdot` rounded, and `snrm2` and `scnrm2` the root of `dsdot(x, x)`,
   so `s` sums in `f64` as rstd's kernels do. `d` and `z` `nrm2`, and `asum`, take `incx > 0` only.
-- **Kept for speed (arm64).** Level 1 goes by routine, letter and stride, one table
-  (`apple_accel/quirks.zig`'s `sends`): Accelerate gets every call, the unit-stride ones only (every
-  stride 1), or none. A slot is kept where rstd's kernel ran faster than Accelerate past noise
-  (ratio under 0.97) in the flyoff of 2026-10-29
+- **Kept for address independence.** In `apple_accel/address.zig`, over the speed tables
+  ([#1055](https://github.com/randyos-org/rstd/issues/1055)): on arm64 the unit-stride
+  `sdot`, `ddot`, `sasum`, `dasum`, `drot`, `csrot`, `drotm`, `saxpby` and `daxpby` gave other
+  bits at other element offsets of their operands (macOS 27, M6, 2026-11-29), against "No
+  address dependence" (below), so rstd's kernels run them; `trsna`'s `sep` followed `drot`'s.
+  Their strided calls, the rest of level 1, levels 2 and 3 (`gemv`, `ger`, `hemv`, `syr2`,
+  `trmv`, `trsv`, `tpmv`, `tpsv`, `tbsv`, `gemm`, `symm`, `hemm`, `syrk`, `herk`, `syr2k`,
+  `her2k`, `trmm`, `trsm`) and `potrf`, `getrf`, `getrs`, `trtri`, the upper `lauum` and `potri` gave the same bits at every offset
+  tried. `_test/apple_accel/address.zig` checks level 1 routed and `address_matrix.zig` levels
+  2 and 3 and LAPACK, each operand placed on purpose in a page-aligned buffer, at element
+  offsets 0 to 7 (every 32-byte alignment), 16, 61 and 509, against offset 0, on data of
+  mixed magnitudes, so a pass never rests on where the allocator put it. On x86_64 (macOS
+  15.8, Intel Mac) the unit-stride `ddot`, `dasum`, `dzasum` and `caxpby` follow the address
+  ([#1063](https://github.com/randyos-org/rstd/issues/1063)), by `y` (`ddot`, `caxpby`) or
+  `x` (`dasum`, `dzasum`) modulo 32 or 16 bytes; so does the partial factor a real upper
+  `potrf` leaves when it fails (n = 64, `A` one element on;
+  [#1070](https://github.com/randyos-org/rstd/issues/1070)), and on arm64 too for `s` and `d`,
+  which "No address dependence" exempts, so `potrf` goes to Accelerate on both
+  ([#1235](https://github.com/randyos-org/rstd/issues/1235)); their
+  strided calls, levels 2 and 3, the lower and successful upper `potrf`, and `getrf` with
+  `getrs` (not routed there) gave the same bits at every placement, in the test to n = 100 and
+  in a scratch probe of Accelerate called directly to n = 513.
+  Unrouted, Accelerate's unit-stride `sdot`, `sasum`, `cdotu`, `cdotc`, `scasum`, `caxpy` and
+  `zdotu` follow it too.
+- **Kept for speed.** Per architecture, in `apple_accel/speed.zig`. Level 1 goes by routine,
+  letter and stride (`sends`): Accelerate gets every call, the unit-stride ones only (every
+  stride 1), the strided ones only, or none. Levels 2 and 3 go by routine and letter (`kept`).
+  Rerun timings revise the tables, not the code; untimed slots stay routed.
+- **Kept for speed, arm64.** Level 1 here, levels 2 and 3 in the next item. A slot is kept where rstd's kernel ran faster than
+  Accelerate past noise (ratio under 0.97) in the flyoff of 2026-10-29
   ([`results-flyoff-macos-aarch64.md`](../../../tools/blasbench/results/results-flyoff-macos-aarch64.md#accelerate-routing),
   routed against `--rstd-accelerate=0`, strided at 2); a slot within noise or faster stays
-  routed. Rerun timings revise the table, not the code. Routed over rstd's own:
+  routed. Routed over rstd's own:
   - `nrm2`, none: `dznrm2` 0.06 to 0.21, `dnrm2` 0.25 to 0.48, `snrm2` and `scnrm2` 0.53 to 0.92.
   - `sdot`, none: 0.41 to 0.50 through `cblas_dsdot`, 0.97 strided. `dsdot` and `sdsdot`, with
-    a kernel of their own the flyoff did not time, stay routed.
+    a kernel of their own the flyoff did not time, are kept since [#844](https://github.com/randyos-org/rstd/issues/844) (below).
   - `scopy`, `dcopy`, unit only: 0.53 and 0.52 strided; `ccopy` and `zcopy` strided are 2.0 and
     1.8.
   - `swap`, unit only: 0.90, 0.90, 0.94, 0.96 strided.
@@ -1559,7 +1615,36 @@ routine and matches the reference; `apple_accel.zig` binds it and routes to it.
   - `csrot`, unit only: 0.88 strided; `zdrot` strided is 0.97, noise.
 
   Left routed though slower: contiguous `zcopy` at 4M elements (0.83, where 64K is 4.2), a size
-  limit no row places. x86_64 has no such data and keeps every call.
+  limit no row places.
+- **Kept for speed, arm64, levels 2 and 3.** The M6 sweep of 2026-11-25 ([#712](https://github.com/randyos-org/rstd/issues/712), [#726](https://github.com/randyos-org/rstd/issues/726)), by x86_64's rule (below) at `--threads=12` (`rstd/ob alone`): `gbmv` (medians 0.23 to 0.36; it is not split, so one Accelerate call against rstd's workers), complex `ger` (0.78 and 0.88; `gerc` follows it) and the real `symv` (0.27, 0.30). `sger` and `dger` lost at 12 (0.77, 0.74) while their split slowed them; with level 2 one call to 8 MB ([#838](https://github.com/randyos-org/rstd/issues/838)) they are routed again (12 threads 0.97 and 1.07, one thread 1.32 and 1.77). `gemv`, `trsv` and level 3 stay routed (medians 0.97 to 4.6, the one-thread ones 1.02 and over), complex `trsv` from n = 512 only (`speed.complex_trsv_from`): below it Accelerate's took 1.01 to 5.0 times rstd's time at one thread ([#1120](https://github.com/randyos-org/rstd/issues/1120)).
+- **Kept for speed, arm64, the rest.** The slots the flyoff and #712's sweep left, timed on the M6 on 2026-11-27 ([#844](https://github.com/randyos-org/rstd/issues/844)) by the `accroute` section as on x86_64 below, twice at 12 threads and twice at one, by #772's rule. Kept, routed over rstd's own at 12 threads:
+  - Level 1: `dsdot` and `sdsdot` (0.64 and 0.71 unit, 0.89 and 0.90 strided). Routed: `rotm` (1.05 to 6.7) and `axpby` (1.00 to 7.4; the real strided ones 1.00, one-thread 1.00).
+  - Level 2: `hbmv` (0.43, 0.38), `hpmv` (0.26, 0.21), `sbmv` (0.53, 0.62), `spmv` (0.52, 0.38); `syr` (0.80, 0.94), `her` (0.34, 0.27), `spr` (0.46, 0.48), `hpr` (0.50, 0.49); `ssyr2` (0.84), `her2` (0.38, 0.36), `spr2` (0.68, 0.56), `hpr2` (0.56, 0.44); `ztrmv` (0.81), `tbmv` (0.36 to 0.57), complex `tpmv` (0.58, 0.52). Routed: `hemv` (1.16, 1.15), `dsyr2` (1.15), `tbsv` (0.99 to 1.22), `tpsv` (1.09 to 1.42), real `tpmv` (0.99, 1.15), the other `trmv` (1.82 to 6.5).
+  - Level 3: all routed, `syr2k` (1.48 to 3.95), `hemm` (2.20, 1.35), `herk` (2.65, 1.35), `her2k` (2.47, 1.48).
+
+  As on x86_64, a level-2 slot's rows spread widely: Accelerate wins at the smallest order and loses past it, where rstd's threads take the call.
+- **Kept for speed, x86_64.** The Intel Mac's sweep of 2026-11-26
+  ([#772](https://github.com/randyos-org/rstd/issues/772)): each slot's median over its rows of
+  `rstd/ob` routed (`--threads=6`) over the same with `--rstd-accelerate=0`, in one process each;
+  kept under 0.97, and a slot within noise (0.97 to 1.03) kept if its one-thread median is
+  under 0.97. Kept, routed over rstd's own:
+  - Level 1: every `nrm2` (0.15 to 0.71); `sscal` (0.52, 0.97 unit), `zdot` and `zdotc` (0.90,
+    0.97 strided), complex `axpy` (0.71 and 0.76; `zaxpy` unit 1.03, one-thread 0.94).
+  - Level 1 strided only: `scopy` 0.59, `dcopy` 0.75, `ccopy` 0.96, `dscal` 0.55, `cswap` 0.64,
+    `dswap` 0.95, `saxpy` 0.44, `zasum` 0.50, `drot` 0.96.
+  - Level 1 unit only: `cscal` 0.55, `zscal` 0.92, `casum` 0.96, `srot` 0.90.
+  - Level 2: `gemv` both ways (0.51 to 1.01, the one-thread runs under 0.92), `gbmv` (0.37 to
+    0.61), `ger` (0.79 to 1.03; `gerc` follows it), the real `symv` (0.66, 0.70), complex `trsv`
+    (0.60, 0.48).
+  - Level 3: `gemm` (0.26 to 0.94), `symm` but `dsymm` (0.27 to 0.94; `dsymm` is 1.21), `syrk`
+    (0.11 to 0.46), complex `trmm` and `trsm` (0.33 to 0.46; real ones
+    1.05 to 3.71).
+- **Kept for speed, x86_64, the rest.** The slots #772 left, timed on the Intel Mac on 2026-11-27 ([#797](https://github.com/randyos-org/rstd/issues/797)) by the bench's `accroute` section: rstd's public routine with routing on and off in one process, the two calls' batches in turn, twice at 6 threads and twice at one; each slot's median of routed over own, by #772's rule. Kept, routed over rstd's own:
+  - Level 1 strided only: `saxpby` 0.47. Routed: `rotm` (1.14 to 6.4), `dsdot` and `sdsdot` (0.99 and 1.00 unit, one-thread 1.00; 1.21 and 1.19 strided), the other `axpby` (1.04 to 4.0).
+  - Level 2: `hemv`, `hbmv`, `hpmv` (0.30 to 0.35); `sbmv` (0.66, 0.62), `spmv` (0.88, 0.65); `syr` (0.84, 0.82), `her` (0.77, 0.82), `sspr` (0.76), `hpr` (0.73, 0.71); `syr2` (0.70, 0.75), `her2` (0.60, 0.60), `sspr2` (0.96), `hpr2` (0.57, 0.64); `ztrmv` (0.81); `tbmv` (0.37 to 0.67), `tpmv` (0.32 to 0.77); complex `tbsv` (0.67, 0.59) and `tpsv` (0.66, 0.68). Routed: `dspr` (0.97, one-thread 1.12), `dspr2` (0.98, one-thread 1.71), `strmv`, `dtrmv`, `ctrmv` (1.65, 1.42, 1.12), real `tbsv` and `tpsv` (1.28 to 1.44).
+  - Level 3: `syr2k` (0.11 to 0.84), `hemm` (0.28, 0.29), `herk` and `her2k` (0.11 to 0.12).
+
+  Each level 2 slot's rows spread widely: routing wins at the smallest order (to 16 times rstd's rate for `dsyr` at n = 64) and loses past it, as rstd's threads take the larger ones while Accelerate runs single-threaded in rstd's process; the medians weigh the three orders alike, as #772's did.
 - **Not routed:** what CBLAS lacks: `sum`, the extremes, `axpyc`, `rotg`, `zrotg`, `rotmg`, the
   complex symmetric level 2, the conjugated-`x` letters `o` to `d`, a complex `r`, `HEMVREV`'s
   `v` and `m`; `i?amax`, which does not take the first NaN.
@@ -1956,7 +2041,7 @@ interface mirrors an upstream one with a CBLAS row-major branch (`ger`'s `gerv_k
 | `fma.zig` | the contraction policy |
 | `threading.zig` | the worker count and the plan; in `threading/`, the thresholds (`rules.zig`), `chunks.zig`, the claim loop and ordered combine (`region.zig`, `tasks.zig`), `partials.zig`, level 3's `team.zig`, and the tests (`_test/`) |
 | `util.zig` | negative offsets, unaligned vector loads, `kernelSymbol`, `fits`, `vectorIeee`, `blue`, `extendedSum` |
-| `apple_accel.zig` | Accelerate's CBLAS, bound at run time, and the routing to it; in `apple_accel/`, the table and its loading (`binding.zig`), a call's parts (`split.zig`), `quirks.zig`, and the routines by level (`level1.zig` to `level3.zig`, `lapack.zig`) |
+| `apple_accel.zig` | Accelerate's CBLAS, bound at run time, and the routing to it; in `apple_accel/`, the table and its loading (`binding.zig`), a call's parts (`split.zig`), `quirks.zig`, the calls whose bits follow the address (`address.zig`), and the routines by level (`level1.zig` to `level3.zig`, `lapack.zig`) |
 | `_kernel.zig` | root of each per-core object |
 | `cpu/__root__.zig` | `choose`, `detect`, `fromName`, the target's `CoreType`; `Arch(family)`: each family's `vtableFromCoreType`, registry and `canRun` |
 | `cpu/detect/<arch>.zig` | probes and pure decisions |
@@ -1966,7 +2051,7 @@ interface mirrors an upstream one with a CBLAS row-major branch (`ger`'s `gerv_k
 | `blas2/` | `gemv` (its x86_64 drivers in `driver.zig`, `driver_real.zig`, `driver_complex.zig`), `ger`, `symv`, `hemv` directories; `interface.zig`, `triangular.zig` (drivers in `triangular_driver.zig`), `banded.zig`, `symmetric.zig`; `buffers.md`, `coverage.md` |
 | `blas3/` | one directory per routine; `interface.zig`, `driver.zig`; `gemm/` holds the tile kernels, `params.zig`, `params_data/`, `notes.md`, `coverage.md` |
 | `ext/` | `bf16/` (bfloat16 and half kernels); `interface.zig`; `geadd/`, `matcopy.zig` (the `omatcopy` and `imatcopy` kernels), `laswp/` and `neg/` (their kernels over the gemm tile, in `kernel.zig`) |
-| `../lapack/` | LAPACK over these routines: `cholesky.zig` (`potrf`, `potf2`, `potrs`, `potri`), `lu.zig` (`getrf`, `getrs`, `gesv`, `getri`), `gbtrf.zig` (`gbtrf`), `triangular.zig` (`trtri`, `trti2`, `lauum`, `lauu2`, `trtrs`), `relapack.zig` with `relapack_sygst.zig` and `relapack_pbtrf.zig` (ReLAPACK's `sygst`, `hegst`, `pbtrf`, and under `-Drelapack` `potrf`, `getrf`, `trtri`, `lauum`), `sytrf.zig` (`sytrf`, `hetrf` and `_rook` forms) over `indefinite.zig`'s and `indefinite_panel.zig`'s kernels, `trsyl.zig` and `tgsyl.zig` over `sylvester.zig`'s, `laln2.zig`'s, `lasy2.zig`'s and `tgsy2.zig`'s; Reference-LAPACK's own: `norm.zig` (`lange`), `gecon.zig` (`gecon`) over `lacn2.zig` and `latrs.zig`, `schur.zig` (`hseqr`, `gees`), `trexc.zig` and `trsen.zig` over `laexc.zig`, `lsq.zig` (`gelsy`), `stebr.zig` (values-only divide and conquer, `xSTEBR`) over `laed8_br.zig`, `laed9_br.zig` and `laed4.zig`; `lq.zig` (`gelqf`, `orglq`, `ormlq`, libflame's method), `trevc.zig` (`trevc3`); shared: `interface.zig` (argument checks, vtable, thread rules), `Kept.zig` (one packing space for a routine's threaded level-3 calls), `auxiliary.zig` (`lascl`, `lartg`, `larfg`, `lapy2`, `laset` and the rest); faer's ports: `ops.zig`, `blas_calls.zig`, `householder.zig`, `qr.zig` (`geqrf`, `orgqr`, `ormqr`), `qr_pivot.zig` (`geqp3`), `qr_solve.zig` (`gels`), `bidiag.zig`, `bidiag_svd.zig` (with `bdsqr.zig`, `bidiag_secular.zig`, `bidiag_deflate.zig`), `svd.zig` (`gesvd`, `gesdd`), `tridiag.zig`, `tridiag_evd.zig`, `hessenberg.zig` (`gehrd`, `orghr`), `real_schur.zig`, `complex_schur.zig`, `balance.zig` (`gebal`, `gebak`), `evd.zig` (`syevd`, `syev`, `geev`) |
+| `../lapack/` | LAPACK over these routines: `cholesky.zig` (`potrf`, `potf2`, `potrs`, `potri`), `lu.zig` (`getrf`, `getrs`, `gesv`, `getri`), `gbtrf.zig` (`gbtrf`), `triangular.zig` (`trtri`, `trti2`, `lauum`, `lauu2`, `trtrs`), `relapack.zig` with `relapack_sygst.zig` and `relapack_pbtrf.zig` (ReLAPACK's `sygst`, `hegst`, `pbtrf`, and under `-Drelapack` `potrf`, `getrf`, `trtri`, `lauum`), `sytrf.zig` (`sytrf`, `hetrf` and `_rook` forms) over `indefinite.zig`'s and `indefinite_panel.zig`'s kernels, `trsyl.zig` and `tgsyl.zig` over `sylvester.zig`'s, `laln2.zig`'s, `lasy2.zig`'s and `tgsy2.zig`'s; Reference-LAPACK's own: `norm.zig` (`lange`), `gecon.zig` (`gecon`) over `lacn2.zig` and `latrs.zig`, `schur.zig` (`hseqr`, `gees`), `trexc.zig` and `trsen.zig` over `laexc.zig`, `lsq.zig` (`gelsy`), `stebr.zig` (values-only divide and conquer, `xSTEBR`) over `laed8_br.zig`, `laed9_br.zig` and `laed4.zig`; `lq.zig` (`gelqf`, `orglq`, `ormlq`, libflame's method), `rq.zig` (`gerqf`, `orgrq`, `ormrq` over it), `gqr.zig` (`ggqrf`, `ggrqf`), `gls.zig` (`gglse`, `ggglm`), `equilibrate.zig` (`geequ`, `laqge`), `trevc.zig` (`trevc3`); shared: `interface.zig` (argument checks, vtable, thread rules), `Kept.zig` (one packing space for a routine's threaded level-3 calls), `auxiliary.zig` (`lascl`, `lartg`, `larfg`, `lapy2`, `laset` and the rest); faer's ports: `ops.zig`, `blas_calls.zig`, `householder.zig`, `qr.zig` (`geqrf`, `orgqr`, `ormqr`), `qr_pivot.zig` (`geqp3`), `qr_solve.zig` (`gels`), `bidiag.zig`, `bidiag_svd.zig` (with `bdsqr.zig`, `bidiag_secular.zig`, `bidiag_deflate.zig`), `svd.zig` (`gesvd`, `gesdd`), `tridiag.zig`, `tridiag_evd.zig`, `hessenberg.zig` (`gehrd`, `orghr`), `real_schur.zig`, `complex_schur.zig`, `balance.zig` (`gebal`, `gebak`), `evd.zig` (`syevd`, `syev`, `geev`) |
 | `blas3/gemmt/` | `gemmt`'s tests; it runs the driver |
 | `_test/` | test-only code, wired by `_test/__root__.zig` (below) |
 | `unused/` | git-ignored, kept locally: kernels, slots and stubs no column-major Zig caller reaches (above) |
@@ -2050,7 +2135,11 @@ Questions decided once, with the reason, so they are not reopened without new ev
   memory. On the x86_64 cores whose converted reductions peel elements until an operand is
   aligned, every such slot takes the `@Vector` kernel, `dot` included: it loads unaligned, and
   its several partial sums bound the error more tightly than one running sum
-  ([`readme.md`](../kernels/blas/readme.md), "No address dependence").
+  ([`readme.md`](../kernels/blas/readme.md), "No address dependence"). Accelerate's calls
+  that follow the address run rstd's kernels ([Apple Accelerate](#apple-accelerate), "Kept
+  for address independence"). One exemption: the partial factor a failing `potrf` leaves in
+  `A`, whose contract is the error and the failing pivot (user, 2026-12-06,
+  [#1235](https://github.com/randyos-org/rstd/issues/1235)).
 - **Column-major only** (2026-10-29). Rstd has no row-major entry points, and nothing upstream
   reaches only from CBLAS's row-major path survives: the Hermitian `Uplo` letters `v`/`m` go
   from `hpmv`, `her`, `hpr`, `her2` and `hpr2`.
@@ -2226,13 +2315,13 @@ Questions decided once, with the reason, so they are not reopened without new ev
 | Bit-exact models | `blas1/dot/__root__.zig`, `blas1/asum/__root__.zig`, `blas1/nrm2/__root__.zig`, `blas2/gemv/__root__.zig` | the Zig kernels that replace converted or C code give its bits (the x87 sums, `skylakexModel`, the half-precision `gemv`) |
 | Buffers | `_test/guard.zig` | each level-2 kernel gets exactly the buffer its contract promises, with canaries |
 | Interfaces | `_test/blas1/interface.zig`, `_test/blas2/interface.zig`, `_test/blas3/interface.zig` | argument errors and their order, quick returns |
-| LAPACK | `../lapack/_test/cholesky.zig`, `_test/lu.zig`, `_test/lu_solve.zig`, `_test/triangular.zig` and the others in each routine file | on every core, shrunk and own blocking: `potrf` of `A = L Lᴴ` from a known `L` (backward within `2 (n + 2)` ulps, forward loosely), the exact failing pivot for a negative, NaN or infinite element, nothing outside the triangle read or written; `potrs`'s residual within `8 (n + 2)` ulps of `L`, `Lᴴ` and `X` multiplied in magnitude, a NaN in `B` filling its column alone; `getrf` on square, tall and wide shapes (`P A` within `2 (min(m, n) + 2)` ulps of `L` and `U` multiplied in magnitude, `L` at most 1 in magnitude, `sqrt 2` complex), the first zero pivot with the factorization completed, NaN never singular, pivoting ties, NaN and infinite pivots, denormal pivots divided by; `getrs` for every `op`, its residual within `8 (n + 2)` ulps of `L`, `U` and `X` multiplied in magnitude, a NaN in `B` filling its column alone; `gesv` bit for bit `getrf` then `getrs`, singular before `B` is touched; `potri`'s `A X = I` within `32 (n + 2)` ulps of `A` and `X` multiplied in magnitude; `trtri`'s `A X = I` within `8 (n + 2)` ulps, both triangles and diagonals, a unit diagonal never read; `lauum`'s products within `2 (n + 2)` ulps, the complex diagonal exactly real; `trtrs` for every `op`, within `8 (n + 2)` ulps; each blocked routine's single and parallel algorithms, and the threaded ones (`potrf`, `potri`, `trtri`, `lauum`, `trtrs`, `getrf`'s lookahead, `getrs`, `gesv`) bit for bit one worker's at 2, 3 and 8, inline and on `Io.Threaded`; `potrf` through Accelerate on macOS; ReLAPACK's routines (`_test/relapack.zig`, `sytrf.zig`, `trsyl.zig`, `tgsyl.zig`, `gbtrf.zig`): `sytrf`, `hetrf` and the `_rook` forms, random and zero-diagonal, rebuilt as `L D Lᵀ` from LAPACK's format within `32 (n + 2)` ulps of `A` and the factors multiplied in magnitude, singular at a zero `D` block; `sygst`, `hegst` for every problem against `M X Mᴴ` within `32 (n + 2)` ulps; `pbtrf` within `2 (n + 2)` ulps of the factor and its transpose multiplied in magnitude, stopping at a negative or NaN pivot; `gbtrf`'s `P L U` within `2 (min(m, n) + 2)` ulps; `trsyl`'s residual within `32 (m + n + 2)` ulps for every `op` and sign on quasi-triangular input; ReLAPACK's `potrf`, `getrf`, `trtri`, `lauum` by `cholesky.zig`'s and the rest's checks, and with `-Drelapack` against OpenBLAS's within `64 n` ulps; the bits inline and on `Io.Threaded` |
+| LAPACK | `../lapack/_test/cholesky.zig`, `_test/lu.zig`, `_test/lu_solve.zig`, `_test/triangular.zig` and the others in each routine file | on every core, shrunk and own blocking: `potrf` of `A = L Lᴴ` from a known `L` (backward within `2 (n + 2)` ulps, forward loosely), the exact failing pivot for a negative, NaN or infinite element, nothing outside the triangle read or written; `potrs`'s residual within `8 (n + 2)` ulps of `L`, `Lᴴ` and `X` multiplied in magnitude, a NaN in `B` filling its column alone; `getrf` on square, tall and wide shapes (`P A` within `2 (min(m, n) + 2)` ulps of `L` and `U` multiplied in magnitude, `L` at most 1 in magnitude, `sqrt 2` complex), the first zero pivot with the factorization completed, NaN never singular, pivoting ties, NaN and infinite pivots, denormal pivots divided by; `getrs` for every `op`, its residual within `8 (n + 2)` ulps of `L`, `U` and `X` multiplied in magnitude, a NaN in `B` filling its column alone; `gesv` bit for bit `getrf` then `getrs`, singular before `B` is touched; `potri`'s `A X = I` within `32 (n + 2)` ulps of `A` and `X` multiplied in magnitude; `trtri`'s `A X = I` within `8 (n + 2)` ulps, both triangles and diagonals, a unit diagonal never read; `lauum`'s products within `2 (n + 2)` ulps, the complex diagonal exactly real; `trtrs` for every `op`, within `8 (n + 2)` ulps; each blocked routine's single and parallel algorithms, and the threaded ones (`potrf`, `potri`, `trtri`, `lauum`, `trtrs`, `getrf`'s lookahead, `getrs`, `gesv`) bit for bit one worker's at 2, 3 and 8, inline and on `Io.Threaded`; `potrf` through Accelerate on macOS, the upper `lauum`, `trtri` and the upper `potri` on arm64 macOS; ReLAPACK's routines (`_test/relapack.zig`, `sytrf.zig`, `trsyl.zig`, `tgsyl.zig`, `gbtrf.zig`): `sytrf`, `hetrf` and the `_rook` forms, random and zero-diagonal, rebuilt as `L D Lᵀ` from LAPACK's format within `32 (n + 2)` ulps of `A` and the factors multiplied in magnitude, singular at a zero `D` block; `sygst`, `hegst` for every problem against `M X Mᴴ` within `32 (n + 2)` ulps; `pbtrf` within `2 (n + 2)` ulps of the factor and its transpose multiplied in magnitude, stopping at a negative or NaN pivot; `gbtrf`'s `P L U` within `2 (min(m, n) + 2)` ulps; `trsyl`'s residual within `32 (m + n + 2)` ulps for every `op` and sign on quasi-triangular input; ReLAPACK's `potrf`, `getrf`, `trtri`, `lauum` by `cholesky.zig`'s and the rest's checks, and with `-Drelapack` against OpenBLAS's within `64 n` ulps; the bits inline and on `Io.Threaded` |
 | LAPACK, faer | `../lapack/*.zig`, `../lapack/_test/*.zig` | on the selected core: `gesvd` and `gesdd` in the four precisions, every job, square, tall and wide (past `11 / 6`, and past 128 for divide and conquer), `A - U Σ Vᴴ`, `Uᴴ U - I` and `V Vᴴ - I` within faer's `test_svd` tolerance (`128 eps sqrt(8 max(m, n))`), `Σ` nonincreasing and the same for every job; faer's `test_special` (zero, ones, identity), rank deficient, scaled past `SMLNUM` and `BIGNUM`, a lone denormal; NaN and infinity; the argument errors; one worker's bits at 3 and 8; and the parts: `Q R = A`, `Uᴴ A V = B`, block reflections against single ones, Givens, faer's bidiagonal tests (`test_qr_algorithm`, `test_divide_and_conquer` at thresholds 4 and 8, `test_zink`, the deflation cases). QR: `Q R = A` and `Qᴴ Q - I` within `4 (m + n) eps` of `‖A‖`, square, tall, wide, rank deficient and a zero column; `ormqr` for both sides and `op`s and `orgqr` against one reflection at a time, with geqrf's `tau` and the reference's complex form; `gels` against a known least-squares or minimum-norm answer for `A` and `Aᴴ`, tall and wide, the residual in `B`'s trailing rows, an inconsistent system's `Aᴴ r` (`dqrt17.f`, Reference-LAPACK's threshold 30), rank deficient, zero, scaled, NaN. Eigen: `syevd` and `syev` for both triangles at faer's sizes and past 128, `A V - V Λ` and `Vᴴ V - I` within faer's `128 eps sqrt(8 n)`, values alone the same; faer's `test_special`, clustered, graded and Wilkinson matrices; OpenBLAS's `test_laed3_nan.c`; faer's tridiagonal tests (`test_evd_2_0` to `test_gh_82_mini`) through QR iteration and divide and conquer, and random, clustered, graded and zero tridiagonals; `Qᴴ A Q` tridiagonal and Hessenberg; `lahqr`'s `Z T Zᴴ = H` with standardized blocks; `geev`'s right and left residuals, unit vectors with a real largest entry, pairs positive first, on random, zero, identity, Jordan, rotation, companion and triangular matrices; balancing (`D⁻¹ Pᵀ A P D`, and `D M D⁻¹`'s eigenvalues to `M`'s scale); NaN, infinity, scaling and the argument errors; and one worker's bits at 3 and 8 for `geqrf` with `ormqr`, `syevd` and `geev` |
-| LAPACK, reference | `../lapack/_test/norm.zig`, `_test/balance.zig`, `_test/trexc.zig`, `lq.zig`, `lsq.zig`, `qr_pivot.zig` | on the selected core, the reference's own test ratios and thresholds (`TESTING/dtest.in`'s 30, `dec.in`'s 20): `gecon` within `dget06.f`'s ratio of `1 / (‖A‖ ‖A⁻¹‖)`, `latrs`'s scaled residual near overflow, `lange`'s norms at the range's ends; `gebal` on `dbal.in`'s cases (case 5's swap order, which 3.12.0's `dgebal.f` does not give, and case 13 past `f64`'s range checked only by `gebak` back) and `gebak` back; `trexc` every move with `dget36.f`'s residuals, `trsen`'s `s` and `sep` against the Kronecker operator; `gelqf`, `orglq`, `ormlq` by `dlqt01.f`, `dlqt03.f`; `geqp3` by `dqpt01.f`, `dqrt11.f`; `gelsy`'s rank and the SVD's minimum-norm solution; `gelqf` and `gelsy` give the same bits at 1, 3 and 8 workers |
+| LAPACK, reference | `../lapack/_test/norm.zig`, `_test/rq.zig`, `_test/gqr.zig`, `_test/gls.zig`, `_test/equilibrate.zig`, `_test/balance.zig`, `_test/trexc.zig`, `lq.zig`, `lsq.zig`, `qr_pivot.zig` | on the selected core, the reference's own test ratios and thresholds (`TESTING/dtest.in`'s 30, `dec.in`'s 20): `gecon` within `dget06.f`'s ratio of `1 / (‖A‖ ‖A⁻¹‖)`, `latrs`'s scaled residual near overflow, `lange`'s norms at the range's ends; `gebal` on `dbal.in`'s cases (case 5's swap order, which 3.12.0's `dgebal.f` does not give, and case 13 past `f64`'s range checked only by `gebak` back) and `gebak` back; `trexc` every move with `dget36.f`'s residuals, `trsen`'s `s` and `sep` against the Kronecker operator; `gelqf`, `orglq`, `ormlq` by `dlqt01.f`, `dlqt03.f`, and `gerqf`, `orgrq`, `ormrq` by `drqt01.f`, `drqt03.f`; `ggqrf`, `ggrqf` by `dgqrts.f`, `dgrqts.f`; `gglse`, `ggglm` by `dlsets.f`'s and `dglmts.f`'s residuals and scalings and the optimality conditions; `geequ` by `dchkeq.f`'s powers of ten and its zero row and column, `laqge`'s four outcomes exactly; `geqp3` by `dqpt01.f`, `dqrt11.f`; `gelsy`'s rank and the SVD's minimum-norm solution; `gelqf` and `gelsy` give the same bits at 1, 3 and 8 workers |
 | Ported suites | `_test/from_openblas/` | OpenBLAS's `blat1`, `blat2`, `blat3`, `utest`, `utest/test_extensions` |
 | Selection | `cpu/`, `cpu/_test/`, `cpu/detect/_test/` | decisions on synthetic `Caps`, served objects, names |
 | Initialization | `__root__.zig` | the handshake, `shutdown`, environment copies, racing threads |
-| Small files | `_test/types.zig`, `fma.zig`, `portable.zig`, `ext/`, `Config.zig`, `abi.zig`, `_test/apple_accel/` | types, contraction, dispatch, bfloat16, parsing, variants, the Accelerate binding and routing |
+| Small files | `_test/types.zig`, `fma.zig`, `portable.zig`, `ext/`, `Config.zig`, `abi.zig`, `_test/apple_accel/` | types, contraction, dispatch, bfloat16, parsing, variants, the Accelerate binding, routing and address independence |
 
 Not propagation, on purpose, as the reference has it (`_test/blas1/edge.zig`, `_test/blas2/edge.zig`): `axpby` with a zero `beta` never reads `y`, with a zero `alpha` never reads `x`, both zero store zeros; `rotm` with flag -2 changes nothing; the extremes' first NaN wins, ties keep the first; `nrm2` is Inf for an infinity and NaN for a NaN, the plain sum of squares past `f64`; a zero `alpha` in `scal` follows its flag. In level 2 a zero `beta` overwrites `y`, a zero `alpha` returns once `y` is scaled, a Hermitian update stores a real diagonal, entries outside a band or triangle and a unit diagonal are never multiplied, and the rank updates pass over a column whose factors are zero; complex infinities may meet in another order, giving NaN (`pattern.expectWideAnyOrder`). A solve's special values go off the diagonal and in the right-hand side, the diagonal dominating. Where a core's converted kernels did otherwise, they are not used (`vector.routed`, [#226](https://github.com/randyos-org/rstd/issues/226)).
 
@@ -2358,6 +2447,7 @@ The freestanding and UEFI machines (`build/qemu/machines.zig`):
 | `powerpc` | G4 on `mac99`, OpenBIOS | the `ppcg4` core; builds in debug |
 | `powerpc-750` | `750` on `mac99`, OpenBIOS | RandyOS's iBook G3 target, `powerpc-freestanding-eabi` with CPU `750`: soft float, so no kernel objects (`-Dblas-cores=none`); the portable kernels. Not `750fx`, which OpenBIOS hangs on ([#225](https://github.com/randyos-org/rstd/issues/225)) |
 | `powerpc-750-hf` | `750` on `mac99`, OpenBIOS | the 750 with hard float: every 32-bit core linked, none runnable (the PVR names none), so the portable kernels |
+| `powerpc-440` | `440epb` on `bamboo`, no firmware | the `ppc440` core (its PVR, a 440GR Rev. B to Linux); not `ppc440fp2`, whose Double Hummer FPU QEMU lacks and no PVR shows ([#118](https://github.com/randyos-org/rstd/issues/118)). UART0 and `DBCR0`'s system reset ([#737](https://github.com/randyos-org/rstd/issues/737)) |
 | `powerpc-pseries` | the G4 build on a POWER10 in 32-bit mode | power3 to power6, ppc970 and cell as 32-bit code |
 | `powerpc-power9` | a 32-bit POWER8 build, less `64bit` and `fpcvt`, on a POWER9 in 32-bit mode | power8 and power9 as 32-bit code (Settled decisions: filling upstream gaps); power10 cannot link, as LLVM fails on 32-bit ISA 3.0 builds ([#187](https://github.com/randyos-org/rstd/issues/187)) |
 | `s390x` | `max` | |
@@ -2390,10 +2480,7 @@ Rig mechanics:
   with the number of failed tests; elsewhere the step checks the printed summary for
   "0 failed". Consoles log live to `.zig-cache/qemu-test-<name>.log`. `-Dfail-fast` ends a rig
   at its first failing test (`tools/rig/qemu_watch.zig`, the SSH steps too).
-- **Images.** OpenBIOS on `sun4u` maps 0x400000 to 0x800000 only (seen on the rig, `build/qemu/machines.zig`; OpenBIOS's source not checked), so the sparc64 rigs (stubs now) split
-  their tests into images by filter (`parts` in `build/qemu/machines.zig`), and the build, under
-  `qemu-check` too, fails an image whose loaded span is past that window (`load_window`,
-  `tools/rig/load_window.zig`). `-Dqemu-test-part=<part>` builds and runs only that image.
+- **Images.** OpenBIOS on `sun4u` maps the image writable only from 0x400000 to 0x800000, and nothing past it is readable until mapped (seen on the rig; OpenBIOS's source not checked). So the sparc64 boot (`test/qemu/sparc64.zig`) maps the rest through the client interface's `call-method map` before its first access past the window, and its linker script puts `.rodata` before `.text`, so the strings that mapping reads lie inside the window ([#131](https://github.com/randyos-org/rstd/issues/131)). The sparc64 rigs still split their tests into images by filter (`parts` in `build/qemu/machines.zig`), which keeps each run short. A rig whose firmware maps too little can make the build fail an image whose loaded span is past a window (`load_window`, `tools/rig/load_window.zig`; no rig sets it now). `-Dqemu-test-part=<part>` builds and runs only that image.
   The SVE rigs, 3.3 to 4.6 hours under TCG in one run, run in seven parts (`split`: `blas1`, `blas2-edge`, `blas2`, `blas3-tri`, `blas3`, `lapack-lu` and `rest`, every test the others leave out), one CI leg each ([#569](https://github.com/randyos-org/rstd/issues/569)); CI runs only `linux-aarch64-sve`'s, as the bare-metal and UEFI ones are tier 3 ([#619](https://github.com/randyos-org/rstd/issues/619)).
 - **UEFI.** The app boots from a read-only FAT drive (QEMU's vvfat) with the edk2 firmware
   Nix's QEMU ships, as read-only pflash (`tools/nix/run.sh` finds it, so only on the test
