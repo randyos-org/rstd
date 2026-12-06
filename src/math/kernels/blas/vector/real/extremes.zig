@@ -29,6 +29,8 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
                         return if (find.abs) abs(p[i * s]) else p[i * s];
                     }
                     pub inline fn keys(p: [*]const F, s: usize, i: usize, chk: *[4]V) [4]V {
+                        // `4 * W` inlined strided loads: past the default quota on AVX-512
+                        @setEvalBranchQuota(100_000);
                         var m: [4]V = undefined;
                         inline for (0..4) |q| {
                             if (s == 1) {
