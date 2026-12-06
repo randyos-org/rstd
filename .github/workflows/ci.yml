@@ -282,7 +282,8 @@ jobs:
         include:
           - name: zfls's targets
             zig: 0.17.1
-            run: zig build rstd-check-zig017 -Dtest-host-off
+            # two compiles at once: four passed 16 GB with swap (issue #1392)
+            run: zig build rstd-check-zig017 -Dtest-host-off -j2
             swap: true
           - name: zig fmt
             zig: 0.17.1
