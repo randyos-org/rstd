@@ -1,5 +1,8 @@
-//! `blas_bench --merge <out.md> <log>...`: merges runs of one configuration by the timing rule (`readme.md`): a row agreeing within 3%
-//! shows the pair's better rates (lower times in the timed sections), else is marked noisy; deterministic cells must match. Prints `NOISY` and `MISMATCH` lines for `flyoff.sh`.
+//! `blas_bench --merge <out.md> <log>...`: merges runs of one configuration by the timing rule (`readme.md`). A row's ratios (`x/ob`)
+//! are paired within each run, as the bench takes the contestants' batches in turn: the merge shows their geometric mean over the runs
+//! with its 95% interval, `r (lo to hi)`, and marks the row noisy while an interval is wider than ±3% (issue #1396). Rates show each
+//! contestant's best run (lowest time in the timed sections). A row with no ratio agrees when two runs' rates are within 3%.
+//! Deterministic cells must match. Prints `NOISY` and `MISMATCH` lines for `flyoff.sh`.
 
 const std = @import("std");
 const Io = std.Io;
@@ -8,8 +11,29 @@ const Allocator = std.mem.Allocator;
 /// A contestant's column header and its name in a ratio's (`x/ob`).
 pub const Label = struct { label: []const u8, short: []const u8 };
 
-/// Two runs agree when every rate is within this of the other.
+/// The widest a row's ratio interval may be, relative to its mean, or with
+/// no ratio how far apart two runs' rates may be.
 const tolerance = 0.03;
+
+/// Student's t at 97.5% for 1 to 10 degrees of freedom.
+const t975 = [_]f64{ 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228 };
+
+const Interval = struct { mean: f64, lo: f64, hi: f64, half: f64 };
+
+/// The geometric mean of `rs`, one ratio a run, with its 95% t interval
+/// (`half` its relative half-width); null for fewer than two.
+fn interval(rs: []const f64) ?Interval {
+    if (rs.len < 2) return null;
+    const n: f64 = @floatFromInt(rs.len);
+    var sum: f64 = 0;
+    for (rs) |r| sum += @log(r);
+    const m = sum / n;
+    var ss: f64 = 0;
+    for (rs) |r| ss += (@log(r) - m) * (@log(r) - m);
+    const t = if (rs.len - 1 <= t975.len) t975[rs.len - 2] else 1.96;
+    const h = t * @sqrt(ss / (n - 1)) / @sqrt(n);
+    return .{ .mean = @exp(m), .lo = @exp(m - h), .hi = @exp(m + h), .half = @exp(h) - 1 };
+}
 
 const Table = struct {
     header: []const []const u8,
@@ -138,54 +162,71 @@ fn mergeTable(arena: Allocator, base: *const Table, runs: []const []const Item, 
                 break;
             };
         }
-        // the closest pair
-        var best: ?[2]usize = null;
-        var best_dev: f64 = 0;
-        for (0..cand.items.len) |a| for (a + 1..cand.items.len) |b| {
-            var dev: f64 = 0;
-            for (h, 0..) |name, j| {
-                if (!isRate(name, labels)) continue;
-                const x = num(cand.items[a][j]) orelse continue;
-                const y = num(cand.items[b][j]) orelse continue;
-                if (x == 0 or y == 0) continue;
-                dev = @max(dev, @abs(x - y) / @max(x, y));
-            }
-            if (best == null or dev < best_dev) {
-                best = .{ a, b };
-                best_dev = dev;
-            }
-        };
-        const noisy = best == null or best_dev > tolerance;
         const lower = isTimed(base.section);
         const row = try arena.dupe([]const u8, cand.items[0]);
+        // each contestant's best run
         for (h, 0..) |name, j| {
             if (!isRate(name, labels)) continue;
             var top: ?f64 = null;
-            for (cand.items, 0..) |c, k| {
-                if (!noisy and k != best.?[0] and k != best.?[1]) continue;
+            for (cand.items) |c| {
                 const v = num(c[j]) orelse continue;
                 top = if (top) |t| (if (lower) @min(t, v) else @max(t, v)) else v;
             }
             if (top) |t| row[j] = if (lower) try arena.print("{d:.3}", .{t}) else try arena.print("{d:.1}", .{t});
         }
-        // ratios `x/ob` over the merged rates
+        // ratios `x/ob`, paired within each run, over the runs
+        var ratios = false;
+        var widest: ?f64 = 0;
         for (h, 0..) |name, j| {
             const slash = std.mem.findScalar(u8, name, '/') orelse continue;
             const nj = column(h, labels, name[0..slash]) orelse continue;
             const dj = column(h, labels, name[slash + 1 ..]) orelse continue;
-            const x = num(row[nj]) orelse continue;
-            const y = num(row[dj]) orelse continue;
-            if (y != 0) row[j] = try arena.print("{d:.2}", .{x / y});
+            var rs: std.ArrayList(f64) = .empty;
+            for (cand.items) |c| {
+                const x = num(c[nj]) orelse continue;
+                const y = num(c[dj]) orelse continue;
+                if (x > 0 and y > 0) try rs.append(arena, x / y);
+            }
+            if (rs.items.len == 0) continue;
+            ratios = true;
+            if (interval(rs.items)) |iv| {
+                row[j] = try arena.print("{d:.2} ({d:.2} to {d:.2})", .{ iv.mean, iv.lo, iv.hi });
+                if (widest) |w| widest = @max(w, iv.half);
+            } else {
+                row[j] = try arena.print("{d:.2}", .{rs.items[0]});
+                widest = null;
+            }
         }
+        // no ratio: the closest pair of runs' rates
+        if (!ratios) widest = closestPair(h, cand.items, labels);
+        const noisy = if (widest) |w| w > tolerance else true;
         if (noisy) {
             row[0] = try arena.print("{s} (noisy)", .{row[0]});
-            if (best == null)
-                try report.print(arena, "NOISY {s} {s}: dev n/a over {d} runs\n", .{ base.section, key, cand.items.len })
+            if (widest) |w|
+                try report.print(arena, "NOISY {s} {s}: {s} {d:.4} over {d} runs\n", .{ base.section, key, if (ratios) "ratio interval ±" else "dev", w, cand.items.len })
             else
-                try report.print(arena, "NOISY {s} {s}: dev {d:.4} over {d} runs\n", .{ base.section, key, best_dev, cand.items.len });
+                try report.print(arena, "NOISY {s} {s}: {s} n/a over {d} runs\n", .{ base.section, key, if (ratios) "ratio interval ±" else "dev", cand.items.len });
         }
         try md.print(arena, "| {s} |\n", .{try std.mem.join(arena, " | ", row)});
     }
+}
+
+/// The largest relative gap of any rate between the two runs closest
+/// together; null for fewer than two runs.
+fn closestPair(h: []const []const u8, rows: []const []const []const u8, labels: []const Label) ?f64 {
+    var best: ?f64 = null;
+    for (0..rows.len) |a| for (a + 1..rows.len) |b| {
+        var dev: f64 = 0;
+        for (h, 0..) |name, j| {
+            if (!isRate(name, labels)) continue;
+            const x = num(rows[a][j]) orelse continue;
+            const y = num(rows[b][j]) orelse continue;
+            if (x == 0 or y == 0) continue;
+            dev = @max(dev, @abs(x - y) / @max(x, y));
+        }
+        best = if (best) |v| @min(v, dev) else dev;
+    };
+    return best;
 }
 
 /// The column of the contestant whose short name is `short`.
@@ -196,32 +237,82 @@ fn column(header: []const []const u8, labels: []const Label, short: []const u8) 
     return null;
 }
 
-test "a pair within 3% merges to its better rates" {
-    const labels = [_]Label{ .{ .label = "openblas", .short = "ob" }, .{ .label = "rstd", .short = "rstd" } };
-    const a = "| p | n | openblas | rstd | rstd/ob | rstd err |\n| - | -: | -: | -: | -: | -: |\n| d | 64 | 10.0 | 20.0 | 2.00 | 1.0 |\n";
-    const b = "| p | n | openblas | rstd | rstd/ob | rstd err |\n| - | -: | -: | -: | -: | -: |\n| d | 64 | 10.2 | 19.8 | 1.94 | 1.0 |\n";
-    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    const runs = [_][]const Item{ try parse(arena, a, &labels), try parse(arena, b, &labels) };
+/// `mergeTable` over the first table of each of `logs`; the merged Markdown
+/// and the report.
+fn testMerge(arena: Allocator, logs: []const []const u8, labels: []const Label) ![2][]const u8 {
+    var runs: std.ArrayList([]const Item) = .empty;
+    for (logs) |l| try runs.append(arena, try parse(arena, l, labels));
+    var table: ?*Table = null;
+    for (runs.items[0]) |item| switch (item) {
+        .table => |t| if (table == null) {
+            table = t;
+        },
+        .text => {},
+    };
     var md: std.ArrayList(u8) = .empty;
     var report: std.ArrayList(u8) = .empty;
-    try mergeTable(arena, runs[0][0].table, &runs, &labels, &md, &report);
-    try std.testing.expectEqualStrings("", report.items);
-    try std.testing.expect(std.mem.find(u8, md.items, "| d | 64 | 10.2 | 20.0 | 1.96 | 1.0 |") != null);
+    try mergeTable(arena, table.?, runs.items, labels, &md, &report);
+    return .{ md.items, report.items };
 }
 
-test "a timed section keeps the lower times, and its ratios follow them" {
-    const labels = [_]Label{ .{ .label = "inline", .short = "inline" }, .{ .label = "library", .short = "library" } };
-    const a = "<!-- section inline -->\n| op | T | n | inline | library | library/inline |\n| -- | - | -: | -: | -: | -: |\n| gemv | f64 | 4 | 10.0 | 20.0 | 2.00 |\n";
-    const b = "<!-- section inline -->\n| op | T | n | inline | library | library/inline |\n| -- | - | -: | -: | -: | -: |\n| gemv | f64 | 4 | 10.2 | 19.8 | 1.94 |\n";
+const ob_rstd = [_]Label{ .{ .label = "openblas", .short = "ob" }, .{ .label = "rstd", .short = "rstd" } };
+const head = "| p | n | openblas | rstd | rstd/ob | rstd err |\n| - | -: | -: | -: | -: | -: |\n";
+
+test "steady ratios merge to their mean and interval, rates to each contestant's best run" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const r = try testMerge(arena_state.allocator(), &.{
+        head ++ "| d | 64 | 10.0 | 20.0 | 2.00 | 1.0 |\n",
+        head ++ "| d | 64 | 11.0 | 22.0 | 2.00 | 1.0 |\n",
+        head ++ "| d | 64 | 9.0 | 18.0 | 2.00 | 1.0 |\n",
+    }, &ob_rstd);
+    try std.testing.expectEqualStrings("", r[1]);
+    try std.testing.expect(std.mem.find(u8, r[0], "| d | 64 | 11.0 | 22.0 | 2.00 (2.00 to 2.00) | 1.0 |") != null);
+}
+
+test "rates drifting together with a steady ratio agree" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    // the rates 20% apart, the ratios 1% apart
+    const r = try testMerge(arena_state.allocator(), &.{
+        head ++ "| d | 64 | 10.0 | 20.0 | 2.00 | 1.0 |\n",
+        head ++ "| d | 64 | 8.0 | 16.0 | 2.00 | 1.0 |\n",
+        head ++ "| d | 64 | 9.0 | 18.18 | 2.02 | 1.0 |\n",
+    }, &ob_rstd);
+    try std.testing.expectEqualStrings("", r[1]);
+    try std.testing.expect(std.mem.find(u8, r[0], "| d | 64 | 10.0 | 20.0 | 2.01 (1.98 to 2.04) | 1.0 |") != null);
+}
+
+test "ratios apart, or a single run, are noisy" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const runs = [_][]const Item{ try parse(arena, a, &labels), try parse(arena, b, &labels) };
-    var md: std.ArrayList(u8) = .empty;
-    var report: std.ArrayList(u8) = .empty;
-    try mergeTable(arena, runs[0][1].table, &runs, &labels, &md, &report);
-    try std.testing.expectEqualStrings("", report.items);
-    try std.testing.expect(std.mem.find(u8, md.items, "| gemv | f64 | 4 | 10.000 | 19.800 | 1.98 |") != null);
+    const apart = try testMerge(arena, &.{ head ++ "| d | 64 | 10.0 | 20.0 | 2.00 | 1.0 |\n", head ++ "| d | 64 | 10.0 | 22.0 | 2.20 | 1.0 |\n" }, &ob_rstd);
+    try std.testing.expect(std.mem.startsWith(u8, apart[1], "NOISY ? d|64: ratio interval ±"));
+    try std.testing.expect(std.mem.find(u8, apart[0], "| d (noisy) | 64 | 10.0 | 22.0 | 2.10 (") != null);
+    const one = try testMerge(arena, &.{head ++ "| d | 64 | 10.0 | 20.0 | 2.00 | 1.0 |\n"}, &ob_rstd);
+    try std.testing.expectEqualStrings("NOISY ? d|64: ratio interval ± n/a over 1 runs\n", one[1]);
+}
+
+test "a timed section keeps the lower times" {
+    const labels = [_]Label{ .{ .label = "inline", .short = "inline" }, .{ .label = "library", .short = "library" } };
+    const h = "<!-- section inline -->\n| op | T | n | inline | library | library/inline |\n| -- | - | -: | -: | -: | -: |\n";
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const r = try testMerge(arena_state.allocator(), &.{ h ++ "| gemv | f64 | 4 | 10.0 | 20.0 | 2.00 |\n", h ++ "| gemv | f64 | 4 | 10.2 | 20.4 | 2.00 |\n" }, &labels);
+    try std.testing.expectEqualStrings("", r[1]);
+    try std.testing.expect(std.mem.find(u8, r[0], "| gemv | f64 | 4 | 10.000 | 20.000 | 2.00 (2.00 to 2.00) |") != null);
+}
+
+test "a row with no ratio agrees when two runs' rates are within 3%" {
+    const labels = [_]Label{.{ .label = "rstd", .short = "rstd" }};
+    const h = "| n | rstd |\n| -: | -: |\n";
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const near = try testMerge(arena, &.{ h ++ "| 64 | 10.0 |\n", h ++ "| 64 | 10.2 |\n" }, &labels);
+    try std.testing.expectEqualStrings("", near[1]);
+    try std.testing.expect(std.mem.find(u8, near[0], "| 64 | 10.2 |") != null);
+    const far = try testMerge(arena, &.{ h ++ "| 64 | 10.0 |\n", h ++ "| 64 | 11.0 |\n" }, &labels);
+    try std.testing.expect(std.mem.startsWith(u8, far[1], "NOISY ? 64: dev 0.0909"));
 }
