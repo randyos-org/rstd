@@ -4,6 +4,7 @@ const std = @import("std");
 const machines = @import("../machines.zig");
 
 const Machine = machines.Machine;
+const soft_parts = machines.soft_parts;
 
 pub const list = [_]Machine{
     .{
@@ -68,6 +69,7 @@ pub const list = [_]Machine{
         .query = .{ .cpu_arch = .powerpc, .os_tag = .freestanding, .abi = .eabi, .cpu_model = .{ .explicit = &std.Target.powerpc.cpu.@"750" } },
         .qemu = "qemu-system-ppc",
         .args = &.{ "-M", "mac99", "-cpu", "750" },
+        .split = &soft_parts,
         .memory = "256M",
         .blas_cores = .none,
         .boot = .{ .kernel = .{

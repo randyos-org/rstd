@@ -153,6 +153,39 @@ pub const sve_parts = [_]Part{
     .{ .name = "lapack-lu", .filters = &.{ "math.kernels.lapack._test.lu.", "math.kernels.lapack._test.lu_solve.", "math.kernels.lapack._test.cholesky." } },
 };
 
+/// The soft-float rigs' runs, each part an image: in one, TCG on CI's x86_64
+/// runners passes the job's time limit (issue #1394). By `arm-softfp`'s
+/// test times in run 46379306864: eigen 31%, blas 29%, Schur 26%, rest 14%.
+pub const soft_parts = [_]Part{
+    .{ .name = "lapack-eig", .filters = &.{
+        "math.kernels.lapack._test.bdsvdx.",
+        "math.kernels.lapack._test.bidiag_svd.",
+        "math.kernels.lapack._test.evd.",
+        "math.kernels.lapack._test.geev",
+        "math.kernels.lapack._test.gejsv.",
+        "math.kernels.lapack._test.gesvdx.",
+        "math.kernels.lapack._test.gesvj.",
+        "math.kernels.lapack._test.ggev",
+        "math.kernels.lapack._test.ggsvd3.",
+        "math.kernels.lapack._test.stebr.",
+        "math.kernels.lapack._test.stemr.",
+        "math.kernels.lapack._test.svd.",
+        "math.kernels.lapack._test.tridiag_evd.",
+    } },
+    .{ .name = "lapack-schur", .filters = &.{
+        "math.kernels.lapack._test.gghrd",
+        "math.kernels.lapack._test.qz",
+        "math.kernels.lapack._test.schur",
+        "math.kernels.lapack._test.trevc.",
+        "math.kernels.lapack.complex_schur.",
+        "math.kernels.lapack.gghrd",
+        "math.kernels.lapack.hessenberg",
+        "math.kernels.lapack.qz",
+        "math.kernels.lapack.real_schur.",
+    } },
+    .{ .name = "blas", .filters = &.{"math.kernels.blas."} },
+};
+
 /// Every rig.
 pub const all = base_machines ++ x87Safe(&.{ "i386", "i386-max" }) ++ quad(&.{"aarch64"});
 
