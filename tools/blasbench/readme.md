@@ -47,9 +47,9 @@ The bench takes `--name=value` options, then section names; with none named ever
 
 | column | library | where from |
 | ------ | ------- | ---------- |
-| `openblas` | OpenBLAS, with its LAPACK | nixpkgs' `openblasCompat` (32-bit integers); on Windows the official zip |
+| `openblas` | OpenBLAS, with its LAPACK | nixpkgs' `openblasCompat` (32-bit integers), built with its AVX-512 kernels on a native host that has them; on Windows the official zip |
 | `rstd` | rstd's public routines | this tree |
-| `blis` | BLIS (no LAPACK) | nixpkgs, x86_64 Linux only |
+| `blis` | BLIS (no LAPACK); on a native AMD host AOCL-BLAS, AMD's BLIS | nixpkgs' `blis` or `amd-blis`, x86_64 Linux only |
 | `accelerate` | Apple's Accelerate | macOS' framework |
 | `reference` | Reference-LAPACK 3.12.1 over its own reference BLAS | nixpkgs' `lapack-reference` |
 | `eigen` | Eigen 3.4.1 through `nix/eigen_shim.cpp` | nixpkgs' `eigen`, built by `nix/eigen.nix` |
@@ -59,10 +59,10 @@ The reference binaries (design.md, the anthology decision) are baselines only:
 
 - **Reference LAPACK** runs one thread; level 3 and LAPACK rows stop at n = 1024 for it.
 - **Eigen** (MPL 2.0) is never ported and no Eigen source enters rstd's tree. The shim is rstd's own: Eigen's routines behind the Fortran names the bench calls (`gemm`, `trmm`, `trsm`, real `symm` and `syrk`, `potrf`, `getrf`, `getrs`, `gesv`, `trtri`, `potri`, `gesdd`, `geqrf`, `syevd`/`heevd`), for the arguments the bench passes only. Nix builds it with nixpkgs' Zig for each target, so the Mac builds the Linux ones too, with the flyoff hosts' CPUs (`-mcpu=znver3` for x86_64 Linux, `apple_m1` for arm64); it runs one thread (no OpenMP).
-- **AOCL-libFLAME** is substituted from the binary cache; when the cache lacks it, `blas.sh` says so and the column is skipped. It threads by `OMP_NUM_THREADS`, which `--threads` sets.
+- **AOCL-libFLAME** is substituted from the binary cache with AOCL-BLAS, which it needs and does not name: `nix/libflame.nix` adds AOCL-BLAS to its `NEEDED`, so it finds its BLAS in its own scope ([#1398](https://github.com/randyos-org/rstd/issues/1398)); when the cache lacks either, `blas.sh` says so and the column is skipped. It threads by `OMP_NUM_THREADS`, which `--threads` sets.
 - **libflame** (FLAME's own) is not in nixpkgs at the pinned revision, so it is not a baseline.
 
-`tools/nix/blas.sh <system> <rev> <bench nix dir>` fetches and builds them on the Mac's Nix, for macOS under `/tmp/rstd-blas` and for the Linux VMs into their initramfs (`/flyoff`). Windows has no Nix: its runs race OpenBLAS alone. A library that cannot load is skipped with a warning; OpenBLAS must load.
+`tools/nix/blas.sh <system> <rev> <bench nix dir>` fetches and builds them on the Mac's Nix, for macOS under `/tmp/rstd-blas` and for the Linux VMs into their initramfs (`/flyoff`). On a native Linux host (`flyoff.sh native`) it links them under an out dir instead, with two fixes for that host ([#1398](https://github.com/randyos-org/rstd/issues/1398)): OpenBLAS built with `enableAVX512` where the CPU has AVX-512, as nixpkgs' has none (on Zen 5 it ran Haswell's kernels), and AOCL-BLAS in BLIS's place on AMD, as upstream BLIS 2.1 runs its generic kernels on Zen 5. Windows has no Nix: its runs race OpenBLAS alone. A library that cannot load is skipped with a warning; OpenBLAS must load.
 
 **The alone run.** A run with `--threads` other than 1 first starts the bench again with `--accelerate-alone=1`, in the environment it started with: OpenBLAS, BLIS and Accelerate only, rstd never initialized, each library on its own threads with its own defaults; its tables come first, without rstd's columns. Two reasons ([#690](https://github.com/randyos-org/rstd/issues/690)): rstd's init makes Accelerate single-threaded for its process (`VECLIB_MAXIMUM_THREADS=1`, threading.md), and OpenBLAS's workers spin for seconds after each call (`THREAD_TIMEOUT`, about 11 s on arm64), holding cores through rstd's timed calls. So the race sets `OPENBLAS_THREAD_TIMEOUT=4` (its shortest) unless the caller set one, and its tables add `ob alone`, OpenBLAS's rate in the alone run, and `rstd/ob alone`: rstd with OpenBLAS idle against OpenBLAS alone with its spin, each at its best. `rstd/ob` in the race compares rstd with an OpenBLAS that idles between calls, slower than its default (on the M6 at 12 threads, c `syevdN` n = 1024: 44 GFLOP/s against 106 alone). OpenBLAS's Windows build does not spin (its workers wait on events), so the variable changes nothing there.
 

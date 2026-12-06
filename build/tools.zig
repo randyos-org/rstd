@@ -46,7 +46,7 @@ pub fn nixBlas(b: *Build, host: ?[]const u8, system: []const u8, reference: bool
         // `ssh_test` copies a `local:` directory over
         run.addDirectoryArg2(b.path("tools/blasbench/nix"), .{ .prefix = if (host != null) "local:" else "" });
         // a directory argument's contents are not hashed
-        for ([_][]const u8{ "eigen.nix", "eigen_shim.cpp" }) |f| run.addFileInput(b.path(b.fmt("tools/blasbench/nix/{s}", .{f})));
+        for ([_][]const u8{ "eigen.nix", "eigen_shim.cpp", "libflame.nix" }) |f| run.addFileInput(b.path(b.fmt("tools/blasbench/nix/{s}", .{f})));
     }
     return run;
 }

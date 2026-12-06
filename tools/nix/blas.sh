@@ -41,6 +41,22 @@ eigen() {
   nix build --impure --print-out-paths "${link[@]}" --expr \
     "(builtins.getFlake \"$np\").legacyPackages.$here.callPackage (/. + \"$bench/eigen.nix\") { target = \"$target\"; mcpu = \"$mcpu\"; }"
 }
+# AOCL-libFLAME naming its AOCL-BLAS (`libflame.nix`, issue #1398), built here
+# from $sys's cached packages; $1 an out-link, else none
+flame() {
+  local link=(--no-link) here
+  if [ $# -gt 0 ]; then link=(--out-link "$1"); fi
+  real amd-libflame > /dev/null && real amd-blis > /dev/null || return 1
+  here=$(nix eval --impure --raw --expr builtins.currentSystem)
+  nix build --impure --print-out-paths "${link[@]}" --expr \
+    "let np = builtins.getFlake \"$np\"; t = np.legacyPackages.$sys; in np.legacyPackages.$here.callPackage (/. + \"$bench/libflame.nix\") { inherit (t) amd-libflame amd-blis; target = \"x86_64-linux-gnu\"; }"
+}
+# OpenBLAS with its AVX-512 kernels, which nixpkgs' leaves out
+# (`enableAVX512 ? false`): built here, for a host that has them (#1398)
+openblas512() {
+  nix build --impure --print-out-paths --out-link "$1" --expr \
+    "(builtins.getFlake \"$np\").legacyPackages.$sys.openblasCompat.override { enableAVX512 = true; }"
+}
 
 case $sys in
 *-darwin) [ -n "$outdir" ] || outdir=/tmp/rstd-blas/$sys ;;
@@ -48,18 +64,28 @@ esac
 if [ -n "$outdir" ]; then
   out=$outdir
   mkdir -p "$out"
+  # a native host (#1398): AOCL-BLAS in BLIS's place on AMD, as upstream
+  # BLIS 2.1 runs its generic kernels on Zen 5; OpenBLAS's AVX-512 kernels
+  # where the CPU has them
+  native=
+  case $sys in *-linux) native=1 ;; esac
+  if [ -n "$native" ] && [ "$sys" = x86_64-linux ] && grep -q AuthenticAMD /proc/cpuinfo; then pkgs=("${pkgs[@]/#blis/amd-blis}"); fi
   for p in "${pkgs[@]}"; do
-    s=$(real "$p" "$out/$p")
+    if [ "$p" = openblasCompat ] && [ -n "$native" ] && grep -qw avx512f /proc/cpuinfo; then
+      s=$(openblas512 "$out/$p")
+    else
+      s=$(real "$p" "$out/$p")
+    fi
     echo "$p: $out/$p -> $s"
   done
   if [ -n "$bench" ]; then
     s=$(eigen "$out/eigen")
     echo "eigen: $out/eigen -> $s"
     if [ "$sys" = x86_64-linux ]; then
-      if s=$(real amd-libflame "$out/amd-libflame"); then
-        echo "amd-libflame: $out/amd-libflame -> $s"
+      if s=$(flame "$out/libflame"); then
+        echo "libflame: $out/libflame -> $s"
       else
-        echo "blas.sh: amd-libflame is not in the binary cache; its column is skipped" >&2
+        echo "blas.sh: amd-libflame or amd-blis is not in the binary cache; libFLAME's column is skipped" >&2
       fi
     fi
   fi
@@ -104,10 +130,10 @@ if [ -n "$bench" ]; then
   p=$(eigen)
   link "$p" libeigen_shim.so libeigen.so
   if [ "$sys" = x86_64-linux ]; then
-    if flame=$(real amd-libflame); then
-      link "$flame" libflame.so libflame.so
+    if p=$(flame); then
+      link "$p" libflame.so libflame.so
     else
-      echo "blas.sh: amd-libflame is not in the binary cache; its column is skipped" >&2
+      echo "blas.sh: amd-libflame or amd-blis is not in the binary cache; libFLAME's column is skipped" >&2
     fi
   fi
 fi

@@ -284,7 +284,8 @@ native)
   chmod +x "$D/merge"
   bench="$L/ld.so ./blas_bench --openblas=$L/openblasCompat/lib/libopenblas.so --reference=$L/lapack-reference/lib/liblapack.so --eigen=$L/eigen/lib/libeigen_shim.so"
   [ -e "$L/blis" ] && bench="$bench --blis=$L/blis/lib/libblis.so"
-  [ -e "$L/amd-libflame" ] && bench="$bench --aocl-libflame=$L/amd-libflame/lib/libflame.so"
+  [ -e "$L/amd-blis" ] && bench="$bench --blis=$L/amd-blis/lib/libblis-mt.so"
+  [ -e "$L/libflame" ] && bench="$bench --aocl-libflame=$L/libflame/lib/libflame.so"
   engine linux "$D" \
     "lx-1t:$all_secs:$bench --threads=1 @" \
     "lx-thr:$thr_secs:$bench --threads=default @"
