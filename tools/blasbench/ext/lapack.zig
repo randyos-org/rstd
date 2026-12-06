@@ -1,5 +1,6 @@
 //! The LAPACK entries.
 
+const std = @import("std");
 const rstd = @import("rstd");
 const bb = @import("../blas_bench.zig");
 const libs = @import("../libs.zig");
@@ -578,7 +579,9 @@ pub const Sytrf = struct {
 };
 
 /// ReLAPACK: kl = ku = `band_k` in LAPACK's band storage, kl rows
-/// for the fill, at `gemv`'s band sizes; no residual.
+/// for the fill, at `gemv`'s band sizes. A random band takes row
+/// exchanges, so the libraries' blocked `xGBTRF` and rstd's `xGBTF2` part by
+/// rounding as `n` grows (issue #1386); the residual decides.
 pub const Gbtrf = struct {
     pub const name = "gbtrf";
     pub const level: Level = .l2;
@@ -600,6 +603,41 @@ pub const Gbtrf = struct {
     pub const has_rstd = @hasDecl(lapack, "gbtrf");
     pub fn rstd(comptime p: Prec, w: *Work(p)) !void {
         _ = try lapack.gbtrf(Num(p), w.n, w.n, band_k, band_k, libs.matrix(Num(p), cast(p, w.a.ptr), band_rows, w.in(), band_rows), band_rows, w.rpiv);
+        // the libraries' 1-based form, which `residual` reads
+        for (w.ipiv[0..w.n], w.rpiv[0..w.n]) |*d, s| d.* = @intCast(s + 1);
+    }
+    /// `P1 L1 P2 L2 ... U` against `A` (zero in the fill rows) at band
+    /// entry `(i, j)`, matrix row `r`: column `j` of `U` taken back through
+    /// steps `j` down to `r - kl`, the last that can reach row `r`.
+    pub fn residual(comptime p: Prec, w: *const Work(p), i: usize, j: usize) ?[2]f64 {
+        const kl = band_k;
+        const kv = 2 * band_k;
+        const n = w.n;
+        if (i + j < kv or i + j - kv >= n) return null;
+        const r = i + j - kv;
+        // rows `base..` of the column, as far as the steps reach
+        const base = (@max(j, kv + kl) - kv - kl);
+        var x: [2 * kv + 1]Pair = @splat(.{ 0, 0 });
+        var g: [2 * kv + 1]f64 = @splat(0);
+        for (@max(j, kv) - kv..j + 1) |t| {
+            x[t - base] = w.at(.a, kv + t - j + j * band_rows);
+            g[t - base] = cmag(x[t - base]);
+        }
+        var s = j;
+        while (true) : (s -= 1) {
+            const km = @min(kl, n - s - 1);
+            for (1..km + 1) |q| {
+                const l = w.at(.a, kv + q + s * band_rows);
+                x[s + q - base] = cadd(x[s + q - base], cmul(l, x[s - base]));
+                g[s + q - base] += cmag(l) * g[s - base];
+            }
+            const piv: usize = @intCast(w.ipiv[s] - 1);
+            std.mem.swap(Pair, &x[s - base], &x[piv - base]);
+            std.mem.swap(f64, &g[s - base], &g[piv - base]);
+            if (s + kl <= r or s == 0) break;
+        }
+        const want: Pair = if (i < kl) .{ 0, 0 } else w.at(.orig, i + j * band_rows);
+        return .{ cdist(x[r - base], want), g[r - base] };
     }
 };
 
