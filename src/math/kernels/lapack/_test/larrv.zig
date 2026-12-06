@@ -20,10 +20,12 @@ const Float = types.Float;
 /// `sep.in`'s `THRESH`.
 const thresh = 60;
 
-/// The ratios' bound over `F`: `thresh`, doubled for `f80` off x86, whose
-/// compiler-rt division is an ulp off on one quotient in five (issue #1061).
+/// The ratios' bound over `F`: `thresh`, doubled for `f80` off x86 and on
+/// UEFI, whose division is compiler-rt's `__divxf3` (on x86_64-uefi too, not
+/// `fdiv`), an ulp off on one quotient in five (issue #1061).
 pub fn bound(comptime F: type) F {
-    return if (F == f80 and !sysinfo.target.cpu.arch.isX86()) 2 * thresh else thresh;
+    const soft_div = !sysinfo.target.cpu.arch.isX86() or sysinfo.target.os.tag == .uefi;
+    return if (F == f80 and soft_div) 2 * thresh else thresh;
 }
 
 fn re(comptime T: type, x: T) Float(T) {
