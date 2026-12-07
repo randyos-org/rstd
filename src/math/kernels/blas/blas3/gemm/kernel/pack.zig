@@ -91,6 +91,42 @@ pub fn packTriangle(comptime E: type, comptime upper: bool, comptime across: boo
     }
 }
 
+/// Packs as `packWith` the whole matrix whose `upper` (or lower) triangle `a`
+/// stores, line `j`, depth `l` being element `(x + j, y + l)`, conjugated for
+/// `herm` where mirrored, with a real diagonal (`symm.Source`'s values). Each
+/// depth's lines are a stored run and a mirrored one, copied without a test
+/// per element.
+pub fn packSymmetric(comptime E: type, upper: bool, herm: bool, u: usize, depth: usize, lines: usize, dst: [*]E, a: [*]const E, ld: usize, x: usize, y: usize) void {
+    const complex = @typeInfo(E) == .array;
+    var c0: usize = 0;
+    while (c0 < lines) {
+        const w = panelWidth(lines - c0, u);
+        const wi: isize = @intCast(w);
+        const out = dst + depth * c0;
+        const x0 = x + c0;
+        for (0..depth) |l| {
+            const yl = y + l;
+            // the panel's diagonal line, where `x0 + c == yl`
+            const t = @as(isize, @intCast(yl)) - @as(isize, @intCast(x0));
+            const split: usize = @intCast(std.math.clamp(if (upper) t + 1 else t, 0, wi));
+            const stored_lo, const stored_hi = if (upper) .{ 0, split } else .{ split, w };
+            const mirror_lo, const mirror_hi = if (upper) .{ split, w } else .{ 0, split };
+            const row = out + l * w;
+            for (stored_lo..stored_hi) |c| row[c] = a[x0 + c + yl * ld];
+            if (complex and herm) {
+                for (mirror_lo..mirror_hi) |c| {
+                    const v = a[yl + (x0 + c) * ld];
+                    row[c] = .{ v[0], -v[1] };
+                }
+                if (t >= 0 and t < wi) row[@intCast(t)][1] = 0;
+            } else {
+                for (mirror_lo..mirror_hi) |c| row[c] = a[yl + (x0 + c) * ld];
+            }
+        }
+        c0 += w;
+    }
+}
+
 /// A copy in the reference's ABI on `packWith`: `m` deep, `n` lines into
 /// `b`, from `src`; the trmm, trsm, symm and 3M copies.
 pub fn copyFrom(comptime E: type, u: usize, m: BlasLong, n: BlasLong, b: anytype, src: anytype) i32 {

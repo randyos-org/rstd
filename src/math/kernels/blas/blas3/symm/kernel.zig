@@ -56,9 +56,10 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         pub const symm_itcopy = G.gemm_itcopy;
 
         /// One function for every copy of a precision: the options are values.
+        /// `Src`'s values, by runs (issue #1413).
         fn copy(u: usize, upper: bool, herm: bool, m: BlasLong, n: BlasLong, a: [*]F, lda: BlasLong, posX: BlasLong, posY: BlasLong, b: [*]F) i32 {
-            const src: Src = .{ .a = @ptrCast(a), .ld = @intCast(lda), .x = @intCast(posX), .y = @intCast(posY), .upper = upper, .herm = herm };
-            return gk.copyFrom(E, u, m, n, b, src);
+            gk.packSymmetric(E, upper, herm, u, @intCast(m), @intCast(n), @ptrCast(b), @ptrCast(a), @intCast(lda), @intCast(posX), @intCast(posY));
+            return 0;
         }
 
         pub fn symm_iutcopy(m: BlasLong, n: BlasLong, a: [*]F, lda: BlasLong, posX: BlasLong, posY: BlasLong, b: [*]F) callconv(cc) i32 {
