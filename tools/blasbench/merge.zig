@@ -42,7 +42,12 @@ const Table = struct {
     section: []const u8,
     keys: std.ArrayList([]const u8) = .empty,
     rows: std.StringHashMapUnmanaged([]const []const u8) = .empty,
+    /// `WRONG:` lines printed among its rows (issue #1407)
+    notes: std.ArrayList([]const u8) = .empty,
 };
+
+/// A check's failure, which the bench prints among a table's rows.
+const wrong = "WRONG: ";
 
 const Item = union(enum) { text: []const u8, table: *Table };
 
@@ -113,7 +118,11 @@ pub fn parse(arena: Allocator, text: []const u8, labels: []const Label) ![]const
             t.* = .{ .header = try cells(arena, ln), .sep = ls[i + 1], .section = section };
             const first = firstRate(t.header, labels) orelse t.header.len;
             i += 2;
-            while (i < ls.len and std.mem.startsWith(u8, ls[i], "| ")) : (i += 1) {
+            while (i < ls.len and (std.mem.startsWith(u8, ls[i], "| ") or std.mem.startsWith(u8, ls[i], wrong))) : (i += 1) {
+                if (std.mem.startsWith(u8, ls[i], wrong)) {
+                    try t.notes.append(arena, ls[i]);
+                    continue;
+                }
                 const c = try cells(arena, ls[i]);
                 const key = try std.mem.join(arena, "|", c[0..@min(first, c.len)]);
                 if (!t.rows.contains(key)) try t.keys.append(arena, key);
@@ -209,6 +218,16 @@ fn mergeTable(arena: Allocator, base: *const Table, runs: []const []const Item, 
         }
         try md.print(arena, "| {s} |\n", .{try std.mem.join(arena, " | ", row)});
     }
+    // every run's `WRONG:` lines, once each, after the rows
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    for (runs) |r| for (r) |item| switch (item) {
+        .table => |t| if (sameHeader(t.header, h) and std.mem.eql(u8, t.section, base.section)) for (t.notes.items) |n| {
+            if ((try seen.getOrPut(arena, n)).found_existing) continue;
+            // a blank line first, or Markdown reads the note as a row
+            try md.print(arena, "{s}{s}\n", .{ if (seen.count() == 1) "\n" else "", n });
+        },
+        .text => {},
+    };
 }
 
 /// The largest relative gap of any rate between the two runs closest
