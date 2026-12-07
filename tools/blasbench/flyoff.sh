@@ -163,6 +163,11 @@ one() {
       echo "rc=$rc secs=$(($(date +%s) - start))"
     } > "$R/$name.after" 2>&1
     say "end $name rc=$rc watch=$(wc -l < "$R/$name.watch" | tr -d ' ')"
+    # a crash repeats; its configuration stops (#1401)
+    if [ $rc != 0 ]; then
+      say "failed $name rc=$rc"
+      return 1
+    fi
     # disturbed: a minute of it (3 samples). Passes with single spikes to 77%
     # matched clean ones as closely as clean ones match each other (M6,
     # 2026-11-19: median 0.3%, 90th percentile 3%). Windows keeps every run:
@@ -173,19 +178,20 @@ one() {
   done
 }
 
-# a configuration twice, then its noisy sections up to 3 more times
+# a configuration twice, then its noisy sections up to 3 more times; 1 when
+# a run failed, without a `final:` line, so a restart reruns it
 cfg() {
   local c=$1 all=$2 cmd=$3 i secs
   # a restarted session skips what it finished
   grep -q " $c final:" "$D/progress.log" 2> /dev/null && return 0
-  for i in 1 2; do one "$c-$i" "$all" "$cmd"; done
+  for i in 1 2; do one "$c-$i" "$all" "$cmd" || return 1; done
   for i in 3 4 5; do
     "$merge" --merge "$R/$c.merged.md" $(ls "$R/$c"-[0-9].log | sort) > "$R/$c.report"
     # `?`: a table `--merge` cannot read (no section marker, no rates); not rerun
     secs=$(grep '^NOISY' "$R/$c.report" | awk '$2 != "?" {print $2}' | sort -u | tr '\n' ' ')
     say "$c: $(grep -c '^NOISY' "$R/$c.report") noisy rows before run $i [$secs]"
     [ -z "$secs" ] && break
-    one "$c-$i" "$secs" "$cmd"
+    one "$c-$i" "$secs" "$cmd" || return 1
   done
   "$merge" --merge "$R/$c.merged.md" $(ls "$R/$c"-[0-9].log | sort) > "$R/$c.report"
   say "$c final: $(grep -c '^NOISY' "$R/$c.report") noisy, $(grep -c MISMATCH "$R/$c.report") mismatches"
@@ -210,16 +216,16 @@ engine() {
     "idle_$rule" "(first window, recheck)" && break
   done
   say "idle window"
-  local spec name secs cmd
+  local spec name secs cmd failed=
   for spec in "$@"; do
     name=${spec%%:*}
     secs=${spec#*:}
     cmd=${secs#*:}
     secs=${secs%%:*}
-    cfg "$name" "$secs" "$cmd"
+    cfg "$name" "$secs" "$cmd" || failed="$failed $name"
   done
-  say ALLDONE
-  echo "finished $(date '+%F %T'); see progress.log and runs/" > "$D/DONE"
+  say "ALLDONE${failed:+; failed:$failed}"
+  echo "finished $(date '+%F %T')${failed:+ with failed configurations:$failed}; see progress.log and runs/" > "$D/DONE"
 }
 
 # the VM's command for the engine: QEMU's arguments (vm.args), the kernel and
