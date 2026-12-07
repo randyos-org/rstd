@@ -34,11 +34,12 @@ pub const blocking_threshold = 256 * 256;
 /// pass at orders 64 and 128 on one thread and six (`haswell`, issue #877),
 /// 1.25 to 3.3 on one thread and 1.3 to 2.3 on 16 (`zen`, #893), every type;
 /// and on `vortexm4`, 1.24 to 3.2 on one thread and 12 in the second of two
-/// passes, the first noisier (#893), every type; faer's `blocking_threshold`
-/// elsewhere.
+/// passes, the first noisier (#893), every type; on `cooperlake` (Zen 5),
+/// 3.0 to 3.6 for real order 128 on one thread and 32, the rest level
+/// (#1405); faer's `blocking_threshold` elsewhere.
 pub fn coreThreshold() usize {
     const core = blas.coreType();
-    if (@TypeOf(core) == ?coretypes.X86CoreType) if (core) |c| if (c == .haswell or c == .zen) return 64 * 64;
+    if (@TypeOf(core) == ?coretypes.X86CoreType) if (core) |c| if (c == .haswell or c == .zen or c == .cooperlake) return 64 * 64;
     if (@TypeOf(core) == ?coretypes.Arm64CoreType) if (core) |c| if (c == .vortexm4) return 64 * 64;
     return blocking_threshold;
 }
