@@ -41,6 +41,7 @@ The bench takes `--name=value` options, then section names; with none named ever
 - `-Drelapack` (a build option): rstd's `potrf`, `getrf`, `trtri` and `lauum` are ReLAPACK's recursive ones, so `lapack` races the first three (`potri` keeps OpenBLAS's algorithms); the header's `rstd relapack:` line says which.
 - `--routines=<name>[,<name>...]`: only those level-1 routines in `l1` and `lib1` (`sum,asum`), for a short run.
 - `--accelerate-alone=1`: only the libraries, rstd never initialized (see the alone run below).
+- `--aa=1`: an A/A calibration ([#1399](https://github.com/randyos-org/rstd/issues/1399)): OpenBLAS's handle again in BLIS's slot, shown as `ob2`, so every true `ob2/ob` is 1.00; `--blis` cannot be given with it. `ob2/ob` intervals that exclude 1.00 show a bias from the batch order, and their widths are the host's noise floor by section.
 - `blas_bench --merge <out.md> <log>...` merges runs of one configuration (`merge.zig`, `flyoff.sh`).
 
 ## Contestants
@@ -92,6 +93,8 @@ FLYOFF_BUILD_ARGS='--cache-dir $HOME/<cache> -j16' tools/blasbench/flyoff.sh lin
 ```
 
 The Linux host runs `flyoff.sh native` in its clone (`$FLYOFF_DIR`, default `rstd-work/rstd`, with `$FLYOFF_ZIG`): `zig build flyoff-stage-native`, the libraries from `tools/nix/blas.sh` linked under `zig-out/flyoff-native/libs` (with the Eigen shim built for the host's CPU), and the bench under nixpkgs' glibc loader, as NixOS has none at `/lib64`. `flyoff.sh linux <alias>` waits for it and copies the results to `zig-out/flyoff-<alias>`; `--collect` collects a run already finished.
+
+With `FLYOFF_AA=1` each command runs only the A/A calibration (`--aa=1`, one thread, `lib1 lib2 lib3 lapack`) on that host's operating system, as `<host>-aa` (`win-aa`, `mac-aa`, `lx-aa`), in place of the flyoff ([#1399](https://github.com/randyos-org/rstd/issues/1399)).
 
 Each stages its files (`zig build flyoff-stage-<host>`), then runs every configuration under the timing rule: one thread with `lib1 lib2 lib3 lapack`, and default threads with `lib3 lapack` (indicative); on macOS also rstd on its own kernels (`--rstd-accelerate=0`). The M6's run lives on the Mac (`~/rstd-flyoff`, detached under `caffeinate`), so the Windows host may sleep or reboot; `flyoff.sh m6` waits for it and copies the results back, and `flyoff.sh m6 --collect` collects a run already finished. Results land in `zig-out/flyoff-<host>/runs`: per configuration `<cfg>.merged.md` and `<cfg>.report`, and each run's `.log`, `.before`, `.after` and `.watch`. A run that exits nonzero stops its configuration without a `final:` line in `progress.log` (`DONE` names it), and a restart in the same directory keeps the finished runs and reruns the rest (#1401).
 

@@ -165,7 +165,7 @@ pub fn raceLibGemm(io: Io, gpa: std.mem.Allocator, comptime p: Prec) !void {
             if (lb.lib_err) |err| return err;
             const e = checkGemm(p, n, n, n, a[0..m], b[0..m], c[0..m], c0[0..m], 256);
             if (e > 1) {
-                std.debug.print("WRONG: {s}gemm {s} n={d}: {d:.2} of tolerance\n", .{ p.name, lib3_cols[i].label, n, e });
+                std.debug.print("WRONG: {s}gemm {s} n={d}: {d:.2} of tolerance\n", .{ p.name, lib3_cols[i].name(), n, e });
                 return error.WrongGemm;
             }
             if (i == rstd_col) {

@@ -102,6 +102,15 @@ pub var io_note_buf: [96]u8 = undefined;
 /// SciPy's wheels).
 pub var ob_prefix: []const u8 = "";
 
+/// `--aa`: OpenBLAS's handle again in BLIS's slot, shown as `ob2`, an A/A
+/// calibration whose every true ratio is 1 (issue #1399).
+pub var aa = false;
+
+/// Whether `src`'s symbols are OpenBLAS's.
+fn isOpenblas(comptime src: Src) bool {
+    return src == .openblas or (src == .blis and aa);
+}
+
 /// Whether the bench set `OPENBLAS_THREAD_TIMEOUT` to idle OpenBLAS's workers.
 pub var ob_idle = false;
 
@@ -154,7 +163,7 @@ pub fn lookup(comptime src: Src, comptime T: type, comptime name: [:0]const u8) 
     if (src == .accelerate) {
         if (h.lookup(T, name ++ "$NEWLAPACK")) |f| return f;
     }
-    if (src == .openblas) return lookupPrefixed(h, T, name);
+    if (isOpenblas(src)) return lookupPrefixed(h, T, name);
     return h.lookup(T, name);
 }
 
@@ -184,7 +193,7 @@ pub fn lookupF(comptime src: Src, comptime T: type, comptime base: []const u8) ?
         if (h.lookup(T, std.fmt.comptimePrint("{s}$NEWLAPACK", .{base}))) |f| return f;
         if (h.lookup(T, std.fmt.comptimePrint("{s}_$NEWLAPACK", .{base}))) |f| return f;
     }
-    if (src == .openblas) return lookupPrefixed(h, T, base ++ "_");
+    if (isOpenblas(src)) return lookupPrefixed(h, T, base ++ "_");
     return h.lookup(T, std.fmt.comptimePrint("{s}_", .{base}));
 }
 
@@ -244,7 +253,9 @@ pub fn loadLibs(opts: LibOptions) !void {
     }
     if (loaded(.aoclflame)) std.debug.print("aocl-libflame: {s}, lapack {s}, threads by OMP_NUM_THREADS\n", .{ paths.get(.aoclflame).?, lapackVersion(.aoclflame, &buf) });
 
-    if (loaded(.blis)) {
+    if (loaded(.blis) and aa) {
+        std.debug.print("ob2: {s} again, the same handle, in BLIS's column (--aa)\n", .{paths.get(.blis).?});
+    } else if (loaded(.blis)) {
         // `dim_t` is 64 bits, `arch_t` an enum
         const Dim = *const fn () callconv(.c) i64;
         if (opts.threads) |t| (try need(.blis, *const fn (i64) callconv(.c) void, "bli_thread_set_num_threads"))(t);

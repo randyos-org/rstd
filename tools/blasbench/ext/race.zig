@@ -129,7 +129,7 @@ pub fn raceExt(io: Io, gpa: std.mem.Allocator, comptime E: type, comptime table_
             if (libs.lib_err) |err| return err;
             const e = checkExt(E, p, &w);
             if (w.info != 0 or (e != null and e.? > wrongLimit(E, n))) {
-                std.debug.print("WRONG: {s} {s} {s} n={d}: info {d}, residual {?d:.1} eps\n", .{ E.name, p.name, col.label, n, w.info, e });
+                std.debug.print("WRONG: {s} {s} {s} n={d}: info {d}, residual {?d:.1} eps\n", .{ E.name, p.name, col.name(), n, w.info, e });
                 ok = false;
             }
             const got = w.out(E);

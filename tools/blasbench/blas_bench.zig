@@ -144,11 +144,17 @@ pub fn main(init: std.process.Init) !void {
                 .@"openblas-prefix" => libs.ob_prefix = v,
                 .@"rstd-accelerate" => opts.rstd_accelerate = !std.mem.eql(u8, v, "0"),
                 .routines => kernels.l1_only = v,
+                .aa => libs.aa = !std.mem.eql(u8, v, "0"),
                 .@"accelerate-alone" => alone = !std.mem.eql(u8, v, "0"),
             }
         } else try sections.append(init.arena.allocator(), a);
     }
     if (opts.ob_core) |c| try libs.setCoreType(c);
+    // `--aa`: OpenBLAS again in BLIS's slot (issue #1399)
+    if (libs.aa) {
+        if (opts.paths.get(.blis) != null) return error.AaTakesBlisSlot;
+        opts.paths.set(.blis, opts.paths.get(.openblas) orelse return error.NeedOpenblasPath);
+    }
 
     // Accelerate takes its own count unless `--threads` sets one
     if (comptime os_tag.isDarwin()) {
@@ -254,7 +260,7 @@ pub fn main(init: std.process.Init) !void {
 }
 
 /// `--name=value` options.
-const Opt = enum { openblas, blis, accelerate, reference, eigen, @"aocl-libflame", threads, @"rstd-io", @"max-n", only, @"ob-core", @"openblas-prefix", @"rstd-accelerate", @"accelerate-alone", routines };
+const Opt = enum { openblas, blis, accelerate, reference, eigen, @"aocl-libflame", threads, @"rstd-io", @"max-n", only, @"ob-core", @"openblas-prefix", @"rstd-accelerate", @"accelerate-alone", routines, aa };
 
 /// `--accelerate-alone`: only the libraries race (`alone.zig`); nothing of
 /// rstd's runs, so nothing sets `VECLIB_MAXIMUM_THREADS` or `BLASSetThreading`,

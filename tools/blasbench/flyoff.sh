@@ -2,7 +2,7 @@
 # `flyoff.sh zen3 <OpenBLAS dll>`, `flyoff.sh m6 [--collect]` or `flyoff.sh linux <ssh alias> [--collect]`: the flyoff's timing runs
 # under the timing rule (readme.md), from the rstd root under MSYS2's bash ($ZIG, $MAC default macmini-m6); `flyoff.sh native` is the
 # Linux host's own run, which `linux` starts there. `flyoff.sh run <macos|windows> <dir> <name>:<sections>:<command>...`
-# is each host's engine: <command> in <dir> with `@` as the sections, output to runs/<name>-<i>.log. `FLYOFF_OWN="inline sparse"` makes `m6` run those sections, threaded `lapack` with and without Accelerate and `l1`, in place of the flyoff. From the R4 runs' script (2026-10-29).
+# is each host's engine: <command> in <dir> with `@` as the sections, output to runs/<name>-<i>.log. `FLYOFF_OWN="inline sparse"` makes `m6` run those sections, threaded `lapack` with and without Accelerate and `l1`, in place of the flyoff; `FLYOFF_AA=1` makes any host run only the A/A calibration (`--aa`, one thread, #1399). From the R4 runs' script (2026-10-29).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 zig=${ZIG:-zig}
@@ -256,6 +256,11 @@ zen3)
   "$zig" build flyoff-stage-zen3 "-Dtest-host=$mac" || exit 1
   D=$(pwd)/zig-out/flyoff-zen3
   bench="./blas_bench.exe --openblas='$dll'"
+  # $FLYOFF_AA: the A/A calibration alone (#1399)
+  if [ -n "${FLYOFF_AA:-}" ]; then
+    engine windows "$D" "win-aa:$all_secs:$bench --aa=1 --threads=1 @"
+    exit
+  fi
   engine windows "$D" \
     "win-1t:$all_secs:$bench --threads=1 @" \
     "win-thr:$thr_secs:$bench --threads=default @" \
@@ -292,6 +297,10 @@ native)
   bench="$L/ld.so ./blas_bench --openblas=$L/openblasCompat/lib/libopenblas.so --reference=$L/lapack-reference/lib/liblapack.so --eigen=$L/eigen/lib/libeigen_shim.so"
   [ -e "$L/blis" ] && bench="$bench --blis=$L/blis/lib/libblis.so"
   [ -e "$L/amd-blis" ] && bench="$bench --blis=$L/amd-blis/lib/libblis-mt.so"
+  if [ -n "${FLYOFF_AA:-}" ]; then
+    engine linux "$D" "lx-aa:$all_secs:$L/ld.so ./blas_bench --openblas=$L/openblasCompat/lib/libopenblas.so --aa=1 --threads=1 @"
+    exit
+  fi
   [ -e "$L/libflame" ] && bench="$bench --aocl-libflame=$L/libflame/lib/libflame.so"
   engine linux "$D" \
     "lx-1t:$all_secs:$bench --threads=1 @" \
@@ -312,7 +321,7 @@ linux)
   ssh=(ssh -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=30 "$host")
   if [ "${3:-}" != --collect ]; then
     sha=$(git rev-parse HEAD)
-    "${ssh[@]}" "cd $dir && git fetch -q origin && git checkout -q --detach $sha && rm -rf zig-out/flyoff-native && mkdir -p zig-out/flyoff-native && ZIG=\${FLYOFF_ZIG:-\$HOME/zig-toolchain/current/bin/zig} EIGEN_MCPU=${EIGEN_MCPU:-} FLYOFF_BUILD_ARGS=\"${FLYOFF_BUILD_ARGS:-}\" bash -c 'nohup bash tools/blasbench/flyoff.sh native > zig-out/flyoff-native/run.log 2>&1 < /dev/null &'" || exit 1
+    "${ssh[@]}" "cd $dir && git fetch -q origin && git checkout -q --detach $sha && rm -rf zig-out/flyoff-native && mkdir -p zig-out/flyoff-native && ZIG=\${FLYOFF_ZIG:-\$HOME/zig-toolchain/current/bin/zig} EIGEN_MCPU=${EIGEN_MCPU:-} FLYOFF_BUILD_ARGS=\"${FLYOFF_BUILD_ARGS:-}\" FLYOFF_AA=${FLYOFF_AA:-} bash -c 'nohup bash tools/blasbench/flyoff.sh native > zig-out/flyoff-native/run.log 2>&1 < /dev/null &'" || exit 1
     echo "flyoff: started on $host in ~/$dir at ${sha:0:8}; waiting for DONE (Ctrl-C leaves it running; collect with flyoff.sh linux $host --collect)"
     until "${ssh[@]}" "test -e $dir/zig-out/flyoff-native/DONE" 2> /dev/null; do sleep 300; done
   fi
@@ -342,6 +351,10 @@ mac-run)
   L=/tmp/rstd-blas/aarch64-darwin
   bench="./blas_bench --openblas=$L/openblasCompat/lib/libopenblas.dylib --reference=$L/lapack-reference/lib/liblapack.dylib --eigen=$L/eigen/lib/libeigen_shim.dylib"
   qemu="nix shell ./nix#qemu -c"
+  if [ -s "$D/aa" ]; then
+    engine macos "$D" "mac-aa:$all_secs:./blas_bench --openblas=$L/openblasCompat/lib/libopenblas.dylib --aa=1 --threads=1 @"
+    exit
+  fi
   # $FLYOFF_OWN (`own`, from `m6`): only those sections of rstd against
   # itself, `lapack` threaded with and without Accelerate, and the kernel
   # race (`l1`) here and in the VM, not the library flyoff
@@ -370,6 +383,7 @@ m6)
     "$zig" build flyoff-stage-m6 || exit 1
     rm -rf "$D/runs"
     printf '%s' "${FLYOFF_OWN:-}" > "$D/own"
+    printf '%s' "${FLYOFF_AA:-}" > "$D/aa"
     "${ssh[@]}" 'rm -rf rstd-flyoff' || exit 1
     scp -q -r "$D" "$mac:rstd-flyoff" || exit 1
     # through bash: the Mac's zsh runs a backgrounded `nohup` at nice 5

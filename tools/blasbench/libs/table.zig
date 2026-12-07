@@ -31,6 +31,20 @@ pub const Col = struct {
     pub fn shown(c: Col) bool {
         return if (c.lib) |l| loaded(l) else c.on and !bb.alone;
     }
+
+    /// Its header label: BLIS's slot is `ob2` under `--aa`.
+    pub fn name(c: Col) []const u8 {
+        return if (c.second()) "ob2" else c.label;
+    }
+
+    /// Its short name in ratio and difference headers.
+    pub fn abbr(c: Col) []const u8 {
+        return if (c.second()) "ob2" else c.short;
+    }
+
+    fn second(c: Col) bool {
+        return if (c.lib) |l| l == .blis and lb.aa else false;
+    }
 };
 
 /// `lib1` and `lib2`'s contestants. Ratios are over the first, OpenBLAS.
@@ -74,11 +88,11 @@ pub fn printHeader(comptime lead: []const u8, comptime rule: []const u8, cols: [
     header_lead = lead;
     std.debug.print("| " ++ lead ++ " |", .{});
     for (cols) |c| if (c.shown()) {
-        std.debug.print(" {s} |", .{c.label});
+        std.debug.print(" {s} |", .{c.name()});
         n += 1;
     };
     for (cols[1..]) |c| if (c.shown()) {
-        std.debug.print(" {s}/ob |", .{c.short});
+        std.debug.print(" {s}/ob |", .{c.abbr()});
         n += 1;
     };
     if (fair()) {
@@ -92,7 +106,7 @@ pub fn printHeader(comptime lead: []const u8, comptime rule: []const u8, cols: [
         return;
     }
     for (cols) |c| if (c.lib != null and c.shown()) {
-        std.debug.print(" rstd-{s} |", .{c.short});
+        std.debug.print(" rstd-{s} |", .{c.abbr()});
         n += 1;
     };
     std.debug.print(" rstd err | rstd bits |\n| " ++ rule ++ " |", .{});
@@ -105,7 +119,7 @@ pub fn printHeader(comptime lead: []const u8, comptime rule: []const u8, cols: [
 pub const merge_labels = blk: {
     var l: []const merge.Label = &.{};
     for (lib_cols ++ ext_cols[4..] ++ lib3_cols[4..]) |c| l = l ++ [_]merge.Label{.{ .label = c.label, .short = c.short }};
-    l = l ++ [_]merge.Label{.{ .label = "ob alone", .short = "ob alone" }};
+    l = l ++ [_]merge.Label{ .{ .label = "ob alone", .short = "ob alone" }, .{ .label = "ob2", .short = "ob2" } };
     // the `l1`, `sparse`, `inline` and `compensated` tables' (#567)
     for ([_][2][]const u8{
         .{ "asm GB/s", "asm" },    .{ "core", "core" },     .{ "portable", "portable" },
