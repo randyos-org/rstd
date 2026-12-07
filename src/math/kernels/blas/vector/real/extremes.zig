@@ -127,6 +127,11 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
         /// `@reduce` runs lane by lane (issue #1411).
         const selects = sysinfo.cpu.arch.isX86();
 
+        /// Whether the second pass finds the lane by its compare mask: a
+        /// gain on 512-bit vectors (Zen 5), a loss of up to 7% on 256-bit
+        /// ones (Haswell; issue #1412).
+        const masks = selects and shared.lanes(F) * @sizeOf(F) >= 64;
+
         /// The extreme of four vectors of keys: by `@max` or `@min` where
         /// they are instructions (`hasMinMax`), else by compare and select,
         /// which agrees on any keys but NaN, for which `search` gives up.
@@ -248,9 +253,18 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
             if (group > 1 and p < blocks) {
                 const want: V = @splat(best);
                 var chk: [4]V = @splat(@splat(0));
-                while (p < blocks) : (p += B) {
+                scan: while (p < blocks) : (p += B) {
                     const m = Key.keys(x, s, p, &chk);
-                    if (@reduce(.Or, keep(find, keep(find, m[0], m[1]), keep(find, m[2], m[3])) == want)) break;
+                    if (comptime masks) {
+                        inline for (0..4) |q| {
+                            const hit: @Int(.unsigned, W) = @bitCast(m[q] == want);
+                            if (hit != 0) {
+                                const i = p + q * W + @ctz(hit);
+                                if (Key.key(x, s, i) == best) return .{ i, best };
+                                break :scan;
+                            }
+                        }
+                    } else if (@reduce(.Or, keep(find, keep(find, m[0], m[1]), keep(find, m[2], m[3])) == want)) break;
                 }
             }
             while (p < len and Key.key(x, s, p) != best) p += 1;
