@@ -122,10 +122,16 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
             );
         }
 
+        /// Whether `keep` and `pick` compare and select: x86's `maxps` and
+        /// `minps` are that, where `@max` adds a NaN fix to each and
+        /// `@reduce` runs lane by lane (issue #1411).
+        const selects = sysinfo.cpu.arch.isX86();
+
         /// The extreme of four vectors of keys: by `@max` or `@min` where
         /// they are instructions (`hasMinMax`), else by compare and select,
         /// which agrees on any keys but NaN, for which `search` gives up.
         pub inline fn pick(comptime find: Find, m: [4]V) F {
+            if (comptime selects) return halve(find, sel(find, sel(find, m[0], m[1]), sel(find, m[2], m[3])));
             if (comptime !hasMinMax(F)) {
                 const a: [W]F = sel(find, sel(find, m[0], m[1]), sel(find, m[2], m[3]));
                 var r = a[0];
@@ -135,6 +141,21 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
             if (comptime propagates) return reduceNan(find, keepNan(find, keepNan(find, m[0], m[1]), keepNan(find, m[2], m[3])));
             if (find.max) return @reduce(.Max, @max(@max(m[0], m[1]), @max(m[2], m[3])));
             return @reduce(.Min, @min(@min(m[0], m[1]), @min(m[2], m[3])));
+        }
+
+        /// `find`'s extreme of `v`'s lanes by `sel`, halving the vector.
+        inline fn halve(comptime find: Find, v: V) F {
+            var x = v;
+            comptime var len = W;
+            inline while (len > 1) : (len /= 2) {
+                const upper = comptime blk: {
+                    var m: [W]i32 = undefined;
+                    for (0..W) |k| m[k] = if (k < len / 2) @intCast(k + len / 2) else @intCast(k);
+                    break :blk m;
+                };
+                x = sel(find, @shuffle(F, x, undefined, upper), x);
+            }
+            return x[0];
         }
 
         /// `a` where it is `find`'s better than `b`, else `b`.
@@ -150,7 +171,7 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
 
         /// The keys of `a` or `b` that are `find`'s better, lane by lane.
         inline fn keep(comptime find: Find, a: V, b: V) V {
-            if (comptime !hasMinMax(F)) return sel(find, a, b);
+            if (comptime !hasMinMax(F) or selects) return sel(find, a, b);
             if (comptime propagates) return keepNan(find, a, b);
             return if (find.max) @max(a, b) else @min(a, b);
         }
