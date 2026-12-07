@@ -115,7 +115,8 @@ watch1() {
   if [ "$rule" = macos ]; then
     ps -Ao pcpu=,comm= | awk -v own="$1" -v t="$(date +%H:%M:%S)" '{c=$2; sub(/.*\//,"",c)} c ~ /^qemu-system/ {q++} $1>15 && c !~ /^(blas_bench|qemu-system|sshd|nix|Activity|sysmond|ps$)/ {s=s c "=" $1 " "} END {if (q>own) s=s "qemu=" q; if (s!="") print t, s}'
   elif [ "$rule" = linux ]; then
-    lin_sample | awk -F '\t' -v own="$1" -v t="$(date +%H:%M:%S)" '$2 ~ /^qemu-system/ {q++} $1>15 && $2 !~ /^(blas_bench|ld\.so|qemu-system|atopweb|sshd|sshd-session|bash)$/ {s=s $2 "=" $1 " "} END {if (q>own) s=s "qemu=" q; if (s!="") print t, s}'
+    # the bench under its loader: `ld.so`, or the alone run's `ld-linux-*` (#1402)
+    lin_sample | awk -F '\t' -v own="$1" -v t="$(date +%H:%M:%S)" '$2 ~ /^qemu-system/ {q++} $1>15 && $2 !~ /^(blas_bench|ld\.so|ld-linux.*|qemu-system|atopweb|sshd|sshd-session|bash)$/ {s=s $2 "=" $1 " "} END {if (q>own) s=s "qemu=" q; if (s!="") print t, s}'
   else
     win_sample | awk -F '\t' -v own="$1" -v t="$(date +%H:%M:%S)" '$1=="queue"{next} $2 ~ /^qemu-system/ {q++} $1>15 && $2 !~ /^(blas_bench|qemu-system|typeperf|bash|sh|ssh|conhost|tasklist|awk|Taskmgr)(#[0-9]+)?$/ {s=s $2 "=" $1 " "} END {if (q>own) s=s "qemu=" q; if (s!="") print t, s}'
   fi
