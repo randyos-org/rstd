@@ -33,6 +33,20 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
             return @shuffle(F, a, b, mask);
         }
 
+        /// The `W / 2` elements at a stride of two in `a` then `b`, as pairs;
+        /// `b` loaded `off` floats early.
+        inline fn pairs(a: V, b: V, comptime off: i32) V {
+            const mask = comptime blk: {
+                var m: [W]i32 = undefined;
+                for (0..W) |k| {
+                    const s: i32 = @intCast(4 * (k / 2) + k % 2);
+                    m[k] = if (s < W) s else ~(s - W + off);
+                }
+                break :blk m;
+            };
+            return @shuffle(F, a, b, mask);
+        }
+
         /// The extremes of `|re| + |im|`, as `Real`'s. The index falls back
         /// to the portable kernel for an infinite key too, which may be a
         /// finite element's that overflowed.
@@ -54,6 +68,13 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
                                 const a = abs(ld(p + 2 * (i + q * W)));
                                 const b = abs(ld(p + 2 * (i + q * W) + W));
                                 m[q] = parts(a, b, false) + parts(a, b, true);
+                            } else if (s == 4 and W % 2 == 0) {
+                                // every other element from four loads, the last
+                                // two floats early so it ends on the last element
+                                const o = p + 4 * (i + q * W);
+                                const lo = pairs(abs(ld(o)), abs(ld(o + W)), 0);
+                                const hi = pairs(abs(ld(o + 2 * W)), abs(ld(o + 3 * W - 2)), 2);
+                                m[q] = parts(lo, hi, false) + parts(lo, hi, true);
                             } else {
                                 var r: [W]F = undefined;
                                 inline for (0..W) |k| r[k] = key(p, s, i + q * W + k);

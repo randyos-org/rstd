@@ -166,10 +166,12 @@ pub fn Extremes(comptime F: type, comptime U: comptime_int) type {
         /// keys are scanned again for the first that equals it (issues #846,
         /// #1102). Its index from 0 and its key, or null for a NaN key.
         pub fn search(len: usize, x: [*]const F, s: usize, comptime find: Find, comptime Key: type) ?struct { usize, F } {
-            // unit strides apart (2 floats for complex), so their loop holds no gather
+            // unit strides apart (2 floats for complex), so their loop holds no
+            // gather, and complex stride 2 (4 floats; issue #1408)
             return switch (s) {
                 1 => searchAt(len, x, 1, find, Key),
                 2 => searchAt(len, x, 2, find, Key),
+                4 => searchAt(len, x, 4, find, Key),
                 else => searchAt(len, x, s, find, Key),
             };
         }
