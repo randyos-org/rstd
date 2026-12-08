@@ -199,7 +199,7 @@ fn Team(comptime T: type) type {
         }
 
         fn run(allocator: Allocator, io: Io, vt: *const Vtable, d: Desc, m: usize, n: usize, k: usize, alpha: T, x: Matrix(T), y: Matrix(T), twice: ?T, beta: ?T, c: [*]T, ldc: usize, want: u32) Error!void {
-            const blk: Blocking = .of(T, vt);
+            const blk = Blocking.of(T, vt).triangle(T, d.region, m);
             const sa_len = W.up(@min(m, blk.p) * depth(blk, k)) + W.up(if (d.region != .full) blk.um * blk.un else 0);
             // the most that any number of groups `plan` may pick takes
             var sb_len: usize = 0;
@@ -303,7 +303,7 @@ fn Team(comptime T: type) type {
                         if (!first) try bar.wait(io, lent);
                         first = false;
                         var min_i: usize = if (rows.end > rows.start) Blocking.split(rows.end - rows.start, blk.p, blk.um) else 0;
-                        if (min_i > 0) driver.packRows(T, j.vt, j.d, x, min_l, min_i, ls, rows.start, sa);
+                        if (min_i > 0) driver.packPanels(T, j.vt, j.d, blk, x, min_l, min_i, ls, rows.start, sa);
                         jj = j0;
                         var i: usize = 0;
                         while (jj < j1) : (i += 1) {
@@ -330,7 +330,7 @@ fn Team(comptime T: type) type {
                         }
                         while (is < rows.end) : (is += min_i) {
                             min_i = Blocking.split(rows.end - is, blk.p, blk.um);
-                            driver.packRows(T, j.vt, j.d, x, min_l, min_i, ls, is, sa);
+                            driver.packPanels(T, j.vt, j.d, blk, x, min_l, min_i, ls, is, sa);
                             jj = j0;
                             while (jj < j1) {
                                 const w = j.step(jj, j1);

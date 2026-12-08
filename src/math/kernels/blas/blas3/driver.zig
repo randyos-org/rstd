@@ -36,6 +36,9 @@ pub const Blocking = struct {
     r: usize,
     um: usize,
     un: usize,
+    /// Rows per panel where narrower than the kernel's `um` (`triangle`):
+    /// packed and multiplied one panel at a time; depths still round to `um`.
+    panel: ?usize = null,
 
     /// The sizes a vtable without them gets: `Q` the generic table's, `P`
     /// and `R` ours.
@@ -70,6 +73,18 @@ pub const Blocking = struct {
             .um = um,
             .un = un,
         };
+    }
+
+    /// For a complex triangle (`region`) of `C` in one row block (`m <= p`), row panels
+    /// of half the kernel's while each still spans two 512-bit vectors: the
+    /// tiles across the diagonal compute half as many rows outside it
+    /// (#1429: `c` syrk at n = 64 on Zen 5, 0.79 to 0.88 of OpenBLAS). Real
+    /// half tiles, and larger triangles, lose more than that saves.
+    pub fn triangle(b: Blocking, comptime T: type, region: Region, m: usize) Blocking {
+        if (!isComplex(T) or region == .full or m > b.p or b.um / 2 * @sizeOf(T) < 128) return b;
+        var t = b;
+        t.panel = b.um / 2;
+        return t;
     }
 
     fn positive(v: i32, fallback: i32) i32 {
@@ -327,6 +342,13 @@ pub fn packRows(comptime T: type, vt: *const Vtable, d: Desc, x: Matrix(T), min_
     }
 }
 
+/// `packRows` one panel at a time where `blk.panel` narrows them.
+pub fn packPanels(comptime T: type, vt: *const Vtable, d: Desc, blk: Blocking, x: Matrix(T), min_l: usize, min_i: usize, ls: usize, is: usize, dst: [*]T) void {
+    const h = blk.panel orelse return packRows(T, vt, d, x, min_l, min_i, ls, is, dst);
+    var r: usize = 0;
+    while (r < min_i) : (r += h) packRows(T, vt, d, x, min_l, @min(h, min_i - r), ls, is + r, dst + r * min_l);
+}
+
 /// Packs columns `jjs..` of `op(B)` over depth `ls..` (`OCOPY_OPERATION`).
 pub fn packCols(comptime T: type, vt: *const Vtable, d: Desc, y: Matrix(T), min_l: usize, min_jj: usize, ls: usize, jjs: usize, dst: [*]T) void {
     switch (d.cols) {
@@ -366,7 +388,7 @@ pub fn drive(comptime T: type, vt: *const Vtable, d: Desc, blk: Blocking, m: usi
             loops.slice(s, s.blk, r_lo, r_hi, js, min_j, ls, min_l, if (ls == 0) s.beta else null, s.work.sa, s.work.sb);
         }
         pub fn packRows(s: *const @This(), min_l: usize, min_i: usize, ls: usize, is: usize, dst: [*]T) void {
-            driver.packRows(T, s.vt, s.d, s.x, min_l, min_i, ls, is, dst);
+            driver.packPanels(T, s.vt, s.d, s.blk, s.x, min_l, min_i, ls, is, dst);
         }
         pub fn packCols(s: *const @This(), min_l: usize, min_jj: usize, ls: usize, jjs: usize, dst: [*]T) void {
             driver.packCols(T, s.vt, s.d, s.y, min_l, min_jj, ls, jjs, dst);
@@ -404,11 +426,11 @@ fn outside(region: Region, ib: usize, ie: usize, jb: usize, je: usize) bool {
 pub fn block(comptime T: type, vt: *const Vtable, d: Desc, blk: Blocking, ib: usize, mi: usize, jb: usize, nj: usize, kl: usize, alpha: T, beta: ?T, pa: [*]T, pb: [*]T, c: [*]T, ldc: usize, tmp: [*]T) void {
     const reg = d.region;
     if (beta) |s| scaleBlock(T, vt, reg, d.real_diag, ib, ib + mi, jb, jb + nj, s, c, ldc);
-    if (inside(reg, ib, ib + mi, jb, jb + nj)) return kernelOf(T, vt, d.uses, d.conj, mi, nj, kl, alpha, pa, pb, c + ib + jb * ldc, ldc);
+    if (blk.panel == null and inside(reg, ib, ib + mi, jb, jb + nj)) return kernelOf(T, vt, d.uses, d.conj, mi, nj, kl, alpha, pa, pb, c + ib + jb * ldc, ldc);
     if (outside(reg, ib, ib + mi, jb, jb + nj)) return;
     var r: usize = 0;
     while (r < mi) {
-        const w = gemm_kernels.panelWidth(mi - r, blk.um);
+        const w = gemm_kernels.panelWidth(mi - r, blk.panel orelse blk.um);
         const ri = ib + r;
         if (inside(reg, ri, ri + w, jb, jb + nj)) {
             kernelOf(T, vt, d.uses, d.conj, w, nj, kl, alpha, pa + r * kl, pb, c + ri + jb * ldc, ldc);
@@ -455,7 +477,7 @@ const zero = util.zero;
 /// and `alpha2` (`syr2k`). More than one worker `want`ed, on `io`'s threads.
 pub fn run(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, d: Desc, m: usize, n: usize, k: usize, alpha: T, x: Matrix(T), y: Matrix(T), twice: ?T, beta: ?T, c: [*]T, ldc: usize, want: u32) Error!void {
     if (want > 1) return threaded.run(allocator, io, T, vt, d, m, n, k, alpha, x, y, twice, beta, c, ldc, want);
-    const blk = Blocking.of(T, vt);
+    const blk = Blocking.of(T, vt).triangle(T, d.region, m);
     const lens = Work(T).lens(blk, m, n, k, d.region != .full);
     const len = Work(T).total(lens);
     var stack: [stack_bytes]u8 align(Work(T).alignment) = undefined;
