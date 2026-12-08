@@ -204,6 +204,7 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// packed `b`; a `unit` diagonal is not divided by.
         pub fn solveLeft(forward: bool, comptime conj: bool, unit: bool, m: usize, n: usize, a: [*]E, b: [*]E, c: [*]E, ldc: usize) void {
             if (comptime vector_solve) if (m == mr) return if (forward) solveLeftVector(true, unit, n, a, b, c, ldc) else solveLeftVector(false, unit, n, a, b, c, ldc);
+            if (comptime complex_solve) if (m == mr) return if (forward) solveLeftComplex(true, conj, unit, n, a, b, c, ldc) else solveLeftComplex(false, conj, unit, n, a, b, c, ldc);
             solveLeftScalar(forward, conj, unit, m, n, a, b, c, ldc);
         }
 
@@ -251,6 +252,8 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// that keep denormals (`geo.vl`). Each element takes the scalar
         /// solve's operations in its order, so the bits are the same (#720).
         pub const vector_solve = !complex and geo.vl > 1;
+        /// The same for complex, left only (`solveLeftComplex`).
+        pub const complex_solve = complex and geo.vl > 1;
         /// Whether a whole `nr`-wide left tile solves by rows (`solveLeftRows`):
         /// `f32` on x86 only. Zen 3 and Haswell gain there; Haswell `f64` and the
         /// M6 lose (#720).
@@ -315,6 +318,61 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                 const out: [nr]F = x;
                 inline for (0..nr) |j| c[i + j * ldc] = out[j];
             }
+        }
+
+        /// `solveLeftVector` for complex: `C`'s columns interleaved in vector
+        /// registers, `x a` as `x.re a + x.im a'`, `a'` being `a` with its
+        /// parts swapped and the new real one negated (exact), so each
+        /// element takes the scalar solve's operations.
+        fn solveLeftComplex(comptime forward: bool, comptime conj: bool, unit: bool, n: usize, a: [*]const E, b: [*]E, c: [*]E, ldc: usize) void {
+            @setEvalBranchQuota(100_000);
+            const W = @Vector(2 * mr, F);
+            const L = std.math.IntFittingRange(0, mr);
+            const pattern = comptime blk: {
+                var rows: [2 * mr]L = undefined;
+                var swap: [2 * mr]i32 = undefined;
+                var pair: [2 * mr]i32 = undefined;
+                var flip: [2 * mr]F = undefined;
+                var conj_flip: [2 * mr]F = undefined;
+                for (0..2 * mr) |l| {
+                    rows[l] = l / 2;
+                    swap[l] = @intCast(l ^ 1);
+                    pair[l] = @intCast(l % 2);
+                    flip[l] = if (l % 2 == 0) -1 else 1;
+                    conj_flip[l] = if (l % 2 == 0) 1 else -1;
+                }
+                break :blk .{ .rows = rows, .swap = swap, .pair = pair, .flip = flip, .conj_flip = conj_flip };
+            };
+            const rows: @Vector(2 * mr, L) = pattern.rows;
+            const af: [*]const F = @ptrCast(a);
+            const cf: [*]F = @ptrCast(c);
+            var cols: [nr]W = undefined;
+            inline for (0..nr) |j| if (j < n) {
+                cols[j] = cf[2 * j * ldc ..][0 .. 2 * mr].*;
+            };
+            inline for (0..mr) |s| {
+                const i = if (forward) s else mr - 1 - s;
+                const raw: W = af[2 * i * mr ..][0 .. 2 * mr].*;
+                const acol = if (conj) raw * @as(W, pattern.conj_flip) else raw;
+                const aswap = @shuffle(F, acol, undefined, pattern.swap) * @as(W, pattern.flip);
+                const at: @Vector(2 * mr, L) = @splat(i);
+                const rest = if (forward) rows > at else rows < at;
+                const here = rows == at;
+                const d = conjIf(a[i * mr + i], conj);
+                inline for (0..nr) |j| if (j < n) {
+                    const col = cols[j];
+                    const x = if (unit) E{ col[2 * i], col[2 * i + 1] } else div(.{ col[2 * i], col[2 * i + 1] }, d);
+                    // pointer offsets, not `0 * n + j` (issue #487, MIPS R6)
+                    (b + i * n)[j] = x;
+                    const xv: @Vector(2, F) = x;
+                    const xs = @shuffle(F, xv, undefined, pattern.pair);
+                    const prod = @as(W, @splat(x[0])) * acol + @as(W, @splat(x[1])) * aswap;
+                    cols[j] = @select(F, here, xs, @select(F, rest, col - prod, col));
+                };
+            }
+            inline for (0..nr) |j| if (j < n) {
+                cf[2 * j * ldc ..][0 .. 2 * mr].* = cols[j];
+            };
         }
 
         /// `solveRight` on a whole tile (`mr` rows): each of `C`'s columns
