@@ -255,26 +255,33 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         const IH = @Vector(vl, Ix);
 
         /// Left: row `i` of the tile is row `off + i` of `op(A)`, kept at depth
-        /// `d` when `d >= off + i` (`from`), else when `d <= off + i`.
+        /// `d` when `d >= off + i` (`from`), else when `d <= off + i`. The
+        /// columns go in groups of `group`: all `nr * mv` sums at once spilled
+        /// at every depth (Zen 5, `f32` at n = 64); each sum's depths keep
+        /// their order, so the bits hold.
         fn leftBlock(comptime from: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[nr][mv]H) void {
             inline for (0..mv) |q| {
                 const base = off + @as(isize, @intCast(q * vl));
                 const lo = clamp(base, d0, d1);
                 const hi = clamp(base + vl, d0, d1);
                 const rows = @as(IH, @splat(@as(Ix, @intCast(base)))) + std.simd.iota(Ix, vl);
-                for (lo..hi) |d| {
+                inline for (0..groups) |g| if (g * group < wn) for (lo..hi) |d| {
                     const at: IH = @splat(@as(Ix, @intCast(d)));
                     const keep = if (from) at >= rows else at <= rows;
                     inline for (0..mv) |h| if (h == q or (if (from) h < q else h > q)) {
                         const x: H = pa[d * mr + h * vl ..][0..vl].*;
-                        inline for (0..nr) |j| if (j < wn) {
+                        inline for (g * group..@min(nr, (g + 1) * group)) |j| if (j < wn) {
                             const f = madd(x, @splat(pb[d * wn + j]), s[j][h]);
                             s[j][h] = if (h == q) @select(F, keep, f, s[j][h]) else f;
                         };
                     };
-                }
+                };
             }
         }
+
+        /// Columns of `leftBlock`'s groups: as many as keep 16 sums live.
+        const group = if (nr * mv > 16) @max(1, 16 / mv) else nr;
+        const groups = (nr + group - 1) / group;
 
         /// Right: column `j` of the tile is column `off + j`, kept at depth `d`
         /// when `d >= off + j` (`from`), else when `d <= off + j`.
