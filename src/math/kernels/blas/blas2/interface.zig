@@ -134,40 +134,45 @@ fn gemvRun(allocator: Allocator, io: Io, comptime T: type, comptime t: Trans, m:
     const tr = comptime t.transposed();
     const mu: usize = @intCast(m);
     const nu: usize = @intCast(n);
-    const p = threading.plan(if (tr) .gemv_t else .gemv, T, threading.product(&.{ mu, nu }), if (tr) nu else mu, .even, if (tr) quantum else gemv_rows);
-    if (p.workers > 1) {
-        const G = struct {
-            m: isize,
-            n: isize,
-            alpha: T,
-            a: [*]T,
-            lda: isize,
-            x: [*]T,
-            incx: isize,
-            y: [*]T,
-            incy: isize,
+    const family: threading.Family = comptime if (tr) .gemv_t else .gemv;
+    const work = threading.product(&.{ mu, nu });
+    // the plan only to share `y` out (issue #1417)
+    if (threading.mayThread(family, T, work)) {
+        const p = threading.plan(family, T, work, if (tr) nu else mu, .even, if (tr) quantum else gemv_rows);
+        if (p.workers > 1) {
+            const G = struct {
+                m: isize,
+                n: isize,
+                alpha: T,
+                a: [*]T,
+                lda: isize,
+                x: [*]T,
+                incx: isize,
+                y: [*]T,
+                incy: isize,
 
-            fn dims(g: *const @This(), c: threading.Chunk) [2]usize {
-                const k = c.end - c.start;
-                return if (tr) .{ @intCast(g.m), k } else .{ k, @intCast(g.n) };
-            }
+                fn dims(g: *const @This(), c: threading.Chunk) [2]usize {
+                    const k = c.end - c.start;
+                    return if (tr) .{ @intCast(g.m), k } else .{ k, @intCast(g.n) };
+                }
 
-            /// Each chunk's buffer on a cache line of its own.
-            fn len(g: *const @This(), c: threading.Chunk) usize {
-                const d = g.dims(c);
-                return std.mem.alignForward(usize, sym.gemvLen(F, cs, d[0], d[1]), 64);
-            }
+                /// Each chunk's buffer on a cache line of its own.
+                fn len(g: *const @This(), c: threading.Chunk) usize {
+                    const d = g.dims(c);
+                    return std.mem.alignForward(usize, sym.gemvLen(F, cs, d[0], d[1]), 64);
+                }
 
-            fn one(g: *const @This(), c: threading.Chunk, part: []F) void {
-                const d = g.dims(c);
-                const s: isize = @intCast(c.start);
-                const pa: [*]T = @ptrCast(util.at(T, g.a, if (tr) s * g.lda else s));
-                const py: [*]T = @ptrCast(util.at(T, g.y, s * g.incy));
-                Ops(T).init().gemvKAs(op, 1, @intCast(d[0]), @intCast(d[1]), g.alpha, pa, g.lda, g.x, g.incx, py, g.incy, part.ptr);
-            }
-        };
-        const g: G = .{ .m = m, .n = n, .alpha = alpha, .a = a, .lda = lda, .x = x, .incx = incx, .y = y, .incy = incy };
-        return threading.forEachPart(allocator, io, &p, F, heap_align, &g, G.len, G.one);
+                fn one(g: *const @This(), c: threading.Chunk, part: []F) void {
+                    const d = g.dims(c);
+                    const s: isize = @intCast(c.start);
+                    const pa: [*]T = @ptrCast(util.at(T, g.a, if (tr) s * g.lda else s));
+                    const py: [*]T = @ptrCast(util.at(T, g.y, s * g.incy));
+                    Ops(T).init().gemvKAs(op, 1, @intCast(d[0]), @intCast(d[1]), g.alpha, pa, g.lda, g.x, g.incx, py, g.incy, part.ptr);
+                }
+            };
+            const g: G = .{ .m = m, .n = n, .alpha = alpha, .a = a, .lda = lda, .x = x, .incx = incx, .y = y, .incy = incy };
+            return threading.forEachPart(allocator, io, &p, F, heap_align, &g, G.len, G.one);
+        }
     }
     var stack: [stack_bytes]u8 align(stack_align) = undefined;
     const sc = try Scratch(F).init(allocator, &stack, sym.gemvLen(F, cs, mu, nu));

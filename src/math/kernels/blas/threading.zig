@@ -126,12 +126,28 @@ pub fn serial(comptime family: Family, comptime T: type, work: u64) bool {
 /// selected core.
 pub fn plan(comptime family: Family, comptime T: type, work: u64, len: usize, shape: Shape, quantum: usize) Plan {
     if (serial(family, T, work)) return .{ .chunks = .init(len, 1, shape, quantum), .workers = 1 };
+    return planWith(&blas.config, ruleNow(family, T), work, len, shape, quantum);
+}
+
+/// Whether `plan` may give `work` more than one worker; when not, a caller
+/// that reads the chunks only to share them out can skip `plan`, whose
+/// chunks cost a call about 100 cycles (issue #1417).
+pub fn mayThread(comptime family: Family, comptime T: type, work: u64) bool {
+    if (serial(family, T, work)) return false;
+    const r = ruleNow(family, T);
+    // `planWith`'s count, with the chunk count before empty chunks drop
+    const w = workers(&blas.config, @min(r.sizeMax(work), r.memoryMax(work, blas.config.l3_bytes), @as(u32, @intCast(r.chunkCount(work)))));
+    return w >= @max(r.min, 2);
+}
+
+/// `family`'s rule for `T` on the selected core, or the tests' override.
+fn ruleNow(comptime family: Family, comptime T: type) Rule {
     // selects the core first, which fills `blas.config`
     var r = rule(family, T, blas.coreType());
     if (sysinfo.is_test) if (test_serial_max) |m| {
         r = .{ .serial_max = m };
     };
-    return planWith(&blas.config, r, work, len, shape, quantum);
+    return r;
 }
 
 /// Tests set this to replace every rule of `plan` by one with this

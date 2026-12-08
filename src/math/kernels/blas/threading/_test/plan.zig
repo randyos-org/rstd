@@ -361,3 +361,24 @@ test "vortexm4's real gemv: one worker to 8 MB of matrix, then at most one per S
     }
     try zigstd.testExpectEqual(rule(.gemv, f64, Arm64.vortex).serial_max, rule(.gemv_t, f64, Arm64.vortex).serial_max);
 }
+
+test "mayThread bounds plan: false means one worker, exact while no chunk drops (issue #1417)" {
+    _ = blas.vtable();
+    const saved = blas.config;
+    defer blas.config = saved;
+    const works = [_]u64{ 0, 1, 4095, 4096, 4097, 65536, 1 << 20, 1 << 30 };
+    for ([_][2]u32{ .{ 1, 0 }, .{ 2, 0 }, .{ 16, 0 }, .{ 16, 1 }, .{ 16, 3 } }) |cn| {
+        blas.config.cpu_count = cn[0];
+        blas.config.num_threads = @intCast(cn[1]);
+        inline for (.{ Family.gemv, Family.gemv_t, Family.dot, Family.ger, Family.trmv }) |f| {
+            inline for (.{ f32, std.math.Complex(f64) }) |T| {
+                for (works) |w| for ([_]usize{ 1, 64, 1 << 20 }) |len| {
+                    const may = threading.mayThread(f, T, w);
+                    const p = plan(f, T, w, len, .even, 1);
+                    if (!may) try zigstd.testExpectEqual(@as(u32, 1), p.workers);
+                    if (len == 1 << 20) try zigstd.testExpectEqual(may, p.workers > 1);
+                };
+            }
+        }
+    }
+}
