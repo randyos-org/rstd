@@ -323,6 +323,25 @@ test "packed kernels match plain arithmetic for every panel remainder" {
     try checkLayout(f64, .{ .vl = 8, .mv = 2, .nr = 14 });
 }
 
+test "column panels packed by vector transposes hold the plain layout (issue #1416)" {
+    inline for (.{ f32, f64 }) |E| {
+        inline for (.{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 16 }) |u| {
+            for ([_]usize{ 0, 1, 3, 4, 7, 8, 9, 15, 16, 17, 33 }) |depth| for ([_]usize{ 1, 2, 5, 8, 13, 16 }) |lines| {
+                const ld = depth + 3;
+                var a: [36 * 16]E = undefined;
+                for (&a, 0..) |*v, i| v.* = @floatFromInt(i);
+                var b: [33 * 16]E = @splat(-1);
+                pack(E, u, false, @intCast(depth), @intCast(lines), &a, @intCast(ld), &b);
+                // whole panels; the remainder's widths are `packRest`'s
+                var c0: usize = 0;
+                while (c0 + u <= lines) : (c0 += u) for (0..depth) |l| for (0..u) |c| {
+                    try std.testing.expectEqual(a[(c0 + c) * ld + l], b[depth * c0 + l * u + c]);
+                };
+            };
+        }
+    }
+}
+
 test "complex packed kernels match plain arithmetic for every panel remainder and conjugation" {
     try checkLayout(types.Complex64, geometry(types.Complex64));
     try checkLayout(types.Complex32, geometry(types.Complex32));

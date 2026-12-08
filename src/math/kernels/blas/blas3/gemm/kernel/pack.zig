@@ -39,10 +39,50 @@ inline fn panel(comptime E: type, comptime w: usize, comptime across: bool, dept
     } else {
         var cols: [w][*]const E = undefined;
         inline for (0..w) |c| cols[c] = a + (c0 + c) * ld;
-        for (0..depth) |l| {
+        var l: usize = 0;
+        if (comptime transposes(E, w)) {
+            const k = 32 / @sizeOf(E);
+            while (l + k <= depth) : (l += k) {
+                comptime var c = 0;
+                inline while (c < w) : (c += group) {
+                    const g = @min(group, w - c);
+                    const t = transposed(E, g, k, cols[c..][0..g].*, l);
+                    if (g == w) {
+                        dst[l * w ..][0 .. w * k].* = t;
+                    } else inline for (0..k) |i| {
+                        dst[(l + i) * w + c ..][0..g].* = t[i * g ..][0..g].*;
+                    }
+                }
+            }
+        }
+        while (l < depth) : (l += 1) {
             inline for (0..w) |c| dst[l * w + c] = cols[c][l];
         }
     }
+}
+
+/// Whether `panel` packs columns by vector transposes (issue #1416): `f32`
+/// and `f64`, a 32-byte vector deep per column, `group` columns at a time.
+fn transposes(comptime E: type, comptime w: usize) bool {
+    return (E == f32 or E == f64) and w > 1;
+}
+
+const group = 8;
+
+/// Elements `l..l + k` of each of the `w` columns, interleaved as the panel
+/// holds them: `out[i * w + c]` is column `c`'s element `l + i`.
+inline fn transposed(comptime E: type, comptime w: usize, comptime k: usize, cols: [w][*]const E, l: usize) [w * k]E {
+    var flat: [w * k]E = undefined;
+    inline for (0..w) |c| flat[c * k ..][0..k].* = cols[c][l..][0..k].*;
+    const v: @Vector(w * k, E) = flat;
+    const mask = comptime blk: {
+        var m: [w * k]i32 = undefined;
+        for (0..k) |i| {
+            for (0..w) |c| m[i * w + c] = @intCast(c * k + i);
+        }
+        break :blk m;
+    };
+    return @shuffle(E, v, undefined, mask);
 }
 
 /// Packs `lines` lines of `depth` as `pack` does, in panels of `u`, element
