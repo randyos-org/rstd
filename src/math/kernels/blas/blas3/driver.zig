@@ -422,17 +422,24 @@ pub fn block(comptime T: type, vt: *const Vtable, d: Desc, blk: Blocking, ib: us
                 } else if (!outside(reg, ri, ri + w, qj, qj + wq)) {
                     scale(T, vt, w, wq, zero(T), tmp, w);
                     kernelOf(T, vt, d.uses, d.conj, w, wq, kl, alpha, pa + r * kl, pb + q * kl, tmp, w);
-                    for (0..wq) |jj| for (0..w) |ii| {
-                        const gi = ri + ii;
+                    // each column's rows in the triangle as one run: a test
+                    // per element became AVX-512 scatters, slow on Zen 5
+                    for (0..wq) |jj| {
                         const gj = qj + jj;
-                        if (if (reg == .upper) gi > gj else gi < gj) continue;
-                        const t = tmp[ii + jj * w];
-                        const p = &c[gi + gj * ldc];
+                        const lo = if (reg == .upper) 0 else @min(w, gj -| ri);
+                        const hi = if (reg == .upper) @min(w, (gj + 1) -| ri) else w;
+                        const col = c + ri + gj * ldc;
+                        for (lo..hi) |ii| {
+                            const t = tmp[ii + jj * w];
+                            if (comptime isComplex(T)) {
+                                col[ii].re += t.re;
+                                col[ii].im += t.im;
+                            } else col[ii] += t;
+                        }
                         if (comptime isComplex(T)) {
-                            p.re += t.re;
-                            p.im = if (d.real_diag and gi == gj) 0 else p.im + t.im;
-                        } else p.* += t;
-                    };
+                            if (d.real_diag and gj >= ri and gj < ri + w) c[gj + gj * ldc].im = 0;
+                        }
+                    }
                 }
                 q += wq;
             }
