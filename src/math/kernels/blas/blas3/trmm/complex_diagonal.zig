@@ -48,12 +48,25 @@ pub fn ComplexDiagonal(comptime F: type, comptime geo: gk.Geometry) type {
         /// As the real `diagonal`, `conj` conjugating the triangle's side;
         /// `pa`, `pb`, `pc` and `alpha` as floats, parts interleaved.
         pub fn diagonal(left: bool, from: bool, conj: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, pc: [*]F, ld: usize, alpha: [*]const F) void {
-            var s: [nr][mv]H = @splat(@splat(@splat(0)));
-            if (left) {
-                if (from) leftBlock(true, conj, wn, d0, d1, off, pa, pb, &s) else leftBlock(false, conj, wn, d0, d1, off, pa, pb, &s);
-            } else if (from) rightBlock(true, conj, wn, d0, d1, off, pa, pb, &s) else rightBlock(false, conj, wn, d0, d1, off, pa, pb, &s);
-            for (0..wn) |j| for (0..mv) |h| {
-                const c = pc + 2 * (j * ld + h * vl);
+            // unrolled, so the sums stay in registers (#1429)
+            switch (wn) {
+                inline 1...nr => |cw| switch (left) {
+                    inline else => |l| switch (from) {
+                        inline else => |f| switch (conj) {
+                            inline else => |c| tile(l, f, c, cw, d0, d1, off, pa, pb, pc, ld, alpha),
+                        },
+                    },
+                },
+                else => unreachable,
+            }
+        }
+
+        fn tile(comptime left: bool, comptime from: bool, comptime conj: bool, comptime wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, pc: [*]F, ld: usize, alpha: [*]const F) void {
+            @setEvalBranchQuota(100_000);
+            var s: [wn][mv]H = @splat(@splat(@splat(0)));
+            if (left) leftBlock(from, conj, wn, d0, d1, off, pa, pb, &s) else rightBlock(from, conj, wn, d0, d1, off, pa, pb, &s);
+            inline for (0..wn) |j| inline for (0..mv) |h| {
+                const c = pc + 2 * j * ld + 2 * h * vl;
                 const ra = s[j][h] * @as(H, @splat(alpha[0]));
                 const ia = swap(s[j][h]) * @as(H, @splat(alpha[1]));
                 c[0 .. 2 * vl].* = @as(H, c[0 .. 2 * vl].*) + @select(F, real_lane, ra - ia, ra + ia);
@@ -61,8 +74,8 @@ pub fn ComplexDiagonal(comptime F: type, comptime geo: gk.Geometry) type {
         }
 
         /// Left: row `i` of the tile is row `off + i` of `op(A)`.
-        fn leftBlock(comptime from: bool, conj: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[nr][mv]H) void {
-            for (0..mv) |q| {
+        inline fn leftBlock(comptime from: bool, comptime conj: bool, comptime wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[wn][mv]H) void {
+            inline for (0..mv) |q| {
                 const base = off + @as(isize, @intCast(q * vl));
                 const lo = clamp(base, d0, d1);
                 const hi = clamp(base + vl, d0, d1);
@@ -70,10 +83,10 @@ pub fn ComplexDiagonal(comptime F: type, comptime geo: gk.Geometry) type {
                     // lane rows against the depth's offset, as the real `leftBlock`
                     const at: IH = @splat(@as(Ix, @intCast(@as(isize, @intCast(d)) - base)));
                     const keep = if (from) lane_row <= at else lane_row >= at;
-                    for (0..mv) |h| if (h == q or (if (from) h < q else h > q)) {
+                    inline for (0..mv) |h| if (h == q or (if (from) h < q else h > q)) {
                         var x: H = pa[2 * (d * mr + h * vl) ..][0 .. 2 * vl].*;
                         if (conj) x *= conj_sign;
-                        for (0..wn) |j| {
+                        inline for (0..wn) |j| {
                             const y = pb + 2 * (d * wn + j);
                             const t = s[j][h] + product(x, y[0], y[1]);
                             s[j][h] = if (h == q) @select(F, keep, t, s[j][h]) else t;
@@ -84,12 +97,12 @@ pub fn ComplexDiagonal(comptime F: type, comptime geo: gk.Geometry) type {
         }
 
         /// Right: column `j` of the tile is column `off + j`.
-        fn rightBlock(comptime from: bool, conj: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[nr][mv]H) void {
+        inline fn rightBlock(comptime from: bool, comptime conj: bool, comptime wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[wn][mv]H) void {
             for (d0..d1) |d| {
                 const di: isize = @intCast(d);
-                for (0..mv) |h| {
+                inline for (0..mv) |h| {
                     const x: H = pa[2 * (d * mr + h * vl) ..][0 .. 2 * vl].*;
-                    for (0..wn) |j| if (if (from) di >= off + @as(isize, @intCast(j)) else di <= off + @as(isize, @intCast(j))) {
+                    inline for (0..wn) |j| if (if (from) di >= off + @as(isize, @intCast(j)) else di <= off + @as(isize, @intCast(j))) {
                         const y = pb + 2 * (d * wn + j);
                         s[j][h] += product(x, y[0], if (conj) -y[1] else y[1]);
                     };
