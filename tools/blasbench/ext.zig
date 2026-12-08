@@ -153,7 +153,7 @@ pub const Cols = enum { one, n };
 
 /// The table-driven races' contestants: the libraries' Fortran-ABI routines
 /// and rstd's public ones. `max_n` holds in level 3 and LAPACK only.
-pub const ext_cols = lib_cols[0..4].* ++ [_]Col{
+pub const ext_cols = lib_cols[0..libs.lib_count].* ++ [_]Col{
     .{ .label = "reference", .short = "ref", .lib = .reference, .max_n = 1024 },
     .{ .label = "eigen", .short = "eigen", .lib = .eigen },
     .{ .label = "aocl-libflame", .short = "aocl", .lib = .aoclflame },

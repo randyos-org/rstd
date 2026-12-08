@@ -22,6 +22,7 @@ pub fn addBenches(b: *Build, mac: []const u8, target: rstdbuild.ResolvedTarget, 
         .reference = b.option([]const u8, "reference-lib", "Reference-LAPACK's liblapack for bench-native, as a path where the bench runs"),
         .eigen = b.option([]const u8, "eigen-lib", "The bench's Eigen shim (tools/blasbench/nix) for bench-native, as a path where the bench runs"),
         .aocl_libflame = b.option([]const u8, "aocl-libflame-lib", "AOCL-libFLAME for bench-native, as a path where the bench runs"),
+        .mkl = b.option([]const u8, "mkl-lib", "Intel MKL's mkl_rt for bench-native, as a path where the bench runs"),
     };
     const openblas = b.option([]const u8, "openblas", "OpenBLAS checkout: vortex's gemm `.S` for ssh-bench-aarch64-macos, Haswell's and Zen's level-1 kernels for bench-native");
     try addSshBench(b, mac, target, tool, libs, openblas);
@@ -37,10 +38,11 @@ const BenchLibs = struct {
     reference: ?[]const u8 = null,
     eigen: ?[]const u8 = null,
     aocl_libflame: ?[]const u8 = null,
+    mkl: ?[]const u8 = null,
 
     /// `--<option>=<path>` for each library given but OpenBLAS.
     fn addArgs(libs: BenchLibs, b: *Build, run: *Build.Step.Run) void {
-        inline for (.{ .{ "blis", "blis" }, .{ "reference", "reference" }, .{ "eigen", "eigen" }, .{ "aocl_libflame", "aocl-libflame" } }) |f|
+        inline for (.{ .{ "blis", "blis" }, .{ "reference", "reference" }, .{ "eigen", "eigen" }, .{ "aocl_libflame", "aocl-libflame" }, .{ "mkl", "mkl" } }) |f|
             if (@field(libs, f[0])) |p| run.addArg(b.fmt("--" ++ f[1] ++ "={s}", .{p}));
     }
 };

@@ -104,6 +104,7 @@ pub fn raceLibL1(io: Io, comptime r: L1, comptime p: Prec, b: Bufs(p.F), kx: []p
         libL1(.rstd, r, p),
         libL1(.blis, r, p),
         libL1(.accelerate, r, p),
+        libL1(.mkl, r, p),
         if (asm_k) |a| a.f else null,
         if (arm) candidate(r, p, 4) else null,
     };

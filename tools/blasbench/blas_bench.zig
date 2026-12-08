@@ -130,6 +130,7 @@ pub fn main(init: std.process.Init) !void {
                 .openblas => opts.paths.set(.openblas, v),
                 .blis => opts.paths.set(.blis, v),
                 .accelerate => opts.paths.set(.accelerate, v),
+                .mkl => opts.paths.set(.mkl, v),
                 .reference => opts.paths.set(.reference, v),
                 .eigen => opts.paths.set(.eigen, v),
                 .@"aocl-libflame" => opts.paths.set(.aoclflame, v),
@@ -184,6 +185,8 @@ pub fn main(init: std.process.Init) !void {
         libs.setEnv("OPENBLAS_THREAD_TIMEOUT", "4");
         libs.ob_idle = true;
     }
+    // MKL's OpenMP workers spin 200 ms after each call likewise (issue #1418)
+    if (!alone and opts.threads != 1 and init.environ_map.get("KMP_BLOCKTIME") == null) libs.setEnv("KMP_BLOCKTIME", "0");
     // a program's default limits: `--threads` caps rstd by its ceiling alone, as
     // `Io.Threaded` frees a slot only after its task wakes the awaiter (issue #684)
     var threaded: Io.Threaded = .init(std.heap.c_allocator, .{});
@@ -260,7 +263,7 @@ pub fn main(init: std.process.Init) !void {
 }
 
 /// `--name=value` options.
-const Opt = enum { openblas, blis, accelerate, reference, eigen, @"aocl-libflame", threads, @"rstd-io", @"max-n", only, @"ob-core", @"openblas-prefix", @"rstd-accelerate", @"accelerate-alone", routines, aa };
+const Opt = enum { openblas, blis, accelerate, mkl, reference, eigen, @"aocl-libflame", threads, @"rstd-io", @"max-n", only, @"ob-core", @"openblas-prefix", @"rstd-accelerate", @"accelerate-alone", routines, aa };
 
 /// `--accelerate-alone`: only the libraries race (`alone.zig`); nothing of
 /// rstd's runs, so nothing sets `VECLIB_MAXIMUM_THREADS` or `BLASSetThreading`,

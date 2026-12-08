@@ -30,7 +30,7 @@ Every contestant is checked once on fresh data before timing (its residual, in e
 
 The bench takes `--name=value` options, then section names; with none named every section but `kern3` and `l3thread` that the host and options allow runs.
 
-- `--openblas=<library>` (`-Dopenblas-lib`), `--blis=<library>`, `--accelerate=<path>` (macOS' framework by default), `--reference=<liblapack>`, `--eigen=<shim>`, `--aocl-libflame=<library>`: the libraries, by absolute path; each but OpenBLAS is skipped with a warning when it cannot load. The library sections run unnamed only with `--openblas`.
+- `--openblas=<library>` (`-Dopenblas-lib`), `--blis=<library>`, `--accelerate=<path>` (macOS' framework by default), `--mkl=<mkl_rt>` (`-Dmkl-lib`), `--reference=<liblapack>`, `--eigen=<shim>`, `--aocl-libflame=<library>`: the libraries, by absolute path; each but OpenBLAS is skipped with a warning when it cannot load. The library sections run unnamed only with `--openblas`.
 - `--threads=<n>` or `--threads=default`: each library's thread count and rstd's ceiling; 1 by default. rstd's `Io.Threaded` keeps a program's default limits, so the ceiling alone caps it ([#684](https://github.com/randyos-org/rstd/issues/684)).
 - `--rstd-io=failing`: rstd on `Io.failing`, serial, rather than its own `Io.Threaded`.
 - `--max-n=<n>`: library rows of `n` up to that only.
@@ -52,6 +52,7 @@ The bench takes `--name=value` options, then section names; with none named ever
 | `rstd` | rstd's public routines | this tree |
 | `blis` | BLIS (no LAPACK); on a native AMD host AOCL-BLAS, AMD's BLIS | nixpkgs' `blis` or `amd-blis`, x86_64 Linux only |
 | `accelerate` | Apple's Accelerate | macOS' framework |
+| `mkl` | Intel's MKL through `mkl_rt`, LP64, with its LAPACK | nixpkgs' `mkl` (unfree), x86_64 Linux |
 | `reference` | Reference-LAPACK 3.12.1 over its own reference BLAS | nixpkgs' `lapack-reference` |
 | `eigen` | Eigen 3.4.1 through `nix/eigen_shim.cpp` | nixpkgs' `eigen`, built by `nix/eigen.nix` |
 | `aocl-libflame` | AOCL-libFLAME 5.3.2 (AMD's libFLAME) | nixpkgs' `amd-libflame`, x86_64 Linux only |
@@ -63,15 +64,17 @@ The reference binaries (design.md, the anthology decision) are baselines only:
 - **AOCL-libFLAME** is substituted from the binary cache with AOCL-BLAS, which it needs and does not name: `nix/libflame.nix` adds AOCL-BLAS to its `NEEDED`, so it finds its BLAS in its own scope ([#1398](https://github.com/randyos-org/rstd/issues/1398)); when the cache lacks either, `blas.sh` says so and the column is skipped. It threads by `OMP_NUM_THREADS`, which `--threads` sets.
 - **libflame** (FLAME's own) is not in nixpkgs at the pinned revision, so it is not a baseline.
 
+**MKL** ([#1418](https://github.com/randyos-org/rstd/issues/1418)) is loaded at run time only, never linked or shipped (Intel's ISSL). It threads by `MKL_NUM_THREADS` and `MKL_Set_Num_Threads`, and the header names its CNR mode (`MKL_CBWR`); `MKL_VERBOSE=1` names the ISA it runs. On Linux the bench loads libm globally first, as `libmkl_core` calls `log` without naming libm. And `mkl_rt` opens its layers globally, so the bench opens the other libraries with `RTLD_DEEPBIND`: without it, OpenBLAS's own calls (`ctrsyl_` to `cdotu_`) bound to MKL's. Its OpenMP workers spin 200 ms after each call, so the race sets `KMP_BLOCKTIME=0` unless the caller set one, as it idles OpenBLAS's.
+
 `tools/nix/blas.sh <system> <rev> <bench nix dir>` fetches and builds them on the Mac's Nix, for macOS under `/tmp/rstd-blas` and for the Linux VMs into their initramfs (`/flyoff`). On a native Linux host (`flyoff.sh native`) it links them under an out dir instead, with two fixes for that host ([#1398](https://github.com/randyos-org/rstd/issues/1398)): OpenBLAS built with `enableAVX512` where the CPU has AVX-512, as nixpkgs' has none (on Zen 5 it ran Haswell's kernels), and AOCL-BLAS in BLIS's place on AMD, as upstream BLIS 2.1 runs its generic kernels on Zen 5. Windows has no Nix: its runs race OpenBLAS alone. A library that cannot load is skipped with a warning; OpenBLAS must load.
 
-**The alone run.** A run with `--threads` other than 1 first starts the bench again with `--accelerate-alone=1`, in the environment it started with: OpenBLAS, BLIS and Accelerate only, rstd never initialized, each library on its own threads with its own defaults; its tables come first, without rstd's columns. Two reasons ([#690](https://github.com/randyos-org/rstd/issues/690)): rstd's init makes Accelerate single-threaded for its process (`VECLIB_MAXIMUM_THREADS=1`, threading.md), and OpenBLAS's workers spin for seconds after each call (`THREAD_TIMEOUT`, about 11 s on arm64), holding cores through rstd's timed calls. So the race sets `OPENBLAS_THREAD_TIMEOUT=4` (its shortest) unless the caller set one, and its tables add `ob alone`, OpenBLAS's rate in the alone run, and `rstd/ob alone`: rstd with OpenBLAS idle against OpenBLAS alone with its spin, each at its best. `rstd/ob` in the race compares rstd with an OpenBLAS that idles between calls, slower than its default (on the M6 at 12 threads, c `syevdN` n = 1024: 44 GFLOP/s against 106 alone). OpenBLAS's Windows build does not spin (its workers wait on events), so the variable changes nothing there.
+**The alone run.** A run with `--threads` other than 1 first starts the bench again with `--accelerate-alone=1`, in the environment it started with: OpenBLAS, BLIS, Accelerate and MKL only, rstd never initialized, each library on its own threads with its own defaults; its tables come first, without rstd's columns. Two reasons ([#690](https://github.com/randyos-org/rstd/issues/690)): rstd's init makes Accelerate single-threaded for its process (`VECLIB_MAXIMUM_THREADS=1`, threading.md), and OpenBLAS's workers spin for seconds after each call (`THREAD_TIMEOUT`, about 11 s on arm64), holding cores through rstd's timed calls. So the race sets `OPENBLAS_THREAD_TIMEOUT=4` (its shortest) unless the caller set one, and its tables add `ob alone`, OpenBLAS's rate in the alone run, and `rstd/ob alone`: rstd with OpenBLAS idle against OpenBLAS alone with its spin, each at its best. `rstd/ob` in the race compares rstd with an OpenBLAS that idles between calls, slower than its default (on the M6 at 12 threads, c `syevdN` n = 1024: 44 GFLOP/s against 106 alone). OpenBLAS's Windows build does not spin (its workers wait on events), so the variable changes nothing there.
 
 ## Steps
 
 | step | what |
 | ---- | ---- |
-| `bench-native -Dopenblas-lib=<library>` | here; `-Dblis-lib`, `-Dreference-lib`, `-Deigen-lib`, `-Daocl-libflame-lib` add the others; `-Dopenblas=<checkout>` the x86_64 `l1` references |
+| `bench-native -Dopenblas-lib=<library>` | here; `-Dblis-lib`, `-Dreference-lib`, `-Deigen-lib`, `-Daocl-libflame-lib`, `-Dmkl-lib` add the others; `-Dopenblas=<checkout>` the x86_64 `l1` references |
 | `ssh-bench-aarch64-macos` | on the Mac, nixpkgs' libraries and the reference binaries through its Nix |
 | `qemu-bench-linux-<arch>` | in a Linux VM on the host's CPU (`-Dvm-bench-arg` for the bench) |
 | `bench-check` | compiles the bench for Windows x86_64, Linux and macOS on x86_64 and arm64, and tests `merge.zig` |

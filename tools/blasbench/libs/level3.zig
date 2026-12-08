@@ -146,7 +146,7 @@ pub fn raceLibGemm(io: Io, gpa: std.mem.Allocator, comptime p: Prec) !void {
         gpa.free(sb);
     };
 
-    const fns = [lib3_cols.len]?GemmFn(p){ libGemm(.openblas, p), libGemm(.rstd, p), libGemm(.blis, p), libGemm(.accelerate, p), null };
+    const fns = [lib3_cols.len]?GemmFn(p){ libGemm(.openblas, p), libGemm(.rstd, p), libGemm(.blis, p), libGemm(.accelerate, p), libGemm(.mkl, p), null };
     const LC = LibGemmCall(p);
     for (gemm_sizes) |n| {
         if (n > lb.n_max) continue;
@@ -157,7 +157,7 @@ pub fn raceLibGemm(io: Io, gpa: std.mem.Allocator, comptime p: Prec) !void {
         for (0..lib3_cols.len) |o| {
             const i = rstdFirst(o);
             if (!lib3_cols[i].shown()) continue;
-            const loops: ?Loops(p) = if (comptime Loops(p) != void) (if (i == 4) .{ .im = asmGemm(p), .blk = blk, .n = n, .a = a.ptr, .b = b.ptr, .c = c.ptr, .sa = sa.ptr, .sb = sb.ptr } else null) else null;
+            const loops: ?Loops(p) = if (comptime Loops(p) != void) (if (i == tb.ob_asm_col) .{ .im = asmGemm(p), .blk = blk, .n = n, .a = a.ptr, .b = b.ptr, .c = c.ptr, .sa = sa.ptr, .sb = sb.ptr } else null) else null;
             if (fns[i] == null and loops == null) continue;
             const ctx = es.add(i, .{ .f = fns[i], .loops = loops, .n = n, .a = a.ptr, .b = b.ptr, .c = c.ptr });
             @memcpy(c[0..m], c0[0..m]);

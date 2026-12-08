@@ -53,12 +53,16 @@ pub const lib_cols = [_]Col{
     .{ .label = "rstd", .short = "rstd" },
     .{ .label = "blis", .short = "blis", .lib = .blis },
     .{ .label = "accelerate", .short = "accel", .lib = .accelerate },
+    .{ .label = "mkl", .short = "mkl", .lib = .mkl },
     .{ .label = "asm", .short = "asm", .on = arm },
     .{ .label = "vec x4", .short = "x4", .on = arm },
 };
+/// The columns every table shares: OpenBLAS, rstd and the libraries raced.
+pub const lib_count = 5;
 /// `lib3`'s: `ob .S` is OpenBLAS's vortex `.S` through the bench's loops.
-pub const lib3_cols = lib_cols[0..4].* ++ [_]Col{.{ .label = "ob .S", .short = "ob .S", .on = ob_asm }};
+pub const lib3_cols = lib_cols[0..lib_count].* ++ [_]Col{.{ .label = "ob .S", .short = "ob .S", .on = ob_asm }};
 pub const rstd_col = 1;
+pub const ob_asm_col = lib_count;
 
 /// Column `o` of a race in the order checked: rstd's first, whose output
 /// the libraries' are compared with.
@@ -118,7 +122,7 @@ pub fn printHeader(comptime lead: []const u8, comptime rule: []const u8, cols: [
 /// short name in a ratio's header (`x/ob`).
 pub const merge_labels = blk: {
     var l: []const merge.Label = &.{};
-    for (lib_cols ++ ext_cols[4..] ++ lib3_cols[4..]) |c| l = l ++ [_]merge.Label{.{ .label = c.label, .short = c.short }};
+    for (lib_cols ++ ext_cols[lib_count..] ++ lib3_cols[lib_count..]) |c| l = l ++ [_]merge.Label{.{ .label = c.label, .short = c.short }};
     l = l ++ [_]merge.Label{ .{ .label = "ob alone", .short = "ob alone" }, .{ .label = "ob2", .short = "ob2" } };
     // the `l1`, `sparse`, `inline` and `compensated` tables' (#567)
     for ([_][2][]const u8{

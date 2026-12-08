@@ -17,6 +17,7 @@ const Prec = bb.Prec;
 pub const Col = tb.Col;
 pub const Entrants = tb.Entrants;
 pub const lib_cols = tb.lib_cols;
+pub const lib_count = tb.lib_count;
 pub const merge_labels = tb.merge_labels;
 pub const printHeader = tb.printHeader;
 pub const printLead = tb.printLead;
@@ -37,6 +38,7 @@ pub const LibOptions = struct {
         .openblas = null,
         .blis = null,
         .accelerate = if (os_tag.isDarwin()) "/System/Library/Frameworks/Accelerate.framework/Accelerate" else null,
+        .mkl = null,
         .reference = null,
         .eigen = null,
         .aoclflame = null,
@@ -50,18 +52,19 @@ pub const LibOptions = struct {
 };
 
 /// Where a library contestant comes from: rstd's public routines, or a
-/// library's `cblas_*` or Fortran-ABI routines. `reference` is
+/// library's `cblas_*` or Fortran-ABI routines. `mkl` is Intel's MKL (`mkl_rt`,
+/// LP64), loaded at run time only (issue #1418). `reference` is
 /// Reference-LAPACK's `liblapack` (its BLAS through its own dependency),
 /// `eigen` the bench's shim (`nix/eigen_shim.cpp`), `aoclflame`
 /// AOCL-libFLAME's LAPACK.
-pub const Src = enum { rstd, openblas, blis, accelerate, reference, eigen, aoclflame };
+pub const Src = enum { rstd, openblas, blis, accelerate, reference, eigen, aoclflame, mkl };
 
 /// Whether `src` is a library every table races (OpenBLAS, BLIS,
-/// Accelerate): one that cannot load stops the bench, and only these load
+/// Accelerate, MKL): one that cannot load stops the bench, and only these load
 /// in `alone`. The reference binaries are skipped when they cannot load.
 pub fn raced(src: Src) bool {
     return switch (src) {
-        .openblas, .blis, .accelerate => true,
+        .openblas, .blis, .accelerate, .mkl => true,
         .rstd, .reference, .eigen, .aoclflame => false,
     };
 }
@@ -139,7 +142,7 @@ pub fn setThreadEnv(threads: ?u31) !void {
     const t = threads orelse return;
     var buf: [16]u8 = undefined;
     const v = try std.mem.printSentinel(&buf, "{d}", .{t}, 0);
-    for ([_][*:0]const u8{ "OPENBLAS_NUM_THREADS", "BLIS_NUM_THREADS", "OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS" }) |name| setEnv(name, v);
+    for ([_][*:0]const u8{ "OPENBLAS_NUM_THREADS", "BLIS_NUM_THREADS", "OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS" }) |name| setEnv(name, v);
 }
 
 extern "c" fn setenv(name: [*:0]const u8, value: [*:0]const u8, overwrite: c_int) c_int;
@@ -204,6 +207,19 @@ pub fn setCoreType(core: []const u8) !void {
     setEnv("OPENBLAS_CORETYPE", try std.mem.printSentinel(&buf, "{s}", .{core}, 0));
 }
 
+/// `src`'s library at `path`, on Linux preferring its own symbols to the
+/// global scope's (`RTLD_DEEPBIND`): MKL's `mkl_rt` opens its layers globally,
+/// where the others' lazy binding would find MKL's BLAS first (OpenBLAS's
+/// `ctrsyl_` called MKL's `cdotu_`, whose complex return differs; #1418).
+fn openOwn(src: Src, path: []const u8) !Dll {
+    if (comptime os_tag != .linux) return Dll.open(path);
+    if (src == .mkl) return Dll.open(path);
+    var buf: [Io.Dir.max_path_bytes:0]u8 = undefined;
+    const z = std.mem.printSentinel(&buf, "{s}", .{path}, 0) catch return error.NameTooLong;
+    const h = std.c.dlopen(z, .{ .LAZY = true, .DEEPBIND = true }) orelse return error.FileNotFound;
+    return .{ .inner = .{ .handle = h } };
+}
+
 /// Opens the libraries given, at `--threads` each (`setThreadEnv`), and
 /// prints how each is configured, and rstd. OpenBLAS is required unless
 /// `alone`; the reference binaries are skipped when they cannot load.
@@ -216,7 +232,12 @@ pub fn loadLibs(opts: LibOptions) !void {
         const p = paths.get(h.key) orelse continue;
         // in `alone`, only what Accelerate is raced against
         if (bb.alone and !raced(h.key)) continue;
-        h.value.* = Dll.open(p) catch |e| {
+        // `libmkl_core` calls libm's `log` without naming libm, which the
+        // bench does not link: libm global first (issue #1418)
+        if (comptime os_tag == .linux) {
+            if (h.key == .mkl) _ = std.c.dlopen("libm.so.6", .{ .NOW = true, .GLOBAL = true });
+        }
+        h.value.* = openOwn(h.key, p) catch |e| {
             std.debug.print("cannot load {s}: {t} {s}\n", .{ p, e, dlError() });
             if (raced(h.key)) return e;
             continue;
@@ -279,6 +300,7 @@ pub fn loadLibs(opts: LibOptions) !void {
         }
         std.debug.print("accelerate: {s}, BLASGetThreading: {s}\n", .{ paths.get(.accelerate).?, accelThreading() });
     }
+    if (loaded(.mkl)) try mklInit(paths.get(.mkl).?, opts.threads);
     if (bb.alone) {
         io_note = "rstd is not raced here.";
         return;
@@ -299,6 +321,50 @@ pub fn loadLibs(opts: LibOptions) !void {
         try std.mem.print(&io_note_buf, "rstd runs on `{s}`, threads up to the CPUs.", .{io_name});
     // rstd's own load of Accelerate makes this thread single-threaded
     if (loaded(.accelerate)) std.debug.print("accelerate after rstd's init: BLASGetThreading: {s}\n", .{accelThreading()});
+}
+
+/// MKL's interface set to LP64 before its first call (`MKL_INTERFACE_LAYER`
+/// may say ILP64), its threads set by call too, and how it is configured.
+fn mklInit(path: []const u8, threads: ?u31) !void {
+    const lp64 = 0;
+    if ((try need(.mkl, *const fn (c_int) callconv(.c) c_int, "MKL_Set_Interface_Layer"))(lp64) != lp64) return error.MklIsIlp64;
+    if (threads) |t| (try need(.mkl, *const fn (c_int) callconv(.c) void, "MKL_Set_Num_Threads"))(t);
+    var v: [198:0]u8 = @splat(0);
+    (try need(.mkl, *const fn ([*]u8, c_int) callconv(.c) void, "MKL_Get_Version_String"))(&v, v.len);
+    // CNR's mode (`MKL_CBWR`), `MKL_CBWR_ALL` for the strict bit; the ISA
+    // itself only `MKL_VERBOSE=1` prints
+    const strict = 0x10000;
+    const mode = (try need(.mkl, *const fn (c_int) callconv(.c) c_int, "MKL_CBWR_Get"))(~@as(c_int, 0));
+    const auto = (try need(.mkl, *const fn () callconv(.c) c_int, "MKL_CBWR_Get_Auto_Branch"))();
+    var buf: [64]u8 = undefined;
+    std.debug.print("mkl: {s}\nmkl version: {s}, cnr: {s}{s}, auto branch: {s}, threads: {d}, lapack: {s}\n", .{
+        path,
+        std.mem.sliceTo(&v, 0),
+        mklBranch(mode & ~@as(c_int, strict)),
+        if (mode & strict != 0) " strict" else "",
+        mklBranch(auto),
+        (try need(.mkl, *const fn () callconv(.c) c_int, "MKL_Get_Max_Threads"))(),
+        lapackVersion(.mkl, &buf),
+    });
+}
+
+/// `mkl_types.h`'s branch constants (`MKL_CBWR_*`), by name.
+fn mklBranch(branch: c_int) []const u8 {
+    return switch (branch) {
+        0, 1 => "off",
+        2 => "auto",
+        3 => "compatible",
+        4 => "sse2",
+        5 => "sse3",
+        6 => "ssse3",
+        7 => "sse4_1",
+        8 => "sse4_2",
+        9 => "avx",
+        10 => "avx2",
+        12 => "avx512",
+        14 => "avx512_e1",
+        else => "?",
+    };
 }
 
 /// `src`'s LAPACK version (`ilaver`), or `-` without one.

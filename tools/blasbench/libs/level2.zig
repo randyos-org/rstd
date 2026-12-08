@@ -117,6 +117,7 @@ pub fn raceLibGemv(io: Io, gpa: std.mem.Allocator, comptime p: Prec, comptime t:
         libGemv(.rstd, p, t),
         libGemv(.blis, p, t),
         libGemv(.accelerate, p, t),
+        libGemv(.mkl, p, t),
         if (asm_k) |k| k.f else null,
         if (arm) gemvCandidate(p, t, 4) else null,
     };
