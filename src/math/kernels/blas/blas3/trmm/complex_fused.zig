@@ -93,10 +93,10 @@ pub fn ComplexFused(comptime T: type, comptime geo: gk.Geometry) type {
                 const base = off + @as(isize, @intCast(q * vl));
                 const lo = clamp(base, d0, d1);
                 const hi = clamp(base + vl, d0, d1);
-                const rows = @as(IV, @splat(@as(Ix, @intCast(base)))) + D.lane_row;
                 for (lo..hi) |d| {
-                    const at: IV = @splat(@as(Ix, @intCast(d)));
-                    const keep = if (from) at >= rows else at <= rows;
+                    // lane rows against the depth's offset, as the real `leftBlock`
+                    const at: IV = @splat(@as(Ix, @intCast(@as(isize, @intCast(d)) - base)));
+                    const keep = if (from) D.lane_row <= at else D.lane_row >= at;
                     inline for (0..mv) |h| if (h == q or (if (from) h < q else h > q)) {
                         const x: V = pa[2 * (d * mr + h * vl) ..][0..lanes].*;
                         const xs = swap(x);

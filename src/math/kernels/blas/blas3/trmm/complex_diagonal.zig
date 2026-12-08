@@ -66,10 +66,10 @@ pub fn ComplexDiagonal(comptime F: type, comptime geo: gk.Geometry) type {
                 const base = off + @as(isize, @intCast(q * vl));
                 const lo = clamp(base, d0, d1);
                 const hi = clamp(base + vl, d0, d1);
-                const rows = @as(IH, @splat(@as(Ix, @intCast(base)))) + lane_row;
                 for (lo..hi) |d| {
-                    const at: IH = @splat(@as(Ix, @intCast(d)));
-                    const keep = if (from) at >= rows else at <= rows;
+                    // lane rows against the depth's offset, as the real `leftBlock`
+                    const at: IH = @splat(@as(Ix, @intCast(@as(isize, @intCast(d)) - base)));
+                    const keep = if (from) lane_row <= at else lane_row >= at;
                     for (0..mv) |h| if (h == q or (if (from) h < q else h > q)) {
                         var x: H = pa[2 * (d * mr + h * vl) ..][0 .. 2 * vl].*;
                         if (conj) x *= conj_sign;

@@ -264,10 +264,13 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                 const base = off + @as(isize, @intCast(q * vl));
                 const lo = clamp(base, d0, d1);
                 const hi = clamp(base + vl, d0, d1);
-                const rows = @as(IH, @splat(@as(Ix, @intCast(base)))) + std.simd.iota(Ix, vl);
                 inline for (0..groups) |g| if (g * group < wn) for (lo..hi) |d| {
-                    const at: IH = @splat(@as(Ix, @intCast(d)));
-                    const keep = if (from) at >= rows else at <= rows;
+                    // lane numbers against the depth's offset: LLVM fuses this
+                    // select into a masked FMA, where rows against the depth
+                    // took an FMA and a masked move (#1429)
+                    const at: IH = @splat(@as(Ix, @intCast(@as(isize, @intCast(d)) - base)));
+                    const lane = std.simd.iota(Ix, vl);
+                    const keep = if (from) lane <= at else lane >= at;
                     inline for (0..mv) |h| if (h == q or (if (from) h < q else h > q)) {
                         const x: H = pa[d * mr + h * vl ..][0..vl].*;
                         inline for (g * group..@min(nr, (g + 1) * group)) |j| if (j < wn) {
