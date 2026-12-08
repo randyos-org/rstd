@@ -1,8 +1,9 @@
 //! The `calls2` section (T370, issue #1336; only when named, any host): the
 //! cost of a small level-2 call, ns a call at n = 16 to 128: `ger` (`geru`
-//! complex) through its slot's kernel alone and the public routine, `gbmv`
-//! (kl = ku = 32) through the public routine, and, when loaded, OpenBLAS's
-//! and BLIS's Fortran-ABI routines, as `lib2` calls them.
+//! complex) and `gemv` (no transpose, issue #1414) through their slot's
+//! kernel alone and the public routine, `gbmv` (kl = ku = 32) through the
+//! public routine, and, when loaded, OpenBLAS's and BLIS's Fortran-ABI
+//! routines, as `lib2` calls them.
 
 const std = @import("std");
 const Io = std.Io;
@@ -32,20 +33,20 @@ const sizes = [_]usize{ 16, 32, 64, 128 };
 /// `gbmv`'s band rows, as `lib2`'s.
 const rows = 2 * band_k + 1;
 
-const Op = enum { ger, gbmv };
+const Op = enum { ger, gbmv, gemv };
 
 pub fn run(io: Io, gpa: std.mem.Allocator) !void {
     _ = io;
     try bb.clock(libs.rstd_io, "calls2 start");
     std.debug.print(
         \\
-        \\ns a call, best of {d} batches of at least {d} ms; rstd's `Io` ({s}); `kernel` is `ger`'s slot kernel alone, `rstd` the public routine; `gbmv` kl = ku = 32
+        \\ns a call, best of {d} batches of at least {d} ms; rstd's `Io` ({s}); `kernel` is `ger`'s or `gemv`'s slot kernel alone, `rstd` the public routine; `gbmv` kl = ku = 32
         \\
         \\| routine | p | n | kernel | rstd | openblas | blis | rstd - kernel |
         \\| ------- | - | -: | -----: | ---: | -------: | ---: | ------------: |
         \\
     , .{ timing.batches, @divTrunc(timing.min_ns, std.time.ns_per_ms), libs.io_note });
-    inline for (.{ Op.ger, Op.gbmv }) |op| {
+    inline for (.{ Op.ger, Op.gemv, Op.gbmv }) |op| {
         inline for (bb.precs) |p| {
             for (sizes) |n| try race(op, p, gpa, n);
         }
@@ -69,24 +70,24 @@ fn Operands(comptime p: Prec) type {
 
 fn race(comptime op: Op, comptime p: Prec, gpa: std.mem.Allocator, n: usize) !void {
     const cs = p.cs();
-    const lda = if (op == .ger) n else rows;
+    const lda = if (op == .gbmv) rows else n;
     const buf = try gpa.alloc(p.F, cs * (lda * n + 2 * n));
     defer gpa.free(buf);
     var rng = std.Random.DefaultPrng.init(n);
     const r = rng.random();
     for (buf) |*v| v.* = r.float(p.F) * 2 - 1;
     const o: Operands(p) = .{ .op = op, .n = n, .a = buf[0 .. cs * lda * n], .x = buf[cs * lda * n ..][0 .. cs * n], .y = buf[cs * (lda * n + n) ..][0 .. cs * n] };
-    const Sig = if (op == .ger) xl2.Ger.Sig(p) else xl2.Gbmv.Sig(p);
-    const sym = comptime p.name ++ (if (op == .gbmv) "gbmv" else if (p.complex) "geru" else "ger");
+    const Sig = LibSig(op, p);
+    const sym = comptime p.name ++ (if (op == .ger and p.complex) "geru" else @tagName(op));
     const L = Lib(op, p);
-    var k: Kernel(p) = .{ .o = &o };
+    var k: Kernel(op, p) = .{ .o = &o };
     var me: Rstd(op, p) = .{ .o = &o };
     var ob: L = .{ .o = &o, .f = libs.lookupF(.openblas, *const Sig, sym) };
     var bl: L = .{ .o = &o, .f = libs.lookupF(.blis, *const Sig, sym) };
     var calls: [4]bench.Call = undefined;
     var col: [4]usize = undefined;
     var count: usize = 0;
-    if (op == .ger) {
+    if (op != .gbmv) {
         calls[count] = .of(&k);
         col[count] = 0;
         count += 1;
@@ -116,23 +117,35 @@ fn race(comptime op: Op, comptime p: Prec, gpa: std.mem.Allocator, n: usize) !vo
     if (ns[0]) |kn| std.debug.print("{d:.1} |\n", .{ns[1].? - kn}) else std.debug.print("- |\n", .{});
 }
 
-/// `ger`'s slot kernel, called as the routine calls it for unit strides.
-fn Kernel(comptime p: Prec) type {
+/// `ger`'s or `gemv`'s slot kernel, called as the routine calls it for unit
+/// strides.
+fn Kernel(comptime op: Op, comptime p: Prec) type {
     return struct {
         o: *const Operands(p),
 
         pub fn run(ctx: *anyopaque) void {
             const s: *@This() = @ptrCast(@alignCast(ctx));
             const o = s.o;
+            const n: isize = @intCast(o.n);
+            // `gemv_n`'s `y` blocks: 2 n at most
+            var buf: [1024]p.F = undefined;
+            if (op == .gemv) {
+                const kern = blas.kernel(comptime @field(blas.Slot, p.name ++ "gemv_n"));
+                const al = kernels.gemv_alpha;
+                const res = if (comptime p.complex)
+                    kern(n, n, 0, al, 0, o.a.ptr, n, o.x.ptr, 1, o.y.ptr, 1, &buf)
+                else
+                    kern(n, n, 0, al, o.a.ptr, n, o.x.ptr, 1, o.y.ptr, 1, &buf);
+                std.mem.doNotOptimizeAway(res);
+                return;
+            }
             const slot: blas.Slot = comptime @field(blas.Slot, p.name ++ (if (p.complex) "geru_k" else "ger_k"));
             const kern = blas.kernel(slot);
-            const n: isize = @intCast(o.n);
             const al = kernels.axpy_alpha;
-            var dummy: [1]p.F = undefined;
             const res = if (comptime p.complex)
-                kern(n, n, 0, al, 0, o.x.ptr, 1, o.y.ptr, 1, o.a.ptr, n, &dummy)
+                kern(n, n, 0, al, 0, o.x.ptr, 1, o.y.ptr, 1, o.a.ptr, n, &buf)
             else
-                kern(n, n, 0, al, o.x.ptr, 1, o.y.ptr, 1, o.a.ptr, n, &dummy);
+                kern(n, n, 0, al, o.x.ptr, 1, o.y.ptr, 1, o.a.ptr, n, &buf);
             std.mem.doNotOptimizeAway(res);
         }
     };
@@ -151,6 +164,8 @@ fn Rstd(comptime op: Op, comptime p: Prec) type {
             const x = libs.view(T, cast(p, o.x.ptr), n, 1).toConst();
             if (op == .ger) {
                 blas.ger(libs.rstd_alloc, libs.rstd_io, T, num(p, kernels.axpy_alpha), x, libs.view(T, cast(p, o.y.ptr), n, 1).toConst(), libs.matrix(T, cast(p, o.a.ptr), n, n, n), @intCast(n)) catch |e| return fail(e);
+            } else if (op == .gemv) {
+                blas.gemv(libs.rstd_alloc, libs.rstd_io, T, .n, num(p, kernels.gemv_alpha), libs.matrix(T, cast(p, o.a.ptr), n, n, n), @intCast(n), x, num(p, 1), libs.view(T, cast(p, o.y.ptr), n, 1)) catch |e| return fail(e);
             } else {
                 blas.gbmv(libs.rstd_alloc, libs.rstd_io, T, .n, band_k, band_k, num(p, kernels.gemv_alpha), libs.matrix(T, cast(p, o.a.ptr), rows, n, rows), rows, x, num(p, 1), libs.view(T, cast(p, o.y.ptr), n, 1)) catch |e| return fail(e);
             }
@@ -158,9 +173,18 @@ fn Rstd(comptime op: Op, comptime p: Prec) type {
     };
 }
 
+/// The Fortran-ABI signature of `op`.
+fn LibSig(comptime op: Op, comptime p: Prec) type {
+    return switch (op) {
+        .ger => xl2.Ger.Sig(p),
+        .gbmv => xl2.Gbmv.Sig(p),
+        .gemv => fn (pr.Ch, pr.In, pr.In, *const pr.Sc(p), [*]p.F, pr.In, [*]p.F, pr.In, *const pr.Sc(p), [*]p.F, pr.In, usize) callconv(.c) void,
+    };
+}
+
 /// A library's Fortran-ABI routine, as `lib2` calls it.
 fn Lib(comptime op: Op, comptime p: Prec) type {
-    const Sig = if (op == .ger) xl2.Ger.Sig(p) else xl2.Gbmv.Sig(p);
+    const Sig = LibSig(op, p);
     return struct {
         o: *const Operands(p),
         f: ?*const Sig,
@@ -173,6 +197,10 @@ fn Lib(comptime op: Op, comptime p: Prec) type {
             if (op == .ger) {
                 const al = sc(p, kernels.axpy_alpha);
                 f(&n, &n, &al, o.x.ptr, &one_c, o.y.ptr, &one_c, o.a.ptr, &n);
+            } else if (op == .gemv) {
+                const al = sc(p, kernels.gemv_alpha);
+                const one = sc(p, 1);
+                f(&fc.N, &n, &n, &al, o.a.ptr, &n, o.x.ptr, &one_c, &one, o.y.ptr, &one_c, 1);
             } else {
                 const ld: c_int = rows;
                 const al = sc(p, kernels.gemv_alpha);
