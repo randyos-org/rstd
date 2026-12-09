@@ -276,5 +276,6 @@ test {
     _ = @import("threaded/cancel.zig");
     _ = @import("threaded/public.zig");
     _ = @import("threaded/routines.zig");
+    _ = @import("threaded/shared.zig");
     _ = @import("threaded/stress.zig");
 }

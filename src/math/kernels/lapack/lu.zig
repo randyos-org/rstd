@@ -302,7 +302,7 @@ fn Step(comptime T: type) type {
             const base = s.buf + s.at[i];
             laswp.swapRows(T, cols, b, lda, j, jb, s.ipiv + j, false);
             const o: driver.Tri = .{ .left = true, .upper = false, .trans = false, .conj = false, .unit = true };
-            driver.triDrive(T, s.vt, true, o, s.blk, jb, cols, d, lda, null, b + j, lda, Work(T).at(base, driver.triLens(s.blk, jb, cols, jb)));
+            driver.triDrive(T, s.vt, true, o, s.blk, jb, cols, d, lda, null, b + j, lda, Work(T).at(base, driver.triLens(s.blk, jb, cols, jb)), null);
             if (s.m <= j + jb) return;
             const rows = s.m - j - jb;
             const work_g = Work(T).at(base, Work(T).lens(s.blk, rows, cols, jb, false));

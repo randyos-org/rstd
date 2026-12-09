@@ -53,6 +53,7 @@ pub const Lent = teams.Lent;
 pub const spin_limit = teams.spin_limit;
 pub const Signal = teams.Signal;
 pub const Barrier = teams.Barrier;
+pub const Progress = @import("threading/progress.zig").Progress;
 
 /// Whether `std.Thread.getCpuCount` exists here: std's own threads, or the
 /// root's override where std has none (Zig 0.17 has no overrides).
