@@ -228,9 +228,13 @@ fn checkComplexFused(comptime F: type, comptime geo: gk.Geometry) !void {
 }
 
 /// One lane of the gemm tile's `addSub`: `a b - c` in a real lane where
-/// `same` and in an imaginary one where not, else `a b + c`.
+/// `same` and in an imaginary one where not, else `a b + c`. `c` passes
+/// through a volatile load: aarch64 LLVM turns `-c` of an FMA's result into
+/// `fnmadd`, flipping an exact zero's sign (issue #1433).
 fn addSub(comptime F: type, same: bool, real: bool, a: F, b: F, c: F) F {
-    return @mulAdd(F, a, b, if (same == real) -c else c);
+    var held = c;
+    const v = @as(*volatile F, &held).*;
+    return @mulAdd(F, a, b, if (same == real) -v else v);
 }
 
 test "trmm's fused complex tile steps each element's kept depths as the gemm tile does" {
