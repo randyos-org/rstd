@@ -280,10 +280,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: zfls's targets
+          # one OS's two targets a leg, one compile at a time: two at once
+          # still lost the runner with swap now and then (issues #1392, #1432)
+          - name: zfls's targets, linux
             zig: 0.17.1
-            # two compiles at once: four passed 16 GB with swap (issue #1392)
-            run: zig build rstd-check-zig017 -Dtest-host-off -j2
+            run: zig build rstd-check-zig017-x86_64-linux rstd-check-zig017-aarch64-linux -Dtest-host-off -j1
+            swap: true
+          - name: zfls's targets, macos
+            zig: 0.17.1
+            run: zig build rstd-check-zig017-x86_64-macos rstd-check-zig017-aarch64-macos -Dtest-host-off -j1
+            swap: true
+          - name: zfls's targets, windows
+            zig: 0.17.1
+            run: zig build rstd-check-zig017-x86_64-windows rstd-check-zig017-aarch64-windows -Dtest-host-off -j1
             swap: true
           - name: zig fmt
             zig: 0.17.1

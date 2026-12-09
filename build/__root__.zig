@@ -259,15 +259,21 @@ pub fn build(b: *Build) !void {
     // zfls vendors rstd and builds it with Zig 0.17.1 for these targets
     // (design.md, Requirements); every core's kernels, built, not run
     const zig017_step = b.step("rstd-check-zig017", "Build rstd's unit tests for zfls's targets without running them; run with Zig 0.17.1 or a later 0.17");
-    if (sysinfo.zig_version.major != 0 or sysinfo.zig_version.minor != 17 or sysinfo.zig_version.patch < 1)
-        zig017_step.dependOn(&b.addFail("rstd-check-zig017 checks Zig 0.17.1 or a later 0.17; run it with that zig").step);
+    const not017 = sysinfo.zig_version.major != 0 or sysinfo.zig_version.minor != 17 or sysinfo.zig_version.patch < 1;
     for (zfls_targets) |query| {
+        // a step per target, so CI can build them on separate runners (issue #1432)
+        const one = b.step(b.fmt("rstd-check-zig017-{t}-{t}", .{ query.cpu_arch.?, query.os_tag.? }), "One target of rstd-check-zig017");
+        zig017_step.dependOn(one);
+        if (not017) {
+            one.dependOn(&b.addFail("rstd-check-zig017 checks Zig 0.17.1 or a later 0.17; run it with that zig").step);
+            continue;
+        }
         const t = b.resolveTargetQuery(query);
         const t_mod = try addRstdModule(b, null, t, optimize, .all, .{});
         const t_test = try addRstdTest(b, t_mod, t, optimize, test_filter);
         // emitted, so codegen and the link run too, as in zfls's builds
         _ = t_test.getEmittedBin();
-        zig017_step.dependOn(&t_test.step);
+        one.dependOn(&t_test.step);
     }
 
     // a console command (`zig build --watch`) in a pseudoconsole, its output
