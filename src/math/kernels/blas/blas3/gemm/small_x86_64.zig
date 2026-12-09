@@ -228,12 +228,23 @@ pub fn Skylakex(comptime T: type) type {
                     inline for (0..nv) |v| acc[q][v] = madd(av[v], @splat(y), acc[q][v]);
                 }
             }
+            // a masked `C` by whole loads where they stay inside it and by
+            // lanes out, not through the stack: a call per column spilled (#1440)
+            const c_end = o.ldc * (o.n - 1) + o.m;
             inline for (0..wn) |q| inline for (0..nv) |v| {
-                const p = o.c + (j + q) * o.ldc + i + v * L;
-                const len = if (masked) rows else L;
+                const at = (j + q) * o.ldc + i + v * L;
+                const p = o.c + at;
                 var r = acc[q][v] * @as(V, @splat(o.alpha));
-                if (!o.b0) r = madd(load(p, len), @splat(o.beta), r);
-                store(p, r, len);
+                if (masked) {
+                    if (!o.b0) r = madd(loadIn(p, rows, at + L <= c_end), @splat(o.beta), r);
+                    const w: [L]T = r;
+                    inline for (0..L) |x| {
+                        if (x < rows) p[x] = w[x];
+                    }
+                } else {
+                    if (!o.b0) r = madd(p[0..L].*, @splat(o.beta), r);
+                    p[0..L].* = r;
+                }
             };
         }
 
@@ -288,16 +299,13 @@ pub fn Skylakex(comptime T: type) type {
             if (rows == 4) {
                 // `REDUCE_M4`: column `q`'s four rows, stored down it
                 inline for (0..cols) |q| {
-                    var s: @Vector(4, T) = undefined;
-                    inline for (0..4) |r| s[r] = pairs(L, acc[r][q]);
-                    four(o, s, o.c + (j + q) * o.ldc + i, 1);
+                    const s = pairs4(.{ acc[0][q], acc[1][q], acc[2][q], acc[3][q] });
+                    four(o, s, o.c + (j + q) * o.ldc + i, true, 1);
                 }
             } else if (cols == 4) {
                 // `REDUCE_N4`: row `r`'s four columns, stored across them
                 inline for (0..rows) |r| {
-                    var s: @Vector(4, T) = undefined;
-                    inline for (0..4) |q| s[q] = pairs(L, acc[r][q]);
-                    four(o, s, o.c + j * o.ldc + i + r, o.ldc);
+                    four(o, pairs4(acc[r]), o.c + j * o.ldc + i + r, false, o.ldc);
                 }
             } else inline for (0..rows) |r| inline for (0..cols) |q| {
                 const p = &o.c[(j + q) * o.ldc + i + r];
@@ -325,10 +333,17 @@ pub fn Skylakex(comptime T: type) type {
         }
 
         /// Four reduced sums to `C` from `p`, `step` apart: `alpha*s`, then
-        /// fused with `beta*C` (`STORE_REDUCE_M4`, `_N4`).
-        fn four(o: Ops, sums: @Vector(4, T), p: [*]T, step: usize) void {
-            var s = sums * @as(@Vector(4, T), @splat(o.alpha));
-            if (!o.b0) s = fma.madd(true, @Vector(4, T), gather(4, p, step, 4), @splat(o.beta), s);
+        /// fused with `beta*C` (`STORE_REDUCE_M4`, `_N4`); `contiguous` for
+        /// a `step` of 1, loaded and stored whole.
+        fn four(o: Ops, sums: @Vector(4, T), p: [*]T, comptime contiguous: bool, step: usize) void {
+            const W = @Vector(4, T);
+            var s = sums * @as(W, @splat(o.alpha));
+            if (contiguous) {
+                if (!o.b0) s = fma.madd(true, W, p[0..4].*, @splat(o.beta), s);
+                p[0..4].* = s;
+                return;
+            }
+            if (!o.b0) s = fma.madd(true, W, gather(4, p, step, 4), @splat(o.beta), s);
             scatter(4, p, step, s, 4);
         }
 
@@ -367,10 +382,32 @@ pub fn Skylakex(comptime T: type) type {
             for (w[0..len], 0..) |e, x| p[x * step] = e;
         }
 
-        /// `REDUCE_4`'s sum of one vector: neighbors in pairs, then pairs
-        /// of those, down to one.
-        fn pairs(comptime n: usize, x: @Vector(n, T)) T {
-            if (n == 1) return x[0] else {
+        /// `REDUCE_4`'s sums of four vectors: each by neighbors in pairs,
+        /// then pairs of those, down to one; the four share each shuffle
+        /// and add, as upstream's unpacks do (#1440).
+        fn pairs4(x: [4]V) @Vector(4, T) {
+            return pairs(L, halves2(halves2(x[0], x[1]), halves2(x[2], x[3])));
+        }
+
+        /// `a`'s neighbor sums, then `b`'s, in one vector.
+        inline fn halves2(a: V, b: V) V {
+            const masks = comptime blk: {
+                var even: [L]i32 = undefined;
+                var odd: [L]i32 = undefined;
+                for (0..L / 2) |x| {
+                    even[x] = 2 * x;
+                    odd[x] = 2 * x + 1;
+                    even[L / 2 + x] = ~@as(i32, 2 * x);
+                    odd[L / 2 + x] = ~@as(i32, 2 * x + 1);
+                }
+                break :blk .{ even, odd };
+            };
+            return @shuffle(T, a, b, masks[0]) + @shuffle(T, a, b, masks[1]);
+        }
+
+        /// Neighbors in pairs, down to four lanes: four groups summed apart.
+        fn pairs(comptime n: usize, x: @Vector(n, T)) @Vector(4, T) {
+            if (n == 4) return x else {
                 const h = n / 2;
                 const even = comptime std.simd.iota(i32, h) * @as(@Vector(h, i32), @splat(2));
                 const odd = comptime even + @as(@Vector(h, i32), @splat(1));
