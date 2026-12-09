@@ -160,9 +160,11 @@ pub fn Skylakex(comptime T: type) type {
                         dotCopied(r, o, i, &buf);
                         continue;
                     }
+                    // `tn`'s `A`: `m` rows of `op(A)` along its columns
+                    const a_end = if (ta) o.lda * (o.m - 1) + o.k else 0;
                     var j: usize = 0;
                     inline for (.{ 4, 2, 1 }) |w| {
-                        while (j + w <= o.n) : (j += w) dot(ta, r, w, o, i, j);
+                        while (j + w <= o.n) : (j += w) dot(ta, r, w, o, i, j, a_end);
                     }
                 }
             }
@@ -187,7 +189,7 @@ pub fn Skylakex(comptime T: type) type {
             q.c = o.c + i;
             var j: usize = 0;
             inline for (.{ 4, 2, 1 }) |w| {
-                while (j + w <= o.n) : (j += w) dot(true, rows, w, q, 0, j);
+                while (j + w <= o.n) : (j += w) dot(true, rows, w, q, 0, j, rows * kp);
             }
         }
 
@@ -274,19 +276,15 @@ pub fn Skylakex(comptime T: type) type {
         /// `L`-th product of the depth, the last part masked to zeros
         /// (`LOAD_KA_512`, `MASK_LOAD_KA_512`); then four rows (or four
         /// columns of fewer rows) reduce together (`REDUCE_4`), the rest one
-        /// at a time (`STORE_REDUCE`).
-        fn dot(comptime ta: bool, comptime rows: usize, comptime cols: usize, o: Ops, i: usize, j: usize) void {
+        /// at a time (`STORE_REDUCE`). `a_end` bounds `A`'s reads when `ta`.
+        fn dot(comptime ta: bool, comptime rows: usize, comptime cols: usize, o: Ops, i: usize, j: usize, a_end: usize) void {
             var acc: [rows][cols]V = @splat(@splat(@splat(0)));
+            // whole strips in a loop free of calls, so the sums stay in
+            // registers; the last part after it, in the same order (#1439)
+            const whole_k = o.k - o.k % L;
             var l: usize = 0;
-            while (l < o.k) : (l += L) {
-                const len = @min(L, o.k - l);
-                var av: [rows]V = undefined;
-                inline for (0..rows) |r| av[r] = if (ta) load(o.a + (i + r) * o.lda + l, len) else gather(L, o.a + i + r + o.lda * l, o.lda, len);
-                inline for (0..cols) |q| {
-                    const bv = load(o.b + (j + q) * o.ldb + l, len);
-                    inline for (0..rows) |r| acc[r][q] = madd(av[r], bv, acc[r][q]);
-                }
-            }
+            while (l < whole_k) : (l += L) strip(ta, rows, cols, true, o, i, j, l, a_end, &acc);
+            if (whole_k < o.k) strip(ta, rows, cols, false, o, i, j, whole_k, a_end, &acc);
             if (rows == 4) {
                 // `REDUCE_M4`: column `q`'s four rows, stored down it
                 inline for (0..cols) |q| {
@@ -309,6 +307,23 @@ pub fn Skylakex(comptime T: type) type {
             };
         }
 
+        /// One strip of `dot`'s depth from `l`: `full`, or the last part,
+        /// zeros past it, by whole loads where they stay inside the operand.
+        inline fn strip(comptime ta: bool, comptime rows: usize, comptime cols: usize, comptime full: bool, o: Ops, i: usize, j: usize, l: usize, a_end: usize, acc: *[rows][cols]V) void {
+            const len = if (full) L else o.k - l;
+            const b_end = o.ldb * (o.n - 1) + o.k;
+            var av: [rows]V = undefined;
+            inline for (0..rows) |r| {
+                const at = (i + r) * o.lda + l;
+                av[r] = if (!ta) gather(L, o.a + i + r + o.lda * l, o.lda, len) else if (full) o.a[at..][0..L].* else loadIn(o.a + at, len, at + L <= a_end);
+            }
+            inline for (0..cols) |q| {
+                const at = (j + q) * o.ldb + l;
+                const bv: V = if (full) o.b[at..][0..L].* else loadIn(o.b + at, len, at + L <= b_end);
+                inline for (0..rows) |r| acc[r][q] = madd(av[r], bv, acc[r][q]);
+            }
+        }
+
         /// Four reduced sums to `C` from `p`, `step` apart: `alpha*s`, then
         /// fused with `beta*C` (`STORE_REDUCE_M4`, `_N4`).
         fn four(o: Ops, sums: @Vector(4, T), p: [*]T, step: usize) void {
@@ -325,6 +340,15 @@ pub fn Skylakex(comptime T: type) type {
 
         inline fn load(p: [*]const T, len: usize) V {
             return loadPart(T, L, p, len);
+        }
+
+        /// `load`, by a whole vector with the lanes from `len` zeroed where
+        /// it stays `inside` the operand: no copy through the stack.
+        inline fn loadIn(p: [*]const T, len: usize, inside: bool) V {
+            if (!inside) return load(p, len);
+            const lane = comptime std.simd.iota(u32, L);
+            const keep = lane < @as(@Vector(L, u32), @splat(@intCast(len)));
+            return @select(T, keep, @as(V, p[0..L].*), @as(V, @splat(0)));
         }
 
         inline fn store(p: [*]T, v: V, len: usize) void {
