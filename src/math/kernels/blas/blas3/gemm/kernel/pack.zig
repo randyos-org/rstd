@@ -15,9 +15,20 @@ pub fn pack(comptime E: type, comptime u: usize, comptime across: bool, m: BlasL
     const depth: usize = @intCast(m);
     const lines: usize = @intCast(n);
     const ld: usize = @intCast(lda);
-    var c0: usize = 0;
-    while (c0 + u <= lines) : (c0 += u) panel(E, u, across, depth, a, ld, c0, b + depth * c0);
-    if (c0 < lines) packRest(E, across, depth, a, ld, c0, lines, b);
+    const whole = lines / u * u;
+    if (across and whole > u) {
+        // row by row into every whole panel: a pass over the depth per panel
+        // refetched rows `lda` apart, which share a cache set (#1429)
+        for (0..depth) |l| {
+            const row = a + l * ld;
+            var c0: usize = 0;
+            while (c0 < whole) : (c0 += u) (b + depth * c0 + l * u)[0..u].* = row[c0..][0..u].*;
+        }
+    } else {
+        var c0: usize = 0;
+        while (c0 < whole) : (c0 += u) panel(E, u, across, depth, a, ld, c0, b + depth * c0);
+    }
+    if (whole < lines) packRest(E, across, depth, a, ld, whole, lines, b);
 }
 
 /// The panels past the whole ones, widths as values in debug builds: they are
