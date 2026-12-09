@@ -32,7 +32,7 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                     const x: usize = @intCast(posX);
                     const y: usize = @intCast(posY);
                     const base = @as([*]const E, @ptrCast(a)) + if (across) y + x * ld else x + y * ld;
-                    gk.packTriangle(E, upper, across, unit, u, @intCast(m), @intCast(n), @ptrCast(b), base, ld, @as(isize, @intCast(y)) - @as(isize, @intCast(x)));
+                    gk.packTriangle(E, upper, across, unit, u, u, @intCast(m), @intCast(n), @ptrCast(b), base, ld, @as(isize, @intCast(y)) - @as(isize, @intCast(x)));
                     return 0;
                 }
             };

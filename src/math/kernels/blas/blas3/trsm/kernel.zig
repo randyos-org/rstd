@@ -46,7 +46,7 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         fn Copy(comptime u: usize, comptime upper: bool, comptime across: bool, comptime unit: bool) type {
             return struct {
                 fn f(m: BlasLong, n: BlasLong, a: [*]F, lda: BlasLong, offset: BlasLong, b: [*]F) callconv(cc) i32 {
-                    gk.packTriangle(E, upper, across, unit, u, @intCast(m), @intCast(n), @ptrCast(b), @ptrCast(a), @intCast(lda), offset);
+                    gk.packTriangle(E, upper, across, unit, 0, u, @intCast(m), @intCast(n), @ptrCast(b), @ptrCast(a), @intCast(lda), offset);
                     return 0;
                 }
             };

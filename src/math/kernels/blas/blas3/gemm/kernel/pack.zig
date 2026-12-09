@@ -142,11 +142,13 @@ pub fn packWith(comptime E: type, u: usize, depth: usize, lines: usize, dst: [*]
 /// depth `i` is `a[j + i ld]` (`across`) or `a[i + j ld]`, the diagonal where
 /// `i == j + off`, kept on `upper`'s side of it and 1 there for `unit`; the
 /// other side is left unwritten. Each depth's kept lines are one run, copied
-/// without a test per element.
-pub fn packTriangle(comptime E: type, comptime upper: bool, comptime across: bool, comptime unit: bool, u: usize, depth: usize, lines: usize, dst: [*]E, a: [*]const E, ld: usize, off: isize) void {
+/// without a test per element; with `vec` the panel width, a whole real panel
+/// `across` as one vector per depth (trmm's, #1429); 0 for none.
+pub fn packTriangle(comptime E: type, comptime upper: bool, comptime across: bool, comptime unit: bool, comptime vec: usize, u: usize, depth: usize, lines: usize, dst: [*]E, a: [*]const E, ld: usize, off: isize) void {
     const one: E = if (@typeInfo(E) == .array) .{ 1, 0 } else 1;
     // the kept lines are `j <= i - off`, else `j >= i - off`
     const below = across == upper;
+    const rows = vec > 1 and across and @typeInfo(E) == .float;
     var c0: usize = 0;
     while (c0 < lines) {
         const w = panelWidth(lines - c0, u);
@@ -158,7 +160,14 @@ pub fn packTriangle(comptime E: type, comptime upper: bool, comptime across: boo
             const lo: usize = if (below) 0 else @intCast(std.math.clamp(t, 0, wi));
             const hi: usize = if (below) @intCast(std.math.clamp(t + 1, 0, wi)) else w;
             const row = out + i * w;
-            for (lo..hi) |c| row[c] = if (across) a[c0 + c + i * ld] else a[i + (c0 + c) * ld];
+            if (rows and w == vec) {
+                // the source row lies inside `A`; unkept lanes keep what `row` held
+                const lane = std.simd.iota(u32, vec) -% @as(@Vector(vec, u32), @splat(@intCast(lo)));
+                const keep = lane < @as(@Vector(vec, u32), @splat(@intCast(hi - lo)));
+                row[0..vec].* = @select(E, keep, @as(@Vector(vec, E), a[c0 + i * ld ..][0..vec].*), @as(@Vector(vec, E), row[0..vec].*));
+            } else for (lo..hi) |c| {
+                row[c] = if (across) a[c0 + c + i * ld] else a[i + (c0 + c) * ld];
+            }
             if (unit and t >= 0 and t < wi) row[@intCast(t)] = one;
         }
         c0 += w;
