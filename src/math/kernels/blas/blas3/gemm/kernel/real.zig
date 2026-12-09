@@ -68,8 +68,13 @@ pub fn RealKernels(comptime T: type, comptime geo: Geometry) type {
         /// `mr`) and `B` packed `bk x bn` (columns in panels of `nr`), through
         /// `loops.zig`.
         pub fn gemm_kernel(bm: BlasLong, bn: BlasLong, bk: BlasLong, alpha: T, ba: [*]T, bb: [*]T, c: [*]T, ldc: BlasLong) callconv(cc) i32 {
-            L.run(@intCast(bm), @intCast(bn), @intCast(bk), alpha, ba, bb, c, @intCast(ldc));
+            @call(.never_inline, body, .{ @as(usize, @intCast(bm)), @as(usize, @intCast(bn)), @as(usize, @intCast(bk)), alpha, ba, bb, c, @as(usize, @intCast(ldc)) });
             return 0;
+        }
+
+        /// The kernel's loops, aligned so their layout holds across builds (#1441).
+        fn body(m: usize, n: usize, k: usize, alpha: T, a: [*]T, b: [*]T, c: [*]T, ldc: usize) align(64) void {
+            L.run(m, n, k, alpha, a, b, c, ldc);
         }
 
         const L = loops.Loops(T, geo, Out);

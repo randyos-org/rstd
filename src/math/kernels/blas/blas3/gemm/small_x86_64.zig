@@ -112,7 +112,7 @@ pub fn Skylakex(comptime T: type) type {
         /// `nn`: rows in blocks of 4, 2 and 1 vectors, then the rest by a
         /// masked vector, or by dot blocks for at most half a vector of rows
         /// over a depth of two vectors or more.
-        fn nn(o: Ops) void {
+        fn nn(o: Ops) align(64) void {
             var i: usize = 0;
             while (i + 4 * L <= o.m) : (i += 4 * L) across(false, 4, &.{ 4, 2, 1 }, o, i, 4 * L);
             while (i + 2 * L <= o.m) : (i += 2 * L) across(false, 2, &.{ 6, 2, 1 }, o, i, 2 * L);
