@@ -33,16 +33,15 @@ pub fn toBf16(v: f32) BFloat16 {
     return @fromBackingInt(@intCast(top));
 }
 
-/// `kernel/x86_64/bf16to.c`.
+/// `kernel/x86_64/bf16to.c`, by masks: a `switch` branched on the sign, which
+/// random data mispredicts (issue #1437).
 pub fn fromBf16(b: BFloat16) f32 {
-    const h: u16 = @backingInt(b);
-    const top: u16 = switch (h & 0xff80) {
-        0x0000 => 0x0000,
-        0x8000 => 0x8000,
-        0x7f80, 0xff80 => h | @as(u16, if (h & 0x007f != 0) 0x0040 else 0),
-        else => h,
-    };
-    return @bitCast(@as(u32, top) << 16);
+    const h: u32 = @backingInt(b);
+    const e = h & 0x7f80;
+    // a zero exponent keeps the sign alone; a NaN quiets
+    const keep = 0xffff ^ (0x7fff * @as(u32, @intFromBool(e == 0)));
+    const quiet = @as(u32, @intFromBool(e == 0x7f80 and h & 0x007f != 0)) << 6;
+    return @bitCast(((h & keep) | quiet) << 16);
 }
 
 /// To bfloat16 from `F`; a double rounds to float first, as upstream does.

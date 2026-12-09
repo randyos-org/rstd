@@ -208,13 +208,13 @@ test "half gemm: the same bits at 1 to 9 workers, on every Io" {
 }
 
 test "half gemm: a vector tile's lanes give the scalar bits, special values included" {
-    // `widen` against `fromBf16` on every class: zeros, denormals, NaNs
-    const bits = [_]u16{ 0x0000, 0x8000, 0x0001, 0x8075, 0x3f80, 0xc049, 0x7f80, 0xff80, 0x7f81, 0xffc1, 0x0080, 0x7f7f, 0x1234, 0xabcd, 0x0100, 0x8100 };
-    var h: [bits.len]types.BFloat16 = undefined;
-    for (&h, bits) |*d, s| d.* = @fromBackingInt(@intCast(s));
+    // `widen` against `fromBf16` on every bfloat16: zeros, denormals, NaNs
+    const h = try testing.allocator.alloc(types.BFloat16, 1 << 16);
+    defer testing.allocator.free(h);
+    for (h, 0..) |*d, s| d.* = @fromBackingInt(@intCast(s));
     inline for (.{ 2, 4, 8, 16 }) |n| {
         var at: usize = 0;
-        while (at + n <= bits.len) : (at += n) {
+        while (at + n <= h.len) : (at += n) {
             const v: [n]f32 = bf16_kernel.widen(types.BFloat16, n, h[at..].ptr);
             for (0..n) |l| try testing.expectEqual(@as(u32, @bitCast(bf.fromBf16(h[at + l]))), @as(u32, @bitCast(v[l])));
         }
