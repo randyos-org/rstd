@@ -1,6 +1,7 @@
 //! The gemm kernels' packing copies: panels of an unroll's width, their remainders, and the side kernels.
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const types = @import("../../../types.zig");
 const kroot = @import("../kernel.zig");
 
@@ -19,13 +20,22 @@ pub fn pack(comptime E: type, comptime u: usize, comptime across: bool, m: BlasL
     if (c0 < lines) packRest(E, across, depth, a, ld, c0, lines, b);
 }
 
-/// The panels past the whole ones, widths as values: they are few, and one
-/// function for every width keeps debug builds small.
+/// The panels past the whole ones, widths as values in debug builds: they are
+/// few, and one function for every width keeps those small. Optimized builds
+/// pack the widths up to 16 as `panel` does (#1429).
 fn packRest(comptime E: type, comptime across: bool, depth: usize, a: [*]const E, ld: usize, from: usize, lines: usize, b: [*]E) void {
     var c0 = from;
     while (c0 < lines) {
         const w = std.math.floorPowerOfTwo(usize, lines - c0);
         const out = b + depth * c0;
+        if (comptime sysinfo.optimize != .debug) switch (w) {
+            inline 1, 2, 4, 8, 16 => |cw| {
+                panel(E, cw, across, depth, a, ld, c0, out);
+                c0 += w;
+                continue;
+            },
+            else => {},
+        };
         for (0..depth) |l| for (0..w) |c| {
             out[l * w + c] = if (across) a[l * ld + c0 + c] else a[(c0 + c) * ld + l];
         };
@@ -44,14 +54,15 @@ inline fn panel(comptime E: type, comptime w: usize, comptime across: bool, dept
             const k = 32 / @sizeOf(E);
             while (l + k <= depth) : (l += k) {
                 comptime var c = 0;
-                inline while (c < w) : (c += group) {
-                    const g = @min(group, w - c);
+                inline while (c < w) {
+                    const g = comptime std.math.floorPowerOfTwo(usize, @min(group, w - c));
                     const t = transposed(E, g, k, cols[c..][0..g].*, l);
                     if (g == w) {
                         dst[l * w ..][0 .. w * k].* = t;
                     } else inline for (0..k) |i| {
                         dst[(l + i) * w + c ..][0..g].* = t[i * g ..][0..g].*;
                     }
+                    c += g;
                 }
             }
         }
@@ -62,27 +73,39 @@ inline fn panel(comptime E: type, comptime w: usize, comptime across: bool, dept
 }
 
 /// Whether `panel` packs columns by vector transposes (issue #1416): `f32`
-/// and `f64`, a 32-byte vector deep per column, `group` columns at a time.
+/// and `f64`, a 32-byte vector deep per column, in power-of-two groups of up
+/// to `group` columns.
 fn transposes(comptime E: type, comptime w: usize) bool {
     return (E == f32 or E == f64) and w > 1;
 }
 
 const group = 8;
 
-/// Elements `l..l + k` of each of the `w` columns, interleaved as the panel
-/// holds them: `out[i * w + c]` is column `c`'s element `l + i`.
+/// Elements `l..l + k` of each of the `w` columns (a power of two),
+/// interleaved as the panel holds them: `out[i * w + c]` is column `c`'s
+/// element `l + i`. Rounds of pairwise zips, which LLVM lowers to two-source
+/// permutes; one shuffle of every lane went through 128-bit inserts (#1429).
 inline fn transposed(comptime E: type, comptime w: usize, comptime k: usize, cols: [w][*]const E, l: usize) [w * k]E {
-    var flat: [w * k]E = undefined;
-    inline for (0..w) |c| flat[c * k ..][0..k].* = cols[c][l..][0..k].*;
-    const v: @Vector(w * k, E) = flat;
+    var v: [w]@Vector(k, E) = undefined;
+    inline for (0..w) |c| v[c] = cols[c][l..][0..k].*;
+    return zipRounds(E, w, k, 1, v);
+}
+
+/// Zips neighbors `2p` and `2p + 1` of `n` vectors of `len`, `chunk` elements
+/// from each in turn, until one vector is left.
+fn zipRounds(comptime E: type, comptime n: usize, comptime len: usize, comptime chunk: usize, v: [n]@Vector(len, E)) [n * len]E {
+    if (n == 1) return v[0];
     const mask = comptime blk: {
-        var m: [w * k]i32 = undefined;
-        for (0..k) |i| {
-            for (0..w) |c| m[i * w + c] = @intCast(c * k + i);
+        var m: [2 * len]i32 = undefined;
+        for (&m, 0..) |*x, o| {
+            const at = o / (2 * chunk) * chunk + o % chunk;
+            x.* = if (o % (2 * chunk) < chunk) @intCast(at) else ~@as(i32, @intCast(at));
         }
         break :blk m;
     };
-    return @shuffle(E, v, undefined, mask);
+    var z: [n / 2]@Vector(2 * len, E) = undefined;
+    inline for (0..n / 2) |p| z[p] = @shuffle(E, v[2 * p], v[2 * p + 1], mask);
+    return zipRounds(E, n / 2, 2 * len, 2 * chunk, z);
 }
 
 /// Packs `lines` lines of `depth` as `pack` does, in panels of `u`, element

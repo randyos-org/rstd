@@ -325,20 +325,27 @@ test "packed kernels match plain arithmetic for every panel remainder" {
 
 test "column panels packed by vector transposes hold the plain layout (issue #1416)" {
     inline for (.{ f32, f64 }) |E| {
-        inline for (.{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 16 }) |u| {
-            for ([_]usize{ 0, 1, 3, 4, 7, 8, 9, 15, 16, 17, 33 }) |depth| for ([_]usize{ 1, 2, 5, 8, 13, 16 }) |lines| {
-                const ld = depth + 3;
-                var a: [36 * 16]E = undefined;
+        inline for (.{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 16, 32 }) |u| inline for (.{ false, true }) |across| {
+            for ([_]usize{ 0, 1, 3, 4, 7, 8, 9, 15, 16, 17, 33 }) |depth| for ([_]usize{ 1, 2, 5, 8, 13, 16, 31 }) |lines| {
+                const ld = @max(depth, lines) + 3;
+                var a: [36 * 36]E = undefined;
                 for (&a, 0..) |*v, i| v.* = @floatFromInt(i);
-                var b: [33 * 16]E = @splat(-1);
-                pack(E, u, false, @intCast(depth), @intCast(lines), &a, @intCast(ld), &b);
-                // whole panels; the remainder's widths are `packRest`'s
+                var b: [33 * 31]E = @splat(-1);
+                pack(E, u, across, @intCast(depth), @intCast(lines), &a, @intCast(ld), &b);
+                // whole panels, then `packRest`'s power-of-two widths (#1429)
                 var c0: usize = 0;
-                while (c0 + u <= lines) : (c0 += u) for (0..depth) |l| for (0..u) |c| {
-                    try std.testing.expectEqual(a[(c0 + c) * ld + l], b[depth * c0 + l * u + c]);
-                };
+                while (c0 < lines) {
+                    const w = if (c0 + u <= lines) u else std.math.floorPowerOfTwo(usize, lines - c0);
+                    for (0..depth) |l| for (0..w) |c| {
+                        const want = if (across) a[l * ld + c0 + c] else a[(c0 + c) * ld + l];
+                        try std.testing.expectEqual(want, b[depth * c0 + l * w + c]);
+                    };
+                    c0 += w;
+                }
+                // nothing past the packed lines
+                for (b[depth * lines ..]) |v| try std.testing.expectEqual(@as(E, -1), v);
             };
-        }
+        };
     }
 }
 
