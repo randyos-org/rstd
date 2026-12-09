@@ -149,15 +149,45 @@ pub fn Skylakex(comptime T: type) type {
         }
 
         /// Dot blocks from row `from`: rows by 4, 2 and 1, columns by 4, 2 and 1.
+        /// `nn`'s rows are first copied along the depth, as upstream's `mbuf`,
+        /// where they fit `copy_depth`; the sums are the same either way.
         fn dotRows(comptime ta: bool, o: Ops, from: usize) void {
             var i = from;
             inline for (.{ 4, 2, 1 }) |r| {
                 while (i + r <= o.m) : (i += r) {
+                    if (!ta and o.k <= copy_depth) {
+                        var buf: [4 * copy_depth]T = undefined;
+                        dotCopied(r, o, i, &buf);
+                        continue;
+                    }
                     var j: usize = 0;
                     inline for (.{ 4, 2, 1 }) |w| {
                         while (j + w <= o.n) : (j += w) dot(ta, r, w, o, i, j);
                     }
                 }
+            }
+        }
+
+        /// The deepest `nn` copies for its dot rows: 16 KiB of four rows.
+        const copy_depth = 16384 / (4 * @sizeOf(T));
+
+        /// `nn`'s `rows` rows from `i` copied along the depth into `buf`,
+        /// zeros past it to a whole vector, then `tn`'s dot blocks on them:
+        /// one strided read of `A` for all columns, not one per block.
+        fn dotCopied(comptime rows: usize, o: Ops, i: usize, buf: []T) void {
+            const kp = std.mem.alignForward(usize, o.k, L);
+            for (0..rows) |r| {
+                const row = buf[r * kp ..][0..kp];
+                for (row[0..o.k], 0..) |*e, l| e.* = o.a[i + r + o.lda * l];
+                @memset(row[o.k..], 0);
+            }
+            var q = o;
+            q.a = buf.ptr;
+            q.lda = kp;
+            q.c = o.c + i;
+            var j: usize = 0;
+            inline for (.{ 4, 2, 1 }) |w| {
+                while (j + w <= o.n) : (j += w) dot(true, rows, w, q, 0, j);
             }
         }
 
@@ -175,11 +205,22 @@ pub fn Skylakex(comptime T: type) type {
             }
         }
 
+        /// How many of `k` columns `ld` apart, the last `extent` long, a whole
+        /// vector from `off` in each reads inside: those load whole, as
+        /// `maskz_loadu` would cost no more, and the lanes past the masked
+        /// ones are never stored.
+        fn whole(ld: usize, k: usize, off: usize, extent: usize) usize {
+            const over = (off + L) -| extent;
+            if (over == 0) return k;
+            return k -| (over + ld - 1) / ld;
+        }
+
         fn acrossBlock(comptime tb: bool, comptime nv: usize, comptime wn: usize, comptime masked: bool, o: Ops, i: usize, j: usize, rows: usize) void {
             var acc: [wn][nv]V = @splat(@splat(@splat(0)));
+            const full = if (masked) whole(o.lda, o.k, i, o.m) else o.k;
             for (0..o.k) |l| {
                 var av: [nv]V = undefined;
-                inline for (0..nv) |v| av[v] = load(o.a + o.lda * l + i + v * L, if (masked) rows else L);
+                inline for (0..nv) |v| av[v] = load(o.a + o.lda * l + i + v * L, if (l < full) L else rows);
                 inline for (0..wn) |q| {
                     const y = if (tb) o.b[o.ldb * l + j + q] else o.b[l + o.ldb * (j + q)];
                     inline for (0..nv) |v| acc[q][v] = madd(av[v], @splat(y), acc[q][v]);
@@ -211,9 +252,10 @@ pub fn Skylakex(comptime T: type) type {
 
         fn alongBlock(comptime ta: bool, comptime rows: usize, comptime nv: usize, comptime masked: bool, o: Ops, i: usize, j: usize, cols: usize) void {
             var acc: [rows][nv]V = @splat(@splat(@splat(0)));
+            const full = if (masked) whole(o.ldb, o.k, j, o.n) else o.k;
             for (0..o.k) |l| {
                 var bv: [nv]V = undefined;
-                inline for (0..nv) |v| bv[v] = load(o.b + o.ldb * l + j + v * L, if (masked) cols else L);
+                inline for (0..nv) |v| bv[v] = load(o.b + o.ldb * l + j + v * L, if (l < full) L else cols);
                 inline for (0..rows) |r| {
                     const x = if (ta) o.a[l + o.lda * (i + r)] else o.a[o.lda * l + i + r];
                     inline for (0..nv) |v| acc[r][v] = madd(@splat(x), bv[v], acc[r][v]);
