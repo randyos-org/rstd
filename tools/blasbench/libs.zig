@@ -8,6 +8,7 @@ const tb = @import("libs/table.zig");
 const l1r = @import("libs/level1.zig");
 const l2r = @import("libs/level2.zig");
 const l3r = @import("libs/level3.zig");
+const hr = @import("libs/half.zig");
 
 const Io = std.Io;
 const blas = rstd.math.kernels.blas;
@@ -28,6 +29,7 @@ pub const sumBound = tb.sumBound;
 pub const libLevel1 = l1r.libLevel1;
 pub const libLevel2 = l2r.libLevel2;
 pub const libLevel3 = l3r.libLevel3;
+pub const libHalf = hr.libHalf;
 
 // ---- libraries -------------------------------------------------------------
 

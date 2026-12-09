@@ -38,6 +38,7 @@ const ownLevel3 = kernels.ownLevel3;
 const libLevel1 = libs.libLevel1;
 const libLevel2 = libs.libLevel2;
 const libLevel3 = libs.libLevel3;
+const libHalf = libs.libHalf;
 const LibOptions = libs.LibOptions;
 const loaded = libs.loaded;
 const loadLibs = libs.loadLibs;
@@ -247,7 +248,7 @@ pub fn main(init: std.process.Init) !void {
     if (!alone and want(sections.items, "accroute")) try accroute_bench.run(io, gpa);
     if (!alone and want(sections.items, "l2thread")) try l2thread_bench.run(io, gpa);
     if (!alone and want(sections.items, "fft")) try fft_bench.run(io, gpa);
-    const lib_sections = want(sections.items, "lib1") or want(sections.items, "lib2") or want(sections.items, "lib3") or want(sections.items, "lapack");
+    const lib_sections = want(sections.items, "lib1") or want(sections.items, "lib2") or want(sections.items, "lib3") or want(sections.items, "lapack") or want(sections.items, "half");
     if (lib_sections or (all and (opts.paths.get(.openblas) != null or alone))) {
         // each library alone on its own threads first: rstd's init makes
         // Accelerate single-threaded here (T07), and OpenBLAS idles here
@@ -258,6 +259,7 @@ pub fn main(init: std.process.Init) !void {
         if (all or want(sections.items, "lib2")) try libLevel2(io, gpa);
         if (all or want(sections.items, "lib3")) try libLevel3(io, gpa);
         if (all or want(sections.items, "lapack")) try libLapack(io, gpa);
+        if (want(sections.items, "half")) try libHalf(io, gpa);
     }
     try clock(io, "end");
 }

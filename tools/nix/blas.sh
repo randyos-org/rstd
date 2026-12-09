@@ -52,10 +52,11 @@ flame() {
     "let np = builtins.getFlake \"$np\"; t = np.legacyPackages.$sys; in np.legacyPackages.$here.callPackage (/. + \"$bench/libflame.nix\") { inherit (t) amd-libflame amd-blis; target = \"x86_64-linux-gnu\"; }"
 }
 # OpenBLAS with its AVX-512 kernels, which nixpkgs' leaves out
-# (`enableAVX512 ? false`): built here, for a host that has them (#1398)
+# (`enableAVX512 ? false`), with its bfloat16 routines (`sbgemm`, #1436):
+# built here, for a host that has them (#1398)
 openblas512() {
   nix build --impure --print-out-paths --out-link "$1" --expr \
-    "(builtins.getFlake \"$np\").legacyPackages.$sys.openblasCompat.override { enableAVX512 = true; }"
+    "let t = (builtins.getFlake \"$np\").legacyPackages.$sys; in (t.openblasCompat.override { enableAVX512 = true; }).overrideAttrs (o: { cmakeFlags = o.cmakeFlags ++ [ \"-DBUILD_BFLOAT16:BOOL=TRUE\" ]; })"
 }
 
 case $sys in
