@@ -142,13 +142,14 @@ pub fn packWith(comptime E: type, u: usize, depth: usize, lines: usize, dst: [*]
 /// depth `i` is `a[j + i ld]` (`across`) or `a[i + j ld]`, the diagonal where
 /// `i == j + off`, kept on `upper`'s side of it and 1 there for `unit`; the
 /// other side is left unwritten. Each depth's kept lines are one run, copied
-/// without a test per element; with `vec` the panel width, a whole real panel
+/// without a test per element; with `vec` the panel width, a whole f32 or f64 panel
 /// `across` as one vector per depth (trmm's, #1429); 0 for none.
 pub fn packTriangle(comptime E: type, comptime upper: bool, comptime across: bool, comptime unit: bool, comptime vec: usize, u: usize, depth: usize, lines: usize, dst: [*]E, a: [*]const E, ld: usize, off: isize) void {
     const one: E = if (@typeInfo(E) == .array) .{ 1, 0 } else 1;
     // the kept lines are `j <= i - off`, else `j >= i - off`
     const below = across == upper;
-    const rows = vec > 1 and across and @typeInfo(E) == .float;
+    // wider floats get no lanes; `@select` on their vectors breaks LLVM (issue #1444)
+    const rows = vec > 1 and across and (E == f32 or E == f64);
     var c0: usize = 0;
     while (c0 < lines) {
         const w = panelWidth(lines - c0, u);
