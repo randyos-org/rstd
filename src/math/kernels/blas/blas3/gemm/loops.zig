@@ -31,12 +31,24 @@ pub fn Loops(comptime T: type, comptime geo: Geometry, comptime Out: type) type 
         /// Columns outermost, so a B panel stays in L1 while the A panels
         /// stream from L2.
         pub inline fn run(m: usize, n: usize, k: usize, alpha: Out.Alpha, ba: [*]const T, bb: [*]const T, c: [*]C, ld: usize) void {
-            if (vl == 1) return scalarPanels(m, n, k, alpha, ba, bb, c, ld);
+            cols(false, 0, m, n, k, alpha, ba, bb, c, ld);
+        }
+
+        /// `run` on `m` rows of one row panel packed `width` rows wide, `ba`
+        /// at the first of them (`gemm_kernel_rows`).
+        pub inline fn runIn(width: usize, m: usize, n: usize, k: usize, alpha: Out.Alpha, ba: [*]const T, bb: [*]const T, c: [*]C, ld: usize) void {
+            cols(true, width, m, n, k, alpha, ba, bb, c, ld);
+        }
+
+        /// The loops, on panels of their own widths, or with `in` on rows of
+        /// one panel `width` wide.
+        inline fn cols(comptime in: bool, width: usize, m: usize, n: usize, k: usize, alpha: Out.Alpha, ba: [*]const T, bb: [*]const T, c: [*]C, ld: usize) void {
+            if (vl == 1) return scalarPanels(in, width, m, n, k, alpha, ba, bb, c, ld);
             var q0: usize = 0;
-            while (q0 + nr <= n) : (q0 += nr) rows(nr, m, k, alpha, ba, bb + q0 * k, c + s * q0 * ld, ld);
+            while (q0 + nr <= n) : (q0 += nr) rows(in, nr, width, m, k, alpha, ba, bb + q0 * k, c + s * q0 * ld, ld);
             inline for (comptime tails(nr)) |w| {
                 if ((n - q0) & w != 0) {
-                    rows(w, m, k, alpha, ba, bb + q0 * k, c + s * q0 * ld, ld);
+                    rows(in, w, width, m, k, alpha, ba, bb + q0 * k, c + s * q0 * ld, ld);
                     q0 += w;
                 }
             }
@@ -45,7 +57,7 @@ pub fn Loops(comptime T: type, comptime geo: Geometry, comptime Out: type) type 
         /// Without vectors: the whole tiles unrolled, every partial one through
         /// one tile shaped by values, so debug builds of wide scalar tiles
         /// (SPARC's `2 x 14`) stay small.
-        fn scalarPanels(m: usize, n: usize, k: usize, alpha: Out.Alpha, ba: [*]const T, bb: [*]const T, c: [*]C, ld: usize) void {
+        fn scalarPanels(comptime in: bool, width: usize, m: usize, n: usize, k: usize, alpha: Out.Alpha, ba: [*]const T, bb: [*]const T, c: [*]C, ld: usize) void {
             var q0: usize = 0;
             while (q0 < n) {
                 const wn = panelWidth(n - q0, nr);
@@ -54,9 +66,9 @@ pub fn Loops(comptime T: type, comptime geo: Geometry, comptime Out: type) type 
                     const wm = panelWidth(m - r0, mr);
                     const p = c + s * (r0 + q0 * ld);
                     if (wm == mr and wn == nr) {
-                        tile(mr, nr, k, alpha, ba + r0 * k, bb + q0 * k, p, ld);
+                        tile(in, mr, nr, width, k, alpha, rowsAt(in, ba, r0, k), bb + q0 * k, p, ld);
                     } else {
-                        partTile(wm, wn, k, alpha, ba + r0 * k, bb + q0 * k, p, ld);
+                        partTile(wm, wn, if (in) width else wm, k, alpha, rowsAt(in, ba, r0, k), bb + q0 * k, p, ld);
                     }
                     r0 += wm;
                 }
@@ -64,8 +76,9 @@ pub fn Loops(comptime T: type, comptime geo: Geometry, comptime Out: type) type 
             }
         }
 
-        /// A partial scalar tile, `wm x wn` of the tile's most.
-        fn partTile(wm: usize, wn: usize, k: usize, alpha: Out.Alpha, pa: [*]const T, pb: [*]const T, c: [*]C, ld: usize) void {
+        /// A partial scalar tile, `wm x wn` of the tile's most, `A`'s depths
+        /// `step` apart.
+        fn partTile(wm: usize, wn: usize, step: usize, k: usize, alpha: Out.Alpha, pa: [*]const T, pb: [*]const T, c: [*]C, ld: usize) void {
             var acc: [nr][mr]A = @splat(@splat(0));
             var a = pa;
             var b = pb;
@@ -74,7 +87,7 @@ pub fn Loops(comptime T: type, comptime geo: Geometry, comptime Out: type) type 
                     const y: A = b[j];
                     for (0..wm) |i| acc[j][i] = madd(A, 1, @as(A, a[i]), y, acc[j][i]);
                 }
-                a += wm;
+                a += step;
                 b += wn;
             }
             for (0..wn) |j| for (0..wm) |i| Out.put(c + s * (i + j * ld), acc[j][i], alpha);
@@ -83,20 +96,26 @@ pub fn Loops(comptime T: type, comptime geo: Geometry, comptime Out: type) type 
         /// Every row panel against one B panel of width `wn`: the full tile
         /// inline, each row tail an unrolled tile of its own, as OpenBLAS's
         /// edge tiles are.
-        fn rows(comptime wn: usize, m: usize, k: usize, alpha: Out.Alpha, ba: [*]const T, pb: [*]const T, c: [*]C, ld: usize) void {
+        fn rows(comptime in: bool, comptime wn: usize, width: usize, m: usize, k: usize, alpha: Out.Alpha, ba: [*]const T, pb: [*]const T, c: [*]C, ld: usize) void {
             var r0: usize = 0;
-            while (r0 + mr <= m) : (r0 += mr) @call(.always_inline, tile, .{ mr, wn, k, alpha, ba + r0 * k, pb, c + s * r0, ld });
+            while (r0 + mr <= m) : (r0 += mr) @call(.always_inline, tile, .{ in, mr, wn, width, k, alpha, rowsAt(in, ba, r0, k), pb, c + s * r0, ld });
             inline for (comptime tails(mr)) |w| {
                 if ((m - r0) & w != 0) {
-                    @call(.never_inline, tile, .{ w, wn, k, alpha, ba + r0 * k, pb, c + s * r0, ld });
+                    @call(.never_inline, tile, .{ in, w, wn, width, k, alpha, rowsAt(in, ba, r0, k), pb, c + s * r0, ld });
                     r0 += w;
                 }
             }
         }
 
+        /// Where row `r0` starts: in its own panel, or with `in` in the one panel.
+        inline fn rowsAt(comptime in: bool, ba: [*]const T, r0: usize, k: usize) [*]const T {
+            return if (in) ba + r0 else ba + r0 * k;
+        }
+
         /// One `wm x wn` tile: `wm / lanes` vectors per column in registers
-        /// over all of `k`, then each into `C` through `Out`.
-        fn tile(comptime wm: usize, comptime wn: usize, k: usize, alpha: Out.Alpha, pa: [*]const T, pb: [*]const T, c: [*]C, ld: usize) void {
+        /// over all of `k`, then each into `C` through `Out`; with `in`, rows
+        /// of a panel `width` wide.
+        fn tile(comptime in: bool, comptime wm: usize, comptime wn: usize, width: usize, k: usize, alpha: Out.Alpha, pa: [*]const T, pb: [*]const T, c: [*]C, ld: usize) void {
             @setEvalBranchQuota(100_000);
             const lanes = @min(vl, wm);
             const nv = wm / lanes;
@@ -117,7 +136,7 @@ pub fn Loops(comptime T: type, comptime geo: Geometry, comptime Out: type) type 
                     const bv = splat(A, lanes, b[j]);
                     inline for (0..nv) |v| acc[j][v] = madd(A, lanes, av[v], bv, acc[j][v]);
                 }
-                a += wm;
+                a += if (in) width else wm;
                 b += wn;
             }
             const al = Out.prep(lanes, alpha);

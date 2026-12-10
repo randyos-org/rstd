@@ -78,15 +78,43 @@ pub fn ComplexKernels(comptime T: type, comptime geo: Geometry) type {
             return run(.b, bm, bn, bk, ar, ai, ba, bb, c, ldc);
         }
 
+        /// `gemm_kernel_n` on rows `[lo, hi)` of one row panel packed `width`
+        /// rows wide (`ba` and `c` at its first row), widened to whole vectors
+        /// within it: the tiles across a triangle's diagonal compute only the
+        /// rows it keeps (#1442). Rows of the panel outside `[lo, hi)` may be
+        /// written.
+        pub fn gemm_kernel_rows_n(lo: BlasLong, hi: BlasLong, width: BlasLong, bn: BlasLong, bk: BlasLong, ar: F, ai: F, ba: [*]F, bb: [*]F, c: [*]F, ldc: BlasLong) callconv(cc) i32 {
+            return runRows(.n, lo, hi, width, bn, bk, ar, ai, ba, bb, c, ldc);
+        }
+        pub fn gemm_kernel_rows_l(lo: BlasLong, hi: BlasLong, width: BlasLong, bn: BlasLong, bk: BlasLong, ar: F, ai: F, ba: [*]F, bb: [*]F, c: [*]F, ldc: BlasLong) callconv(cc) i32 {
+            return runRows(.l, lo, hi, width, bn, bk, ar, ai, ba, bb, c, ldc);
+        }
+        pub fn gemm_kernel_rows_r(lo: BlasLong, hi: BlasLong, width: BlasLong, bn: BlasLong, bk: BlasLong, ar: F, ai: F, ba: [*]F, bb: [*]F, c: [*]F, ldc: BlasLong) callconv(cc) i32 {
+            return runRows(.r, lo, hi, width, bn, bk, ar, ai, ba, bb, c, ldc);
+        }
+        pub fn gemm_kernel_rows_b(lo: BlasLong, hi: BlasLong, width: BlasLong, bn: BlasLong, bk: BlasLong, ar: F, ai: F, ba: [*]F, bb: [*]F, c: [*]F, ldc: BlasLong) callconv(cc) i32 {
+            return runRows(.b, lo, hi, width, bn, bk, ar, ai, ba, bb, c, ldc);
+        }
+
+        fn runRows(comptime conj: Conj, lo: BlasLong, hi: BlasLong, width: BlasLong, bn: BlasLong, bk: BlasLong, ar: F, ai: F, ba: [*]F, bb: [*]F, c: [*]F, ldc: BlasLong) i32 {
+            const w: usize = @intCast(width);
+            const r = kroot.vectorRows(if (geo.split) 1 else vl, @intCast(lo), @intCast(hi), w);
+            cols(conj, true, w, r.hi - r.lo, @intCast(bn), @intCast(bk), ar, ai, ba + 2 * r.lo, bb, c + 2 * r.lo, @intCast(ldc));
+            return 0;
+        }
+
         /// `C += alpha * op(A) * op(B)`, `op` conjugating as `conj` says;
         /// the loops of the real kernel. `conj` comptime: a run-time one
         /// selects between vectors, which LLVM cannot compile on MIPS64r6
         /// (issue #192).
         fn run(comptime conj: Conj, bm: BlasLong, bn: BlasLong, bk: BlasLong, ar: F, ai: F, ba: [*]F, bb: [*]F, c: [*]F, ldc: BlasLong) i32 {
-            const m: usize = @intCast(bm);
-            const n: usize = @intCast(bn);
-            const k: usize = @intCast(bk);
-            const ld: usize = @intCast(ldc);
+            cols(conj, false, 0, @intCast(bm), @intCast(bn), @intCast(bk), ar, ai, ba, bb, c, @intCast(ldc));
+            return 0;
+        }
+
+        /// The loops, on panels of their own widths, or with `in` on rows of
+        /// one panel `width` wide.
+        inline fn cols(comptime conj: Conj, comptime in: bool, width: usize, m: usize, n: usize, k: usize, ar: F, ai: F, ba: [*]F, bb: [*]F, c: [*]F, ld: usize) void {
             if (geo.split) {
                 // one tile function, shaped by values: the scalar fallback's
                 // tiles would otherwise be one per width pair
@@ -96,38 +124,43 @@ pub fn ComplexKernels(comptime T: type, comptime geo: Geometry) type {
                     var r0: usize = 0;
                     while (r0 < m) {
                         const wm = panelWidth(m - r0, mr);
-                        splitTile(conj, wm, wn, k, ar, ai, ba + 2 * r0 * k, bb + 2 * p0 * k, c + 2 * (r0 + p0 * ld), ld);
+                        splitTile(conj, wm, wn, 2 * if (in) width else wm, k, ar, ai, rowsAt(in, ba, r0, k), bb + 2 * p0 * k, c + 2 * (r0 + p0 * ld), ld);
                         r0 += wm;
                     }
                     p0 += wn;
                 }
-                return 0;
+                return;
             }
             var q0: usize = 0;
-            while (q0 + nr <= n) : (q0 += nr) rows(conj, nr, m, k, ar, ai, ba, bb + 2 * q0 * k, c + 2 * q0 * ld, ld);
+            while (q0 + nr <= n) : (q0 += nr) rows(conj, in, nr, width, m, k, ar, ai, ba, bb + 2 * q0 * k, c + 2 * q0 * ld, ld);
             inline for (comptime tails(nr)) |w| {
                 if ((n - q0) & w != 0) {
-                    rows(conj, w, m, k, ar, ai, ba, bb + 2 * q0 * k, c + 2 * q0 * ld, ld);
+                    rows(conj, in, w, width, m, k, ar, ai, ba, bb + 2 * q0 * k, c + 2 * q0 * ld, ld);
                     q0 += w;
                 }
             }
-            return 0;
         }
 
-        fn rows(comptime conj: Conj, comptime wn: usize, m: usize, k: usize, ar: F, ai: F, ba: [*]const F, pb: [*]const F, c: [*]F, ld: usize) void {
+        fn rows(comptime conj: Conj, comptime in: bool, comptime wn: usize, width: usize, m: usize, k: usize, ar: F, ai: F, ba: [*]const F, pb: [*]const F, c: [*]F, ld: usize) void {
             var r0: usize = 0;
-            while (r0 + mr <= m) : (r0 += mr) @call(.always_inline, tile, .{ conj, mr, wn, k, ar, ai, ba + 2 * r0 * k, pb, c + 2 * r0, ld });
+            while (r0 + mr <= m) : (r0 += mr) @call(.always_inline, tile, .{ conj, in, mr, wn, width, k, ar, ai, rowsAt(in, ba, r0, k), pb, c + 2 * r0, ld });
             inline for (comptime tails(mr)) |w| {
                 if ((m - r0) & w != 0) {
-                    @call(.never_inline, tile, .{ conj, w, wn, k, ar, ai, ba + 2 * r0 * k, pb, c + 2 * r0, ld });
+                    @call(.never_inline, tile, .{ conj, in, w, wn, width, k, ar, ai, rowsAt(in, ba, r0, k), pb, c + 2 * r0, ld });
                     r0 += w;
                 }
             }
         }
 
-        fn tile(comptime conj: Conj, comptime wm: usize, comptime wn: usize, k: usize, ar: F, ai: F, pa: [*]const F, pb: [*]const F, c: [*]F, ld: usize) void {
+        /// Where row `r0` starts: in its own panel, or with `in` in the one panel.
+        inline fn rowsAt(comptime in: bool, ba: [*]const F, r0: usize, k: usize) [*]const F {
+            return if (in) ba + 2 * r0 else ba + 2 * r0 * k;
+        }
+
+        /// A `wm x wn` tile; with `in`, rows of a panel `width` wide.
+        fn tile(comptime conj: Conj, comptime in: bool, comptime wm: usize, comptime wn: usize, width: usize, k: usize, ar: F, ai: F, pa: [*]const F, pb: [*]const F, c: [*]F, ld: usize) void {
             if (geo.split) unreachable;
-            if (geo.contracted) contractedTile(conj, wm, wn, k, ar, ai, pa, pb, c, ld) else vectorTile(conj, wm, wn, k, ar, ai, pa, pb, c, ld);
+            if (geo.contracted) contractedTile(conj, in, wm, wn, width, k, ar, ai, pa, pb, c, ld) else vectorTile(conj, in, wm, wn, width, k, ar, ai, pa, pb, c, ld);
         }
 
         /// One `wm x wn` tile with one accumulator per vector of A and column,
@@ -136,7 +169,7 @@ pub fn ComplexKernels(comptime T: type, comptime geo: Geometry) type {
         /// with its parts swapped times B's imaginary ones, each by `fmaddsub`
         /// (`fmsubadd` where one operand conjugates), which leaves the parts'
         /// sums with the signs `vectorTile`'s `sb` sets right.
-        fn contractedTile(comptime conj: Conj, comptime wm: usize, comptime wn: usize, k: usize, ar: F, ai: F, pa: [*]const F, pb: [*]const F, c: [*]F, ld: usize) void {
+        fn contractedTile(comptime conj: Conj, comptime in: bool, comptime wm: usize, comptime wn: usize, width: usize, k: usize, ar: F, ai: F, pa: [*]const F, pb: [*]const F, c: [*]F, ld: usize) void {
             @setEvalBranchQuota(100_000);
             const lanes: usize = 2 * @as(usize, @min(vl, wm));
             const nv = 2 * wm / lanes;
@@ -163,7 +196,7 @@ pub fn ComplexKernels(comptime T: type, comptime geo: Geometry) type {
                     const bi: V = @splat(b[2 * j + 1]);
                     inline for (0..nv) |v| acc[j][v] = addSub(same, lanes, av[v], bi, acc[j][v]);
                 }
-                a += 2 * wm;
+                a += 2 * if (in) width else wm;
                 b += 2 * wn;
             }
             const sb = signs(conj, lanes);
@@ -227,7 +260,7 @@ pub fn ComplexKernels(comptime T: type, comptime geo: Geometry) type {
         /// One `wm x wn` tile on vectors of whole elements: `acc1` sums A
         /// times the real parts of B, `acc2` A times the imaginary ones; the
         /// products' cross terms come from swapping `acc2`'s parts at the end.
-        fn vectorTile(comptime conj: Conj, comptime wm: usize, comptime wn: usize, k: usize, ar: F, ai: F, pa: [*]const F, pb: [*]const F, c: [*]F, ld: usize) void {
+        fn vectorTile(comptime conj: Conj, comptime in: bool, comptime wm: usize, comptime wn: usize, width: usize, k: usize, ar: F, ai: F, pa: [*]const F, pb: [*]const F, c: [*]F, ld: usize) void {
             @setEvalBranchQuota(100_000);
             const lanes: usize = 2 * @as(usize, @min(vl, wm));
             const nv = 2 * wm / lanes;
@@ -251,7 +284,7 @@ pub fn ComplexKernels(comptime T: type, comptime geo: Geometry) type {
                         acc2[j][v] = madd(F, lanes, av[v], bi, acc2[j][v]);
                     }
                 }
-                a += 2 * wm;
+                a += 2 * if (in) width else wm;
                 b += 2 * wn;
             }
             const swap = comptime swapMask(lanes);
@@ -267,7 +300,7 @@ pub fn ComplexKernels(comptime T: type, comptime geo: Geometry) type {
         }
 
         /// The same with each part a scalar, summed in `A`.
-        fn splitTile(conj: Conj, wm: usize, wn: usize, k: usize, ar: F, ai: F, pa: [*]const F, pb: [*]const F, c: [*]F, ld: usize) void {
+        fn splitTile(conj: Conj, wm: usize, wn: usize, step: usize, k: usize, ar: F, ai: F, pa: [*]const F, pb: [*]const F, c: [*]F, ld: usize) void {
             // the tile's most, of which `wm x wn` are used
             var re: [nr][mr]A = @splat(@splat(0));
             var im: [nr][mr]A = @splat(@splat(0));
@@ -293,7 +326,7 @@ pub fn ComplexKernels(comptime T: type, comptime geo: Geometry) type {
                         im[j][i] = madd(A, 1, x[i], v, madd(A, 1, y[i], u, im[j][i]));
                     }
                 }
-                a += 2 * wm;
+                a += step;
                 b += 2 * wn;
             }
             const war: A = ar;

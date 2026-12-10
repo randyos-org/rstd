@@ -254,6 +254,7 @@ sme_sgemm_kernel: ?*const fn (*const sme2_job.Job(f32)) callconv(.c) void = null
 //#endif //def ARCH_ARM64
 
 sgemm_kernel: ?*const fn (BlasLong, BlasLong, BlasLong, f32, [*]f32, [*]f32, [*]f32, BlasLong) callconv(.c) i32 = null,
+sgemm_kernel_rows: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, f32, [*]f32, [*]f32, [*]f32, BlasLong) callconv(.c) i32 = null,
 sgemm_beta: ?*const fn (BlasLong, BlasLong, BlasLong, f32, [*]f32, BlasLong, [*]f32, BlasLong, [*]f32, BlasLong) callconv(.c) i32 = null,
 ssymm_kernel: ?*const fn (BlasLong, BlasLong, BlasLong, f32, [*]f32, [*]f32, [*]f32, BlasLong) callconv(.c) i32 = null,
 strmm_gemm_kernel: ?*const fn (BlasLong, BlasLong, BlasLong, f32, [*]f32, [*]f32, [*]f32, BlasLong) callconv(.c) i32 = null,
@@ -391,6 +392,7 @@ dsymv_U: ?*const fn (BlasLong, BlasLong, f64, [*]f64, BlasLong, [*]f64, BlasLong
 sme_dgemm_kernel: ?*const fn (*const sme2_job.Job(f64)) callconv(.c) void = null,
 //#endif //def ARCH_ARM64
 dgemm_kernel: ?*const fn (BlasLong, BlasLong, BlasLong, f64, [*]f64, [*]f64, [*]f64, BlasLong) callconv(.c) i32 = null,
+dgemm_kernel_rows: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, f64, [*]f64, [*]f64, [*]f64, BlasLong) callconv(.c) i32 = null,
 dgemm_beta: ?*const fn (BlasLong, BlasLong, BlasLong, f64, [*]f64, BlasLong, [*]f64, BlasLong, [*]f64, BlasLong) callconv(.c) i32 = null,
 dsymm_kernel: ?*const fn (BlasLong, BlasLong, BlasLong, f64, [*]f64, [*]f64, [*]f64, BlasLong) callconv(.c) i32 = null,
 dtrmm_gemm_kernel: ?*const fn (BlasLong, BlasLong, BlasLong, f64, [*]f64, [*]f64, [*]f64, BlasLong) callconv(.c) i32 = null,
@@ -514,6 +516,7 @@ qsymv_L: ?*const fn (BlasLong, BlasLong, XDouble, [*]XDouble, BlasLong, [*]XDoub
 qsymv_U: ?*const fn (BlasLong, BlasLong, XDouble, [*]XDouble, BlasLong, [*]XDouble, BlasLong, [*]XDouble, BlasLong, [*]XDouble) callconv(.c) i32 = null,
 
 qgemm_kernel: ?*const fn (BlasLong, BlasLong, BlasLong, XDouble, [*]XDouble, [*]XDouble, [*]XDouble, BlasLong) callconv(.c) i32 = null,
+qgemm_kernel_rows: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, XDouble, [*]XDouble, [*]XDouble, [*]XDouble, BlasLong) callconv(.c) i32 = null,
 qgemm_beta: ?*const fn (BlasLong, BlasLong, BlasLong, XDouble, [*]XDouble, BlasLong, [*]XDouble, BlasLong, [*]XDouble, BlasLong) callconv(.c) i32 = null,
 
 qgemm_incopy: ?*const fn (BlasLong, BlasLong, [*]XDouble, BlasLong, [*]XDouble) callconv(.c) i32 = null,
@@ -629,6 +632,10 @@ cgemm_kernel_n: ?*const fn (BlasLong, BlasLong, BlasLong, f32, f32, [*]f32, [*]f
 cgemm_kernel_l: ?*const fn (BlasLong, BlasLong, BlasLong, f32, f32, [*]f32, [*]f32, [*]f32, BlasLong) callconv(.c) i32 = null,
 cgemm_kernel_r: ?*const fn (BlasLong, BlasLong, BlasLong, f32, f32, [*]f32, [*]f32, [*]f32, BlasLong) callconv(.c) i32 = null,
 cgemm_kernel_b: ?*const fn (BlasLong, BlasLong, BlasLong, f32, f32, [*]f32, [*]f32, [*]f32, BlasLong) callconv(.c) i32 = null,
+cgemm_kernel_rows_n: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, f32, f32, [*]f32, [*]f32, [*]f32, BlasLong) callconv(.c) i32 = null,
+cgemm_kernel_rows_l: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, f32, f32, [*]f32, [*]f32, [*]f32, BlasLong) callconv(.c) i32 = null,
+cgemm_kernel_rows_r: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, f32, f32, [*]f32, [*]f32, [*]f32, BlasLong) callconv(.c) i32 = null,
+cgemm_kernel_rows_b: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, f32, f32, [*]f32, [*]f32, [*]f32, BlasLong) callconv(.c) i32 = null,
 cgemm_beta: ?*const fn (BlasLong, BlasLong, BlasLong, f32, f32, [*]f32, BlasLong, [*]f32, BlasLong, [*]f32, BlasLong) callconv(.c) i32 = null,
 
 csymm_kernel_n: ?*const fn (BlasLong, BlasLong, BlasLong, f32, f32, [*]f32, [*]f32, [*]f32, BlasLong) callconv(.c) i32 = null,
@@ -860,6 +867,10 @@ zgemm_kernel_n: ?*const fn (BlasLong, BlasLong, BlasLong, f64, f64, [*]f64, [*]f
 zgemm_kernel_l: ?*const fn (BlasLong, BlasLong, BlasLong, f64, f64, [*]f64, [*]f64, [*]f64, BlasLong) callconv(.c) i32 = null,
 zgemm_kernel_r: ?*const fn (BlasLong, BlasLong, BlasLong, f64, f64, [*]f64, [*]f64, [*]f64, BlasLong) callconv(.c) i32 = null,
 zgemm_kernel_b: ?*const fn (BlasLong, BlasLong, BlasLong, f64, f64, [*]f64, [*]f64, [*]f64, BlasLong) callconv(.c) i32 = null,
+zgemm_kernel_rows_n: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, f64, f64, [*]f64, [*]f64, [*]f64, BlasLong) callconv(.c) i32 = null,
+zgemm_kernel_rows_l: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, f64, f64, [*]f64, [*]f64, [*]f64, BlasLong) callconv(.c) i32 = null,
+zgemm_kernel_rows_r: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, f64, f64, [*]f64, [*]f64, [*]f64, BlasLong) callconv(.c) i32 = null,
+zgemm_kernel_rows_b: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, f64, f64, [*]f64, [*]f64, [*]f64, BlasLong) callconv(.c) i32 = null,
 zgemm_beta: ?*const fn (BlasLong, BlasLong, BlasLong, f64, f64, [*]f64, BlasLong, [*]f64, BlasLong, [*]f64, BlasLong) callconv(.c) i32 = null,
 
 zsymm_kernel_n: ?*const fn (BlasLong, BlasLong, BlasLong, f64, f64, [*]f64, [*]f64, [*]f64, BlasLong) callconv(.c) i32 = null,
@@ -1091,6 +1102,10 @@ xgemm_kernel_n: ?*const fn (BlasLong, BlasLong, BlasLong, XDouble, XDouble, [*]X
 xgemm_kernel_l: ?*const fn (BlasLong, BlasLong, BlasLong, XDouble, XDouble, [*]XDouble, [*]XDouble, [*]XDouble, BlasLong) callconv(.c) i32 = null,
 xgemm_kernel_r: ?*const fn (BlasLong, BlasLong, BlasLong, XDouble, XDouble, [*]XDouble, [*]XDouble, [*]XDouble, BlasLong) callconv(.c) i32 = null,
 xgemm_kernel_b: ?*const fn (BlasLong, BlasLong, BlasLong, XDouble, XDouble, [*]XDouble, [*]XDouble, [*]XDouble, BlasLong) callconv(.c) i32 = null,
+xgemm_kernel_rows_n: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, XDouble, XDouble, [*]XDouble, [*]XDouble, [*]XDouble, BlasLong) callconv(.c) i32 = null,
+xgemm_kernel_rows_l: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, XDouble, XDouble, [*]XDouble, [*]XDouble, [*]XDouble, BlasLong) callconv(.c) i32 = null,
+xgemm_kernel_rows_r: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, XDouble, XDouble, [*]XDouble, [*]XDouble, [*]XDouble, BlasLong) callconv(.c) i32 = null,
+xgemm_kernel_rows_b: ?*const fn (BlasLong, BlasLong, BlasLong, BlasLong, BlasLong, XDouble, XDouble, [*]XDouble, [*]XDouble, [*]XDouble, BlasLong) callconv(.c) i32 = null,
 xgemm_beta: ?*const fn (BlasLong, BlasLong, BlasLong, XDouble, XDouble, [*]XDouble, BlasLong, [*]XDouble, BlasLong, [*]XDouble, BlasLong) callconv(.c) i32 = null,
 
 xgemm_incopy: ?*const fn (BlasLong, BlasLong, [*]XDouble, BlasLong, [*]XDouble) callconv(.c) i32 = null,

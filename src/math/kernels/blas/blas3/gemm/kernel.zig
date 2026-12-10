@@ -163,6 +163,12 @@ pub fn panelWidth(rest: usize, u: usize) usize {
     return if (rest >= u) u else std.math.floorPowerOfTwo(usize, rest);
 }
 
+/// Rows `[lo, hi)` of a panel `width` rows wide, widened to whole vectors
+/// of `vl` rows within it (`gemm_kernel_rows`).
+pub fn vectorRows(vl: usize, lo: usize, hi: usize, width: usize) struct { lo: usize, hi: usize } {
+    return .{ .lo = lo / vl * vl, .hi = @min(width, (hi + vl - 1) / vl * vl) };
+}
+
 pub fn Lanes(comptime T: type, comptime n: usize) type {
     return if (n == 1) T else @Vector(n, T);
 }
@@ -309,6 +315,32 @@ fn checkConj(comptime T: type, comptime geo: Geometry, comptime conjs: []const C
                 _ = K.gemm_kernel(@intCast(m), @intCast(n), @intCast(k), 2, pa.ptr, pb.ptr, got.ptr, lm);
             }
             if (!std.mem.eql(F, want, got)) return error.TestUnexpectedResult;
+            // one row panel: `gemm_kernel_rows` on spans of it
+            if (!trans and m == panelWidth(m, geo.mr())) for ([_][2]usize{ .{ 0, m }, .{ 0, 1 }, .{ m / 2, m }, .{ 1, m -| 1 }, .{ m - 1, m } }) |span| {
+                if (span[0] >= span[1]) continue;
+                @memcpy(got, c);
+                const lo: BlasLong = @intCast(span[0]);
+                const hi: BlasLong = @intCast(span[1]);
+                if (complex) {
+                    const f = inline for (conjs) |kc| {
+                        if (kc == cj) break switch (kc) {
+                            .n => &K.gemm_kernel_rows_n,
+                            .l => &K.gemm_kernel_rows_l,
+                            .r => &K.gemm_kernel_rows_r,
+                            .b => &K.gemm_kernel_rows_b,
+                        };
+                    } else unreachable;
+                    _ = f(lo, hi, @intCast(m), @intCast(n), @intCast(k), 2, -1, pa.ptr, pb.ptr, got.ptr, lm);
+                } else {
+                    _ = K.gemm_kernel_rows(lo, hi, @intCast(m), @intCast(n), @intCast(k), 2, pa.ptr, pb.ptr, got.ptr, lm);
+                }
+                // the span's rows right, the panel's others right or untouched, nothing else touched
+                for (0..n) |j| for (0..ld) |i| for (0..cs) |p| {
+                    const at_ = cs * (i + j * ld) + p;
+                    const kept = i >= span[0] and i < span[1];
+                    if (got[at_] != want[at_] and (kept or i >= m or got[at_] != c[at_])) return error.TestUnexpectedResult;
+                };
+            };
         }
     };
 }
