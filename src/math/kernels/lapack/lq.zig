@@ -13,6 +13,7 @@ const blas_calls = @import("blas_calls.zig");
 const hh = @import("householder.zig");
 const qr = @import("qr.zig");
 const scratch_block = @import("scratch.zig");
+const portable = @import("../blas/portable.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -51,8 +52,14 @@ pub fn gelqf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     adjoint(T, b, am);
 }
 
-/// `dst := srcᴴ`.
+/// `dst := srcᴴ`; real on the core's `omatcopy_k_ct` (`alpha` 1 is exact),
+/// complex as loops, where its `alpha` would touch signed zeros (issue #1447).
 fn adjoint(comptime T: type, src: Mat(T), dst: Mat(T)) void {
+    if (comptime !isComplex(T)) {
+        if (src.rows == 0 or src.cols == 0) return;
+        _ = portable.kernel(T, interface.table(T), .omatcopy_k_ct)(@intCast(src.rows), @intCast(src.cols), 1, src.ptr, @intCast(src.ld), dst.ptr, @intCast(dst.ld));
+        return;
+    }
     for (0..src.cols) |j| for (0..src.rows) |i| {
         dst.at(j, i).* = ops.conj(T, src.get(i, j));
     };
