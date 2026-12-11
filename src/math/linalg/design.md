@@ -912,7 +912,7 @@ allows.
   columns last. While that block is at most `2 * unroll_n` wide (`min(m, n)` up to about
   `4 * unroll_n`; `unroll_n` on POWER8: `lapack/getrf/getrf_single.c:76-88`) it is
   `getf2_k.c` and `zgetf2_k.c`, left-looking,
-  as loops but for the core's `iamax`, so the pivot is the first NaN, else the first largest
+  on the core's `dot`, `gemv` and `iamax`, f32 as loops but for `iamax` ([#1449](https://github.com/randyos-org/rstd/issues/1449)), so the pivot is the first NaN, else the first largest
   `|re| + |im|`. Two departures, both the reference's `xGETRF2`: a nonzero pivot below the
   safe minimum (denormal, or NaN) is swapped in and divided by, where upstream `getf2`
   records the swap in `ipiv` but neither swaps nor scales ([#238](https://github.com/randyos-org/rstd/issues/238)); and the complex test

@@ -148,7 +148,7 @@ pub fn getrf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
 /// `RELAPACK_?getrf_rec` on `m x n`, `m >= n`: the first zero pivot, or null.
 fn getrfRec(al: Allocator, io: Io, comptime T: type, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize) Error!?usize {
     if (m == 0 or n == 0) return null;
-    if (n <= crossover) return lu.getf2(T, interface.table(T), m, n, a, lda, ipiv);
+    if (n <= crossover) return lu.getf2(al, T, interface.table(T), m, n, a, lda, ipiv);
     const n1 = split(T, n);
     const n2 = n - n1;
     const m2 = m - n1;

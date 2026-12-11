@@ -14,6 +14,8 @@ const portable = @import("../blas/portable.zig");
 const threading = @import("../blas/threading.zig");
 const driver = @import("../blas/blas3/driver.zig");
 const triangular = @import("../blas/blas2/triangular.zig");
+const level2 = @import("../blas/blas2/ops.zig");
+const sym = @import("../blas/blas2/symmetric.zig");
 const laswp = @import("../blas/ext/laswp/kernel.zig");
 const Vtable = @import("../blas/Vtable.zig");
 const ops = @import("ops.zig");
@@ -31,6 +33,8 @@ const add = ops.add;
 const sub = ops.sub;
 const mul = ops.mul;
 const Work = driver.Work;
+const BlasLong = types.BlasLong;
+const Float = types.Float;
 
 /// What `getrf` returns: a slice too short (`a`, or `ipiv` under
 /// `min(m, n)`), a leading dimension too small, and the allocator's and
@@ -84,7 +88,7 @@ fn blockWidth(mn: usize, un: usize, q: usize) ?usize {
 /// from `a`'s first row. Blocks of `blockWidth`, each factored recursively.
 pub fn factor(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, un: usize, q: usize, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize) driver.Error!?usize {
     const mn = @min(m, n);
-    const blocking = blockWidth(mn, un, q) orelse return getf2(T, vt, m, n, a, lda, ipiv);
+    const blocking = blockWidth(mn, un, q) orelse return getf2(allocator, T, vt, m, n, a, lda, ipiv);
     const one = scalar(T, 1);
     const minus = scalar(T, -1);
     var info: ?usize = null;
@@ -127,7 +131,7 @@ fn swapBack(comptime T: type, mn: usize, blocking: usize, a: [*]T, lda: usize, i
 /// calls, cut at whole `unroll_n` panels, so the bits are `factor`'s.
 pub fn factorAhead(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, blk: driver.Blocking, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize, want: u32) driver.Error!?usize {
     const mn = @min(m, n);
-    const blocking = blockWidth(mn, blk.un, blk.q) orelse return getf2(T, vt, m, n, a, lda, ipiv);
+    const blocking = blockWidth(mn, blk.un, blk.q) orelse return getf2(allocator, T, vt, m, n, a, lda, ipiv);
     var jb = @min(mn, blocking);
     var info = try factorAhead(allocator, io, T, vt, blk, m, jb, a, lda, ipiv, want);
     var j: usize = 0;
@@ -442,10 +446,18 @@ pub fn getri(allocator: Allocator, io: Io, comptime T: type, n: usize, a: []T, l
 }
 
 /// `getf2_k.c`, `zgetf2_k.c`: left-looking, a column at a time. Column `j`
-/// takes the earlier interchanges, then `U(:j, j)` by forward substitution,
-/// then `A(j:, j) -= L(j:, :j) U(:j, j)`, its pivot, and `L(j + 1:, j)`.
-pub fn getf2(comptime T: type, vt: *const Vtable, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize) ?usize {
+/// takes the earlier interchanges, then `U(:j, j)` by forward substitution
+/// (`DOTU_K`), then `A(j:, j) -= L(j:, :j) U(:j, j)` (`GEMV_N`), its pivot,
+/// and `L(j + 1:, j)`. f32 keeps plain loops, faster than its kernels here
+/// on Zen 5 (issue #1449).
+pub fn getf2(allocator: Allocator, comptime T: type, vt: *const Vtable, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize) Allocator.Error!?usize {
+    const loops = T == f32;
     const iamax = portable.kernel(T, vt, .iamax_k);
+    const k: level2.Ops(T) = .{ .vt = vt };
+    var stack: [util.stack_bytes]u8 align(64) = undefined;
+    const sc = try util.Scratch(Float(T), 64, 64).init(allocator, &stack, if (loops) 0 else sym.gemvLen(Float(T), if (comptime isComplex(T)) 2 else 1, m, n));
+    defer sc.deinit(allocator);
+    const ld: BlasLong = @intCast(lda);
     var info: ?usize = null;
     for (0..n) |j| {
         const b = a + j * lda;
@@ -454,16 +466,22 @@ pub fn getf2(comptime T: type, vt: *const Vtable, m: usize, n: usize, a: [*]T, l
             const ip = ipiv[i];
             if (ip != i) mem.swap(T, &b[i], &b[ip]);
         }
-        for (1..@max(1, len)) |i| {
-            var s = scalar(T, 0);
-            for (0..i) |k| s = add(T, s, mul(T, a[i + k * lda], b[k]));
-            b[i] = sub(T, b[i], s);
-        }
-        if (j >= m) continue;
-        for (0..j) |k| {
-            const x = b[k];
-            const l = a + k * lda;
-            for (j..m) |i| b[i] = sub(T, b[i], mul(T, l[i], x));
+        if (loops) {
+            for (1..@max(1, len)) |i| {
+                var s = scalar(T, 0);
+                for (0..i) |c| s = add(T, s, mul(T, a[i + c * lda], b[c]));
+                b[i] = sub(T, b[i], s);
+            }
+            if (j >= m) continue;
+            for (0..j) |c| {
+                const x = b[c];
+                const l = a + c * lda;
+                for (j..m) |i| b[i] = sub(T, b[i], mul(T, l[i], x));
+            }
+        } else {
+            for (1..@max(1, len)) |i| b[i] = sub(T, b[i], dotu(T, vt, i, a + i, ld, b));
+            if (j >= m) continue;
+            k.gemvK(comptime portable.gemvOp(.n), @intCast(m - j), @intCast(j), scalar(T, -1), a + j, ld, b, 1, b + j, 1, sc.ptr);
         }
         const p = j + @as(usize, @intCast(iamax(@intCast(m - j), @ptrCast(b + j), 1))) - 1;
         ipiv[j] = p;
@@ -472,8 +490,18 @@ pub fn getf2(comptime T: type, vt: *const Vtable, m: usize, n: usize, a: [*]T, l
             if (info == null) info = j;
             continue;
         }
-        if (p != j) for (0..j + 1) |k| mem.swap(T, &a[j + k * lda], &a[p + k * lda]);
+        if (p != j) for (0..j + 1) |c| mem.swap(T, &a[j + c * lda], &a[p + c * lda]);
         ops.scaleBelow(T, b[j + 1 .. m], piv);
     }
     return info;
+}
+
+/// `DOTU_K` of `x` at stride `incx` and the unit-stride `y`, `n` long.
+fn dotu(comptime T: type, vt: *const Vtable, n: usize, x: [*]T, incx: BlasLong, y: [*]T) T {
+    const len: BlasLong = @intCast(n);
+    if (comptime isComplex(T)) {
+        const c = types.complexOf(portable.kernel(T, vt, .dotu_k)(len, util.raw(T, x), incx, util.raw(T, y), 1));
+        return .init(c.re, c.im);
+    }
+    return portable.kernel(T, vt, .dot_k)(len, x, incx, y, 1);
 }
