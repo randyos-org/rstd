@@ -207,7 +207,10 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// packed `b`; a `unit` diagonal is not divided by.
         pub fn solveLeft(forward: bool, comptime conj: bool, unit: bool, m: usize, n: usize, a: [*]E, b: [*]E, c: [*]E, ldc: usize) void {
             if (comptime vector_solve) if (m == mr) return if (forward) solveLeftVector(true, unit, n, a, b, c, ldc) else solveLeftVector(false, unit, n, a, b, c, ldc);
-            if (comptime complex_solve) if (m == mr) return if (forward) solveLeftComplex(true, conj, 1, unit, n, a, .{b}, c, ldc) else solveLeftComplex(false, conj, 1, unit, n, a, .{b}, c, ldc);
+            // a whole tile, or a half or quarter one (potrf's blocks of 16, issue #1448)
+            if (comptime complex_solve) inline for (.{ mr, mr / 2, mr / 4 }) |rm| if (rm > 1 and m == rm) {
+                return if (forward) solveLeftComplex(true, conj, 1, rm, unit, n, a, .{b}, c, ldc) else solveLeftComplex(false, conj, 1, rm, unit, n, a, .{b}, c, ldc);
+            };
             solveLeftScalar(forward, conj, unit, m, n, a, b, c, ldc);
         }
 
@@ -216,7 +219,7 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         fn solveLefts(forward: bool, comptime conj: bool, unit: bool, np: usize, m: usize, wn: usize, k: usize, a: [*]E, b: [*]E, c: [*]E, ldc: usize) void {
             if (comptime complex_solve) if (np == 2 and m == mr) {
                 const bs: [2][*]E = .{ b, b + wn * k };
-                return if (forward) solveLeftComplex(true, conj, 2, unit, nr, a, bs, c, ldc) else solveLeftComplex(false, conj, 2, unit, nr, a, bs, c, ldc);
+                return if (forward) solveLeftComplex(true, conj, 2, mr, unit, nr, a, bs, c, ldc) else solveLeftComplex(false, conj, 2, mr, unit, nr, a, bs, c, ldc);
             };
             for (0..np) |p| solveLeft(forward, conj, unit, m, wn, a, b + p * wn * k, c + p * wn * ldc, ldc);
         }
@@ -338,17 +341,17 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// parts swapped and the new real one negated (exact), so each
         /// element takes the scalar solve's operations. `np` panels of `n`
         /// columns (two only whole), each into its own packed `b`.
-        fn solveLeftComplex(comptime forward: bool, comptime conj: bool, comptime np: usize, unit: bool, n: usize, a: [*]const E, b: [np][*]E, c: [*]E, ldc: usize) void {
+        fn solveLeftComplex(comptime forward: bool, comptime conj: bool, comptime np: usize, comptime rm: usize, unit: bool, n: usize, a: [*]const E, b: [np][*]E, c: [*]E, ldc: usize) void {
             @setEvalBranchQuota(100_000);
-            const W = @Vector(2 * mr, F);
-            const L = std.math.IntFittingRange(0, mr);
+            const W = @Vector(2 * rm, F);
+            const L = std.math.IntFittingRange(0, rm);
             const pattern = comptime blk: {
-                var rows: [2 * mr]L = undefined;
-                var swap: [2 * mr]i32 = undefined;
-                var pair: [2 * mr]i32 = undefined;
-                var flip: [2 * mr]F = undefined;
-                var conj_flip: [2 * mr]F = undefined;
-                for (0..2 * mr) |l| {
+                var rows: [2 * rm]L = undefined;
+                var swap: [2 * rm]i32 = undefined;
+                var pair: [2 * rm]i32 = undefined;
+                var flip: [2 * rm]F = undefined;
+                var conj_flip: [2 * rm]F = undefined;
+                for (0..2 * rm) |l| {
                     rows[l] = l / 2;
                     swap[l] = @intCast(l ^ 1);
                     pair[l] = @intCast(l % 2);
@@ -357,23 +360,23 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                 }
                 break :blk .{ .rows = rows, .swap = swap, .pair = pair, .flip = flip, .conj_flip = conj_flip };
             };
-            const rows: @Vector(2 * mr, L) = pattern.rows;
+            const rows: @Vector(2 * rm, L) = pattern.rows;
             const af: [*]const F = @ptrCast(a);
             const cf: [*]F = @ptrCast(c);
             const nc = np * nr;
             var cols: [nc]W = undefined;
             inline for (0..nc) |j| if (j < np * n) {
-                cols[j] = cf[2 * j * ldc ..][0 .. 2 * mr].*;
+                cols[j] = cf[2 * j * ldc ..][0 .. 2 * rm].*;
             };
-            inline for (0..mr) |s| {
-                const i = if (forward) s else mr - 1 - s;
-                const raw: W = af[2 * i * mr ..][0 .. 2 * mr].*;
+            inline for (0..rm) |s| {
+                const i = if (forward) s else rm - 1 - s;
+                const raw: W = af[2 * i * rm ..][0 .. 2 * rm].*;
                 const acol = if (conj) raw * @as(W, pattern.conj_flip) else raw;
                 const aswap = @shuffle(F, acol, undefined, pattern.swap) * @as(W, pattern.flip);
-                const at: @Vector(2 * mr, L) = @splat(i);
+                const at: @Vector(2 * rm, L) = @splat(i);
                 const rest = if (forward) rows > at else rows < at;
                 const here = rows == at;
-                const d = conjIf(a[i * mr + i], conj);
+                const d = conjIf(a[i * rm + i], conj);
                 // every column's element of row `i`, divided as one vector
                 var g: [2 * nc]F = @splat(0);
                 inline for (0..nc) |j| if (j < np * n) {
@@ -393,7 +396,7 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                 };
             }
             inline for (0..nc) |j| if (j < np * n) {
-                cf[2 * j * ldc ..][0 .. 2 * mr].* = cols[j];
+                cf[2 * j * ldc ..][0 .. 2 * rm].* = cols[j];
             };
         }
 
