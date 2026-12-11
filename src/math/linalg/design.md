@@ -894,7 +894,7 @@ allows.
   its diagonal block (`trmm`), then recurses, which upstream fuses per column block.
   `lauu2_[UL].c` and `zlauu2_[UL].c` run in upstream order (`scal`, then `dot` and `gemv`), not
   the reference's (`dot` and `gemv` with `beta`): inside `lauum` on the core's kernels,
-  f32 and the public `lauu2` as loops (measured,
+  f32 when it is one leaf of a larger `lauum`, and the public `lauu2`, as loops (measured,
   [#722](https://github.com/randyos-org/rstd/issues/722), [#1446](https://github.com/randyos-org/rstd/issues/1446)). Threaded, the same blocks, not `lauum_[UL]_parallel.c`'s halves, which took 0.72 to 1.45 times the time on one thread and 0.96 to 1.88 on 16 ([#1357](https://github.com/randyos-org/rstd/issues/1357)); one thread below 64, as `lauum.c`.
   Each `herk` and `trmm` takes at most the workers its public entry point would, where upstream gives each the whole count (measured, [#841](https://github.com/randyos-org/rstd/issues/841)); the bits never depend on the workers.
 - **`trtrs`** (`triangular.zig`): `trtrs_single.c` and `ztrtrs_single.c`, `trsm` through the

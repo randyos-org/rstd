@@ -258,12 +258,14 @@ pub fn lauu2(comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) ArgErro
 pub fn product(allocator: Allocator, io: Io, comptime T: type, upper: bool, n: usize, a: [*]T, lda: usize, want: ?u32) driver.Error!void {
     const vt = interface.table(T);
     const blk = driver.Blocking.of(T, vt);
+    // f32 whole on the kernels, its leaves on loops (Zen 5, issue #1446)
+    if (comptime T == f32) if (n <= interface.dtbOf(vt)) return kernelProduct(allocator, T, vt, upper, n, a, lda);
     return productSingle(allocator, io, T, vt, upper, interface.dtbOf(vt), blk.q, n, a, lda, want orelse 1);
 }
 
 /// `lauum_U_single.c` and `lauum_L_single.c`: `lauu2` on `vt`'s kernels up
-/// to `dtb_entries` (issues #722, #1357; f32 on loops, faster at n 1024 on
-/// Zen 5, issue #1446), else blocks of `Q`, or a
+/// to `dtb_entries` (issues #722, #1357; f32 leaves on loops, faster at n
+/// 1024 on Zen 5, issue #1446), else blocks of `Q`, or a
 /// quarter of `n` up to `4 * Q`, each first adding
 /// its off-diagonal part's product into the part already made, then
 /// multiplied by its diagonal block, then that block recursively.
