@@ -261,15 +261,16 @@ pub fn product(allocator: Allocator, io: Io, comptime T: type, upper: bool, n: u
     return productSingle(allocator, io, T, vt, upper, interface.dtbOf(vt), blk.q, n, a, lda, want orelse 1);
 }
 
-/// `lauum_U_single.c` and `lauum_L_single.c`: `lauu2` up to `dtb_entries`
-/// (complex on `vt`'s kernels, issue #722), else blocks of `Q`, or a
+/// `lauum_U_single.c` and `lauum_L_single.c`: `lauu2` on `vt`'s kernels up
+/// to `dtb_entries` (issues #722, #1357; f32 on loops, faster at n 1024 on
+/// Zen 5, issue #1446), else blocks of `Q`, or a
 /// quarter of `n` up to `4 * Q`, each first adding
 /// its off-diagonal part's product into the part already made, then
 /// multiplied by its diagonal block, then that block recursively.
 fn productSingle(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upper: bool, dtb: usize, q: usize, n: usize, a: [*]T, lda: usize, want: u32) driver.Error!void {
     if (n <= dtb) {
-        if (comptime isComplex(T)) return kernelProduct(allocator, T, vt, upper, n, a, lda);
-        return unblockedProduct(T, upper, n, a, lda);
+        if (comptime T == f32) return unblockedProduct(T, upper, n, a, lda);
+        return kernelProduct(allocator, T, vt, upper, n, a, lda);
     }
     const blocking = if (n <= 4 * q) (n + 3) / 4 else q;
     var j: usize = 0;
