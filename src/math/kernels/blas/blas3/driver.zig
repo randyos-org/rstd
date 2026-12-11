@@ -72,7 +72,6 @@ pub const Blocking = struct {
         };
     }
 
-
     fn positive(v: i32, fallback: i32) i32 {
         return if (v > 0) v else fallback;
     }
