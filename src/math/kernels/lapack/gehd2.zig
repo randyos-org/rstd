@@ -22,10 +22,12 @@ pub const nx = 128;
 /// real types less, as faer's blocked reduction (`hessenberg.zig`) overtook
 /// it on Zen 3, one thread (issue #1355): `f64` took 0.99 of `gehd2`'s time
 /// at order 80, 0.90 at 96, 0.75 at 128; `f32` 1.09 at 96, 0.97 at 112, 0.90
-/// at 128. Complex stayed 1.06 to 1.39 at 128.
+/// at 128. Complex stayed 1.06 to 1.39 at 128. `f64` and complex `f64` from
+/// 32 since issue #1452: at n = 64 to 128, 0.74 to 0.99 of the time on Zen 5
+/// and the M6, where `f32` and complex `f32` lost at 64 on Zen 5.
 pub fn maxOrder(comptime T: type) usize {
     return switch (T) {
-        f64 => 80,
+        f64, std.math.Complex(f64) => 32,
         f32 => 96,
         else => nx,
     };

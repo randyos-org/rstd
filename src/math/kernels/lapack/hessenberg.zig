@@ -332,7 +332,7 @@ test "gehrd, orghr: Qᴴ A Q = H on the lo..hi block, Q unitary, real and comple
     inline for (.{ f64, types.Complex64, f32, types.Complex32 }) |T| {
         const F = Float(T);
         // n, lo, hi; an empty block leaves Q = I; nh = 96 takes faer's
-        // reduction for f64 only, nh = 132 for every type (`gehd2.maxOrder`),
+        // reduction for f64 and complex f64 only, nh = 132 for every type (`gehd2.maxOrder`),
         // then its tail by gehd2; nh = 285 several blocks before the tail
         for ([_][3]usize{ .{ 1, 0, 1 }, .{ 2, 0, 2 }, .{ 5, 0, 5 }, .{ 9, 2, 7 }, .{ 9, 0, 4 }, .{ 9, 5, 9 }, .{ 40, 4, 33 }, .{ 5, 2, 2 }, .{ 140, 3, 135 }, .{ 100, 2, 98 }, .{ 300, 5, 290 } }) |c| {
             const n = c[0];
