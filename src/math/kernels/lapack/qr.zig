@@ -175,9 +175,11 @@ pub fn geqrf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     try factorLapack(allocator, io, T, am, tau.ptr);
 }
 
-/// `ILAENV(3, 'DGEQRF')`, `?GEQRF`'s crossover (`ilaenv.f`: 128): up to
-/// `k` reflections this many, `dgeqrf.f` takes the unblocked `dgeqr2`.
-pub const nx = 128;
+/// `ILAENV(3, 'DGEQRF')`, `?GEQRF`'s crossover: up to `k` reflections this
+/// many, `dgeqrf.f` takes the unblocked `dgeqr2`. `ilaenv.f` says 128; 32
+/// took 0.37 to 0.74 of its time at n = 128 on Zen 5 and the M6, every
+/// type, other sizes unchanged (issue #1451).
+pub const nx = 32;
 
 /// `geqrf` after its checks; unblocked up to `nx` reflections, as
 /// `dgeqrf.f` (issue #1353).
