@@ -9,6 +9,7 @@ const buildroot = @import("__root__.zig");
 const qemutest = @import("qemu/__root__.zig");
 const machines = @import("qemu/machines.zig");
 const tools = @import("tools.zig");
+const darwin_labels = @import("darwin_labels.zig");
 
 const Machine = machines.Machine;
 const TestHost = qemutest.TestHost;
@@ -21,6 +22,7 @@ pub fn addBenches(b: *Build, mac: []const u8, target: rstdbuild.ResolvedTarget, 
         .reference = b.option([]const u8, "reference-lib", "Reference-LAPACK's liblapack for bench-native, as a path where the bench runs"),
         .eigen = b.option([]const u8, "eigen-lib", "The bench's Eigen shim (tools/blasbench/nix) for bench-native, as a path where the bench runs"),
         .aocl_libflame = b.option([]const u8, "aocl-libflame-lib", "AOCL-libFLAME for bench-native, as a path where the bench runs"),
+        .mkl = b.option([]const u8, "mkl-lib", "Intel MKL's mkl_rt for bench-native, as a path where the bench runs"),
     };
     const openblas = b.option([]const u8, "openblas", "OpenBLAS checkout: vortex's gemm `.S` for ssh-bench-aarch64-macos, Haswell's and Zen's level-1 kernels for bench-native");
     try addSshBench(b, mac, target, tool, libs, openblas);
@@ -36,10 +38,11 @@ const BenchLibs = struct {
     reference: ?[]const u8 = null,
     eigen: ?[]const u8 = null,
     aocl_libflame: ?[]const u8 = null,
+    mkl: ?[]const u8 = null,
 
     /// `--<option>=<path>` for each library given but OpenBLAS.
     fn addArgs(libs: BenchLibs, b: *Build, run: *Build.Step.Run) void {
-        inline for (.{ .{ "blis", "blis" }, .{ "reference", "reference" }, .{ "eigen", "eigen" }, .{ "aocl_libflame", "aocl-libflame" } }) |f|
+        inline for (.{ .{ "blis", "blis" }, .{ "reference", "reference" }, .{ "eigen", "eigen" }, .{ "aocl_libflame", "aocl-libflame" }, .{ "mkl", "mkl" } }) |f|
             if (@field(libs, f[0])) |p| run.addArg(b.fmt("--" ++ f[1] ++ "={s}", .{p}));
     }
 };
@@ -140,6 +143,9 @@ fn addNativeBench(b: *Build, libs: BenchLibs, openblas_src: ?[]const u8) !void {
     const step = b.step("bench-native", "Race rstd's BLAS against -Dopenblas-lib and -Dblis-lib on this machine");
     const exe = try benchExe(b, b.graph.host, openblas_src);
     b.step("bench-native-build", "Build what bench-native runs, without running it").dependOn(&exe.step);
+    // a Linux host's flyoff runs natively (`flyoff.sh native`, issue #1397)
+    const stage = b.step("flyoff-stage-native", "Stage this Linux host's flyoff bench in zig-out/flyoff-native (tools/blasbench/flyoff.sh native)");
+    stage.dependOn(&b.addInstallArtifact(exe, .{ .dest_dir = .{ .override = .{ .custom = "flyoff-native" } } }).step);
     const openblas = libs.openblas orelse {
         step.dependOn(&b.addFail("bench-native needs -Dopenblas-lib=<OpenBLAS library>").step);
         return;
@@ -261,8 +267,13 @@ fn addX86Level1(b: *Build, mod: *rstdbuild.Module, checkout: []const u8, os: std
                 },
                 else => {},
             }
+            // Mach-O: `.L` labels made local first (#1221)
+            const source: std.Build.LazyPath = if (assembly and os == .macos)
+                try darwin_labels.rewritten(b, inc, kernel_dir, file, core)
+            else
+                .{ .cwd_relative = b.pathJoin(&.{ kernel_dir, file }) };
             mod.addCSourceFile(.{
-                .file = .{ .cwd_relative = b.pathJoin(&.{ kernel_dir, file }) },
+                .file = source,
                 .flags = flags.items,
                 .language = if (assembly) .assembly_with_preprocessor else .c,
             });

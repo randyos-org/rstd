@@ -93,6 +93,30 @@ pub fn fromPvr(pvr: u32) Generation {
         .{ .mask = 0xffff0000, .value = 0x000c0000, .gen = .g4 }, // 7400
         .{ .mask = 0xffff0000, .value = 0x800c0000, .gen = .g4 }, // 7410
         .{ .mask = 0xfff80000, .value = 0x80000000, .gen = .g4 }, // 7450 to 7448 (0x8000 to 0x8004)
+        // the 44x parts of Linux v6.17's `arch/powerpc/kernel/cpu_specs_44x.h`
+        // (platform `ppc440` or `ppc440gp`), less its generic catch-all
+        .{ .mask = 0xf0000fff, .value = 0x40000850, .gen = .p440 }, // 440GR Rev. A
+        .{ .mask = 0xf0000fff, .value = 0x40000858, .gen = .p440 }, // 440EP Rev. A
+        .{ .mask = 0xf0000fff, .value = 0x400008d3, .gen = .p440 }, // 440GR Rev. B
+        .{ .mask = 0xf0000ff7, .value = 0x400008d4, .gen = .p440 }, // 440EP Rev. C
+        .{ .mask = 0xf0000fff, .value = 0x400008db, .gen = .p440 }, // 440EP Rev. B
+        .{ .mask = 0xf0000ffb, .value = 0x200008d0, .gen = .p440 }, // 440GRX
+        .{ .mask = 0xf0000ffb, .value = 0x200008d8, .gen = .p440 }, // 440EPX
+        .{ .mask = 0xf0000fff, .value = 0x40000440, .gen = .p440 }, // 440GP Rev. B
+        .{ .mask = 0xf0000fff, .value = 0x40000481, .gen = .p440 }, // 440GP Rev. C
+        .{ .mask = 0xf0000fff, .value = 0x50000850, .gen = .p440 }, // 440GX Rev. A
+        .{ .mask = 0xf0000fff, .value = 0x50000851, .gen = .p440 }, // 440GX Rev. B
+        .{ .mask = 0xf0000fff, .value = 0x50000892, .gen = .p440 }, // 440GX Rev. C
+        .{ .mask = 0xf0000fff, .value = 0x50000894, .gen = .p440 }, // 440GX Rev. F
+        .{ .mask = 0xfff00fff, .value = 0x53200891, .gen = .p440 }, // 440SP Rev. A
+        .{ .mask = 0xfff00fff, .value = 0x53400890, .gen = .p440 }, // 440SPe Rev. A
+        .{ .mask = 0xfff00fff, .value = 0x53400891, .gen = .p440 }, // 440SPe Rev. B
+        .{ .mask = 0xffff0006, .value = 0x13020002, .gen = .p440 }, // 460EX
+        .{ .mask = 0xffff0007, .value = 0x13020004, .gen = .p440 }, // 460EX Rev. B
+        .{ .mask = 0xffff0006, .value = 0x13020000, .gen = .p440 }, // 460GT
+        .{ .mask = 0xffff0007, .value = 0x13020005, .gen = .p440 }, // 460GT Rev. B
+        .{ .mask = 0xffffff00, .value = 0x13541800, .gen = .p440 }, // 460SX
+        .{ .mask = 0xfffffff0, .value = 0x12c41c80, .gen = .p440 }, // APM821XX
     };
     for (table) |t| if (pvr & t.mask == t.value) {
         // the 7450 family is 0x8000 to 0x8004 only
@@ -191,7 +215,7 @@ fn hasAltivec(c: Caps, g: Generation) bool {
 
 /// Whether the kernels of `core` run: a server core needs the CPU's level to be
 /// at least its own (and AltiVec for the 970's), G4 needs AltiVec, the 440 is
-/// only the 440.
+/// only the 440, and the 440 FP2 nothing detected.
 pub fn runnable(core: CoreType, c: Caps) bool {
     const g = generationOf(c);
     const have = @max(level(g), level(fromHwcap(c)));
@@ -206,7 +230,10 @@ pub fn runnable(core: CoreType, c: Caps) bool {
         .power9 => have >= 6,
         .power10 => have >= 7,
         .ppcg4 => g == .g4 or (have == 0 and c.hwcap & PPC_FEATURE_HAS_ALTIVEC != 0),
-        .ppc440, .ppc440fp2 => g == .p440,
+        .ppc440 => g == .p440,
+        // Blue Gene/L's Double Hummer FPU, which no OS name or PVR here tells
+        // from a plain 440's (issues #118, #737)
+        .ppc440fp2 => false,
     };
 }
 
@@ -313,6 +340,11 @@ test "runnable checks the ISA level" {
     try std.testing.expect(!runnable(.power4, g4));
     try std.testing.expect(!runnable(.ppc440, g4));
     try std.testing.expect(runnable(.ppc440, .{ .platform = .ppc440 }));
+    // QEMU's `440epb` (`target/ppc/cpu-models.h`), a 440GR Rev. B to Linux
+    const bamboo: Caps = .{ .generation = fromPvr(0x422218d3) };
+    try std.testing.expect(runnable(.ppc440, bamboo));
+    try std.testing.expect(!runnable(.ppc440fp2, bamboo));
+    try std.testing.expect(!runnable(.ppcg4, bamboo));
     try std.testing.expect(!runnable(.power6, .{}));
     try std.testing.expect(!runnable(.power3, .{}));
     // every decision is runnable

@@ -153,4 +153,13 @@ pub fn installGeneric(vt: *Vtable) void {
 
 test {
     _ = extended;
+    _ = @import("sme2/_test/sme2.zig");
+    _ = @import("power/_test/power.zig");
+    _ = @import("power/_test/complex.zig");
+    _ = @import("wasm/_test/wasm.zig");
+    _ = @import("mips/_test/msa.zig");
+    _ = @import("mips/_test/cmsa.zig");
+    _ = @import("mips/_test/loongson3a.zig");
+    _ = @import("s390x/_test/real.zig");
+    _ = @import("s390x/_test/complex.zig");
 }

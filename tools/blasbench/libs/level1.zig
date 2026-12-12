@@ -104,6 +104,7 @@ pub fn raceLibL1(io: Io, comptime r: L1, comptime p: Prec, b: Bufs(p.F), kx: []p
         libL1(.rstd, r, p),
         libL1(.blis, r, p),
         libL1(.accelerate, r, p),
+        libL1(.mkl, r, p),
         if (asm_k) |a| a.f else null,
         if (arm) candidate(r, p, 4) else null,
     };
@@ -121,7 +122,7 @@ pub fn raceLibL1(io: Io, comptime r: L1, comptime p: Prec, b: Bufs(p.F), kx: []p
             const e = checkL1(r, p, f, n, case.inc, b);
             if (lb.lib_err) |err| return err;
             if (e > 1) {
-                std.debug.print("WRONG: {s} {s} {s} n={d} inc={d}: {d:.2} of tolerance\n", .{ @tagName(r), p.name, lib_cols[i].label, n, case.inc, e });
+                std.debug.print("WRONG: {s} {s} {s} n={d} inc={d}: {d:.2} of tolerance\n", .{ @tagName(r), p.name, lib_cols[i].name(), n, case.inc, e });
                 ok = false;
             }
             const res: [2]f64 = if (comptime reduces(r)) l1Result(r, p, f, n, case.inc, b) else .{ 0, 0 };

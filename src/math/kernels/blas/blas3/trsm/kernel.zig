@@ -2,6 +2,8 @@
 //! kernels (`trsm_kernel_{LT,LN,RN,RT}.c`) over the gemm tile; `solve` divides
 //! by the diagonal, where upstream packs its reciprocal (`comparisons.md`, 10).
 
+const std = @import("std");
+const sysinfo = @import("builtin");
 const types = @import("../../types.zig");
 const util = @import("../../util.zig");
 const gk = @import("../gemm/kernel.zig");
@@ -16,7 +18,6 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
     const G = gk.Kernels(T, geo);
     const mr = geo.mr();
     const nr = geo.nr;
-    const one: E = if (complex) .{ 1, 0 } else 1;
     return struct {
         // ---- arithmetic on elements -----------------------------------------
 
@@ -42,36 +43,11 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
 
         // ---- copies --------------------------------------------------------
 
-        const Source = struct {
-            a: [*]const E,
-            ld: usize,
-            offset: isize,
-            across: bool,
-            upper: bool,
-            unit: bool,
-
-            pub fn at(s: Source, j: usize, i: usize) ?E {
-                const jj = s.offset + @as(isize, @intCast(j));
-                const ii: isize = @intCast(i);
-                const v = s.a[if (s.across) j + i * s.ld else i + j * s.ld];
-                if (ii == jj) return if (s.unit) one else v;
-                // the element's row and column in the triangle
-                const row = if (s.across) jj else ii;
-                const col = if (s.across) ii else jj;
-                if (if (s.upper) row > col else row < col) return null;
-                return v;
-            }
-        };
-
-        fn copy(u: usize, upper: bool, across: bool, unit: bool, m: BlasLong, n: BlasLong, a: [*]F, lda: BlasLong, offset: BlasLong, b: [*]F) i32 {
-            const src: Source = .{ .a = @ptrCast(a), .ld = @intCast(lda), .offset = offset, .across = across, .upper = upper, .unit = unit };
-            return gk.copyFrom(E, u, m, n, b, src);
-        }
-
         fn Copy(comptime u: usize, comptime upper: bool, comptime across: bool, comptime unit: bool) type {
             return struct {
                 fn f(m: BlasLong, n: BlasLong, a: [*]F, lda: BlasLong, offset: BlasLong, b: [*]F) callconv(cc) i32 {
-                    return copy(u, upper, across, unit, m, n, a, lda, offset, b);
+                    gk.packTriangle(E, upper, across, unit, 0, u, @intCast(m), @intCast(n), @ptrCast(b), @ptrCast(a), @intCast(lda), offset);
+                    return 0;
                 }
             };
         }
@@ -157,6 +133,9 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                 var c0: usize = 0;
                 while (c0 < n) {
                     const wn = gk.panelWidth(n - c0, nr);
+                    // two whole panels at once where the complex solve's
+                    // chains are latency-bound (#1429)
+                    const np: usize = if (complex_solve and wn == nr and n - c0 >= 2 * nr) 2 else 1;
                     const pb = b + c0 * k;
                     if (forward) {
                         // `trsm_kernel_LT.c`: from the top
@@ -167,8 +146,8 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                             const pa = a + r0 * k;
                             const pc = c + r0 + c0 * ld;
                             const kku: usize = @intCast(kk);
-                            update(true, conj, w, wn, kku, pa, pb, pc, ld);
-                            solveLeft(true, conj, unit, w, wn, pa + kku * w, pb + kku * wn, pc, ld);
+                            for (0..np) |p| update(true, conj, w, wn, kku, pa, pb + p * wn * k, pc + p * wn * ld, ld);
+                            solveLefts(true, conj, unit, np, w, wn, k, pa + kku * w, pb + kku * wn, pc, ld);
                             kk += @intCast(w);
                             r0 += w;
                         }
@@ -181,12 +160,12 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                             const pa = a + rw[0] * k;
                             const pc = c + rw[0] + c0 * ld;
                             const kku: usize = @intCast(kk);
-                            update(true, conj, w, wn, k - kku, pa + kku * w, pb + kku * wn, pc, ld);
-                            solveLeft(false, conj, unit, w, wn, pa + (kku - w) * w, pb + (kku - w) * wn, pc, ld);
+                            for (0..np) |q| update(true, conj, w, wn, k - kku, pa + kku * w, pb + q * wn * k + kku * wn, pc + q * wn * ld, ld);
+                            solveLefts(false, conj, unit, np, w, wn, k, pa + (kku - w) * w, pb + (kku - w) * wn, pc, ld);
                             kk -= @intCast(w);
                         }
                     }
-                    c0 += wn;
+                    c0 += np * wn;
                 }
             } else {
                 // every column panel, in the order of the solve, solves every row panel
@@ -226,7 +205,27 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// `solve` of `trsm_kernel_LT.c` (`forward`) and `_LN.c`: the `m x n`
         /// block of `C` by the diagonal block `a` (`m x m`), into `C` and the
         /// packed `b`; a `unit` diagonal is not divided by.
-        fn solveLeft(forward: bool, comptime conj: bool, unit: bool, m: usize, n: usize, a: [*]E, b: [*]E, c: [*]E, ldc: usize) void {
+        pub fn solveLeft(forward: bool, comptime conj: bool, unit: bool, m: usize, n: usize, a: [*]E, b: [*]E, c: [*]E, ldc: usize) void {
+            if (comptime vector_solve) if (m == mr) return if (forward) solveLeftVector(true, unit, n, a, b, c, ldc) else solveLeftVector(false, unit, n, a, b, c, ldc);
+            // a whole tile, or a half or quarter one (potrf's blocks of 16, issue #1448)
+            if (comptime complex_solve) inline for (.{ mr, mr / 2, mr / 4 }) |rm| if (rm > 1 and m == rm) {
+                return if (forward) solveLeftComplex(true, conj, 1, rm, unit, n, a, .{b}, c, ldc) else solveLeftComplex(false, conj, 1, rm, unit, n, a, .{b}, c, ldc);
+            };
+            solveLeftScalar(forward, conj, unit, m, n, a, b, c, ldc);
+        }
+
+        /// `solveLeft` on `np` panels of `wn` columns side by side, their
+        /// packed `b` `wn * k` apart: two whole tiles in one complex solve.
+        fn solveLefts(forward: bool, comptime conj: bool, unit: bool, np: usize, m: usize, wn: usize, k: usize, a: [*]E, b: [*]E, c: [*]E, ldc: usize) void {
+            if (comptime complex_solve) if (np == 2 and m == mr) {
+                const bs: [2][*]E = .{ b, b + wn * k };
+                return if (forward) solveLeftComplex(true, conj, 2, mr, unit, nr, a, bs, c, ldc) else solveLeftComplex(false, conj, 2, mr, unit, nr, a, bs, c, ldc);
+            };
+            for (0..np) |p| solveLeft(forward, conj, unit, m, wn, a, b + p * wn * k, c + p * wn * ldc, ldc);
+        }
+
+        /// `solveLeft` an element at a time.
+        pub fn solveLeftScalar(forward: bool, comptime conj: bool, unit: bool, m: usize, n: usize, a: [*]E, b: [*]E, c: [*]E, ldc: usize) void {
             for (0..m) |s| {
                 const i = if (forward) s else m - 1 - s;
                 const d = conjIf(a[i * m + i], conj);
@@ -244,7 +243,13 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// `solve` of `trsm_kernel_RN.c` (`forward`) and `_RT.c`: the `m x n`
         /// block of `C` by the diagonal block `b` (`n x n`), into `C` and the
         /// packed `a`; a `unit` diagonal is not divided by.
-        fn solveRight(forward: bool, comptime conj: bool, unit: bool, m: usize, n: usize, a: [*]E, b: [*]E, c: [*]E, ldc: usize) void {
+        pub fn solveRight(forward: bool, comptime conj: bool, unit: bool, m: usize, n: usize, a: [*]E, b: [*]E, c: [*]E, ldc: usize) void {
+            if (comptime vector_solve) if (m == mr) return solveRightVector(forward, unit, n, a, b, c, ldc);
+            solveRightScalar(forward, conj, unit, m, n, a, b, c, ldc);
+        }
+
+        /// `solveRight` an element at a time.
+        pub fn solveRightScalar(forward: bool, comptime conj: bool, unit: bool, m: usize, n: usize, a: [*]E, b: [*]E, c: [*]E, ldc: usize) void {
             for (0..n) |s| {
                 const i = if (forward) s else n - 1 - s;
                 const d = conjIf(b[i * n + i], conj);
@@ -257,6 +262,203 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                     for (lo..hi) |q| c[j + q * ldc] = sub(c[j + q * ldc], mul(x, conjIf(b[i * n + q], conj)));
                 }
             }
+        }
+
+        /// Whether a whole tile solves `mr` lanes at a time: real, on vectors
+        /// that keep denormals (`geo.vl`). Each element takes the scalar
+        /// solve's operations in its order, so the bits are the same (#720).
+        pub const vector_solve = !complex and geo.vl > 1;
+        /// The same for complex, left only (`solveLeftComplex`), on any unsplit
+        /// geometry: one element a vector too (`f64` on NEON, #1450).
+        pub const complex_solve = complex and !geo.split;
+        /// Whether a whole `nr`-wide left tile solves by rows (`solveLeftRows`):
+        /// `f32` on x86 only. Zen 3 and Haswell gain there; Haswell `f64` and the
+        /// M6 lose (#720).
+        const row_solve = vector_solve and F == f32 and sysinfo.target.cpu.arch.isX86();
+        pub const tile_rows = mr;
+        const V = @Vector(mr, F);
+        const Lane = std.math.IntFittingRange(0, mr);
+
+        /// `solveLeft` on a whole tile (`mr` rows): by rows (`solveLeftRows`)
+        /// when `nr` wide and `row_solve`, else `C`'s columns in vector
+        /// registers, the solved row's element taken by lane and put back by
+        /// a select, the rows past it updated under a mask (a scalar store
+        /// into a column reloaded as a vector stalled: 0.34 to 0.11 of
+        /// OpenBLAS at n = 64).
+        pub fn solveLeftVector(comptime forward: bool, unit: bool, n: usize, a: [*]const F, b: [*]F, c: [*]F, ldc: usize) void {
+            @setEvalBranchQuota(100_000);
+            if (comptime row_solve) if (n == nr) return solveLeftRows(forward, unit, a, b, c, ldc);
+            var cols: [nr]V = undefined;
+            inline for (0..nr) |j| if (j < n) {
+                cols[j] = c[j * ldc ..][0..mr].*;
+            };
+            const lanes = std.simd.iota(Lane, mr);
+            inline for (0..mr) |s| {
+                const i = if (forward) s else mr - 1 - s;
+                const acol: V = a[i * mr ..][0..mr].*;
+                const at: @Vector(mr, Lane) = @splat(@intCast(i));
+                const rest = if (forward) lanes > at else lanes < at;
+                const here = lanes == at;
+                const d = a[i * mr + i];
+                inline for (0..nr) |j| if (j < n) {
+                    const col = cols[j];
+                    const x = if (unit) col[i] else col[i] / d;
+                    // pointer offsets, not `0 * n + j` (issue #487, MIPS R6)
+                    (b + i * n)[j] = x;
+                    const xs: V = @splat(x);
+                    cols[j] = @select(F, here, xs, @select(F, rest, col - xs * acol, col));
+                };
+            }
+            inline for (0..nr) |j| if (j < n) {
+                c[j * ldc ..][0..mr].* = cols[j];
+            };
+        }
+
+        /// `solveLeftVector` on a whole tile (`nr` columns) by rows: each row
+        /// a vector, taking the solved rows' updates in solve order, then one
+        /// division; each element's operations as the scalar solve's (#720).
+        fn solveLeftRows(comptime forward: bool, unit: bool, a: [*]const F, b: [*]F, c: [*]F, ldc: usize) void {
+            const R = @Vector(nr, F);
+            var xs: [mr]R = undefined;
+            inline for (0..mr) |s| {
+                const i = if (forward) s else mr - 1 - s;
+                var row: [nr]F = undefined;
+                inline for (0..nr) |j| row[j] = c[i + j * ldc];
+                var acc: R = row;
+                inline for (0..s) |t| {
+                    const k = if (forward) t else mr - 1 - t;
+                    acc = acc - xs[k] * @as(R, @splat(a[k * mr + i]));
+                }
+                const x = if (unit) acc else acc / @as(R, @splat(a[i * mr + i]));
+                xs[i] = x;
+                b[i * nr ..][0..nr].* = x;
+                const out: [nr]F = x;
+                inline for (0..nr) |j| c[i + j * ldc] = out[j];
+            }
+        }
+
+        /// `solveLeftVector` for complex: `C`'s columns interleaved in vector
+        /// registers, `x a` as `x.re a + x.im a'`, `a'` being `a` with its
+        /// parts swapped and the new real one negated (exact), so each
+        /// element takes the scalar solve's operations. `np` panels of `n`
+        /// columns (two only whole), each into its own packed `b`.
+        fn solveLeftComplex(comptime forward: bool, comptime conj: bool, comptime np: usize, comptime rm: usize, unit: bool, n: usize, a: [*]const E, b: [np][*]E, c: [*]E, ldc: usize) void {
+            @setEvalBranchQuota(100_000);
+            const W = @Vector(2 * rm, F);
+            const L = std.math.IntFittingRange(0, rm);
+            const pattern = comptime blk: {
+                var rows: [2 * rm]L = undefined;
+                var swap: [2 * rm]i32 = undefined;
+                var pair: [2 * rm]i32 = undefined;
+                var flip: [2 * rm]F = undefined;
+                var conj_flip: [2 * rm]F = undefined;
+                for (0..2 * rm) |l| {
+                    rows[l] = l / 2;
+                    swap[l] = @intCast(l ^ 1);
+                    pair[l] = @intCast(l % 2);
+                    flip[l] = if (l % 2 == 0) -1 else 1;
+                    conj_flip[l] = if (l % 2 == 0) 1 else -1;
+                }
+                break :blk .{ .rows = rows, .swap = swap, .pair = pair, .flip = flip, .conj_flip = conj_flip };
+            };
+            const rows: @Vector(2 * rm, L) = pattern.rows;
+            const af: [*]const F = @ptrCast(a);
+            const cf: [*]F = @ptrCast(c);
+            const nc = np * nr;
+            var cols: [nc]W = undefined;
+            inline for (0..nc) |j| if (j < np * n) {
+                cols[j] = cf[2 * j * ldc ..][0 .. 2 * rm].*;
+            };
+            inline for (0..rm) |s| {
+                const i = if (forward) s else rm - 1 - s;
+                const raw: W = af[2 * i * rm ..][0 .. 2 * rm].*;
+                const acol = if (conj) raw * @as(W, pattern.conj_flip) else raw;
+                const aswap = @shuffle(F, acol, undefined, pattern.swap) * @as(W, pattern.flip);
+                const at: @Vector(2 * rm, L) = @splat(i);
+                const rest = if (forward) rows > at else rows < at;
+                const here = rows == at;
+                const d = conjIf(a[i * rm + i], conj);
+                // every column's element of row `i`, divided as one vector
+                var g: [2 * nc]F = @splat(0);
+                inline for (0..nc) |j| if (j < np * n) {
+                    g[2 * j] = cols[j][2 * i];
+                    g[2 * j + 1] = cols[j][2 * i + 1];
+                };
+                const xa: [2 * nc]F = if (unit) g else divAll(nc, g, d);
+                inline for (0..nc) |j| if (j < np * n) {
+                    const col = cols[j];
+                    const x = E{ xa[2 * j], xa[2 * j + 1] };
+                    // pointer offsets, not `0 * n + j` (issue #487, MIPS R6)
+                    (b[j / nr] + i * n)[j % nr] = x;
+                    const xv: @Vector(2, F) = x;
+                    const xs = @shuffle(F, xv, undefined, pattern.pair);
+                    const prod = @as(W, @splat(x[0])) * acol + @as(W, @splat(x[1])) * aswap;
+                    cols[j] = @select(F, here, xs, @select(F, rest, col - prod, col));
+                };
+            }
+            inline for (0..nc) |j| if (j < np * n) {
+                cf[2 * j * ldc ..][0 .. 2 * rm].* = cols[j];
+            };
+        }
+
+        /// `div` of `len` interleaved elements by one `d` in vectors: each
+        /// lane takes `util.cdiv`'s operations (a product's sign flipped, an
+        /// addend's order swapped: exact), so the bits are the same; one
+        /// division for all columns where they took two each (#1429).
+        inline fn divAll(comptime len: usize, g: [2 * len]F, d: E) [2 * len]F {
+            const Vg = @Vector(2 * len, F);
+            const swap = comptime blk: {
+                var s: [2 * len]i32 = undefined;
+                for (0..2 * len) |l| s[l] = @intCast(l ^ 1);
+                break :blk s;
+            };
+            const v: Vg = g;
+            // each element's parts swapped
+            const t = @shuffle(F, v, undefined, swap);
+            if (@abs(d[0]) >= @abs(d[1])) {
+                const r = d[1] / d[0];
+                const dd = d[0] + d[1] * r;
+                return (v + t * alternate(len, r, -r)) / @as(Vg, @splat(dd));
+            }
+            const r = d[0] / d[1];
+            const dd = d[1] + d[0] * r;
+            return (v * @as(Vg, @splat(r)) + t * alternate(len, 1, -1)) / @as(Vg, @splat(dd));
+        }
+
+        /// `x` in the real parts of `len` elements, `y` in the imaginary ones.
+        inline fn alternate(comptime len: usize, x: F, y: F) @Vector(2 * len, F) {
+            var s: [2 * len]F = undefined;
+            inline for (0..2 * len) |l| s[l] = if (l % 2 == 0) x else y;
+            return s;
+        }
+
+        /// `solveRight` on a whole tile (`mr` rows): each of `C`'s columns
+        /// solved as one vector, then taken from the later ones.
+        pub fn solveRightVector(forward: bool, unit: bool, n: usize, a: [*]F, b: [*]const F, c: [*]F, ldc: usize) void {
+            var cols: [nr]V = undefined;
+            inline for (0..nr) |j| if (j < n) {
+                cols[j] = c[j * ldc ..][0..mr].*;
+            };
+            if (forward) {
+                inline for (0..nr) |i| if (i < n) solveColumn(i, true, unit, n, a, b, &cols);
+            } else inline for (0..nr) |t| {
+                const i = nr - 1 - t;
+                if (i < n) solveColumn(i, false, unit, n, a, b, &cols);
+            }
+            inline for (0..nr) |j| if (j < n) {
+                c[j * ldc ..][0..mr].* = cols[j];
+            };
+        }
+
+        /// Column `i` of `solveRightVector`, then its share of the others.
+        inline fn solveColumn(comptime i: usize, comptime forward: bool, unit: bool, n: usize, a: [*]F, b: [*]const F, cols: *[nr]V) void {
+            const x = if (unit) cols[i] else cols[i] / @as(V, @splat(b[i * n + i]));
+            a[i * mr ..][0..mr].* = x;
+            cols[i] = x;
+            inline for (0..nr) |q| if ((if (forward) q > i else q < i) and q < n) {
+                // pointer offsets, not `0 * n + q` (issue #487, MIPS R6)
+                cols[q] = cols[q] - x * @as(V, @splat((b + i * n)[q]));
+            };
         }
     };
 }

@@ -38,7 +38,11 @@ pub fn reduce(
 }
 
 /// `forEach` with scratch: one allocation, cut into `len(ctx, chunk)`
-/// elements per chunk in chunk order; `f` gets its chunk's part.
+/// elements per chunk in chunk order; `f` gets its chunk's part. On one
+/// worker the chunks run in turn on one part as large as the largest: with
+/// their separate parts, fresh pages each call, complex `symv` on Zen 3 ran at
+/// 0.67 of OpenBLAS at n = 2896 (`c`) and 0.71 at 2048 (`z`), 0.92 and 0.86
+/// with one (#723).
 pub fn forEachPart(
     allocator: Allocator,
     io: Io,
@@ -49,6 +53,21 @@ pub fn forEachPart(
     comptime len: fn (@TypeOf(ctx), Chunk) usize,
     comptime f: fn (@TypeOf(ctx), Chunk, []E) void,
 ) (Allocator.Error || Io.Cancelable)!void {
+    if (sysinfo.single_threaded or @min(p.workers, p.chunks.count) <= 1) {
+        var most: usize = 0;
+        for (0..p.chunks.count) |i| most = @max(most, len(ctx, p.chunks.get(i)));
+        const one = try allocator.alignedAlloc(E, .fromByteUnits(alignment), most);
+        defer allocator.free(one);
+        const Serial = struct {
+            ctx: @TypeOf(ctx),
+            buf: []E,
+
+            fn run(s: @This(), c: Chunk) void {
+                f(s.ctx, c, s.buf[0..len(s.ctx, c)]);
+            }
+        };
+        return forEach(io, p, Serial{ .ctx = ctx, .buf = one }, Serial.run);
+    }
     var at: [chunks_max + 1]usize = undefined;
     at[0] = 0;
     for (0..p.chunks.count) |i| at[i + 1] = at[i] + len(ctx, p.chunks.get(i));

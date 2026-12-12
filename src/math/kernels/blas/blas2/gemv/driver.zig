@@ -44,12 +44,21 @@ pub fn Kernel(comptime slot: Slot) type {
 /// `NBMAX`, the rows a block takes: `sgemv` halves it on Steamroller and
 /// Excavator.
 pub fn nbmax(comptime slot: Slot, comptime core: Core) BlasLong {
-    if (Elem(slot) == f64) return 2048;
-    return switch (core) {
-        .steamroller, .excavator => 2048,
-        else => 4096,
+    return switch (slot) {
+        .sgemv_n, .sgemv_t => switch (core) {
+            .steamroller, .excavator => 2048,
+            else => 4096,
+        },
+        .dgemv_n, .dgemv_t => 2048,
+        else => if (@tagName(slot)[0] == 'c') 2048 else 1024,
     };
 }
+
+/// How a driver walks `A`: `NBMAX` rows a block, and in `gemv_n` whether
+/// `dgemv` and `zgemv` take eight columns a step too, from any `x` (POWER10's
+/// `dgemv_n_power10.c` and `zgemv_n_power10.c`), or `sgemv` only four
+/// (`narrow`: zarch's `sgemv_n_4.c`).
+pub const Walk = struct { nbmax: BlasLong, wide: bool = false, narrow: bool = false };
 
 /// `p` moved by `k` elements, either way.
 pub inline fn off(comptime F: type, p: [*]F, k: BlasLong) [*]F {
@@ -98,10 +107,10 @@ pub fn entryOf(comptime slot: Slot, comptime core: Core, comptime e: uk.Entry, c
         .none => struct {},
     };
     return switch (slot) {
-        .sgemv_n, .dgemv_n => &GemvN(slot, core, M, e.own, fma.fuse, void).call,
-        .sgemv_t, .dgemv_t => &GemvT(slot, core, M, e.own, fma.fuse, void).call,
-        .cgemv_n, .cgemv_r, .cgemv_o, .cgemv_s, .zgemv_n, .zgemv_r, .zgemv_o, .zgemv_s => &ZgemvN(slot, M, fma.fuse).call,
-        .cgemv_t, .cgemv_c, .cgemv_u, .cgemv_d, .zgemv_t, .zgemv_c, .zgemv_u, .zgemv_d => &ZgemvT(slot, M, fma.fuse).call,
+        .sgemv_n, .dgemv_n => &GemvN(slot, .{ .nbmax = nbmax(slot, core) }, M, e.own, fma.fuse, void).call,
+        .sgemv_t, .dgemv_t => &GemvT(slot, .{ .nbmax = nbmax(slot, core) }, M, e.own, fma.fuse, void).call,
+        .cgemv_n, .cgemv_r, .cgemv_o, .cgemv_s, .zgemv_n, .zgemv_r, .zgemv_o, .zgemv_s => &ZgemvN(slot, .{ .nbmax = nbmax(slot, core) }, M, fma.fuse).call,
+        .cgemv_t, .cgemv_c, .cgemv_u, .cgemv_d, .zgemv_t, .zgemv_c, .zgemv_u, .zgemv_d => &ZgemvT(slot, .{ .nbmax = nbmax(slot, core) }, M, fma.fuse).call,
         else => @compileError(@tagName(slot) ++ " is not driven here"),
     };
 }
@@ -109,11 +118,11 @@ pub fn entryOf(comptime slot: Slot, comptime core: Core, comptime e: uk.Entry, c
 /// Skylake-X's `sgemv_n`: `sgemv_n_4.c` around Haswell's block `e` (its
 /// index entry) and `S`, the intrinsics block (`sgemv_n_microk_skylakex-8.c`).
 pub fn skylakeN(comptime e: uk.Entry, comptime S: type) Kernel(.sgemv_n) {
-    return &GemvN(.sgemv_n, .skylakex, e.module, e.own, fma.fuse, S).call;
+    return &GemvN(.sgemv_n, .{ .nbmax = nbmax(.sgemv_n, .skylakex) }, e.module, e.own, fma.fuse, S).call;
 }
 
 /// Skylake-X's `sgemv_t`: `sgemv_t_4.c` around Haswell's block `e` and `S`
 /// (`sgemv_t_microk_skylakex.c`).
 pub fn skylakeT(comptime e: uk.Entry, comptime S: type) Kernel(.sgemv_t) {
-    return &GemvT(.sgemv_t, .skylakex, e.module, e.own, fma.fuse, S).call;
+    return &GemvT(.sgemv_t, .{ .nbmax = nbmax(.sgemv_t, .skylakex) }, e.module, e.own, fma.fuse, S).call;
 }

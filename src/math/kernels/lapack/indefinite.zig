@@ -9,13 +9,15 @@
 const std = @import("std");
 const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
+const util = @import("../blas/util.zig");
+const portable = @import("../blas/portable.zig");
 const ops = @import("ops.zig");
+const interface = @import("interface.zig");
 const indefinite_panel = @import("indefinite_panel.zig");
 
 const Float = types.Float;
 const isComplex = types.isComplex;
 const scalar = ops.scalar;
-const add = ops.add;
 const sub = ops.sub;
 const mul = ops.mul;
 
@@ -47,6 +49,12 @@ pub fn View(comptime T: type) type {
 
         pub inline fn set(v: Self, i: usize, j: usize, x: T) void {
             v.at(i, j).* = x;
+        }
+
+        /// Rows `[i, rows)` of column `j` as they lie in memory, ascending
+        /// (`flip`: the read order reversed).
+        pub fn run(v: Self, i: usize, j: usize) [*]T {
+            return if (v.flip) v.p + (v.cols - 1 - j) * v.ld else v.p + i + j * v.ld;
         }
 
         /// Rows `r` and `s` over columns `[0, cols)`.
@@ -156,20 +164,24 @@ pub fn El(comptime T: type, comptime herm_: bool) type {
 
         /// `xSYR` or `xHER` (`herm`) on the lower triangle of `a`'s trailing
         /// `[k, n)`: `A += alpha x xᵀ` (`x xᴴ`), `x` column `c`'s rows `[k, n)`.
+        /// Complex: a column at a time by the `axpy` kernel, as OpenBLAS's
+        /// `zsyr_k.c` and `zher_k.c`; real: a loop, which beat `daxpy`'s
+        /// kernel at these lengths on Haswell (#1228). A zero `x(j)` is
+        /// skipped (`zher.f`).
         pub fn rank1(a: View(T), c: usize, k: usize, alpha: T) void {
             const n = a.rows;
             for (k..n) |j| {
                 const xj = a.get(j, c);
-                if (ops.isZero(T, xj)) {
-                    if (comptime herm) a.set(j, j, real(a.get(j, j)));
-                    continue;
+                if (!ops.isZero(T, xj)) {
+                    const t = if (comptime herm) ops.mulReal(T, cj(xj), alpha.re) else mul(T, alpha, xj);
+                    if (comptime isComplex(T)) {
+                        const axpy = portable.kernel(T, interface.table(T), .axpy_k);
+                        const len: types.BlasLong = @intCast(n - j);
+                        const y = util.raw(T, a.run(j, j));
+                        _ = @call(.auto, axpy, .{ len, 0, 0 } ++ util.scalarArgs(T, t) ++ .{ util.raw(T, a.run(j, c)), 1, y, 1, y, 0 });
+                    } else for (j..n) |i| a.set(i, j, a.get(i, j) + a.get(i, c) * t);
                 }
-                const t = if (comptime herm) ops.mulReal(T, cj(xj), alpha.re) else mul(T, alpha, xj);
-                if (comptime herm) {
-                    const d = mul(T, xj, t);
-                    a.set(j, j, .init(a.get(j, j).re + d.re, 0));
-                } else a.set(j, j, add(T, a.get(j, j), mul(T, xj, t)));
-                for (j + 1..n) |i| a.set(i, j, add(T, a.get(i, j), mul(T, a.get(i, c), t)));
+                if (comptime herm) a.set(j, j, real(a.get(j, j)));
             }
         }
 

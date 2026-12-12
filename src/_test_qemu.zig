@@ -16,4 +16,13 @@ test {
     // the whole BLAS tree; `-Dqemu-test-filter` picks what runs
     _ = @import("math/kernels/blas/__root__.zig");
     _ = @import("math/kernels/lapack/__root__.zig");
+    if (sysinfo.target.os.tag == .uefi) _ = @import("_os/uefi/io/_test/dirread.zig");
+    if (sysinfo.target.os.tag == .uefi) _ = @import("_os/uefi/io/_test/devpath.zig");
+    if (sysinfo.target.os.tag == .uefi) _ = @import("_os/uefi/io/_test/tcp.zig");
+    if (sysinfo.target.os.tag == .uefi) _ = @import("_os/uefi/io/_test/udp.zig");
+    if (sysinfo.target.os.tag == .uefi) _ = @import("_os/uefi/io/_test/lookup.zig");
+    if (sysinfo.target.os.tag == .uefi) _ = @import("_os/uefi/net/_test/net.zig");
+    if (sysinfo.target.os.tag == .uefi) _ = @import("_os/uefi/net/_test/udp4.zig");
+    if (sysinfo.target.os.tag == .uefi) _ = @import("_os/uefi/net/_test/tcp4.zig");
+    if (sysinfo.target.os.tag == .uefi) _ = @import("_os/uefi/net/_test/tcp6.zig");
 }

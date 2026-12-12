@@ -63,7 +63,7 @@ For sparse matrices, SuiteSparse's orderings (AMD, COLAMD) are BSD-3, but its fa
 
 ### Statistics: `rstd.math.stats`
 
-[`src/math/stats/`](src/math/stats/__root__.zig), over slices, on the kernels of [`src/math/kernels/stats/`](src/math/kernels/stats/__root__.zig) (`deviationSums`, `RunningMoments`, `histogramInto`; #613). The forms along a dimension are planned with N-d
+[`src/math/stats/`](src/math/stats/__root__.zig), over slices, on the kernels of [`src/math/kernels/stats/`](src/math/kernels/stats/__root__.zig) (`deviationSums`, `absDeviationSum`, `centralMoments`, `medianAbsDeviation`, `RunningMoments`, `histogramInto`, `uniform`, `normal`; #613, #1145, #1148, #1154). The forms along a dimension are planned with N-d
 arrays; `cov` and `corrcoef` with the public layer's `ConstView` and `Mat`.
 
 ```zig
@@ -71,10 +71,15 @@ pub const Normalize = enum { sample, population }; // n - 1 (MATLAB's default) o
 pub fn mean(io, xs: []const F) error{ EmptyInput, Canceled }!F
 pub fn variance(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F
 pub fn stdDev(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F
-// meanWith, varianceWith, stdDevWith: the same, with options: MomentOptions last
+pub fn meanAbsDeviation(io, xs) error{ EmptyInput, Canceled }!F // MATLAB's mad(x)
+pub fn skewness(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F // SciPy's skew
+pub fn kurtosis(io, xs, normalize: Normalize) error{ EmptyInput, Canceled }!F // excess, SciPy's
+pub fn zscore(allocator, io, xs, normalize: Normalize) error{ ... }![]F // SciPy's, MATLAB's
+// meanWith, varianceWith, stdDevWith, meanAbsDeviationWith, skewnessWith, kurtosisWith: with options
 pub const MomentOptions = struct { summation: Summation = .plain }; // blas.Summation
 pub fn RunningMoments(comptime F: type) type; // streaming mean and variance (Welford's update)
 pub fn median(allocator, xs) error{ EmptyInput, OutOfMemory }!F // selects on a copy
+pub fn medianAbsDeviation(allocator, xs) error{ EmptyInput, OutOfMemory }!F // SciPy's, scale 1
 pub const QuantileMethod = enum {
     inverted_cdf, averaged_inverted_cdf, closest_observation, interpolated_inverted_cdf,
     hazen, weibull, linear, median_unbiased, normal_unbiased,
@@ -86,6 +91,8 @@ pub fn quantileInto(allocator, out: []F, xs, p: []const F) error{ ... }!void
 pub fn Bins(comptime F: type) type; // union(enum) { count: usize, edges: []const F }
 pub fn histogram(allocator, xs, bins: Bins(F)) error{ ... }!Histogram(F) // counts, edges
 pub fn histogramInto(counts: []u64, xs, edges: []const F) error{ ... }!void // adds to counts
+pub fn uniform(io, rng: *RandomStream, lo: F, hi: F, out: []F) error{Canceled}!void // NumPy's
+pub fn normal(io, rng: *RandomStream, mean: F, sd: F, out: []F) error{Canceled}!void
 // planned
 pub fn cov(allocator, io, x: ConstView(F)) error{ ... }!Mat(F) // columns are variables
 pub fn corrcoef(allocator, io, x: ConstView(F)) error{ ... }!Mat(F)
@@ -101,6 +108,7 @@ pub fn corrcoef(allocator, io, x: ConstView(F)) error{ ... }!Mat(F)
 - **Variance** is the corrected two-pass formula (Chan, Golub and LeVeque), `(Σd² − |Σd|²/n) / (n − 1)` for `d = x − mean`: the mean through the BLAS `sum`, then `kernels.stats.deviationSums` takes `Σd` and `Σd²` in one pass, in every `Summation` mode (#605); integers and mixed types sum in order here. A
   sample of one has variance 0 either way, as MATLAB's `var`. `RunningMoments` is the streaming form;
   its bits differ from `variance`'s. `cov` is `syrk` over the centered columns.
+- **Skewness and kurtosis** are SciPy's `skew` and excess `kurtosis`: `.population` the biased `m3 / m2^1.5` and `m4 / m2² − 3` (SciPy's defaults), `.sample` its `bias=False` adjustment. `kernels.stats.centralMoments` takes `Σd` to `Σd⁴` about the mean in one pass, in every `Summation` mode, and the binomial expansion of `(d − δ)^p`, `δ = Σd / n`, removes the mean's rounding: the higher-order form of the variance's correction (Pébay, SAND2008-6212). Elements all equal give NaN, as in SciPy (#1145).
 - **Histogram:** the last bin includes its right edge, as MATLAB's `histcounts` and NumPy do.
   Values outside the edges, and NaNs, are not counted. Errors include `EdgesNotSorted`,
   `ZeroBins` and `SliceTooShort`.
@@ -163,7 +171,7 @@ fn forwardUnordered(plan, out: []T, in: []const T, scratch) !void
 fn convolveAccumulate(plan, acc: []T, a: []const T, b: []const T, scale: T) !void
 fn backwardUnordered(plan, out: []T, in: []const T, scratch) !void
 
-// comptime size: factors and twiddles at comptime, unrolled, no allocator; the same calls
+// comptime size: factors and twiddles at comptime, unrolled, no allocator; the same calls on .{}
 pub fn StaticPlan(comptime n: usize, comptime T: type) type;
 pub fn StaticRealPlan(comptime n: usize, comptime T: type) type;
 
@@ -172,9 +180,9 @@ pub const TrigTransformKind = enum { dct1, dct2, dct3, dct4, dst1, dst2, dst3, d
 pub fn TrigTransformPlan(comptime T: type) type; // init(allocator, n, kind)
 pub fn ModifiedCosineTransform(comptime T: type) type; // init(allocator, n), forward, backward
 
-// planned, with N-d arrays: several axes of a view; plans per axis, scratch allocated
-pub fn transformAxes(allocator, io, v: ArrayView(Complex(T)), axes: []const u8, dir, normalization) !void
-pub fn realForwardAxes(allocator, io, out, in: ConstArrayView(T), axes, normalization) !void
+// several axes of an N-d view (NumPy's fftn, rfftn): a plan per axis, scratch allocated
+pub fn transformAxes(allocator, io, v: ArrayView(Complex(T)), axes: []const u8, dir, normalization) AxesError!void
+pub fn realForwardAxes(allocator, io, out: ArrayView(Complex(T)), in: ConstArrayView(T), axes, normalization) RealAxesError!void
 ```
 
 - **Real time:** a transform allocates nothing; the plan and the scratch are made up front.
@@ -184,20 +192,19 @@ pub fn realForwardAxes(allocator, io, out, in: ConstArrayView(T), axes, normaliz
 - **Layouts:** transform `k`'s element `i` is at `k * distance + i * stride`. A side's `distance`
   defaults to its elements per transform times its stride, so `.{}` is contiguous on both sides
   even where `n` reals become `n / 2 + 1` complex values. Transforms must not overlap.
-- **`io`** runs a batch's transforms concurrently, as many at once as the scratch holds
-  (`scratch.len / scratchLen()`). They are independent, so the bits depend on neither. Planned: a
-  single huge transform's threads, by a fixed split.
+- **`io`** runs a batch's transforms concurrently, as many at once as the scratch holds (`scratch.len / scratchLen()`). They are independent, so the bits depend on neither. The mixed radix runs `lanes()` of them as one pass, a SIMD lane each, when the scratch holds that many (PocketFFT's `general_nd`, #152); a lane keeps its transform's bits. One large transform with a prime factor past 11 (from `2^15`) takes a four-step split, `n1` columns and `n2` rows, the factors fixed by `n` (`split.zig`, #156): each step's transforms run through `io`, so it takes the threads with the same bits. Sizes on 2, 3, 5 and 7 alone keep the plain plans: on one thread pffft's ran 2 to 5 times the split's, the mixed radix about as fast. `RealPlan` runs an even `n` whose half the split takes on that complex split of `n / 2` (`half.zig`, #911), and an odd `n` the split takes whose largest prime factor is 127 or more on the split of `n` itself, the reals as complex values (#922): on one thread on the Intel Mac 1.0 to 7 times the plain plans there, 0.63 to 1.1 times for primes from 13 to 61, which keep the mixed radix.
 - **Frames:** the unordered forms and the `ModifiedCosineTransform` take no `io` or layout, one frame at a time. It
   leaves windowing to the caller; its scaling makes windowed overlap-add with a
   Princen-Bradley window (sine, KBD) reconstruct the input (TDAC).
-- **Element types:** every float type through the portable code, f16 to f128; f32 at pffft's sizes through its SIMD (below). Planned: f64 SIMD (numerics).
-- **pffft (f32):** `Plan(f32)` takes pffft's complex kernels at `n = 16 2^a 3^b 5^c`, `RealPlan(f32)` its real ones at `n = 32 2^a 3^b 5^c`, both up to `2^26`; other sizes and types stay on PocketFFT. Every target runs pffft's 4-lane algorithm: its SSE header on x86, its NEON header on arm and aarch64, its 4xScalar mode elsewhere (the PowerPC 750), so the unordered layout is the same everywhere. Its multiply-adds fuse where pffft's do: SSE with FMA3, aarch64 NEON, arm NEON with VFPv4. The unordered forms exist only there: `UnsupportedType` for any type but f32 (until f64 SIMD), `UnsupportedSize` for other sizes, never a panic. Matched bit-for-bit with pffft's C on x86_64; the port reads callers' slices unaligned, where pffft asserts 16-byte alignment.
+- **Element types:** every float type through the portable code, f16 to f128; f32 and f64 at pffft's sizes through its SIMD (below).
+- **pffft (f32, f64):** `Plan(f32)` and `Plan(f64)` take pffft's complex kernels at `n = 16 2^a 3^b 5^c`, `RealPlan` its real ones at `n = 32 2^a 3^b 5^c`, both up to `2^26`; other sizes and types stay on PocketFFT. `f64` is pffft's double (`pffft_double.c`, #151): the same algorithm in 4-lane `f64` vectors on every target, its multiply-adds fused with AVX and FMA3 and on aarch64 NEON, as `pf_avx_double.h` and `pf_neon_double.h` (never with SSE2 alone or on arm), matched against PocketFFT's within tolerance, not yet bit for bit against pffft's C. Every target runs pffft's 4-lane algorithm: its SSE header on x86, its NEON header on arm and aarch64, its 4xScalar mode elsewhere (the PowerPC 750), so the unordered layout is the same everywhere. Its multiply-adds fuse where pffft's do: SSE with FMA3, aarch64 NEON, arm NEON with VFPv4. The unordered forms exist only there: `UnsupportedType` for any type but f32 and f64, `UnsupportedSize` for other sizes, never a panic. Matched bit-for-bit with pffft's C on x86_64; the port reads callers' slices unaligned, where pffft asserts 16-byte alignment.
 - **Bits:** the plan depends on `n`, the type and the core only, never on timing. The SIMD
   kernels change the operation order, so bits may differ between cores, as with the BLAS.
-  `StaticPlan` dispatches by size alone, so it gives `Plan`'s bits.
+  `StaticPlan` and `StaticRealPlan` choose by size alone and never take vDSP, so they give `Plan`'s and `RealPlan`'s bits wherever those do not route to vDSP.
+- **vDSP's DCT:** `TrigTransformPlan(f32)` hands its DCTs of types 2 to 4 at vDSP's real lengths to vDSP's DCT on macOS where it ran faster (`vdsp.dctFaster`, #894: x86_64 only so far), doubled to SciPy's scale; vDSP has no DST, DCT-I or `f64` DCT.
 - **Tests:** a direct DFT in a wider type (as the BLAS's `Wide` reference), round trips,
   Parseval's identity, and every size from 1 to a few hundred (primes take Bluestein's path).
-- **Status:** `Plan` is PocketFFT's `cfftp` and `fftblue` (`plan.zig`, `cfftp/`, `bluestein.zig`), `RealPlan` its `rfftp` and `fftblue`'s real path (`real_plan.zig`, `rfftp/`); a batch runs through `io`, as many transforms at once as the scratch holds (`batch.zig`, on the BLAS's `threading.forEach`). f32 at pffft's sizes takes pffft's kernels (`pffft/`, N10), with the unordered forms. The rest are stubs, and `init` already rejects `n = 0`.
+- **Status:** `Plan` is PocketFFT's `cfftp` and `fftblue` (`plan.zig`, `cfftp/`, `bluestein.zig`), `RealPlan` its `rfftp` and `fftblue`'s real path (`real_plan.zig`, `rfftp/`); a batch runs through `io`, as many transforms at once as the scratch holds (`batch.zig`, on the BLAS's `threading.forEach`). f32 and f64 at pffft's sizes take pffft's kernels (`pffft/`, N10, #151), with the unordered forms. `StaticPlan` and `StaticRealPlan` (`static_plan.zig`, #154) run each plan's own `initOwn` at comptime with a `ComptimeAllocator` (`ComptimeAllocator.zig`), whose `alloc` is a comptime array, then freeze its tables into constants; the mixed radix passes unroll (`execUnrolled`), Bluestein's and pffft's run as in the run-time plans. `transformAxes` and `realForwardAxes` (`axes.zig`, #158) are PocketFFT's `c2c` and `r2c`: each line along an axis gathered, transformed by that axis's `Plan` (`RealPlan` for `r2c`'s last axis, the others complex after it) and written back, the lines through `io`; the scale for every axis goes in the first pass, and any view works, permuted or with negative strides. Errors: `AxisOutOfRange`, `RepeatedAxis`, and for `realForwardAxes` `NoAxes`, `RankMismatch` and `DimensionMismatch` (`out` must be `in`'s shape with the real axis's `n` as `n / 2 + 1`). Zig's comptime `@sin` and `@cos` gave the run-time bits on x86_64 Windows and macOS, and the tests compare the plans bit for bit. A large `n` costs compile time.
 
 ### Signal processing: `rstd.math.signal`
 
@@ -231,14 +238,14 @@ pub const max_rank = 8;
 pub fn StaticArray(comptime dims: anytype, comptime T: type) type; // .{ 4, 4, 3 }; data: [n]T
 pub const Shape = struct { dims: [max_rank]usize, rank: u8 };
 pub fn Array(comptime T: type) type; // data: []T, shape; init(allocator, dims), deinit(allocator)
-pub fn ArrayView(comptime T: type) type; // data, shape, strides: [max_rank]isize; also Const
+pub fn ArrayView(comptime T: type) type; // data, shape, strides: [max_rank]isize, offset; also Const
 pub const Range = struct { start: usize, end: usize, step: isize = 1 };
 pub const Index = union(enum) { all, at: usize, range: Range };
 
 // views, no copy
 fn slice(v, indices: []const Index) error{ IndexOutOfRange, RankMismatch }!ArrayView(T)
 fn permute(v, order: []const u8) error{InvalidPermutation}!ArrayView(T) // MATLAB's permute
-fn reshape(v, dims: []const usize) error{ CountMismatch, NotContiguous }!ArrayView(T)
+fn reshape(v, dims: []const usize) error{ CountMismatch, NotContiguous, RankTooHigh }!ArrayView(T)
 fn squeeze(v) ArrayView(T)
 fn broadcastTo(v, shape: Shape) error{ RankMismatch, DimensionMismatch }!ArrayView(T) // stride 0
 fn asMatrix(v) error{ RankMismatch, NotColumnMajor }!View(T) // rank 2, first stride 1

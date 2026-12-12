@@ -14,7 +14,7 @@ const Float = types.Float;
 const raw = util.raw;
 const Error = interface.Error;
 const spanX = interface.spanX;
-const chunked = interface.chunked;
+const spread = interface.spread;
 const fold = interface.fold;
 const shift = interface.shift;
 const Pair = interface.Pair;
@@ -55,7 +55,7 @@ pub fn index(io: Io, comptime T: type, comptime which: Extreme, n: isize, x: [*]
     if (n <= 0) return 0;
     try spanX(T, n, incx);
     const B = Best(T, which);
-    if (incx > 0) if (chunked(.index, T, n)) |p| {
+    if (incx > 0) if (spread(.index, T, n)) |p| {
         const c: Pair(T, void) = .{ .x = x, .incx = incx, .y = x, .incy = incx, .e = {} };
         const S = struct {
             fn part(q: @TypeOf(c), len: isize, at: isize) B.Pick {
@@ -87,7 +87,7 @@ pub fn extreme(io: Io, comptime T: type, comptime which: Extreme, n: isize, x: [
             return portable.fetch(T, comptime which.op(), blas.vtable)(len, raw(T, shift(T, q.x, at, q.incx)), q.incx);
         }
     };
-    if (incx > 0) if (chunked(.index, T, n)) |p| return fold(io, &p, Float(T), c, S.part, Best(T, which).value);
+    if (incx > 0) if (spread(.index, T, n)) |p| return fold(io, &p, Float(T), c, S.part, Best(T, which).value);
     return S.part(c, n, 0);
 }
 

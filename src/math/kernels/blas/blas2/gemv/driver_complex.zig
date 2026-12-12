@@ -15,9 +15,9 @@ const names = block_names.names;
 /// What a complex slot is built as: `trans` is `TRANS`, `conj` `CONJ`
 /// (`A` conjugated), `xconj` `XCONJ` (`x` conjugated, written as the product
 /// conjugated, then `alpha` applied to its conjugate).
-const Cform = struct { trans: bool, conj: bool, xconj: bool };
+pub const Cform = struct { trans: bool, conj: bool, xconj: bool };
 
-fn cform(comptime slot: Slot) Cform {
+pub fn cform(comptime slot: Slot) Cform {
     const t: types.Trans = switch (slot) {
         .cgemv_n, .zgemv_n => .n,
         .cgemv_t, .zgemv_t => .t,
@@ -39,10 +39,10 @@ fn Cfloat(comptime slot: Slot) type {
 
 /// `a*b + c*d` and `a*b - c*d` as clang contracts them: the first product
 /// fused, the second rounded.
-inline fn sum2(comptime F: type, comptime fuse: bool, a: F, b: F, c: F, d: F) F {
+pub inline fn sum2(comptime F: type, comptime fuse: bool, a: F, b: F, c: F, d: F) F {
     return fma.madd(fuse, F, a, b, c * d);
 }
-inline fn diff2(comptime F: type, comptime fuse: bool, a: F, b: F, c: F, d: F) F {
+pub inline fn diff2(comptime F: type, comptime fuse: bool, a: F, b: F, c: F, d: F) F {
     return fma.madd(fuse, F, a, b, -(c * d));
 }
 
@@ -58,7 +58,7 @@ inline fn cterm(comptime F: type, comptime fuse: bool, comptime same: bool, ar: 
 
 /// `y += alpha * t` as the C writes it: plain, or with `XCONJ`
 /// `y_r += ar*tr + ai*ti`, `y_i -= ar*ti - ai*tr`.
-inline fn cupdate(comptime F: type, comptime fuse: bool, comptime xconj: bool, y: [*]F, ar: F, ai: F, tr: F, ti: F) void {
+pub inline fn cupdate(comptime F: type, comptime fuse: bool, comptime xconj: bool, y: [*]F, ar: F, ai: F, tr: F, ti: F) void {
     if (xconj) {
         y[0] += sum2(F, fuse, ar, tr, ai, ti);
         y[1] -= diff2(F, fuse, ar, ti, ai, tr);
@@ -153,20 +153,35 @@ fn AddY(comptime F: type) type {
     return *const fn (BlasLong, [*]F, [*]F, BlasLong, F, F) void;
 }
 
-/// `{c,z}gemv_n_4.c`'s `CNAME` of `slot`, around the microkernel `M`.
-pub fn ZgemvN(comptime slot: Slot, comptime M: type, comptime fuse: bool) type {
+/// A block of `M`: its name in `names.zig`, else `plain` (a port's per-slot
+/// module), else `fallback`.
+fn block(comptime Fn: type, comptime M: type, comptime name: []const u8, comptime plain: []const u8, comptime fallback: ?Fn) Fn {
+    if (@hasDecl(M, plain)) return &@field(M, plain);
+    return choose(Fn, M, void, name, fallback);
+}
+
+/// `{c,z}gemv_n_4.c`'s `CNAME` of `slot`, around the microkernel `M`, `walk`
+/// rows a block. A `wide` walk takes eight columns a step from any `x`, then
+/// four (`zgemv_n_power10.c`). `M`'s plain `add_y` serves every stride.
+pub fn ZgemvN(comptime slot: Slot, comptime walk: driver.Walk, comptime M: type, comptime fuse: bool) type {
     const F = Cfloat(slot);
     const f = cform(slot);
     const nm = names(slot);
     const C = CFallback(F, f, fuse);
-    const k4x4 = choose(CN4(F), M, void, nm.k4x4, &C.n4x4);
-    const k4x2 = choose(CN4(F), M, void, nm.k4x2, &C.n4x2);
-    const k4x1 = choose(CN1(F), M, void, nm.k4x1, &C.n4x1);
-    // the microkernel's `add_y` past its strided C, which is `C.addY`
-    const add_asm: ?AddY(F) = if (@hasDecl(M, nm.add_y.?)) &@field(M, nm.add_y.?) else null;
-    const nb_max: BlasLong = if (F == f32) 2048 else 1024;
+    const k4x8 = if (walk.wide) block(CN4(F), M, "", "k4x8", null) else undefined;
+    const k4x4 = block(CN4(F), M, nm.k4x4, "k4x4", &C.n4x4);
+    const k4x2 = block(CN4(F), M, nm.k4x2, "k4x2", &C.n4x2);
+    const k4x1 = block(CN1(F), M, nm.k4x1, "k4x1", &C.n4x1);
+    // the microkernel's `add_y` past its strided C, which is `C.addY`: by
+    // the form's name, else `add_y_asm` (a port's per-form module)
+    const add_name = if (@hasDecl(M, nm.add_y.?)) nm.add_y.? else "add_y_asm";
+    const add_asm: ?AddY(F) = if (@hasDecl(M, add_name)) &@field(M, add_name) else null;
+    const add_any: ?AddY(F) = if (@hasDecl(M, "add_y")) &M.add_y else null;
+    const nb_max = walk.nbmax;
+    const g: comptime_int = if (walk.wide) 8 else 4;
     return struct {
         fn addY(count: BlasLong, src: [*]F, dest: [*]F, inc_dest: BlasLong, ar: F, ai: F) void {
+            if (add_any) |k| return k(count, src, dest, inc_dest, ar, ai);
             if (add_asm) |k| if (inc_dest == 2) return k(count, src, dest, inc_dest, ar, ai);
             C.addY(count, src, dest, inc_dest, ar, ai);
         }
@@ -177,12 +192,12 @@ pub fn ZgemvN(comptime slot: Slot, comptime M: type, comptime fuse: bool) type {
             const inc_x = inc_x_in * 2;
             const inc_y = inc_y_in * 2;
             const lda = lda_in * 2;
-            const lda4 = 4 * lda;
+            const ldag = g * lda;
             var a = a_in;
-            var xbuffer: [8]F = undefined;
+            var xbuffer: [2 * g]F = undefined;
 
-            const n1 = @divTrunc(n, 4);
-            const n2 = @rem(n, 4);
+            const n1 = @divTrunc(n, g);
+            const n2 = @rem(n, g);
             const m3 = @rem(m, 4);
             var m1 = m - m3;
             const m2 = @rem(m, nb_max) - m3;
@@ -196,7 +211,7 @@ pub fn ZgemvN(comptime slot: Slot, comptime M: type, comptime fuse: bool) type {
                     nb = m2;
                 }
                 var a_ptr = a;
-                var ap: [4][*]F = undefined;
+                var ap: [g][*]F = undefined;
                 for (&ap, 0..) |*q, k| q.* = a_ptr + k * @as(usize, @intCast(lda));
                 var x_ptr = x;
                 @memset(ybuffer[0..@intCast(2 * nb)], 0);
@@ -204,9 +219,15 @@ pub fn ZgemvN(comptime slot: Slot, comptime M: type, comptime fuse: bool) type {
                 if (inc_x == 2) {
                     var i: BlasLong = 0;
                     while (i < n1) : (i += 1) {
+                        (if (walk.wide) k4x8 else k4x4)(nb, &ap, x_ptr, ybuffer);
+                        for (&ap) |*q| q.* += @intCast(ldag);
+                        a_ptr += @intCast(ldag);
+                        x_ptr += 2 * g;
+                    }
+                    if (walk.wide and n2 & 4 != 0) {
                         k4x4(nb, &ap, x_ptr, ybuffer);
-                        for (&ap) |*q| q.* += @intCast(lda4);
-                        a_ptr += @intCast(lda4);
+                        for (&ap) |*q| q.* += @intCast(4 * lda);
+                        a_ptr += @intCast(4 * lda);
                         x_ptr += 8;
                     }
                     if (n2 & 2 != 0) {
@@ -218,14 +239,14 @@ pub fn ZgemvN(comptime slot: Slot, comptime M: type, comptime fuse: bool) type {
                 } else {
                     var i: BlasLong = 0;
                     while (i < n1) : (i += 1) {
-                        for (0..4) |k| {
+                        for (0..g) |k| {
                             xbuffer[2 * k] = x_ptr[0];
                             xbuffer[2 * k + 1] = x_ptr[1];
                             x_ptr = off(F, x_ptr, inc_x);
                         }
-                        k4x4(nb, &ap, &xbuffer, ybuffer);
-                        for (&ap) |*q| q.* += @intCast(lda4);
-                        a_ptr += @intCast(lda4);
+                        (if (walk.wide) k4x8 else k4x4)(nb, &ap, &xbuffer, ybuffer);
+                        for (&ap) |*q| q.* += @intCast(ldag);
+                        a_ptr += @intCast(ldag);
                     }
                     i = 0;
                     while (i < n2) : (i += 1) {
@@ -267,16 +288,17 @@ pub fn ZgemvN(comptime slot: Slot, comptime M: type, comptime fuse: bool) type {
     };
 }
 
-/// `{c,z}gemv_t_4.c`'s `CNAME` of `slot`, around the microkernel `M`.
-pub fn ZgemvT(comptime slot: Slot, comptime M: type, comptime fuse: bool) type {
+/// `{c,z}gemv_t_4.c`'s `CNAME` of `slot`, around the microkernel `M`, `walk`
+/// rows a block.
+pub fn ZgemvT(comptime slot: Slot, comptime walk: driver.Walk, comptime M: type, comptime fuse: bool) type {
     const F = Cfloat(slot);
     const f = cform(slot);
     const nm = names(slot);
     const C = CFallback(F, f, fuse);
-    const k4x4 = choose(CT4(F), M, void, nm.k4x4, &C.t4x4);
-    const k4x2 = choose(CT4(F), M, void, nm.k4x2, &C.t4x2);
-    const k4x1 = choose(CT1(F), M, void, nm.k4x1, &C.t4x1);
-    const nb_max: BlasLong = if (F == f32) 2048 else 1024;
+    const k4x4 = block(CT4(F), M, nm.k4x4, "k4x4", &C.t4x4);
+    const k4x2 = block(CT4(F), M, nm.k4x2, "k4x2", &C.t4x2);
+    const k4x1 = block(CT1(F), M, nm.k4x1, "k4x1", &C.t4x1);
+    const nb_max = walk.nbmax;
     return struct {
         pub fn call(m: BlasLong, n: BlasLong, _: BlasLong, alpha_r: F, alpha_i: F, a_in: [*]F, lda_in: BlasLong, x_in: [*]F, inc_x_in: BlasLong, y: [*]F, inc_y_in: BlasLong, buffer: [*]F) callconv(.c) i32 {
             if (m < 1 or n < 1) return 0;

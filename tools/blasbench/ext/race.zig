@@ -103,8 +103,9 @@ pub fn raceExt(io: Io, gpa: std.mem.Allocator, comptime E: type, comptime table_
         null,
         lookupF(.blis, Sig, sym),
         lookupF(.accelerate, Sig, sym),
+        lookupF(.mkl, Sig, sym),
         lookupF(.reference, Sig, sym),
-        lookupF(.eigen, Sig, sym),
+        if (comptime @hasDecl(E, "no_eigen")) null else lookupF(.eigen, Sig, sym),
         lookupF(.aoclflame, Sig, sym),
     };
     const EC = ExtCall(E, p);
@@ -129,7 +130,7 @@ pub fn raceExt(io: Io, gpa: std.mem.Allocator, comptime E: type, comptime table_
             if (libs.lib_err) |err| return err;
             const e = checkExt(E, p, &w);
             if (w.info != 0 or (e != null and e.? > wrongLimit(E, n))) {
-                std.debug.print("WRONG: {s} {s} {s} n={d}: info {d}, residual {?d:.1} eps\n", .{ E.name, p.name, col.label, n, w.info, e });
+                std.debug.print("WRONG: {s} {s} {s} n={d}: info {d}, residual {?d:.1} eps\n", .{ E.name, p.name, col.name(), n, w.info, e });
                 ok = false;
             }
             const got = w.out(E);

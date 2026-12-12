@@ -7,6 +7,7 @@ const rstdbuild = @import("../../src/buildutils/__root__.zig");
 const Build = rstdbuild.Build;
 const Optimize = rstdbuild.Optimize;
 const blaskern = @import("../blaskern.zig");
+const gnu_ld = @import("gnu_ld.zig");
 const buildroot = @import("../__root__.zig");
 const tools = @import("../tools.zig");
 const machines = @import("machines.zig");
@@ -58,12 +59,14 @@ pub fn addQemuTests(b: *Build, optimize: Optimize, rstd_filters: []const []const
             // not in `qemu-check`, which builds the kernel rigs
             .linux => b.step(b.fmt("qemu-check-{s}", .{m.name}), b.fmt("Build {s}'s initramfs and check its inline asm, without running qemu", .{m.name})),
         };
+        // not in `qemu-test`: GNU ld's rigs, which need binutils on `PATH`
+        const in_all = m.boot != .kernel or m.boot.kernel.gnu_ld == null;
         const parts: []const Part = if (filters.len != 0) &.{} else switch (m.boot) {
             .kernel => if (m.split.len != 0) try withRest(b, m.split) else m.parts,
             .linux => if (buildroot.tsan and m.tsan_parts.len != 0) try withRest(b, m.tsan_parts) else if (m.split.len != 0) try withRest(b, m.split) else &.{},
         };
         if (parts.len != 0) {
-            const step = b.step(b.fmt("qemu-test-{s}", .{m.name}), b.fmt("Run rstd's tests under qemu-system on {s}, in {d} parts (live logs: .zig-cache/qemu-test-{s}-<part>.log)", .{ m.name, parts.len, m.name }));
+            const step = b.step(b.fmt("qemu-test-{s}", .{m.name}), b.fmt("Run rstd's tests under qemu-system on {s}, in {d} parts (live logs: .zig-cache/qemu-test-{s}-<part>.log){s}", .{ m.name, parts.len, m.name, if (in_all) "" else "; needs GNU ld on PATH, not in qemu-test" }));
             for (parts) |p| {
                 const picked = for (only_parts) |o| {
                     if (std.mem.eql(u8, o, p.name)) break true;
@@ -76,7 +79,7 @@ pub fn addQemuTests(b: *Build, optimize: Optimize, rstd_filters: []const []const
                     .linux => |l| if (linux_vm) try addLinuxRun(b, part, l, target, m.optimize orelse optimize, p.filters, test_host, rig_check) else continue,
                 };
                 step.dependOn(&run.step);
-                all.dependOn(&run.step);
+                if (in_all) all.dependOn(&run.step);
             }
             continue;
         }
@@ -84,9 +87,9 @@ pub fn addQemuTests(b: *Build, optimize: Optimize, rstd_filters: []const []const
             .kernel => |k| try addKernelRun(b, m, k, target, m.optimize orelse optimize, filters, test_host, rig_check),
             .linux => |l| if (linux_vm) try addLinuxRun(b, m, l, target, m.optimize orelse optimize, filters, test_host, rig_check) else continue,
         };
-        const step = b.step(b.fmt("qemu-test-{s}", .{m.name}), b.fmt("Run rstd's tests under qemu-system on {s} (live log: {s})", .{ m.name, liveLog(b, m) }));
+        const step = b.step(b.fmt("qemu-test-{s}", .{m.name}), b.fmt("Run rstd's tests under qemu-system on {s} (live log: {s}){s}", .{ m.name, liveLog(b, m), if (in_all) "" else "; needs GNU ld on PATH, not in qemu-test" }));
         step.dependOn(&run.step);
-        all.dependOn(&run.step);
+        if (in_all) all.dependOn(&run.step);
     }
     return .{ .test_host = test_host, .whpx_host = whpx_host, .linux_vm = linux_vm };
 }
@@ -173,11 +176,11 @@ fn testHostFor(m: Machine, host: ?TestHost) ?TestHost {
     return if (m.whpx) null else host;
 }
 
-/// Whether `m` runs under HVF: on a test host of its architecture, unless
-/// `-Dtest-host-tcg`.
+/// Whether `m` runs under HVF: on a test host of the architecture its qemu
+/// emulates (`linux-i386` boots an x86_64 kernel), unless `-Dtest-host-tcg`.
 fn underHvf(m: Machine, host: ?TestHost) bool {
     const h = testHostFor(m, host) orelse return false;
-    return m.hvf != null and !h.tcg and std.mem.eql(u8, @tagName(h.arch), @tagName(m.query.cpu_arch.?));
+    return m.hvf != null and !h.tcg and std.mem.endsWith(u8, m.qemu, @tagName(h.arch));
 }
 
 /// `m`'s qemu and `args`, under `tools/rig/qemu_watch.zig`: a firmware halt or
@@ -348,6 +351,8 @@ fn addKernelRun(b: *Build, m: Machine, k: Boot.Kernel, target: rstdbuild.Resolve
         .code_model = k.code_model,
         // threads only where the kernel starts more cores
         .single_threaded = m.cpus == 1,
+        // GNU ld's images load where they are linked
+        .pic = if (k.gnu_ld != null) false else null,
     });
     if (k.firmware != null) try addUefiImports(b, test_mod);
     // the kernels of the architectures that have any
@@ -358,10 +363,13 @@ fn addKernelRun(b: *Build, m: Machine, k: Boot.Kernel, target: rstdbuild.Resolve
         .test_runner = .{ .path = b.path("test/qemu/runner.zig"), .mode = .simple },
         .filters = if (filters.len != 0) filters else if (m.cpus > 1) machines.smp_filters else machines.default_filters,
         .use_llvm = if (k.llvm) true else null,
-        // every rig needs its linker script, which only lld honors
-        .use_lld = true,
+        // every rig needs its linker script, which only lld honors; or GNU ld
+        // links an object
+        .use_lld = if (k.gnu_ld == null) true else null,
+        .emit_object = k.gnu_ld != null,
     });
-    if (k.firmware == null) test_exe.setLinkerScript(b.path(k.linker_script));
+    if (k.firmware == null and k.gnu_ld == null) test_exe.setLinkerScript(b.path(k.linker_script));
+    const image = if (k.gnu_ld) |prefix| gnu_ld.image(b, prefix, k.linker_script, test_exe) else test_exe.getEmittedBin();
     check.dependOn(&test_exe.step);
 
     const run = qemuCommand(b, m, host);
@@ -374,7 +382,7 @@ fn addKernelRun(b: *Build, m: Machine, k: Boot.Kernel, target: rstdbuild.Resolve
         check.dependOn(&fit.step);
         run.step.dependOn(&fit.step);
     }
-    if (k.firmware == null) if (ramWindow(m, target.result.cpu.arch)) |w| {
+    if (k.firmware == null and k.gnu_ld == null) if (ramWindow(m, target.result.cpu.arch)) |w| {
         const fit = b.addRunArtifact(tools.hostTool(b, .load_window));
         fit.setName(b.fmt("check memory of {s}", .{test_exe.name}));
         fit.addArgs(&.{ m.name, b.fmt("0x{x}", .{w.base}), b.fmt("0x{x}", .{w.size}) });
@@ -397,7 +405,8 @@ fn addKernelRun(b: *Build, m: Machine, k: Boot.Kernel, target: rstdbuild.Resolve
     if (semihosting) run.addArgs(&.{ "-semihosting-config", "enable=on,target=native,chardev=con" });
     if (k.firmware) |fw| {
         // the app at the removable-media boot path of a read-only FAT drive
-        // (vvfat), booted first; no NIC, whose network boot would come first
+        // (vvfat), booted first; virtio NICs, without option ROMs, for the
+        // firmware's own network stack (#818, `nics`)
         const esp = b.addWriteFiles();
         const boot = switch (target.result.cpu.arch) {
             .x86_64 => "BOOTX64.EFI",
@@ -405,17 +414,18 @@ fn addKernelRun(b: *Build, m: Machine, k: Boot.Kernel, target: rstdbuild.Resolve
             else => unreachable,
         };
         _ = esp.addCopyFile(test_exe.getEmittedBin(), b.fmt("EFI/BOOT/{s}", .{boot}));
+        run.addArgs(&nics);
         // read-only pflash, without a variable store: OVMF's code is no
         // multiple of 64 KiB, which `-bios` wants
         // `@qemu-data@`: QEMU's firmware directory, which `tools/nix/run.sh` fills
         // in on a test host and `tools/rig/qemu_watch.zig` here
-        run.addArgs(&.{ "-drive", b.fmt("if=pflash,unit=0,format=raw,readonly=on,file=@qemu-data@/{s}", .{fw}), "-nic", "none", "-drive" });
+        run.addArgs(&.{ "-drive", b.fmt("if=pflash,unit=0,format=raw,readonly=on,file=@qemu-data@/{s}", .{fw}), "-drive" });
         const drive = "if=none,id=esp,format=raw,readonly=on,file=fat:";
         run.addDirectoryArg2(esp.getDirectory(), .{ .prefix = if (testHostFor(m, host) != null) drive ++ "local:" else drive });
         run.addArgs(&.{ "-device", "virtio-blk-pci,drive=esp,bootindex=0" });
     } else {
         run.addArg("-kernel");
-        fileArg(run, m, host, test_exe.getEmittedBin());
+        fileArg(run, m, host, image);
     }
     run.has_side_effects = true;
     // HVF has no semihosting, so no exit status
@@ -434,3 +444,15 @@ pub fn addUefiImports(b: *Build, mod: *Build.Module) !void {
     options.addOption([]const @typeInfo(std.log.Level).@"enum".tag_type, "logger_scope_name_levels", &.{});
     mod.addImport("build_options", try rstdbuild.optionsModule(options));
 }
+
+/// The UEFI rigs' network: a NIC on QEMU's user network and two peers on a
+/// hub of their own, as `src/_os/uefi/net/_test/rig.zig` expects; the user
+/// network would answer the peers' TCP itself.
+const nics = [_][]const u8{
+    "-netdev", "user,id=net0",
+    "-device", "virtio-net-pci,netdev=net0,mac=52:54:00:12:34:56,romfile=",
+    "-netdev", "hubport,id=peer1,hubid=0",
+    "-netdev", "hubport,id=peer2,hubid=0",
+    "-device", "virtio-net-pci,netdev=peer1,mac=52:54:00:72:00:01,romfile=",
+    "-device", "virtio-net-pci,netdev=peer2,mac=52:54:00:72:00:02,romfile=",
+};

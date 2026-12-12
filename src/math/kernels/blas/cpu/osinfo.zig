@@ -30,7 +30,7 @@ pub fn get(comptime tag: Tag) usize {
     if (comptime n == null) return 0;
     switch (comptime sysinfo.target.os.tag) {
         // with libc linked, std leaves `getauxval` to it
-        .linux => return if (sysinfo.link_libc) std.c.getauxval(n.?) else std.os.linux.getauxval(n.?),
+        .linux => return if (sysinfo.link_libc) std.c.getauxval(n.?) else if (in_object) auxvObject(n.?) else std.os.linux.getauxval(n.?),
         // FreeBSD fills the same vector and answers through libc
         .freebsd => {
             if (comptime !sysinfo.link_libc) return 0;
@@ -40,6 +40,31 @@ pub fn get(comptime tag: Tag) usize {
         },
         else => return 0,
     }
+}
+
+/// Whether this is a per-core object (`_kernel.zig`), built without libc
+/// whether or not the program links it (issue #1323).
+const in_object = @hasDecl(@import("root"), "blaskernel_object");
+
+/// Linux's `getauxval` in a per-core object: the vector compiler-rt keeps
+/// where the program does not link libc, else libc's `getauxval`, both weak.
+/// Zig 0.17 keeps the vector in std, the object's own copy unset, so it
+/// reads nothing there. The weak addresses go through `var`s, as Zig takes
+/// a weak `@extern` for non-null at compile time (issue #1373).
+fn auxvObject(n: usize) usize {
+    if (comptime @hasDecl(std.os.linux, "elf_aux_maybe")) return std.os.linux.getauxval(n);
+    var vector = @extern(?*const [*]const std.elf.Auxv, .{ .name = "__zig_elf_auxv", .linkage = .weak });
+    var libc = @extern(?*const fn (usize) callconv(.c) usize, .{ .name = "getauxval", .linkage = .weak });
+    _ = .{ &vector, &libc };
+    if (vector) |v| {
+        var i: usize = 0;
+        while (v.*[i].a_type != std.elf.AT.NULL) : (i += 1) {
+            if (v.*[i].a_type == n) return v.*[i].a_un.a_val;
+        }
+        return 0;
+    }
+    const f = libc orelse return 0;
+    return f(n);
 }
 
 pub fn hwcap() usize {
@@ -87,6 +112,65 @@ pub fn cpuinfoField(text: []const u8, key: []const u8) ?[]const u8 {
         return std.mem.trim(u8, line[colon + 1 ..], " \t\r");
     }
     return null;
+}
+
+/// The logical CPUs above the slowest of Darwin's performance levels
+/// (`hw.nperflevels`, fastest first): the M6's 2 super and 4 performance cores
+/// of 12. Null with one level, or where there are none.
+pub fn fastCores() ?u64 {
+    const levels = sysctlInt("hw.nperflevels") orelse return null;
+    const all = sysctlInt("hw.logicalcpu") orelse return null;
+    inline for (1..8) |slowest| if (levels == slowest + 1) {
+        const slow = sysctlInt(std.fmt.comptimePrint("hw.perflevel{d}.logicalcpu", .{slowest})) orelse return null;
+        return if (slow < all) all - slow else null;
+    };
+    return null;
+}
+
+/// Physical cores among the first `logical` CPUs: Windows' processor-core
+/// records (`GetLogicalProcessorInformation`, the caller's processor group),
+/// Darwin's `hw.physicalcpu`, Linux's CPUs that lead their
+/// `thread_siblings_list`. Null where the OS does not say.
+pub fn physicalCores(logical: usize) ?u64 {
+    return switch (comptime sysinfo.target.os.tag) {
+        .windows => windowsCores(),
+        .linux => linuxCores(logical),
+        else => sysctlInt("hw.physicalcpu"),
+    };
+}
+
+fn windowsCores() ?u64 {
+    // SYSTEM_LOGICAL_PROCESSOR_INFORMATION: the union is 16 bytes, 8-aligned
+    const Info = extern struct { mask: usize, relationship: u32, rest: [2]u64 };
+    const k32 = struct {
+        extern "kernel32" fn GetLogicalProcessorInformation(buf: [*]Info, len: *u32) callconv(.winapi) i32;
+    };
+    var buf: [256]Info = undefined;
+    var len: u32 = @sizeOf(@TypeOf(buf));
+    if (k32.GetLogicalProcessorInformation(&buf, &len) == 0) return null;
+    var cores: u64 = 0;
+    // RelationProcessorCore is 0
+    for (buf[0 .. len / @sizeOf(Info)]) |r| cores += @intFromBool(r.relationship == 0);
+    return if (cores == 0) null else cores;
+}
+
+fn linuxCores(logical: usize) ?u64 {
+    var cores: u64 = 0;
+    for (0..logical) |i| {
+        var path_buf: [96]u8 = undefined;
+        const path = std.mem.printSentinel(&path_buf, "/sys/devices/system/cpu/cpu{d}/topology/thread_siblings_list", .{i}, 0) catch return null;
+        var buf: [64]u8 = undefined;
+        const first = firstCpu(readFile(path.ptr, &buf)) orelse return null;
+        cores += @intFromBool(first == i);
+    }
+    return if (cores == 0) null else cores;
+}
+
+/// The first CPU a sysfs CPU list ("0,8", "2-3") names.
+pub fn firstCpu(text: []const u8) ?usize {
+    var end: usize = 0;
+    while (end < text.len and std.ascii.isDigit(text[end])) end += 1;
+    return std.fmt.parseInt(usize, text[0..end], 10) catch null;
 }
 
 /// A numeric sysctl (`hw.optional.arm.FEAT_SME` on Darwin), where the OS has
@@ -174,6 +258,22 @@ test "readFile of a missing file is empty" {
     try std.testing.expectEqual(@as(usize, 0), readFile("/definitely/not/here", &buf).len);
 }
 
+test "firstCpu reads a sysfs CPU list's first entry" {
+    try std.testing.expectEqual(@as(?usize, 0), firstCpu("0,8\n"));
+    try std.testing.expectEqual(@as(?usize, 12), firstCpu("12-13\n"));
+    try std.testing.expectEqual(@as(?usize, null), firstCpu(""));
+}
+
+test "physicalCores is at most the logical CPUs where the OS says" {
+    switch (comptime sysinfo.target.os.tag) {
+        .windows, .linux, .macos => if (comptime sysinfo.single_threaded) return error.SkipZigTest,
+        else => return error.SkipZigTest,
+    }
+    const logical = std.Thread.getCpuCount() catch return error.SkipZigTest;
+    const cores = physicalCores(logical) orelse return;
+    try std.testing.expect(cores >= 1 and cores <= logical);
+}
+
 test "cpuinfoField takes the first matching line" {
     const text = "processor\t: 0\nCPU part\t: 0xc09\nCPU part\t: 0xc0f\nmodel name\t: Loongson-3A4000 @ 1.8GHz\n";
     try std.testing.expectEqualStrings("0xc09", cpuinfoField(text, "CPU part").?);
@@ -183,6 +283,7 @@ test "cpuinfoField takes the first matching line" {
 
 test "sysctlInt and processorFeature answer on any target" {
     _ = sysctlInt("hw.ncpu");
+    _ = fastCores();
     _ = processorFeature(0);
 }
 

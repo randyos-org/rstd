@@ -41,6 +41,10 @@ thread_timeout: u6 = 20,
 /// (`threading.cpuCount`), 1 until then.
 cpu_count: u32 = 1,
 
+/// Not from the environment: the last-level cache in bytes `blas.init` caches
+/// (`cpu/detect/cache.zig`), 0 unknown.
+l3_bytes: u64 = 0,
+
 /// `LD_HWCAP_MASK` (s390x, `cpuid_zarch.h`): ANDed with `AT_HWCAP` to mask
 /// out features; parsed as `strtoul(p, NULL, 0)` (hex, octal or decimal).
 ld_hwcap_mask: ?u64 = null,

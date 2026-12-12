@@ -117,6 +117,7 @@ pub fn raceLibGemv(io: Io, gpa: std.mem.Allocator, comptime p: Prec, comptime t:
         libGemv(.rstd, p, t),
         libGemv(.blis, p, t),
         libGemv(.accelerate, p, t),
+        libGemv(.mkl, p, t),
         if (asm_k) |k| k.f else null,
         if (arm) gemvCandidate(p, t, 4) else null,
     };
@@ -137,7 +138,7 @@ pub fn raceLibGemv(io: Io, gpa: std.mem.Allocator, comptime p: Prec, comptime t:
             if (lb.lib_err) |err| return err;
             const e = checkGemv(p, t[0] == 't', n, a, x, y, y0);
             if (e > 1) {
-                std.debug.print("WRONG: gemv_{s} {s} {s} n={d}: {d:.2} of tolerance\n", .{ t, p.name, lib_cols[i].label, n, e });
+                std.debug.print("WRONG: gemv_{s} {s} {s} n={d}: {d:.2} of tolerance\n", .{ t, p.name, lib_cols[i].name(), n, e });
                 ok = false;
             }
             if (i == rstd_col) {

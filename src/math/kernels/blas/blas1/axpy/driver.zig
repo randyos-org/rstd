@@ -157,29 +157,30 @@ pub fn Real(comptime T: type, comptime mask: comptime_int, comptime Block: ?type
                 return;
             }
 
+            // by pointers, not the reference's indices, which kept two
+            // strides spilled in the loop on x86_64 (issue #1409)
             const n1: BlasLong = n & -4;
             var i: BlasLong = 0;
-            var ix: BlasLong = 0;
-            var iy: BlasLong = 0;
+            var xp = x;
+            var yp = y;
             while (i < n1) : (i += 4) {
-                const m1 = alpha * util.at(T, x, ix).*;
-                const m2 = alpha * util.at(T, x, ix + incx).*;
-                const m3 = alpha * util.at(T, x, ix + 2 * incx).*;
-                const m4 = alpha * util.at(T, x, ix + 3 * incx).*;
+                const m1 = alpha * xp[0];
+                const m2 = alpha * util.at(T, xp, incx).*;
+                const m3 = alpha * util.at(T, xp, 2 * incx).*;
+                const m4 = alpha * util.at(T, xp, 3 * incx).*;
 
-                util.at(T, y, iy).* += m1;
-                util.at(T, y, iy + incy).* += m2;
-                util.at(T, y, iy + 2 * incy).* += m3;
-                util.at(T, y, iy + 3 * incy).* += m4;
+                yp[0] += m1;
+                util.at(T, yp, incy).* += m2;
+                util.at(T, yp, 2 * incy).* += m3;
+                util.at(T, yp, 3 * incy).* += m4;
 
-                ix += incx * 4;
-                iy += incy * 4;
+                xp = util.off(T, xp, incx * 4);
+                yp = util.off(T, yp, incy * 4);
             }
             while (i < n) : (i += 1) {
-                const yp = util.at(T, y, iy);
-                yp.* = fma.madd(fuse, T, alpha, util.at(T, x, ix).*, yp.*);
-                ix += incx;
-                iy += incy;
+                yp[0] = fma.madd(fuse, T, alpha, xp[0], yp[0]);
+                xp = util.off(T, xp, incx);
+                yp = util.off(T, yp, incy);
             }
         }
     };

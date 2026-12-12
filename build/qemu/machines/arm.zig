@@ -5,6 +5,7 @@ const machines = @import("../machines.zig");
 
 const Machine = machines.Machine;
 const sve_parts = machines.sve_parts;
+const soft_parts = machines.soft_parts;
 
 pub const list = [_]Machine{
     .{
@@ -75,6 +76,7 @@ pub const list = [_]Machine{
         },
         .qemu = "qemu-system-arm",
         .args = &.{ "-M", "virt", "-cpu", "cortex-a15" },
+        .split = &soft_parts,
         .boot = .{ .kernel = .{
             .linker_script = "test/qemu/arm.ld",
         } },

@@ -14,11 +14,14 @@ const portable = @import("../blas/portable.zig");
 const threading = @import("../blas/threading.zig");
 const driver = @import("../blas/blas3/driver.zig");
 const triangular = @import("../blas/blas2/triangular.zig");
+const level2 = @import("../blas/blas2/ops.zig");
+const sym = @import("../blas/blas2/symmetric.zig");
 const laswp = @import("../blas/ext/laswp/kernel.zig");
 const Vtable = @import("../blas/Vtable.zig");
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");
 const lapack_tri = @import("triangular.zig");
+const accel = @import("../blas/apple_accel.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -30,6 +33,8 @@ const add = ops.add;
 const sub = ops.sub;
 const mul = ops.mul;
 const Work = driver.Work;
+const BlasLong = types.BlasLong;
+const Float = types.Float;
 
 /// What `getrf` returns: a slice too short (`a`, or `ipiv` under
 /// `min(m, n)`), a leading dimension too small, and the allocator's and
@@ -50,8 +55,17 @@ pub fn getrf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     try util.holds(a.len, m, n, lda);
     if (ipiv.len < @min(m, n)) return error.SliceTooShort;
     if (m == 0 or n == 0) return null;
+    if (getrfAccel(T, m, n, a, lda, ipiv)) |k| return k;
     const want = interface.threads(.getrf, T, @as(u64, m) * n) orelse 1;
     return factorWith(allocator, io, T, m, n, a.ptr, lda, ipiv.ptr, want);
+}
+
+/// `accel.getrf` (macOS on arm64; issue #840), `INFO` as `getrf`'s result,
+/// or null where rstd runs it.
+fn getrfAccel(comptime T: type, m: usize, n: usize, a: []T, lda: usize, ipiv: []usize) ??usize {
+    const info = accel.getrf(T, @intCast(m), @intCast(n), a.ptr, @intCast(lda), ipiv[0..@min(m, n)]) orelse return null;
+    // 1-based at its ABI
+    return if (info == 0) @as(?usize, null) else @as(usize, @intCast(info - 1));
 }
 
 /// The factorization on up to `want` workers: the first zero pivot, or null.
@@ -74,7 +88,7 @@ fn blockWidth(mn: usize, un: usize, q: usize) ?usize {
 /// from `a`'s first row. Blocks of `blockWidth`, each factored recursively.
 pub fn factor(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, un: usize, q: usize, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize) driver.Error!?usize {
     const mn = @min(m, n);
-    const blocking = blockWidth(mn, un, q) orelse return getf2(T, vt, m, n, a, lda, ipiv);
+    const blocking = blockWidth(mn, un, q) orelse return getf2(allocator, T, vt, m, n, a, lda, ipiv);
     const one = scalar(T, 1);
     const minus = scalar(T, -1);
     var info: ?usize = null;
@@ -109,13 +123,15 @@ fn swapBack(comptime T: type, mn: usize, blocking: usize, a: [*]T, lda: usize, i
 
 /// `getrf_parallel.c` over `factor`'s blocks: the first block recursively,
 /// then for each block its interchanges, `trsm` and `gemm` on the columns
-/// right of it, which the caller does for the next block's columns and then
-/// factors that block (`GETRF_SINGLE`), while the other workers do the rest
-/// (`inner_basic_thread`). Every column gets `factor`'s kernel calls, cut at
-/// whole `unroll_n` panels, so the bits are `factor`'s.
+/// right of it: the whole team the next block's columns first (issue #908),
+/// then the caller factors that block (`GETRF_SINGLE`) on its share of the
+/// workers (`panelCrew`, issue #888), while the others do the rest
+/// (`inner_basic_thread`); with no columns past the next block, all update
+/// and the next block recurses (`Step`). Every column gets `factor`'s kernel
+/// calls, cut at whole `unroll_n` panels, so the bits are `factor`'s.
 pub fn factorAhead(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, blk: driver.Blocking, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize, want: u32) driver.Error!?usize {
     const mn = @min(m, n);
-    const blocking = blockWidth(mn, blk.un, blk.q) orelse return getf2(T, vt, m, n, a, lda, ipiv);
+    const blocking = blockWidth(mn, blk.un, blk.q) orelse return getf2(allocator, T, vt, m, n, a, lda, ipiv);
     var jb = @min(mn, blocking);
     var info = try factorAhead(allocator, io, T, vt, blk, m, jb, a, lda, ipiv, want);
     var j: usize = 0;
@@ -135,11 +151,15 @@ pub fn factorAhead(allocator: Allocator, io: Io, comptime T: type, vt: *const Vt
 }
 
 /// One step of `factorAhead`: block `j` (`jb` wide) applied to the columns
-/// right of it, and the next block (`next` wide) factored. Part 0 is the
-/// caller's: the next block's columns, rounded up to whole `unroll_n`
-/// panels; the rest is cut into chunks at panel edges, which the other
-/// workers claim, and the caller too once its block is done. Each part has
-/// packing space of its own, allocated before any task starts.
+/// right of it, and the next block (`next` wide) factored. With columns past
+/// the next block's, part 0 is the next block's columns, rounded up to whole
+/// `unroll_n` panels, updated first by every worker in chunks at panel edges
+/// (a step of its own, `next` 0), so the panel's crew never waits idle on
+/// the caller (issue #908); then the caller factors the block while the
+/// other workers claim the rest, cut the same way, and the caller too once
+/// its block is done. Without, every worker takes chunks
+/// and the next block is factored after, by `factorAhead` (issue #839).
+/// Each part has packing space of its own, allocated before any task starts.
 fn Step(comptime T: type) type {
     return struct {
         const Self = @This();
@@ -154,6 +174,11 @@ fn Step(comptime T: type) type {
         jb: usize,
         next: usize,
         allocator: Allocator,
+        /// Whether part 0 is the caller's lookahead.
+        ahead: bool = true,
+        /// Workers on the next block ahead, the caller's among them; the
+        /// team's other workers take the chunks.
+        panel_crew: u32 = 1,
         /// Part 0's width, the chunks of the rest, and where each part's
         /// packing space starts in `buf` (part `i + 1` is chunk `i`).
         w0: usize = 0,
@@ -165,26 +190,48 @@ fn Step(comptime T: type) type {
         /// allocation failure there.
         info: ?usize = null,
         failed: bool = false,
+        /// Whether the whole team updated part 0 before this team started.
+        pre: bool = false,
 
         pub fn run(s: *Self, io: Io, rest: usize, want: u32) driver.Error!?usize {
             const un = s.blk.un;
-            s.w0 = @min(rest, (s.next + un - 1) / un * un);
-            s.chunks = .init(rest - s.w0, want - 1, .even, un);
+            const panel = (s.next + un - 1) / un * un;
+            s.ahead = rest > panel;
+            s.w0 = if (s.ahead) panel else 0;
+            // ahead, the next block's share of the workers by its multiply-adds
+            if (s.ahead and s.next > 0) s.panel_crew = panelCrew(want, s.m - s.j - s.jb, s.next, s.jb, rest - s.w0);
+            // without the lookahead, one worker per `team_grain` of the update
+            const crew = if (s.ahead) want - (s.panel_crew - 1) else threading.crew(T, want, threading.team_grain, threading.product(&.{ s.m - s.j, rest, s.jb }));
+            if (s.ahead and s.w0 > 0 and want > 1) {
+                // part 0 first on every worker, cut at panel edges, so the
+                // panel's crew does not wait idle while the caller updates it
+                var pre: Self = .{ .vt = s.vt, .blk = s.blk, .m = s.m, .a = s.a, .lda = s.lda, .ipiv = s.ipiv, .j = s.j, .jb = s.jb, .next = 0, .allocator = s.allocator };
+                _ = try pre.run(io, s.w0, want);
+                s.pre = true;
+            }
+            s.chunks = .init(rest - s.w0, if (s.ahead) crew - 1 else crew, .even, un);
             const parts = 1 + if (rest > s.w0) s.chunks.count else 0;
             var total: usize = 0;
             for (0..parts) |i| {
                 s.at[i] = total;
                 total += Work(T).up(s.space(s.width(i)));
             }
-            const buf = try s.allocator.alignedAlloc(T, .fromByteUnits(Work(T).alignment), @max(total, 1));
-            defer s.allocator.free(buf);
-            s.buf = buf.ptr;
-            if (parts == 1) {
-                try s.work(io, 0, null);
-            } else {
-                try threading.team(io, s, want);
+            {
+                // freed before the next block recurses
+                const buf = try s.allocator.alignedAlloc(T, .fromByteUnits(Work(T).alignment), @max(total, 1));
+                defer s.allocator.free(buf);
+                s.buf = buf.ptr;
+                if (parts == 1) {
+                    try s.work(io, 0, null);
+                } else {
+                    try threading.team(io, s, crew);
+                }
             }
             if (s.failed) return error.OutOfMemory;
+            if (!s.ahead and s.next > 0) {
+                const off = s.j + s.jb;
+                s.info = try factorAhead(s.allocator, io, T, s.vt, s.blk, s.m - off, s.next, s.a + off * (s.lda + 1), s.lda, s.ipiv + off, want);
+            }
             return s.info;
         }
 
@@ -214,16 +261,20 @@ fn Step(comptime T: type) type {
             return started;
         }
 
-        /// Worker 0, the caller, does part 0 and the next block, then claims
-        /// chunks as the others do.
+        /// Worker 0, the caller, does part 0 and, ahead, the next block, then
+        /// claims chunks as the others do.
         pub fn work(s: *Self, io: Io, i: u32, lent: ?*threading.Lent) Io.Cancelable!void {
             _ = lent;
             if (i == 0) {
-                s.update(0);
-                if (s.next > 0) {
+                if (!s.pre) s.update(0);
+                if (s.ahead and s.next > 0) {
                     const off = s.j + s.jb;
                     const d = s.a + off * (s.lda + 1);
-                    s.info = factor(s.allocator, io, T, s.vt, s.blk.un, s.blk.q, s.m - off, s.next, d, s.lda, s.ipiv + off) catch |e| switch (e) {
+                    const k = if (s.panel_crew > 1)
+                        factorAhead(s.allocator, io, T, s.vt, s.blk, s.m - off, s.next, d, s.lda, s.ipiv + off, s.panel_crew)
+                    else
+                        factor(s.allocator, io, T, s.vt, s.blk.un, s.blk.q, s.m - off, s.next, d, s.lda, s.ipiv + off);
+                    s.info = k catch |e| switch (e) {
                         error.Canceled => return error.Canceled,
                         error.OutOfMemory => {
                             s.failed = true;
@@ -255,13 +306,30 @@ fn Step(comptime T: type) type {
             const base = s.buf + s.at[i];
             laswp.swapRows(T, cols, b, lda, j, jb, s.ipiv + j, false);
             const o: driver.Tri = .{ .left = true, .upper = false, .trans = false, .conj = false, .unit = true };
-            driver.triDrive(T, s.vt, true, o, s.blk, jb, cols, d, lda, null, b + j, lda, Work(T).at(base, driver.triLens(s.blk, jb, cols, jb)));
+            driver.triDrive(T, s.vt, true, o, s.blk, jb, cols, d, lda, null, b + j, lda, Work(T).at(base, driver.triLens(s.blk, jb, cols, jb)), null);
             if (s.m <= j + jb) return;
             const rows = s.m - j - jb;
             const work_g = Work(T).at(base, Work(T).lens(s.blk, rows, cols, jb, false));
             driver.drive(T, s.vt, .{ .rows = .n, .cols = .n }, s.blk, rows, cols, jb, scalar(T, -1), .{ .p = d + jb, .ld = lda }, .{ .p = b + j, .ld = lda }, null, b + j + jb, lda, work_g);
         }
     };
+}
+
+/// Workers of `want` for the next block ahead (`rows x next`, LU's
+/// `rows next² - next³ / 3` multiply-adds; the whole team updated its
+/// columns before) against the other columns' update (`rows jb cols`): by
+/// their shares of the multiply-adds, at least 1, leaving 1 for the update.
+/// Any split gives `factor`'s bits.
+fn panelCrew(want: u32, rows: usize, next: usize, jb: usize, cols: usize) u32 {
+    if (want <= 2 or cols == 0) return 1;
+    const r: f64 = @floatFromInt(rows);
+    const nx: f64 = @floatFromInt(next);
+    const b: f64 = @floatFromInt(jb);
+    const panel = r * nx * nx - nx * nx * nx / 3;
+    const update = r * b * @as(f64, @floatFromInt(cols));
+    const w: f64 = @floatFromInt(want);
+    const k: u32 = @intFromFloat(@round(w * panel / (panel + update)));
+    return std.math.clamp(k, 1, want - 1);
 }
 
 /// What `getrs` returns: a `trans` it does not take, a pivot that is not a
@@ -282,6 +350,7 @@ pub fn getrs(allocator: Allocator, io: Io, comptime T: type, trans: Trans, n: us
     try util.holds(b.len, n, nrhs, ldb);
     try interface.pivotsIn(ipiv, n);
     if (n == 0 or nrhs == 0) return;
+    if (try accel.getrs(allocator, T, trans, @intCast(n), @intCast(nrhs), a.ptr, @intCast(lda), ipiv[0..n], b.ptr, @intCast(ldb))) return;
     const want = interface.threads(.getrs, T, n) orelse 1;
     try solve(allocator, io, T, trans, n, nrhs, a.ptr, lda, ipiv.ptr, b.ptr, ldb, want);
 }
@@ -321,6 +390,12 @@ pub fn gesv(allocator: Allocator, io: Io, comptime T: type, n: usize, nrhs: usiz
     if (ipiv.len < n) return error.SliceTooShort;
     if (n == 0) return;
     const want = interface.threads(.gesv, T, @as(u64, n) * n) orelse 1;
+    if (getrfAccel(T, n, n, a, lda, ipiv)) |k| {
+        if (k != null) return error.Singular;
+        if (nrhs == 0) return;
+        if (try accel.getrs(allocator, T, .n, @intCast(n), @intCast(nrhs), a.ptr, @intCast(lda), ipiv[0..n], b.ptr, @intCast(ldb))) return;
+        return solve(allocator, io, T, .n, n, nrhs, a.ptr, lda, ipiv.ptr, b.ptr, ldb, want);
+    }
     if (try factorWith(allocator, io, T, n, n, a.ptr, lda, ipiv.ptr, want) != null) return error.Singular;
     if (nrhs == 0) return;
     try solve(allocator, io, T, .n, n, nrhs, a.ptr, lda, ipiv.ptr, b.ptr, ldb, want);
@@ -371,10 +446,18 @@ pub fn getri(allocator: Allocator, io: Io, comptime T: type, n: usize, a: []T, l
 }
 
 /// `getf2_k.c`, `zgetf2_k.c`: left-looking, a column at a time. Column `j`
-/// takes the earlier interchanges, then `U(:j, j)` by forward substitution,
-/// then `A(j:, j) -= L(j:, :j) U(:j, j)`, its pivot, and `L(j + 1:, j)`.
-pub fn getf2(comptime T: type, vt: *const Vtable, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize) ?usize {
+/// takes the earlier interchanges, then `U(:j, j)` by forward substitution
+/// (`DOTU_K`), then `A(j:, j) -= L(j:, :j) U(:j, j)` (`GEMV_N`), its pivot,
+/// and `L(j + 1:, j)`. f32 keeps plain loops, faster than its kernels here
+/// on Zen 5 (issue #1449).
+pub fn getf2(allocator: Allocator, comptime T: type, vt: *const Vtable, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize) Allocator.Error!?usize {
+    const loops = T == f32;
     const iamax = portable.kernel(T, vt, .iamax_k);
+    const k: level2.Ops(T) = .{ .vt = vt };
+    var stack: [util.stack_bytes]u8 align(64) = undefined;
+    const sc = try util.Scratch(Float(T), 64, 64).init(allocator, &stack, if (loops) 0 else sym.gemvLen(Float(T), if (comptime isComplex(T)) 2 else 1, m, n));
+    defer sc.deinit(allocator);
+    const ld: BlasLong = @intCast(lda);
     var info: ?usize = null;
     for (0..n) |j| {
         const b = a + j * lda;
@@ -383,16 +466,22 @@ pub fn getf2(comptime T: type, vt: *const Vtable, m: usize, n: usize, a: [*]T, l
             const ip = ipiv[i];
             if (ip != i) mem.swap(T, &b[i], &b[ip]);
         }
-        for (1..@max(1, len)) |i| {
-            var s = scalar(T, 0);
-            for (0..i) |k| s = add(T, s, mul(T, a[i + k * lda], b[k]));
-            b[i] = sub(T, b[i], s);
-        }
-        if (j >= m) continue;
-        for (0..j) |k| {
-            const x = b[k];
-            const l = a + k * lda;
-            for (j..m) |i| b[i] = sub(T, b[i], mul(T, l[i], x));
+        if (loops) {
+            for (1..@max(1, len)) |i| {
+                var s = scalar(T, 0);
+                for (0..i) |c| s = add(T, s, mul(T, a[i + c * lda], b[c]));
+                b[i] = sub(T, b[i], s);
+            }
+            if (j >= m) continue;
+            for (0..j) |c| {
+                const x = b[c];
+                const l = a + c * lda;
+                for (j..m) |i| b[i] = sub(T, b[i], mul(T, l[i], x));
+            }
+        } else {
+            for (1..@max(1, len)) |i| b[i] = sub(T, b[i], dotu(T, vt, i, a + i, ld, b));
+            if (j >= m) continue;
+            k.gemvK(comptime portable.gemvOp(.n), @intCast(m - j), @intCast(j), scalar(T, -1), a + j, ld, b, 1, b + j, 1, sc.ptr);
         }
         const p = j + @as(usize, @intCast(iamax(@intCast(m - j), @ptrCast(b + j), 1))) - 1;
         ipiv[j] = p;
@@ -401,8 +490,18 @@ pub fn getf2(comptime T: type, vt: *const Vtable, m: usize, n: usize, a: [*]T, l
             if (info == null) info = j;
             continue;
         }
-        if (p != j) for (0..j + 1) |k| mem.swap(T, &a[j + k * lda], &a[p + k * lda]);
+        if (p != j) for (0..j + 1) |c| mem.swap(T, &a[j + c * lda], &a[p + c * lda]);
         ops.scaleBelow(T, b[j + 1 .. m], piv);
     }
     return info;
+}
+
+/// `DOTU_K` of `x` at stride `incx` and the unit-stride `y`, `n` long.
+fn dotu(comptime T: type, vt: *const Vtable, n: usize, x: [*]T, incx: BlasLong, y: [*]T) T {
+    const len: BlasLong = @intCast(n);
+    if (comptime isComplex(T)) {
+        const c = types.complexOf(portable.kernel(T, vt, .dotu_k)(len, util.raw(T, x), incx, util.raw(T, y), 1));
+        return .init(c.re, c.im);
+    }
+    return portable.kernel(T, vt, .dot_k)(len, x, incx, y, 1);
 }

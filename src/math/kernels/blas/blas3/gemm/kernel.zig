@@ -18,6 +18,8 @@ const S390x = std.Target.s390x.Feature;
 pub const copyFrom = kpack.copyFrom;
 pub const pack = kpack.pack;
 pub const packWith = kpack.packWith;
+pub const packTriangle = kpack.packTriangle;
+pub const packSymmetric = kpack.packSymmetric;
 pub const sideKernel = kpack.sideKernel;
 const RealKernels = kreal.RealKernels;
 const ComplexKernels = kcplx.ComplexKernels;
@@ -49,6 +51,7 @@ fn vectorBits(comptime T: type, comptime cpu: std.Target.Cpu) u16 {
     const double = T == f64;
     if ((T != f32 and T != f64) or !util.vectorIeeeOn(T, cpu)) return 0;
     return switch (cpu.arch) {
+        // self-hosted x86_64 has no EVEX: 512-bit vectors run as ymm halves (issue #1312)
         .x86_64, .x86 => if (cpu.has(.x86, .avx512f) and sysinfo.zig_backend != .stage2_x86_64)
             512
         else if (cpu.has(.x86, .avx))
@@ -158,6 +161,12 @@ pub fn tails(comptime u: usize) []const usize {
 /// `u`: `u`, or past the whole panels the highest bit of what is left.
 pub fn panelWidth(rest: usize, u: usize) usize {
     return if (rest >= u) u else std.math.floorPowerOfTwo(usize, rest);
+}
+
+/// Rows `[lo, hi)` of a panel `width` rows wide, widened to whole vectors
+/// of `vl` rows within it (`gemm_kernel_rows`).
+pub fn vectorRows(vl: usize, lo: usize, hi: usize, width: usize) struct { lo: usize, hi: usize } {
+    return .{ .lo = lo / vl * vl, .hi = @min(width, (hi + vl - 1) / vl * vl) };
 }
 
 pub fn Lanes(comptime T: type, comptime n: usize) type {
@@ -306,6 +315,32 @@ fn checkConj(comptime T: type, comptime geo: Geometry, comptime conjs: []const C
                 _ = K.gemm_kernel(@intCast(m), @intCast(n), @intCast(k), 2, pa.ptr, pb.ptr, got.ptr, lm);
             }
             if (!std.mem.eql(F, want, got)) return error.TestUnexpectedResult;
+            // one row panel: `gemm_kernel_rows` on spans of it
+            if (!trans and m == panelWidth(m, geo.mr())) for ([_][2]usize{ .{ 0, m }, .{ 0, 1 }, .{ m / 2, m }, .{ 1, m -| 1 }, .{ m - 1, m } }) |span| {
+                if (span[0] >= span[1]) continue;
+                @memcpy(got, c);
+                const lo: BlasLong = @intCast(span[0]);
+                const hi: BlasLong = @intCast(span[1]);
+                if (complex) {
+                    const f = inline for (conjs) |kc| {
+                        if (kc == cj) break switch (kc) {
+                            .n => &K.gemm_kernel_rows_n,
+                            .l => &K.gemm_kernel_rows_l,
+                            .r => &K.gemm_kernel_rows_r,
+                            .b => &K.gemm_kernel_rows_b,
+                        };
+                    } else unreachable;
+                    _ = f(lo, hi, @intCast(m), @intCast(n), @intCast(k), 2, -1, pa.ptr, pb.ptr, got.ptr, lm);
+                } else {
+                    _ = K.gemm_kernel_rows(lo, hi, @intCast(m), @intCast(n), @intCast(k), 2, pa.ptr, pb.ptr, got.ptr, lm);
+                }
+                // the span's rows right, the panel's others right or untouched, nothing else touched
+                for (0..n) |j| for (0..ld) |i| for (0..cs) |p| {
+                    const at_ = cs * (i + j * ld) + p;
+                    const kept = i >= span[0] and i < span[1];
+                    if (got[at_] != want[at_] and (kept or i >= m or got[at_] != c[at_])) return error.TestUnexpectedResult;
+                };
+            };
         }
     };
 }
@@ -318,6 +353,32 @@ test "packed kernels match plain arithmetic for every panel remainder" {
     // AVX-512 and RVV zvl512b tiles, wider than the old fixed storage
     try checkLayout(f32, .{ .vl = 16, .mv = 2, .nr = 14 });
     try checkLayout(f64, .{ .vl = 8, .mv = 2, .nr = 14 });
+}
+
+test "column panels packed by vector transposes hold the plain layout (issue #1416)" {
+    inline for (.{ f32, f64 }) |E| {
+        inline for (.{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 16, 32 }) |u| inline for (.{ false, true }) |across| {
+            for ([_]usize{ 0, 1, 3, 4, 7, 8, 9, 15, 16, 17, 33 }) |depth| for ([_]usize{ 1, 2, 5, 8, 13, 16, 31 }) |lines| {
+                const ld = @max(depth, lines) + 3;
+                var a: [36 * 36]E = undefined;
+                for (&a, 0..) |*v, i| v.* = @floatFromInt(i);
+                var b: [33 * 31]E = @splat(-1);
+                pack(E, u, across, @intCast(depth), @intCast(lines), &a, @intCast(ld), &b);
+                // whole panels, then `packRest`'s power-of-two widths (#1429)
+                var c0: usize = 0;
+                while (c0 < lines) {
+                    const w = if (c0 + u <= lines) u else std.math.floorPowerOfTwo(usize, lines - c0);
+                    for (0..depth) |l| for (0..w) |c| {
+                        const want = if (across) a[l * ld + c0 + c] else a[(c0 + c) * ld + l];
+                        try std.testing.expectEqual(want, b[depth * c0 + l * w + c]);
+                    };
+                    c0 += w;
+                }
+                // nothing past the packed lines
+                for (b[depth * lines ..]) |v| try std.testing.expectEqual(@as(E, -1), v);
+            };
+        };
+    }
 }
 
 test "complex packed kernels match plain arithmetic for every panel remainder and conjugation" {

@@ -16,6 +16,10 @@ const ext = @import("ext.zig");
 const obx86 = @import("obx86.zig");
 const compensated_bench = @import("compensated_bench.zig");
 const calls_bench = @import("calls_bench.zig");
+const calls2_bench = @import("calls2_bench.zig");
+const accroute_bench = @import("accroute_bench.zig");
+const l2thread_bench = @import("l2thread_bench.zig");
+const fft_bench = @import("fft_bench.zig");
 const matcopy_bench = @import("matcopy_bench.zig");
 const sparse_bench = @import("sparse_bench.zig");
 const potrf_bench = @import("potrf_bench.zig");
@@ -34,6 +38,7 @@ const ownLevel3 = kernels.ownLevel3;
 const libLevel1 = libs.libLevel1;
 const libLevel2 = libs.libLevel2;
 const libLevel3 = libs.libLevel3;
+const libHalf = libs.libHalf;
 const LibOptions = libs.LibOptions;
 const loaded = libs.loaded;
 const loadLibs = libs.loadLibs;
@@ -126,6 +131,7 @@ pub fn main(init: std.process.Init) !void {
                 .openblas => opts.paths.set(.openblas, v),
                 .blis => opts.paths.set(.blis, v),
                 .accelerate => opts.paths.set(.accelerate, v),
+                .mkl => opts.paths.set(.mkl, v),
                 .reference => opts.paths.set(.reference, v),
                 .eigen => opts.paths.set(.eigen, v),
                 .@"aocl-libflame" => opts.paths.set(.aoclflame, v),
@@ -140,9 +146,16 @@ pub fn main(init: std.process.Init) !void {
                 .@"openblas-prefix" => libs.ob_prefix = v,
                 .@"rstd-accelerate" => opts.rstd_accelerate = !std.mem.eql(u8, v, "0"),
                 .routines => kernels.l1_only = v,
+                .aa => libs.aa = !std.mem.eql(u8, v, "0"),
                 .@"accelerate-alone" => alone = !std.mem.eql(u8, v, "0"),
             }
         } else try sections.append(init.arena.allocator(), a);
+    }
+    if (opts.ob_core) |c| try libs.setCoreType(c);
+    // `--aa`: OpenBLAS again in BLIS's slot (issue #1399)
+    if (libs.aa) {
+        if (opts.paths.get(.blis) != null) return error.AaTakesBlisSlot;
+        opts.paths.set(.blis, opts.paths.get(.openblas) orelse return error.NeedOpenblasPath);
     }
 
     // Accelerate takes its own count unless `--threads` sets one
@@ -163,12 +176,18 @@ pub fn main(init: std.process.Init) !void {
     } else std.debug.print("zig {s}, {t}-{t}, cpu model {s}; the libraries alone, rstd never initialized\n", .{ sysinfo.zig_version_string, sysinfo.target.cpu.arch, os_tag, sysinfo.target.cpu.model.name });
     // before anything selects rstd's core, which reads its ceiling then
     try setThreadEnv(opts.threads);
+    // every section's calls into rstd take `--rstd-accelerate`, not only the
+    // libraries' (issue #903); `potrf`, `l2thread` and `accroute` set their own
+    if (!alone) std.debug.print("rstd accelerate: {}\n", .{blas.useAccelerate(opts.rstd_accelerate)});
+    if (!alone) std.debug.print("rstd relapack: {}\n", .{rstd.math.kernels.lapack.uses_relapack});
     // OpenBLAS's workers would spin through rstd's timed calls (issue #690): idle
     // here, its own rates from the alone run; a caller's value stands
     if (!alone and opts.threads != 1 and init.environ_map.get("OPENBLAS_THREAD_TIMEOUT") == null) {
         libs.setEnv("OPENBLAS_THREAD_TIMEOUT", "4");
         libs.ob_idle = true;
     }
+    // MKL's OpenMP workers spin 200 ms after each call likewise (issue #1418)
+    if (!alone and opts.threads != 1 and init.environ_map.get("KMP_BLOCKTIME") == null) libs.setEnv("KMP_BLOCKTIME", "0");
     // a program's default limits: `--threads` caps rstd by its ceiling alone, as
     // `Io.Threaded` frees a slot only after its task wakes the awaiter (issue #684)
     var threaded: Io.Threaded = .init(std.heap.c_allocator, .{});
@@ -218,8 +237,18 @@ pub fn main(init: std.process.Init) !void {
         }
         try calls_bench.run(io, gpa);
     }
+    if (!alone and want(sections.items, "calls2")) {
+        if (!libs_loaded and (opts.paths.get(.openblas) != null or opts.paths.get(.blis) != null)) {
+            try loadLibs(opts);
+            libs_loaded = true;
+        }
+        try calls2_bench.run(io, gpa);
+    }
     if (!alone and want(sections.items, "rotreals")) try rot_reals_bench.run(io, gpa);
-    const lib_sections = want(sections.items, "lib1") or want(sections.items, "lib2") or want(sections.items, "lib3") or want(sections.items, "lapack");
+    if (!alone and want(sections.items, "accroute")) try accroute_bench.run(io, gpa);
+    if (!alone and want(sections.items, "l2thread")) try l2thread_bench.run(io, gpa);
+    if (!alone and want(sections.items, "fft")) try fft_bench.run(io, gpa);
+    const lib_sections = want(sections.items, "lib1") or want(sections.items, "lib2") or want(sections.items, "lib3") or want(sections.items, "lapack") or want(sections.items, "half");
     if (lib_sections or (all and (opts.paths.get(.openblas) != null or alone))) {
         // each library alone on its own threads first: rstd's init makes
         // Accelerate single-threaded here (T07), and OpenBLAS idles here
@@ -230,12 +259,13 @@ pub fn main(init: std.process.Init) !void {
         if (all or want(sections.items, "lib2")) try libLevel2(io, gpa);
         if (all or want(sections.items, "lib3")) try libLevel3(io, gpa);
         if (all or want(sections.items, "lapack")) try libLapack(io, gpa);
+        if (want(sections.items, "half")) try libHalf(io, gpa);
     }
     try clock(io, "end");
 }
 
 /// `--name=value` options.
-const Opt = enum { openblas, blis, accelerate, reference, eigen, @"aocl-libflame", threads, @"rstd-io", @"max-n", only, @"ob-core", @"openblas-prefix", @"rstd-accelerate", @"accelerate-alone", routines };
+const Opt = enum { openblas, blis, accelerate, mkl, reference, eigen, @"aocl-libflame", threads, @"rstd-io", @"max-n", only, @"ob-core", @"openblas-prefix", @"rstd-accelerate", @"accelerate-alone", routines, aa };
 
 /// `--accelerate-alone`: only the libraries race (`alone.zig`); nothing of
 /// rstd's runs, so nothing sets `VECLIB_MAXIMUM_THREADS` or `BLASSetThreading`,

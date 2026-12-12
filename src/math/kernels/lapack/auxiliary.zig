@@ -193,11 +193,19 @@ pub fn lapy3(comptime F: type, x: F, y: F, z: F) F {
     return w * @sqrt((xa / w) * (xa / w) + (ya / w) * (ya / w) + (za / w) * (za / w));
 }
 
-/// `xLASRT('I')` (`dlasrt.f`): `d` sorted increasing, by its quicksort
-/// (median of three, an explicit stack) with insertion sort below
-/// `SELECT` = 20. Values move by assignment, never as bytes: `std.sort`'s
-/// swaps of an `f128` do not compile on POWER (issue #185, #562).
-pub fn lasrt(comptime F: type, d: []F) void {
+/// `xLASRT`'s `ID`: `'I'` or `'D'`.
+pub const SortOrder = enum { increasing, decreasing };
+
+/// `xLASRT` (`dlasrt.f`): `d` sorted in `order`, by its quicksort (median of
+/// three, an explicit stack) with insertion sort below `SELECT` = 20. Values
+/// move by assignment, never as bytes: `std.sort`'s swaps of an `f128` do not
+/// compile on POWER (issue #185, #562, #1290).
+pub fn lasrt(comptime F: type, comptime order: SortOrder, d: []F) void {
+    const before = struct {
+        fn f(a: F, b: F) bool {
+            return if (order == .increasing) a < b else a > b;
+        }
+    }.f;
     const select = 20;
     if (d.len < 2) return;
     // `STACK(2, 32)`: ranges, inclusive
@@ -211,7 +219,7 @@ pub fn lasrt(comptime F: type, d: []F) void {
         if (endd - start <= select and endd > start) {
             for (start + 1..endd + 1) |i| {
                 var j = i;
-                while (j > start and d[j] < d[j - 1]) : (j -= 1) {
+                while (j > start and before(d[j], d[j - 1])) : (j -= 1) {
                     const t = d[j];
                     d[j] = d[j - 1];
                     d[j - 1] = t;
@@ -225,15 +233,16 @@ pub fn lasrt(comptime F: type, d: []F) void {
                 (if (d3 < d1) d1 else if (d3 < d2) d3 else d2)
             else
                 (if (d3 < d2) d2 else if (d3 < d1) d3 else d1);
-            // Hoare's partition, as the reference's labels 90 to 110
+            // Hoare's partition, as the reference's labels 60 to 80 (`'D'`)
+            // and 90 to 110 (`'I'`)
             var i = start;
             var j = endd;
             var first = true;
             while (true) {
                 if (!first) j -= 1;
-                while (d[j] > pivot) j -= 1;
+                while (before(pivot, d[j])) j -= 1;
                 if (!first) i += 1;
-                while (d[i] < pivot) i += 1;
+                while (before(d[i], pivot)) i += 1;
                 first = false;
                 if (i < j) {
                     const t = d[i];

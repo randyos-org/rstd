@@ -1,5 +1,6 @@
 //! The LAPACK entries.
 
+const std = @import("std");
 const rstd = @import("rstd");
 const bb = @import("../blas_bench.zig");
 const libs = @import("../libs.zig");
@@ -263,6 +264,40 @@ pub const Potri = struct {
     }
 };
 
+/// `potri`'s second half, timed alone (issue #841), on a Cholesky factor:
+/// `zlauu2` takes the diagonal as real.
+pub const Lauum = struct {
+    pub const name = "lauum";
+    pub const shape: Shape = .mm;
+    pub const fill: Fill = .spd;
+    pub const prep: Prep = .potrf;
+    pub const restore: Restore = .{ .a = true };
+    pub const out: Buf = .a;
+    pub fn flops(n: f64) f64 {
+        return n * n * n / 3;
+    }
+    pub const Sig = SigUplo;
+    pub const lib = libUplo;
+    pub fn rstd(comptime p: Prec, w: *Work(p)) !void {
+        const n = w.in();
+        try lapack.lauum(rstd_alloc, libs.rstd_io, Num(p), .u, w.n, libs.matrix(Num(p), cast(p, w.a.ptr), n, n, n), w.n);
+    }
+    /// `U Uᴴ` against the upper triangle, `U` the factor it started from.
+    pub fn residual(comptime p: Prec, w: *const Work(p), i: usize, j: usize) ?[2]f64 {
+        if (i > j) return null;
+        const n = w.n;
+        var s: Pair = .{ 0, 0 };
+        var mag: f64 = 0;
+        for (j..n) |k| {
+            const x = w.at(.a0, i + k * n);
+            const y = cconj(w.at(.a0, j + k * n));
+            s = cadd(s, cmul(x, y));
+            mag += cmag(x) * cmag(y);
+        }
+        return .{ cdist(s, w.at(.a, i + j * n)), mag };
+    }
+};
+
 /// `orig` against `U diag(s) Vᵀ`.
 pub fn svdAt(comptime p: Prec, w: *const Work(p), i: usize, j: usize) [2]f64 {
     const n = w.n;
@@ -347,7 +382,34 @@ pub const Gesdd = struct {
     }
 };
 
-/// faer's QR; rstd's call waits on issue #120. `tau` in `s`.
+/// The Hessenberg reduction of all of `A` (`ilo = 1`, `ihi = n`), faer's
+/// below order 256 (64 on `haswell`, T271) and blocked from it (T250); nominal `10n³/3`. `tau` in
+/// `s`; only the agreement shows, as the reflections' signs may differ.
+pub const Gehrd = struct {
+    pub const name = "gehrd";
+    pub const shape: Shape = .mm;
+    pub const restore: Restore = .{ .a = true };
+    pub const out: Buf = .a;
+    pub fn flops(n: f64) f64 {
+        return 10 * n * n * n / 3;
+    }
+    pub fn Sig(comptime p: Prec) type {
+        return fn (In, In, In, [*]p.F, In, [*]p.F, [*]p.F, In, *c_int) callconv(.c) void;
+    }
+    pub fn lib(comptime p: Prec, f: *const Sig(p), w: *Work(p)) void {
+        const n = w.ni();
+        const lw = w.lw();
+        const lo: c_int = 1;
+        f(&n, &lo, &n, w.a.ptr, &n, w.s.ptr, w.work.ptr, &lw, &w.info);
+    }
+    pub const has_rstd = @hasDecl(lapack, "gehrd");
+    pub fn rstd(comptime p: Prec, w: *Work(p)) !void {
+        const n = w.in();
+        try lapack.gehrd(rstd_alloc, libs.rstd_io, Num(p), w.n, 0, w.n, libs.matrix(Num(p), cast(p, w.a.ptr), n, n, n), w.n, cast(p, w.s.ptr)[0..w.n -| 1]);
+    }
+};
+
+/// faer's QR (issue #120). `tau` in `s`.
 pub const Geqrf = struct {
     pub const name = "geqrf";
     pub const shape: Shape = .mm;
@@ -364,9 +426,15 @@ pub const Geqrf = struct {
         const lw = w.lw();
         f(&n, &n, w.a.ptr, &n, w.s.ptr, w.work.ptr, &lw, &w.info);
     }
+    pub const has_rstd = @hasDecl(lapack, "geqrf");
+    pub fn rstd(comptime p: Prec, w: *Work(p)) !void {
+        const n = w.in();
+        try lapack.geqrf(rstd_alloc, libs.rstd_io, Num(p), w.n, w.n, libs.matrix(Num(p), cast(p, w.a.ptr), n, n, n), w.n, cast(p, w.s.ptr)[0..w.n]);
+    }
 };
 
-/// `syevd`, `heevd` complex, with vectors; rstd's call waits on issue #120.
+/// `syevd`, `heevd` complex, with vectors: rstd's over faer's tridiagonalization
+/// (T251).
 pub const Syevd = struct {
     pub const name = "syevd";
     pub const shape: Shape = .mm;
@@ -395,6 +463,11 @@ pub const Syevd = struct {
             f(&fc.V, &fc.U, &n, w.a.ptr, &n, w.s.ptr, w.work.ptr, &lw, w.rwork.ptr, &lrw, w.iwork.ptr, &liw, &w.info, 1, 1);
         } else f(&fc.V, &fc.U, &n, w.a.ptr, &n, w.s.ptr, w.work.ptr, &lw, w.iwork.ptr, &liw, &w.info, 1, 1);
     }
+    pub const has_rstd = @hasDecl(lapack, "syevd");
+    pub fn rstd(comptime p: Prec, w: *Work(p)) !void {
+        const n = w.in();
+        try lapack.syevd(rstd_alloc, libs.rstd_io, Num(p), .compute, .u, w.n, libs.matrix(Num(p), cast(p, w.a.ptr), n, n, n), w.n, w.s[0..w.n]);
+    }
     /// `A Z` against `Z diag(w)`.
     pub fn residual(comptime p: Prec, w: *const Work(p), i: usize, j: usize) ?[2]f64 {
         const n = w.n;
@@ -414,10 +487,12 @@ pub const Syevd = struct {
 
 /// `syevd`, `heevd` with `jobz` `N`: the values alone, the reduction and
 /// the tridiagonal's eigenvalues (rstd's `stebr.zig` from
-/// `evd.stebr_crossover`); a nominal 4n³/3, the reduction's. No residual
+/// `evd.stebrFrom`); a nominal 4n³/3, the reduction's. No residual
 /// without vectors: only the agreement with rstd.
 pub const SyevdN = struct {
     pub const name = "syevdN";
+    /// the Eigen shim takes `jobz` V alone and aborts on N
+    pub const no_eigen = true;
     pub const shape: Shape = .mm;
     pub const fill: Fill = .spd;
     pub const restore: Restore = .{ .a = true };
@@ -442,6 +517,38 @@ pub const SyevdN = struct {
     pub fn rstd(comptime p: Prec, w: *Work(p)) !void {
         const n = w.in();
         try lapack.syevd(rstd_alloc, libs.rstd_io, Num(p), .none, .u, w.n, libs.matrix(Num(p), cast(p, w.a.ptr), n, n, n), w.n, w.s[0..w.n]);
+    }
+};
+
+/// `sytrd`, `hetrd` on the lower triangle: `syevdN`'s reduction
+/// (`evd.values`) alone; `d` in `s`, `e` in `rwork`, `tau` in `u`; a nominal
+/// 4n³/3. Only the agreement of `d` shows.
+pub const Sytrd = struct {
+    pub const name = "sytrd";
+    pub const shape: Shape = .mm;
+    pub const fill: Fill = .spd;
+    pub const restore: Restore = .{ .a = true };
+    pub const out: Buf = .s;
+    pub fn flops(n: f64) f64 {
+        return 4 * n * n * n / 3;
+    }
+    pub fn sym(comptime p: Prec) []const u8 {
+        return p.name ++ (if (p.complex) "hetrd" else "sytrd");
+    }
+    pub fn Sig(comptime p: Prec) type {
+        const F = p.F;
+        return fn (Ch, In, [*]F, In, [*]F, [*]F, [*]F, [*]F, In, *c_int, usize) callconv(.c) void;
+    }
+    pub fn lib(comptime p: Prec, f: *const Sig(p), w: *Work(p)) void {
+        const n = w.ni();
+        const lw = w.lw();
+        f(&fc.L, &n, w.a.ptr, &n, w.s.ptr, w.rwork.ptr, w.u.ptr, w.work.ptr, &lw, &w.info, 1);
+    }
+    pub const has_rstd = @hasDecl(lapack, "sytrd");
+    pub fn rstd(comptime p: Prec, w: *Work(p)) !void {
+        const T = Num(p);
+        const n = w.n;
+        try lapack.sytrd(rstd_alloc, libs.rstd_io, T, .l, n, cast(p, w.a.ptr)[0 .. n * n], n, w.s[0..n], w.rwork[0..n -| 1], cast(p, w.u.ptr)[0..n -| 1]);
     }
 };
 
@@ -472,7 +579,9 @@ pub const Sytrf = struct {
 };
 
 /// ReLAPACK: kl = ku = `band_k` in LAPACK's band storage, kl rows
-/// for the fill, at `gemv`'s band sizes; no residual.
+/// for the fill, at `gemv`'s band sizes. A random band takes row
+/// exchanges, so the libraries' blocked `xGBTRF` and rstd's `xGBTF2` part by
+/// rounding as `n` grows (issue #1386); the residual decides.
 pub const Gbtrf = struct {
     pub const name = "gbtrf";
     pub const level: Level = .l2;
@@ -494,5 +603,83 @@ pub const Gbtrf = struct {
     pub const has_rstd = @hasDecl(lapack, "gbtrf");
     pub fn rstd(comptime p: Prec, w: *Work(p)) !void {
         _ = try lapack.gbtrf(Num(p), w.n, w.n, band_k, band_k, libs.matrix(Num(p), cast(p, w.a.ptr), band_rows, w.in(), band_rows), band_rows, w.rpiv);
+        // the libraries' 1-based form, which `residual` reads
+        for (w.ipiv[0..w.n], w.rpiv[0..w.n]) |*d, s| d.* = @intCast(s + 1);
+    }
+    /// `P1 L1 P2 L2 ... U` against `A` (zero in the fill rows) at band
+    /// entry `(i, j)`, matrix row `r`: column `j` of `U` taken back through
+    /// steps `j` down to `r - kl`, the last that can reach row `r`.
+    pub fn residual(comptime p: Prec, w: *const Work(p), i: usize, j: usize) ?[2]f64 {
+        const kl = band_k;
+        const kv = 2 * band_k;
+        const n = w.n;
+        if (i + j < kv or i + j - kv >= n) return null;
+        const r = i + j - kv;
+        // rows `base..` of the column, as far as the steps reach
+        const base = (@max(j, kv + kl) - kv - kl);
+        var x: [2 * kv + 1]Pair = @splat(.{ 0, 0 });
+        var g: [2 * kv + 1]f64 = @splat(0);
+        for (@max(j, kv) - kv..j + 1) |t| {
+            x[t - base] = w.at(.a, kv + t - j + j * band_rows);
+            g[t - base] = cmag(x[t - base]);
+        }
+        var s = j;
+        while (true) : (s -= 1) {
+            const km = @min(kl, n - s - 1);
+            for (1..km + 1) |q| {
+                const l = w.at(.a, kv + q + s * band_rows);
+                x[s + q - base] = cadd(x[s + q - base], cmul(l, x[s - base]));
+                g[s + q - base] += cmag(l) * g[s - base];
+            }
+            const piv: usize = @intCast(w.ipiv[s] - 1);
+            std.mem.swap(Pair, &x[s - base], &x[piv - base]);
+            std.mem.swap(f64, &g[s - base], &g[piv - base]);
+            if (s + kl <= r or s == 0) break;
+        }
+        const want: Pair = if (i < kl) .{ 0, 0 } else w.at(.orig, i + j * band_rows);
+        return .{ cdist(x[r - base], want), g[r - base] };
+    }
+};
+
+/// ReLAPACK's recursion (T255): `A R - L B = scale C`, `D R - L E = scale F`
+/// for `R` and `L` (`ijob` 0, no transpose) on `pencils`' triangular `(A, D)`
+/// and `(B, E)`; `C` in `c`, `F` copied from `c0` to the front of `work` in
+/// each call (an n² copy, counted); nominal `2mn(m + n)`, m = n. Only the
+/// agreement shows.
+pub const Tgsyl = struct {
+    pub const name = "tgsyl";
+    pub const shape: Shape = .mm;
+    pub const fill: Fill = .dominant;
+    pub const prep: Prep = .tgsyl;
+    pub const restore: Restore = .{ .c = true };
+    pub const out: Buf = .c;
+    pub fn flops(n: f64) f64 {
+        return 4 * n * n * n;
+    }
+    pub fn Sig(comptime p: Prec) type {
+        return fn (Ch, In, In, In, [*]p.F, In, [*]p.F, In, [*]p.F, In, [*]p.F, In, [*]p.F, In, [*]p.F, In, *p.F, *p.F, [*]p.F, In, [*]c_int, *c_int, usize) callconv(.c) void;
+    }
+    /// `F` fresh at the front of `work`.
+    fn fresh(comptime p: Prec, w: *Work(p)) []p.F {
+        const len = w.n * w.n * p.cs();
+        const f = w.work[0..len];
+        @memcpy(f, w.c0[0..len]);
+        return f;
+    }
+    pub fn lib(comptime p: Prec, f: *const Sig(p), w: *Work(p)) void {
+        const n = w.ni();
+        const fm = fresh(p, w);
+        const job: c_int = 0;
+        const lw: c_int = @intCast(Work(p).lwork(w.n) - w.n * w.n);
+        var scale: p.F = 0;
+        var dif: p.F = 0;
+        f(&fc.N, &job, &n, &n, w.a.ptr, &n, w.b.ptr, &n, w.c.ptr, &n, w.u.ptr, &n, w.vt.ptr, &n, fm.ptr, &n, &scale, &dif, w.work[fm.len..].ptr, &lw, w.iwork.ptr, &w.info, 1);
+    }
+    pub const has_rstd = @hasDecl(lapack, "tgsyl");
+    pub fn rstd(comptime p: Prec, w: *Work(p)) !void {
+        const n = w.in();
+        const fm = fresh(p, w);
+        const T = Num(p);
+        _ = try lapack.tgsyl(rstd_alloc, libs.rstd_io, T, .n, 0, w.n, w.n, libs.matrix(T, cast(p, w.a.ptr), n, n, n), w.n, libs.matrix(T, cast(p, w.b.ptr), n, n, n), w.n, libs.matrix(T, cast(p, w.c.ptr), n, n, n), w.n, libs.matrix(T, cast(p, w.u.ptr), n, n, n), w.n, libs.matrix(T, cast(p, w.vt.ptr), n, n, n), w.n, libs.matrix(T, cast(p, fm.ptr), n, n, n), w.n);
     }
 };
