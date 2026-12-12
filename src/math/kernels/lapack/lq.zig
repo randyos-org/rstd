@@ -53,16 +53,26 @@ pub fn gelqf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
 }
 
 /// `dst := srcᴴ`; real on the core's `omatcopy_k_ct` (`alpha` 1 is exact),
-/// complex as loops, where its `alpha` would touch signed zeros (issue #1447).
+/// complex as loops, where its `alpha` would touch signed zeros (issue #1447),
+/// in tiles: a row of `dst` a column of `src` was 8% of `cunmlq` at n = 256
+/// on the M6 (#1455).
 fn adjoint(comptime T: type, src: Mat(T), dst: Mat(T)) void {
     if (comptime !isComplex(T)) {
         if (src.rows == 0 or src.cols == 0) return;
         _ = portable.kernel(T, interface.table(T), .omatcopy_k_ct)(@intCast(src.rows), @intCast(src.cols), 1, src.ptr, @intCast(src.ld), dst.ptr, @intCast(dst.ld));
         return;
     }
-    for (0..src.cols) |j| for (0..src.rows) |i| {
-        dst.at(j, i).* = ops.conj(T, src.get(i, j));
-    };
+    // 16 elements of a `dst` column: 128 bytes of `c`, an Apple core's line
+    const tile = 16;
+    var c0: usize = 0;
+    while (c0 < src.cols) : (c0 += tile) {
+        var r0: usize = 0;
+        while (r0 < src.rows) : (r0 += tile) {
+            for (c0..@min(c0 + tile, src.cols)) |j| for (r0..@min(r0 + tile, src.rows)) |i| {
+                dst.at(j, i).* = ops.conj(T, src.get(i, j));
+            };
+        }
+    }
 }
 
 /// QR of `a` in place by blocks with the UT transform, LAPACK's `tau`s
