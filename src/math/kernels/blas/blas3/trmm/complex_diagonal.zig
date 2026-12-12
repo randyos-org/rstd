@@ -18,8 +18,6 @@ pub fn ComplexDiagonal(comptime F: type, comptime geo: gk.Geometry) type {
         pub const Ix = if (@bitSizeOf(F) == 64) i64 else i32;
         pub const IH = @Vector(2 * vl, Ix);
         const lanes = std.simd.iota(Ix, 2 * vl);
-        /// The real lanes.
-        const real_lane = @rem(lanes, @as(IH, @splat(2))) == @as(IH, @splat(0));
         /// The tile row each lane is part of, from the half's first.
         pub const lane_row = @divTrunc(lanes, @as(IH, @splat(2)));
         const pair_swap = blk: {
@@ -32,17 +30,19 @@ pub fn ComplexDiagonal(comptime F: type, comptime geo: gk.Geometry) type {
             for (&m, 0..) |*x, l| x.* = if (l % 2 == 0) 1 else -1;
             break :blk m;
         };
+        /// -1 on the real lanes: `a + b * real_neg` is `a - b` there exactly
+        /// and `a + b` elsewhere, with no select.
+        const real_neg: H = -@as(H, conj_sign);
 
         pub fn swap(x: H) H {
             return @shuffle(F, x, undefined, pair_swap);
         }
 
         /// `x y` for each element of `x` and the scalar `y`, as the scalar
-        /// loop has it: `xr yr - xi yi` and `xr yi + xi yr`.
+        /// loop has it: `xr yr - xi yi` and `xr yi + xi yr`; one add, not a
+        /// subtract, an add and a select (31% of M6 `ctrmm` at n = 64, #1450).
         fn product(x: H, yr: F, yi: F) H {
-            const t1 = x * @as(H, @splat(yr));
-            const t2 = swap(x) * @as(H, @splat(yi));
-            return @select(F, real_lane, t1 - t2, t2 + t1);
+            return x * @as(H, @splat(yr)) + swap(x) * (@as(H, @splat(yi)) * real_neg);
         }
 
         /// As the real `diagonal`, `conj` conjugating the triangle's side;
@@ -68,8 +68,8 @@ pub fn ComplexDiagonal(comptime F: type, comptime geo: gk.Geometry) type {
             inline for (0..wn) |j| inline for (0..mv) |h| {
                 const c = pc + 2 * j * ld + 2 * h * vl;
                 const ra = s[j][h] * @as(H, @splat(alpha[0]));
-                const ia = swap(s[j][h]) * @as(H, @splat(alpha[1]));
-                c[0 .. 2 * vl].* = @as(H, c[0 .. 2 * vl].*) + @select(F, real_lane, ra - ia, ra + ia);
+                const ia = swap(s[j][h]) * (@as(H, @splat(alpha[1])) * real_neg);
+                c[0 .. 2 * vl].* = @as(H, c[0 .. 2 * vl].*) + (ra + ia);
             };
         }
 
