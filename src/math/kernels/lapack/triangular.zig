@@ -363,6 +363,7 @@ pub fn unblockedProduct(comptime T: type, upper: bool, n: usize, a: [*]T, lda: u
         d.* = scalar(T, ops.re(T, d.*) + sum);
         if (upper) {
             // `A(:i, i) += A(:i, i+1:) conj(A(i, i+1:))`, a column at a time
+            if (comptime T == f32 or T == f64) if (upperByVectors(T, n, i, a, lda)) continue;
             for (0..len) |k| {
                 const t = conj(T, r[k * lda]);
                 const col = a + (i + 1 + k) * lda;
@@ -378,6 +379,38 @@ pub fn unblockedProduct(comptime T: type, upper: bool, n: usize, a: [*]T, lda: u
             }
         }
     }
+}
+
+/// `unblockedProduct`'s upper update of column `i` with its rows held in
+/// vectors over one pass of the columns, each row summed in the loop's
+/// order, so the same bits (Zen 5, issue #1446). The last vector's rows past
+/// `i` are computed and dropped; false where they would pass `n` or more
+/// than 64 rows are left.
+fn upperByVectors(comptime T: type, n: usize, i: usize, a: [*]T, lda: usize) bool {
+    const L = 8;
+    const chunks = std.math.divCeil(usize, i, L) catch unreachable;
+    if (chunks == 0 or chunks > 8 or chunks * L > n) return false;
+    switch (chunks) {
+        inline 1...8 => |c| upperChunks(T, c, L, n, i, a, lda),
+        else => unreachable,
+    }
+    return true;
+}
+
+fn upperChunks(comptime T: type, comptime C: usize, comptime L: usize, n: usize, i: usize, a: [*]T, lda: usize) void {
+    const V = @Vector(L, T);
+    const v = a + i * lda;
+    var acc: [C]V = undefined;
+    inline for (0..C) |q| acc[q] = v[q * L ..][0..L].*;
+    for (i + 1..n) |j| {
+        const t: V = @splat(a[i + j * lda]);
+        const col = a + j * lda;
+        inline for (0..C) |q| acc[q] = acc[q] + t * @as(V, col[q * L ..][0..L].*);
+    }
+    inline for (0..C - 1) |q| v[q * L ..][0..L].* = acc[q];
+    const base = (C - 1) * L;
+    const keep = std.simd.iota(usize, L) + @as(@Vector(L, usize), @splat(base)) < @as(@Vector(L, usize), @splat(i));
+    v[base..][0..L].* = @select(T, keep, acc[C - 1], @as(V, v[base..][0..L].*));
 }
 
 // ---- trtrs -----------------------------------------------------------------------
@@ -402,4 +435,29 @@ pub fn trtrs(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, trans: 
     if (nrhs == 1) return triangular.trsvTable(allocator, io, T, vt, uplo, trans, diag, n, a.ptr, lda, b.ptr);
     const want = interface.threads(.trtrs, T, n) orelse 1;
     try driver.trsm(allocator, io, T, vt, true, uplo == .u, trans.transposed(), trans.conjA(), diag == .u, n, nrhs, scalar(T, 1), a.ptr, lda, b.ptr, ldb, want);
+}
+
+test "unblockedProduct upper: the vector update gives the scalar loop's bits" {
+    var prng: std.Random.DefaultPrng = .init(1446);
+    const rnd = prng.random();
+    inline for (.{ f32, f64 }) |T| for (1..80) |n| for ([_]usize{ n, n + 5 }) |lda| {
+        var a: [85 * 80]T = undefined;
+        for (a[0 .. lda * n]) |*e| e.* = rnd.float(T) * 2 - 1;
+        var want = a;
+        // `lauu2_U.c` as scalar loops
+        for (0..n) |i| {
+            const aii = want[i * (lda + 1)];
+            for (0..i + 1) |r| want[r + i * lda] *= aii;
+            if (i + 1 == n) continue;
+            var sum: T = 0;
+            for (i + 1..n) |j| sum += want[i + j * lda] * want[i + j * lda];
+            want[i * (lda + 1)] += sum;
+            for (i + 1..n) |j| {
+                const t = want[i + j * lda];
+                for (0..i) |r| want[r + i * lda] += t * want[r + j * lda];
+            }
+        }
+        unblockedProduct(T, true, n, &a, lda);
+        try std.testing.expectEqualSlices(T, want[0 .. lda * n], a[0 .. lda * n]);
+    };
 }
