@@ -258,8 +258,8 @@ pub fn lauu2(comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) ArgErro
 pub fn product(allocator: Allocator, io: Io, comptime T: type, upper: bool, n: usize, a: [*]T, lda: usize, want: ?u32) driver.Error!void {
     const vt = interface.table(T);
     const blk = driver.Blocking.of(T, vt);
-    // f32 whole on the kernels, its leaves on loops (Zen 5, issue #1446)
-    if (comptime T == f32) if (n <= interface.dtbOf(vt)) return kernelProduct(allocator, T, vt, upper, n, a, lda);
+    // f32 up to `dtb` on the loops: 2.5x Zen 5, 1.6x M6 at 64 (issue #1446)
+    if (comptime T == f32) if (n <= interface.dtbOf(vt)) return unblockedProduct(T, upper, n, a, lda);
     return productSingle(allocator, io, T, vt, upper, interface.dtbOf(vt), blk.q, n, a, lda, want orelse 1);
 }
 
