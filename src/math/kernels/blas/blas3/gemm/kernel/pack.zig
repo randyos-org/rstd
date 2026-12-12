@@ -8,6 +8,11 @@ const kroot = @import("../kernel.zig");
 const BlasLong = types.BlasLong;
 const panelWidth = kroot.panelWidth;
 
+/// Rows a panel visit in `pack`'s `across` copy. Apple cores' lines are 128
+/// bytes: a row a visit wrote half of one, which the next row refetched after
+/// the other panels evicted it (M6, #1456); one elsewhere (Zen 5 lost 2 to 4%).
+const visit_rows = if (sysinfo.target.cpu.arch.isAarch64() and sysinfo.target.os.tag.isDarwin()) 4 else 1;
+
 /// Packs `n` lines of depth `m` of elements `E` in panels of `u`. `across`:
 /// line `j` is element `j` of each of `m` rows `lda` apart (`tcopy`); else it
 /// is column `j`, `lda` apart (`ncopy`).
@@ -17,12 +22,15 @@ pub fn pack(comptime E: type, comptime u: usize, comptime across: bool, m: BlasL
     const ld: usize = @intCast(lda);
     const whole = lines / u * u;
     if (across and whole > u) {
-        // row by row into every whole panel: a pass over the depth per panel
+        // rows into every whole panel: a pass over the depth per panel
         // refetched rows `lda` apart, which share a cache set (#1429)
-        for (0..depth) |l| {
-            const row = a + l * ld;
+        var l0: usize = 0;
+        while (l0 < depth) : (l0 += visit_rows) {
+            const lh = @min(depth, l0 + visit_rows);
             var c0: usize = 0;
-            while (c0 < whole) : (c0 += u) (b + depth * c0 + l * u)[0..u].* = row[c0..][0..u].*;
+            while (c0 < whole) : (c0 += u) {
+                for (l0..lh) |l| (b + depth * c0 + l * u)[0..u].* = (a + l * ld)[c0..][0..u].*;
+            }
         }
     } else {
         var c0: usize = 0;
