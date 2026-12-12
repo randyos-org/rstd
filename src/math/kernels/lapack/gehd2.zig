@@ -5,6 +5,7 @@
 //! #1355). Indices are 0-based.
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const blas_calls = @import("blas_calls.zig");
@@ -13,6 +14,8 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const Mat = ops.Mat;
 const Error = ops.Error;
+
+const apple = sysinfo.target.cpu.arch.isAarch64() and sysinfo.target.os.tag.isDarwin();
 
 /// `ILAENV(3, 'DGEHRD')` (`ilaenv.f`: 128): `?GEHRD` reduces up to this
 /// many rows and columns (`nh`) by `?GEHD2` alone.
@@ -24,8 +27,10 @@ pub const nx = 128;
 /// at order 80, 0.90 at 96, 0.75 at 128; `f32` 1.09 at 96, 0.97 at 112, 0.90
 /// at 128. Complex stayed 1.06 to 1.39 at 128. `f64` and complex `f64` from
 /// 32 since issue #1452: at n = 64 to 128, 0.74 to 0.99 of the time on Zen 5
-/// and the M6, where `f32` and complex `f32` lost at 64 on Zen 5.
+/// and the M6; `f32` and complex `f32` too on Apple cores (the M6: s 128 0.61
+/// to 0.85 of OpenBLAS, c 128 1.00 to 1.37), as they lost at 64 on Zen 5.
 pub fn maxOrder(comptime T: type) usize {
+    if (apple) return 32;
     return switch (T) {
         f64, std.math.Complex(f64) => 32,
         f32 => 96,
