@@ -11,7 +11,9 @@ const panelWidth = kroot.panelWidth;
 /// Rows a panel visit in `pack`'s `across` copy. Apple cores' lines are 128
 /// bytes: a row a visit wrote half of one, which the next row refetched after
 /// the other panels evicted it (M6, #1456); one elsewhere (Zen 5 lost 2 to 4%).
-const visit_rows = if (sysinfo.target.cpu.arch.isAarch64() and sysinfo.target.os.tag.isDarwin()) 4 else 1;
+/// Eight, not four: at depth 256 the panels lie 16 KB apart, one L1 way, and
+/// shorter visits left M6 `dsyrk` at 0.90 of OpenBLAS, not 0.97 (#1456).
+const visit_rows = if (sysinfo.target.cpu.arch.isAarch64() and sysinfo.target.os.tag.isDarwin()) 8 else 1;
 
 /// Packs `n` lines of depth `m` of elements `E` in panels of `u`. `across`:
 /// line `j` is element `j` of each of `m` rows `lda` apart (`tcopy`); else it
