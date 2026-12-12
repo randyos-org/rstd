@@ -173,8 +173,9 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// Whether a whole tile's diagonal block runs `mr` lanes at a time:
         /// real, on vectors that keep denormals (`geo.vl`), summed in `F`.
         pub const vector_diag = !complex and geo.vl > 1 and A == F;
-        /// The complex form of `vector_diag`, in `complex_diagonal.zig`.
-        pub const vector_complex_diag = complex and geo.vl > 1 and A == F;
+        /// The complex form of `vector_diag`, in `complex_diagonal.zig`, on any
+        /// unsplit geometry: one element a vector too (`f64` on NEON, #1450).
+        pub const vector_complex_diag = complex and !geo.split and A == F;
         pub const ComplexDiagonal = complex_diagonal.ComplexDiagonal(F, geo);
         /// Whole complex tiles in one pass, on contracted geometries (`complex_fused.zig`).
         pub const vector_complex_fused = complex and geo.contracted;

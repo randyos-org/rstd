@@ -268,8 +268,9 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// that keep denormals (`geo.vl`). Each element takes the scalar
         /// solve's operations in its order, so the bits are the same (#720).
         pub const vector_solve = !complex and geo.vl > 1;
-        /// The same for complex, left only (`solveLeftComplex`).
-        pub const complex_solve = complex and geo.vl > 1;
+        /// The same for complex, left only (`solveLeftComplex`), on any unsplit
+        /// geometry: one element a vector too (`f64` on NEON, #1450).
+        pub const complex_solve = complex and !geo.split;
         /// Whether a whole `nr`-wide left tile solves by rows (`solveLeftRows`):
         /// `f32` on x86 only. Zen 3 and Haswell gain there; Haswell `f64` and the
         /// M6 lose (#720).
