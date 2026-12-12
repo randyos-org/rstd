@@ -135,6 +135,26 @@ pub const Body = struct {
             \\ mov w0, wzr
             \\ ret
             \\ 20010:
+            // zero at unit stride: 4 a store pair, not a lane a store (#1453)
+            \\ cmp x4, #1
+            \\ bne 20013f
+            \\ KERNEL_INIT_F8
+            \\ asr x1, x0, #2
+            \\ cbz x1, 20015f
+            \\ 20014:
+            \\ stp q0, q0, [x3], #32
+            \\ subs x1, x1, #1
+            \\ bne 20014b
+            \\ 20015:
+            \\ ands x1, x0, #3
+            \\ ble 20009b
+            \\ 20016:
+            \\ str d0, [x3], #8
+            \\ subs x1, x1, #1
+            \\ bne 20016b
+            \\ mov w0, wzr
+            \\ ret
+            \\ 20013:
             \\ INIT_S
             \\ 20011:
             \\ st1 {v0.d}[0], [x3], x4
