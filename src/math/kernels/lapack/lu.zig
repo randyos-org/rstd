@@ -77,12 +77,17 @@ fn factorWith(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize
 }
 
 /// `getrf_single.c`'s block width for `min(m, n) = mn`: half of it rounded up
-/// to `unroll_n`, at most `Q`; at most `2 * unroll_n` is `getf2`'s
-/// (upstream's POWER8 build stops at `unroll_n`).
+/// to `unroll_n`, at most `Q`; `getf2`'s at `getf2_cols` or less, or where
+/// it would not shrink. Upstream stops at `2 * GEMM_UNROLL_N`, but rstd's
+/// own tiles (`nr` 14 on Zen 5) left `getf2` panels 42 wide (issue #1449).
 fn blockWidth(mn: usize, un: usize, q: usize) ?usize {
     const blocking = @min((mn / 2 + un - 1) / un * un, q);
-    return if (blocking <= 2 * un) null else blocking;
+    return if (blocking <= getf2_cols or blocking >= mn) null else blocking;
 }
+
+/// `2 * SGEMM_DEFAULT_UNROLL_N` of upstream's SKYLAKEX and COOPERLAKE
+/// (`param.h`).
+const getf2_cols = 8;
 
 /// `getrf_single.c`: the first zero pivot's index, or null. Pivots are 0-based
 /// from `a`'s first row. Blocks of `blockWidth`, each factored recursively.
