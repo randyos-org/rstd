@@ -232,6 +232,8 @@ pub fn packSymmetric(comptime E: type, upper: bool, herm: bool, u: usize, depth:
 /// `conj` flips the imaginary sign. Returns the first depth it left.
 fn mirrorBlocks(comptime E: type, conj: bool, w: usize, out: [*]E, a: [*]const E, ld: usize, x0: usize, y: usize, lo: usize, hi: usize) usize {
     if (comptime @sizeOf(E) != 4 and @sizeOf(E) != 8) return lo;
+    // Zen 5 `dsymm` at n = 64 to 128 lost 3 to 5% by them (#1456)
+    if (comptime E == f64 and sysinfo.target.cpu.arch == .x86_64) return lo;
     const B = if (@sizeOf(E) == 4) u32 else u64;
     const bits = @bitSizeOf(B);
     const k = 32 / @sizeOf(E);
