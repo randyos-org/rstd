@@ -111,6 +111,51 @@ pub const Piv = struct {
     }
 };
 
+/// The index of `x`'s first NaN, else of its first largest `|x|`; the last
+/// of either for `last`. By vectors, as `iamaxCol`'s loop ran scalar (#1453).
+fn maxAt(comptime F: type, x: []const F, last: bool) usize {
+    const L = 2 * (std.simd.suggestVectorLength(F) orelse 4);
+    const V = @Vector(L, F);
+    if (x.len < @max(L, 64)) {
+        // one scalar pass: two cost `sytrf` at n = 64 4 to 7% (Zen 5 s, M6 d)
+        var best: usize = 0;
+        var m: F = -1;
+        for (0..x.len) |k| {
+            const at = if (last) x.len - 1 - k else k;
+            const e = @abs(x[at]);
+            if (std.math.isNan(e)) return at;
+            if (e > m) {
+                m = e;
+                best = at;
+            }
+        }
+        return best;
+    }
+    // the sum of nonnegative terms turns NaN only from a NaN
+    var vm: V = @splat(0);
+    var vs: V = @splat(0);
+    var i: usize = 0;
+    while (i + L <= x.len) : (i += L) {
+        const v = @abs(@as(V, x[i..][0..L].*));
+        vm = @max(vm, v);
+        vs += v;
+    }
+    var m = @reduce(.Max, vm);
+    var s = @reduce(.Add, vs);
+    for (x[i..]) |e| {
+        m = @max(m, @abs(e));
+        s += @abs(e);
+    }
+    const nan = std.math.isNan(s);
+    var k: usize = 0;
+    while (k < x.len) : (k += 1) {
+        const at = if (last) x.len - 1 - k else k;
+        const e = @abs(x[at]);
+        if (if (nan) std.math.isNan(e) else e == m) return at;
+    }
+    unreachable;
+}
+
 /// The element arithmetic of the `herm` or symmetric forms.
 pub fn El(comptime T: type, comptime herm_: bool) type {
     return struct {
@@ -134,6 +179,12 @@ pub fn El(comptime T: type, comptime herm_: bool) type {
         /// The first NaN, else the first largest `abs1` of column `j`'s rows
         /// `[lo, hi)`, `hi > lo`.
         pub fn iamaxCol(a: View(T), j: usize, lo: usize, hi: usize) usize {
+            if (comptime T == f32 or T == f64) {
+                // the column's rows as they lie in memory; `flip` reads them backwards
+                const r0 = if (a.flip) a.rows - hi else lo;
+                const r = maxAt(T, a.run(lo, j)[if (a.flip) r0 else 0..][0 .. hi - lo], a.flip);
+                return if (a.flip) a.rows - 1 - (r0 + r) else lo + r;
+            }
             var best = lo;
             var m: F = -1;
             for (lo..hi) |i| {
@@ -370,4 +421,30 @@ fn twoByTwo(comptime T: type, comptime herm: bool, a: View(T), k: usize) void {
         a.set(j, k, wk);
         a.set(j, k + 1, wkp1);
     }
+}
+
+test "indefinite maxAt: the scalar loop's index, NaN, ties and infinity, both directions" {
+    var prng: std.Random.DefaultPrng = .init(1453);
+    const rnd = prng.random();
+    inline for (.{ f32, f64 }) |F| for (1..140) |len| for (0..12) |case| for ([_]bool{ false, true }) |last| {
+        var x: [140]F = undefined;
+        for (x[0..len]) |*e| e.* = @floatFromInt(@as(i32, rnd.intRangeAtMost(i32, -9, 9)));
+        if (case % 4 == 1) x[rnd.uintLessThan(usize, len)] = std.math.nan(F);
+        if (case % 4 == 2) x[rnd.uintLessThan(usize, len)] = -std.math.inf(F);
+        var want: usize = 0;
+        var m: F = -1;
+        for (0..len) |k| {
+            const at = if (last) len - 1 - k else k;
+            const e = @abs(x[at]);
+            if (std.math.isNan(e)) {
+                want = at;
+                break;
+            }
+            if (e > m) {
+                m = e;
+                want = at;
+            }
+        }
+        try std.testing.expectEqual(want, maxAt(F, x[0..len], last));
+    };
 }
