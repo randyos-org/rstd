@@ -96,10 +96,26 @@ pub fn ComplexDiagonal(comptime F: type, comptime geo: gk.Geometry) type {
             }
         }
 
-        /// Right: column `j` of the tile is column `off + j`.
+        /// Right: column `j` of the tile is column `off + j`. Depth `d` reaches
+        /// columns `j <= d - off` (`from`), else `j >= d - off`: all of them
+        /// past the tile's corner, none before, so only the `wn - 1` depths
+        /// between test each column (a test per column and depth, #1450).
         inline fn rightBlock(comptime from: bool, comptime conj: bool, comptime wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[wn][mv]H) void {
+            const last: isize = @intCast(wn - 1);
             for (d0..d1) |d| {
                 const di: isize = @intCast(d);
+                const t = di - off;
+                if (if (from) t < 0 else t > last) continue;
+                if (if (from) t >= last else t <= 0) {
+                    inline for (0..mv) |h| {
+                        const x: H = pa[2 * (d * mr + h * vl) ..][0 .. 2 * vl].*;
+                        inline for (0..wn) |j| {
+                            const y = pb + 2 * (d * wn + j);
+                            s[j][h] += product(x, y[0], if (conj) -y[1] else y[1]);
+                        }
+                    }
+                    continue;
+                }
                 inline for (0..mv) |h| {
                     const x: H = pa[2 * (d * mr + h * vl) ..][0 .. 2 * vl].*;
                     inline for (0..wn) |j| if (if (from) di >= off + @as(isize, @intCast(j)) else di <= off + @as(isize, @intCast(j))) {
