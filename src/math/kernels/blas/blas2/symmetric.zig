@@ -83,23 +83,39 @@ pub fn sseBytes(comptime F: type, comptime cs: usize, m: usize) usize {
 
 /// The `symcopy.h` copies: the stored triangle of the `m` by `m` block at `a`
 /// as the full block `b` (leading dimension `m`). `V` and `M` store the
-/// Hermitian matrix's conjugate; its diagonal's imaginary part is 0.
+/// Hermitian matrix's conjugate; its diagonal's imaginary part is 0. Each
+/// stored column is read once, into its column and its mirror's row: a
+/// test per element and strided reads made the copy 2.6 times the
+/// reference's at `csymv` n = 64 on the M6 (#1457).
 fn copyBlock(comptime T: type, comptime lower: bool, comptime kind: Kind, m: usize, a: [*]const types.Float(T), lda: usize, b: [*]types.Float(T)) void {
     const complex = comptime types.isComplex(T);
     const cs = if (complex) 2 else 1;
-    for (0..m) |j| for (0..m) |i| {
-        const stored = if (lower) i >= j else i <= j;
-        const src = a + cs * (if (stored) i + j * lda else j + i * lda);
-        const dst = b + cs * (i + j * m);
-        dst[0] = src[0];
-        if (complex) {
-            dst[1] = switch (kind) {
-                .symmetric => src[1],
-                .hermitian => if (i == j) 0 else if (stored) src[1] else -src[1],
-                .hermitian_rev => if (i == j) 0 else if (stored) -src[1] else src[1],
-            };
-        }
+    // whether the imaginary part changes sign where stored, and where mirrored
+    const flip: [2]bool = comptime switch (kind) {
+        .symmetric => .{ false, false },
+        .hermitian => .{ false, true },
+        .hermitian_rev => .{ true, false },
     };
+    for (0..m) |j| {
+        // column `j`'s stored rows off the diagonal
+        const lo = if (lower) j + 1 else 0;
+        const hi = if (lower) m else j;
+        for (lo..hi) |i| {
+            const src = a + cs * (i + j * lda);
+            const here = b + cs * (i + j * m);
+            const there = b + cs * (j + i * m);
+            here[0] = src[0];
+            there[0] = src[0];
+            if (complex) {
+                here[1] = if (flip[0]) -src[1] else src[1];
+                there[1] = if (flip[1]) -src[1] else src[1];
+            }
+        }
+        const d = a + cs * (j + j * lda);
+        const bd = b + cs * (j + j * m);
+        bd[0] = d[0];
+        if (complex) bd[1] = if (kind == .symmetric) d[1] else 0;
+    }
 }
 
 /// The same product as plain loops that call no kernel and need no buffer,
