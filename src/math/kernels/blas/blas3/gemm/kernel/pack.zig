@@ -196,7 +196,11 @@ pub fn packSymmetric(comptime E: type, upper: bool, herm: bool, u: usize, depth:
         const wi: isize = @intCast(w);
         const out = dst + depth * c0;
         const x0 = x + c0;
+        // depths `ml..mh` read only the mirrored triangle
+        const ml: usize, const mh: usize = if (upper) .{ 0, @min(depth, x0 -| y) } else .{ @min(depth, (x0 + w) -| y), depth };
+        const md = mirrorBlocks(E, complex and herm, w, out, a, ld, x0, y, ml, mh);
         for (0..depth) |l| {
+            if (l >= ml and l < md) continue;
             const yl = y + l;
             // the panel's diagonal line, where `x0 + c == yl`
             const t = @as(isize, @intCast(yl)) - @as(isize, @intCast(x0));
@@ -217,6 +221,39 @@ pub fn packSymmetric(comptime E: type, upper: bool, herm: bool, u: usize, depth:
         }
         c0 += w;
     }
+}
+
+/// Packs `packSymmetric`'s depths `lo..hi` of a panel `w` wide, all mirrored,
+/// a vector deep at a time by transposes of 4 columns, as integers of the
+/// element's size (4 or 8 bytes); a mirrored row read one element a line
+/// apart per column made the copy 16% of M6 `ssymm` at n = 64 (#1456).
+/// `conj` flips the imaginary sign. Returns the first depth it left.
+fn mirrorBlocks(comptime E: type, conj: bool, w: usize, out: [*]E, a: [*]const E, ld: usize, x0: usize, y: usize, lo: usize, hi: usize) usize {
+    if (comptime @sizeOf(E) != 4 and @sizeOf(E) != 8) return lo;
+    const B = if (@sizeOf(E) == 4) u32 else u64;
+    const bits = @bitSizeOf(B);
+    const k = 32 / @sizeOf(E);
+    const g = 4;
+    const src: [*]align(@alignOf(E)) const B = @ptrCast(a);
+    const dst: [*]align(@alignOf(E)) B = @ptrCast(out);
+    // the imaginary part's sign bit, where `E` is complex
+    const sign: B = if (@typeInfo(E) != .array) 0 else @as(B, 1) << if (sysinfo.target.cpu.arch.endian() == .little) bits - 1 else bits / 2 - 1;
+    const flip: B = if (conj) sign else 0;
+    var l = lo;
+    while (l + k <= hi) : (l += k) {
+        const col = src + y + l;
+        var c: usize = 0;
+        while (c + g <= w) : (c += g) {
+            var v: [g]@Vector(k, B) = undefined;
+            inline for (0..g) |j| v[j] = col[(x0 + c + j) * ld ..][0..k].*;
+            const t: [g * k]B = @as(@Vector(g * k, B), zipRounds(B, g, k, 1, v)) ^ @as(@Vector(g * k, B), @splat(flip));
+            inline for (0..k) |i| dst[(l + i) * w + c ..][0..g].* = t[i * g ..][0..g].*;
+        }
+        for (c..w) |j| for (0..k) |i| {
+            dst[(l + i) * w + j] = col[(x0 + j) * ld + i] ^ flip;
+        };
+    }
+    return l;
 }
 
 /// A copy in the reference's ABI on `packWith`: `m` deep, `n` lines into

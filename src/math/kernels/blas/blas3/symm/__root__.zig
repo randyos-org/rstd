@@ -42,5 +42,7 @@ fn packsAsSource(comptime E: type) !void {
 
 test "packSymmetric packs Source's values" {
     try packsAsSource(f32);
+    try packsAsSource(f64);
+    try packsAsSource([2]f32);
     try packsAsSource([2]f64);
 }
