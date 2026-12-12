@@ -7,7 +7,6 @@ const std = @import("std");
 const types = @import("../blas/types.zig");
 const driver = @import("../blas/blas3/driver.zig");
 const ops = @import("ops.zig");
-const blas_calls = @import("blas_calls.zig");
 const interface = @import("interface.zig");
 const relapack = @import("relapack.zig");
 const indefinite = @import("indefinite.zig");
@@ -139,16 +138,18 @@ fn sytrfBlocked(al: Allocator, io: Io, comptime T: type, comptime herm: bool, co
 /// `RELAPACK_?gemmt` as its `sytrf` calls it (`relapack/src/dgemmt.c` and
 /// the rest, `HAVE_XGEMMT` 0): `C := alpha A Bᵀ + beta C` on the `uplo`
 /// triangle of `n x n` `C`, `A` and `B` `n x k`; halves by `gemm` down to the
-/// relapack.crossover (`CROSSOVER_XGEMMT`, `sytrf`'s), then `gemv` per column.
+/// relapack.crossover (`CROSSOVER_XGEMMT`, `sytrf`'s), then each square by `gemm`.
 fn gemmtRec(al: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, k: usize, alpha: T, a: [*]const T, lda: usize, b: [*]const T, ldb: usize, beta: T, c: [*]T, ldc: usize) Error!void {
     if (n <= relapack.crossover) {
-        // `RELAPACK_?gemmt_rec2`: `xGEMV` `N` per column of the triangle (issue #1226),
-        // on rstd's kernels but for `f32`, as the panel's (`indefinite_panel.zig`'s `update`)
-        for (0..n) |i| {
-            const lo = if (uplo == .l) i else 0;
-            const hi = if (uplo == .l) n else i + 1;
-            const m: ops.Mat(T) = .{ .ptr = @constCast(a + lo), .rows = hi - lo, .cols = k, .ld = lda };
-            try blas_calls.gemvKept(al, io, T, .n, alpha, m, @constCast(b + i), ldb, beta, c + lo + i * ldc, 1);
+        // not `RELAPACK_?gemmt_rec2`'s `xGEMV` per column: one `gemm` on a
+        // copy of the square, its triangle copied back (issue #1453)
+        var sq: [relapack.crossover * relapack.crossover]T = undefined;
+        for (0..n) |j| @memcpy(sq[j * n ..][0..n], c[j * ldc ..][0..n]);
+        try relapack.gemm(al, io, T, .n, .t, n, n, k, alpha, a, lda, b, ldb, beta, &sq, n);
+        for (0..n) |j| {
+            const lo = if (uplo == .l) j else 0;
+            const hi = if (uplo == .l) n else j + 1;
+            @memcpy(c[j * ldc + lo ..][0 .. hi - lo], sq[j * n + lo ..][0 .. hi - lo]);
         }
         return;
     }
