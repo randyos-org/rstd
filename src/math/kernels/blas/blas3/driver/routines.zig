@@ -7,7 +7,6 @@ const portable = @import("../../portable.zig");
 const gemm_kernels = @import("../gemm/kernel.zig");
 const small = @import("../gemm/small.zig");
 const sme2 = @import("../gemm/sme2/driver.zig");
-const sme2_detect = @import("../gemm/sme2/detect.zig");
 const droot = @import("../driver.zig");
 
 const Allocator = std.mem.Allocator;
@@ -78,15 +77,13 @@ pub fn gemmt(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, 
 
 /// `C := alpha*S*B + beta*C` (`left`) or `alpha*B*S + beta*C`, `S` the
 /// symmetric (`herm`: Hermitian) matrix whose `upper` or lower triangle `a`
-/// holds; `symm_k.c` and `zhemm_k.c` over `level3.c`, but real `symm`
-/// where the SME2 kernel runs takes `symmSme`. `m`, `n` positive. Up to
-/// `want` workers run it.
+/// holds; `symm_k.c` and `zhemm_k.c` over `level3.c`. `m`, `n` positive.
+/// Up to `want` workers run it.
 pub fn symm(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, comptime herm: bool, left: bool, upper: bool, m: usize, n: usize, alpha: T, a: [*]const T, lda: usize, b: [*]const T, ldb: usize, beta: T, c: [*]T, ldc: usize, want: u32) Error!void {
     if (isZero(T, alpha)) {
         if (!isOne(T, beta)) scale(T, vt, m, n, beta, c, ldc);
         return;
     }
-    if (comptime !herm and !isComplex(T)) if (try symmSme(allocator, io, T, vt, left, upper, m, n, alpha, a, lda, b, ldb, beta, c, ldc, want)) return;
     const s: Matrix(T) = .{ .p = @constCast(a), .ld = lda };
     const g: Matrix(T) = .{ .p = @constCast(b), .ld = ldb };
     const t: Pack = if (upper) .upper else .lower;
@@ -95,24 +92,6 @@ pub fn symm(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, c
     const uses: Uses = if (herm) .gemm else .symm;
     const d: Desc = if (left) .{ .rows = t, .cols = .n, .herm = herm, .uses = uses } else .{ .rows = .n, .cols = t, .herm = herm, .conj = if (herm) .r else .n, .uses = uses };
     try run(allocator, io, T, vt, d, m, n, if (left) m else n, alpha, if (left) s else g, if (left) g else s, null, unlessOne(T, beta), c, ldc, want);
-}
-
-/// Real `symm` as `sme2.gemm` on a full copy of `S` where the SME2 kernel
-/// runs (#1456); false where not.
-fn symmSme(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, left: bool, upper: bool, m: usize, n: usize, alpha: T, a: [*]const T, lda: usize, b: [*]const T, ldb: usize, beta: T, c: [*]T, ldc: usize, want: u32) Error!bool {
-    if (comptime T != f32 and T != f64) return false;
-    if ((if (T == f32) vt.sme_sgemm_kernel else vt.sme_dgemm_kernel) == null or !sme2_detect.usable()) return false;
-    const k = if (left) m else n;
-    const full = try allocator.alloc(T, k * k);
-    defer allocator.free(full);
-    for (0..k) |j| for (0..k) |i| {
-        const stored = if (upper) i <= j else i >= j;
-        full[i + j * k] = if (stored) a[i + j * lda] else a[j + i * lda];
-    };
-    return if (left)
-        sme2.gemm(allocator, io, T, vt, false, false, m, n, k, alpha, full.ptr, k, b, ldb, beta, c, ldc, want)
-    else
-        sme2.gemm(allocator, io, T, vt, false, false, m, n, k, alpha, b, ldb, full.ptr, k, beta, c, ldc, want);
 }
 
 /// `C := beta*C` on rows `[ib, ie)` and columns `[jb, je)` of `C`, the part
