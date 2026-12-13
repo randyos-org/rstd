@@ -124,6 +124,9 @@ pub fn Loops(comptime T: type, comptime geo: Geometry, comptime Out: type) type 
             inline for (0..wn) |j| inline for (0..nv) |v| {
                 acc[j][v] = splat(A, lanes, 0);
             };
+            // AArch64: a broadcast of `B` per column is an `ld1r`, which takes a
+            // vector-pipe slot from the multiply-adds on the N2 (issue #1462)
+            const by_lane = comptime (sysinfo.target.cpu.arch == .aarch64 or sysinfo.target.cpu.arch == .aarch64_be) and A == T and lanes > 1;
             var a = pa;
             var b = pb;
             for (0..k) |_| {
@@ -132,7 +135,17 @@ pub fn Loops(comptime T: type, comptime geo: Geometry, comptime Out: type) type 
                 // `dgemm_kernel_4x8_haswell.S` does (`A_PR1`; #1231)
                 if (comptime sysinfo.target.cpu.arch.isX86()) @prefetch(a + 512 / @sizeOf(T), .{ .locality = 3 });
                 inline for (0..nv) |v| av[v] = wide(lanes, a + v * lanes);
-                inline for (0..wn) |j| {
+                if (by_lane) {
+                    // `B` in whole vectors, each column by lane (`fmla .s[i]`)
+                    inline for (0..(wn + lanes - 1) / lanes) |q| {
+                        const w = @min(lanes, wn - q * lanes);
+                        const bq = gk.load(T, w, b + q * lanes);
+                        inline for (0..w) |i| {
+                            const bv = splat(A, lanes, if (w == 1) bq else bq[i]);
+                            inline for (0..nv) |v| acc[q * lanes + i][v] = madd(A, lanes, av[v], bv, acc[q * lanes + i][v]);
+                        }
+                    }
+                } else inline for (0..wn) |j| {
                     const bv = splat(A, lanes, b[j]);
                     inline for (0..nv) |v| acc[j][v] = madd(A, lanes, av[v], bv, acc[j][v]);
                 }
