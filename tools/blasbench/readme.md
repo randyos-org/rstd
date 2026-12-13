@@ -86,6 +86,8 @@ The reference binaries (design.md, the anthology decision) are baselines only:
 
 Arguments after `--` go to the bench. A section runs alone when named, as in `zig build ssh-bench-aarch64-macos -- --threads=1 lapack`.
 
+On GitHub, [`bench-arm64.yml`](../../.github/workflows/bench-arm64.yml) runs the bench on the arm64 Linux runner (Cobalt 100, Neoverse N2 with SVE2) against the scipy-openblas32 wheel's OpenBLAS and ArmPL, once per `--ob-core` named; a push to a `bench/arm64*` branch starts it with its defaults, the small `gemm` races ([#1315](https://github.com/randyos-org/rstd/issues/1315)).
+
 ## Rerunning the flyoff
 
 One command per host, from the rstd root under MSYS2's bash (MSYS2's `ssh` and `scp` first on `PATH`, `ZIG` the Zig to use, `MAC` the Mac's SSH alias, default `macmini-m6`):

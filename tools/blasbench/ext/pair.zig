@@ -89,6 +89,7 @@ pub fn symOf(comptime E: type, comptime p: Prec) []const u8 {
 
 /// An entry's orders at level `lv`.
 pub fn orders(comptime E: type, comptime lv: Level, comptime p: Prec) []const usize {
+    if (comptime @hasDecl(E, "sizes")) return &E.sizes;
     return comptime switch (lv) {
         .l2 => blk: {
             var ns: [l2_bytes.len]usize = undefined;
