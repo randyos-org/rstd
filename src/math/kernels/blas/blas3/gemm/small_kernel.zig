@@ -14,7 +14,8 @@ const isComplex = types.isComplex;
 /// The module whose `Kernels` `core`'s object exports: x86_64's for the
 /// cores whose `KERNEL.<core>` names Skylake-X's `[SD]GEMM_SMALL_K_*`
 /// (`KERNEL.SKYLAKEX`, included by `COOPERLAKE` and `SAPPHIRERAPIDS`),
-/// arm64's NEON ones for `vortexm4` (`KERNEL.VORTEXM4`), POWER10's stores
+/// arm64's NEON ones for `vortexm4` (`KERNEL.VORTEXM4`), SVE's for the
+/// cores whose `KERNEL` file includes `KERNEL.ARMV8SVE`, POWER10's stores
 /// for `power10` (`KERNEL.POWER10`), this one's elsewhere.
 pub fn forCore(comptime core: anytype) type {
     if (sysinfo.target.cpu.arch == .x86_64 and @TypeOf(core) == coretypes.X86CoreType) switch (core) {
@@ -23,6 +24,7 @@ pub fn forCore(comptime core: anytype) type {
     };
     if (sysinfo.target.cpu.arch == .aarch64 and @TypeOf(core) == coretypes.Arm64CoreType) switch (core) {
         .vortexm4 => return @import("small_arm64.zig"),
+        .armv8sve, .a64fx, .armv9sme, .cortexa510, .cortexa710, .cortexx2, .neoversev1 => return @import("small_sve/__root__.zig"),
         else => {},
     };
     if ((sysinfo.target.cpu.arch == .powerpc64 or sysinfo.target.cpu.arch == .powerpc64le) and @TypeOf(core) == coretypes.PowerCoreType) switch (core) {

@@ -25,6 +25,7 @@ test {
     _ = @import("blas3/interface.zig");
     _ = @import("blas3/params.zig");
     _ = @import("blas3/small.zig");
+    _ = @import("blas3/small_sve.zig");
     _ = @import("blas3/threaded.zig");
     _ = @import("blas3/trmm_diagonal.zig");
     _ = @import("blas3/trsm_solve.zig");
