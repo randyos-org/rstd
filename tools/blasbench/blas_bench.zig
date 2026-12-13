@@ -132,6 +132,7 @@ pub fn main(init: std.process.Init) !void {
                 .blis => opts.paths.set(.blis, v),
                 .accelerate => opts.paths.set(.accelerate, v),
                 .mkl => opts.paths.set(.mkl, v),
+                .armpl => opts.paths.set(.armpl, v),
                 .reference => opts.paths.set(.reference, v),
                 .eigen => opts.paths.set(.eigen, v),
                 .@"aocl-libflame" => opts.paths.set(.aoclflame, v),
@@ -265,7 +266,7 @@ pub fn main(init: std.process.Init) !void {
 }
 
 /// `--name=value` options.
-const Opt = enum { openblas, blis, accelerate, mkl, reference, eigen, @"aocl-libflame", threads, @"rstd-io", @"max-n", only, @"ob-core", @"openblas-prefix", @"rstd-accelerate", @"accelerate-alone", routines, aa };
+const Opt = enum { openblas, blis, accelerate, mkl, armpl, reference, eigen, @"aocl-libflame", threads, @"rstd-io", @"max-n", only, @"ob-core", @"openblas-prefix", @"rstd-accelerate", @"accelerate-alone", routines, aa };
 
 /// `--accelerate-alone`: only the libraries race (`alone.zig`); nothing of
 /// rstd's runs, so nothing sets `VECLIB_MAXIMUM_THREADS` or `BLASSetThreading`,

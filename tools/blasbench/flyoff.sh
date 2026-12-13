@@ -2,7 +2,7 @@
 # `flyoff.sh zen3 <OpenBLAS dll>`, `flyoff.sh m6 [--collect]` or `flyoff.sh linux <ssh alias> [--collect]`: the flyoff's timing runs
 # under the timing rule (readme.md), from the rstd root under MSYS2's bash ($ZIG, $MAC default macmini-m6); `flyoff.sh native` is the
 # Linux host's own run, which `linux` starts there. `flyoff.sh run <macos|windows> <dir> <name>:<sections>:<command>...`
-# is each host's engine: <command> in <dir> with `@` as the sections, output to runs/<name>-<i>.log. `FLYOFF_OWN="inline sparse"` makes `m6` run those sections, threaded `lapack` with and without Accelerate and `l1`, in place of the flyoff; `FLYOFF_AA=1` makes any host run only the A/A calibration (`--aa`, one thread, #1399). From the R4 runs' script (2026-10-29).
+# is each host's engine: <command> in <dir> with `@` as the sections, output to runs/<name>-<i>.log. `FLYOFF_OWN="inline sparse"` makes `m6` run those sections, threaded `lapack` with and without Accelerate and `l1`, in place of the flyoff; `FLYOFF_AA=1` makes any host run only the A/A calibration (`--aa`, one thread, #1399). `FLYOFF_ARMPL=<dir on the Mac>` races Arm Performance Libraries in `m6`'s VM (#1423); `flyoff.sh armpl <dir> <nixpkgs rev>` prints its cpio. From the R4 runs' script (2026-10-29).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 zig=${ZIG:-zig}
@@ -233,9 +233,30 @@ engine() {
 # initramfs, the bench's arguments (vm.append), threads $2 and `@`; $1 runs
 # QEMU's argv (Nix's shell on the Mac)
 vm_cmd() {
-  local args
+  local args armpl=
   args=$(tr '\n' ' ' < "$D/vm.args")
-  echo "$1 $args -kernel linux -initrd initramfs.cpio -append \"$(cat "$D/vm.append") --threads=$2 @\" | tr -d '\\r'"
+  # ArmPL's serial build at one thread, its OpenMP build otherwise
+  if [ -s "$D/armpl.cpio" ]; then
+    armpl=" --armpl=/flyoff/armpl/libarmpl_lp64_mp.so"
+    [ "$2" = 1 ] && armpl=" --armpl=/flyoff/armpl/libarmpl_lp64.so"
+  fi
+  echo "$1 $args -kernel linux -initrd initramfs.cpio -append \"$(cat "$D/vm.append")$armpl --threads=$2 @\" | tr -d '\\r'"
+}
+
+# ArmPL's LP64 libraries from its install dir $1 under /flyoff/armpl, as a
+# newc cpio on stdout: the OpenMP build calls libgomp without naming it, so
+# it names nixpkgs' (rev $2), packed beside it
+armpl_cpio() {
+  local t np=github:NixOS/nixpkgs/$2 gomp
+  t=$(mktemp -d)
+  mkdir -p "$t/flyoff/armpl"
+  cp "$1"/lib/libarmpl_lp64.so "$1"/lib/libarmpl_lp64_mp.so "$1"/lib/libamath.so "$1"/lib/libastring.so "$t/flyoff/armpl/" || return 1
+  gomp=$(nix build --max-jobs 0 --no-link --print-out-paths "$np#legacyPackages.aarch64-linux.gcc.cc.lib") || return 1
+  cp "$gomp/lib/libgomp.so.1" "$t/flyoff/armpl/" || return 1
+  chmod u+w "$t/flyoff/armpl/"*
+  nix shell "$np#patchelf" -c patchelf --add-needed libgomp.so.1 "$t/flyoff/armpl/libarmpl_lp64_mp.so" || return 1
+  (cd "$t" && find flyoff | cpio -o -H newc 2> /dev/null)
+  rm -rf "$t"
 }
 
 # the one-thread sections, and the threaded ones (indicative)
@@ -246,6 +267,10 @@ case ${1:-} in
 run)
   shift
   engine "$@"
+  ;;
+armpl)
+  export PATH=/nix/var/nix/profiles/default/bin:$PATH
+  armpl_cpio "$2" "$3"
   ;;
 zen3)
   [ $# -ge 2 ] || {
@@ -347,7 +372,17 @@ mac-run)
     echo "ended early: blas.sh linux" > "$D/DONE"
     exit 1
   }
+  rm -f "$D/armpl.cpio"
+  if [ -s "$D/armpl" ]; then
+    armpl_cpio "$(cat "$D/armpl")" "$rev" > "$D/armpl.cpio" 2>> "$D/progress.log" || {
+      say "armpl cpio failed"
+      echo "ended early: armpl" > "$D/DONE"
+      exit 1
+    }
+  fi
   cat "$D/base.cpio" "$D/libs.cpio" > "$D/initramfs.cpio"
+  # a second archive: the kernel unpacks each in turn
+  [ -s "$D/armpl.cpio" ] && cat "$D/armpl.cpio" >> "$D/initramfs.cpio"
   L=/tmp/rstd-blas/aarch64-darwin
   bench="./blas_bench --openblas=$L/openblasCompat/lib/libopenblas.dylib --reference=$L/lapack-reference/lib/liblapack.dylib --eigen=$L/eigen/lib/libeigen_shim.dylib"
   qemu="nix shell ./nix#qemu -c"
@@ -384,6 +419,7 @@ m6)
     rm -rf "$D/runs"
     printf '%s' "${FLYOFF_OWN:-}" > "$D/own"
     printf '%s' "${FLYOFF_AA:-}" > "$D/aa"
+    printf '%s' "${FLYOFF_ARMPL:-}" > "$D/armpl"
     "${ssh[@]}" 'rm -rf rstd-flyoff' || exit 1
     scp -q -r "$D" "$mac:rstd-flyoff" || exit 1
     # through bash: the Mac's zsh runs a backgrounded `nohup` at nice 5

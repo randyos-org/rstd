@@ -153,7 +153,7 @@ fn raceGemm(io: Io, gpa: std.mem.Allocator) !void {
     fill(rand, a);
     fill(rand, b);
     for (c0) |*z| z.* = @floatCast(rand.float(f64) * 2 - 1);
-    const fns = [cols.len]?*const GemmSig{ lb.lookupF(.openblas, *const GemmSig, "sbgemm"), null, lb.lookupF(.blis, *const GemmSig, "sbgemm"), null, lb.lookupF(.mkl, *const GemmSig, "sbgemm") };
+    const fns = [cols.len]?*const GemmSig{ lb.lookupF(.openblas, *const GemmSig, "sbgemm"), null, lb.lookupF(.blis, *const GemmSig, "sbgemm"), null, lb.lookupF(.mkl, *const GemmSig, "sbgemm"), lb.lookupF(.armpl, *const GemmSig, "sbgemm") };
     for (gemm_sizes) |n| {
         if (n > lb.n_max) continue;
         const m = n * n;
@@ -196,7 +196,7 @@ fn raceDot(io: Io, gpa: std.mem.Allocator) !void {
     const rand = rng.random();
     fill(rand, x);
     fill(rand, y);
-    const fns = [cols.len]?*const DotSig{ lb.lookupF(.openblas, *const DotSig, "sbdot"), null, lb.lookupF(.blis, *const DotSig, "sbdot"), null, lb.lookupF(.mkl, *const DotSig, "sbdot") };
+    const fns = [cols.len]?*const DotSig{ lb.lookupF(.openblas, *const DotSig, "sbdot"), null, lb.lookupF(.blis, *const DotSig, "sbdot"), null, lb.lookupF(.mkl, *const DotSig, "sbdot"), lb.lookupF(.armpl, *const DotSig, "sbdot") };
     for (dot_sizes) |n| {
         var want: f64 = 0;
         var size: f64 = 0;

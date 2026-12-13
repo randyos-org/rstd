@@ -54,11 +54,12 @@ pub const lib_cols = [_]Col{
     .{ .label = "blis", .short = "blis", .lib = .blis },
     .{ .label = "accelerate", .short = "accel", .lib = .accelerate },
     .{ .label = "mkl", .short = "mkl", .lib = .mkl },
+    .{ .label = "armpl", .short = "armpl", .lib = .armpl },
     .{ .label = "asm", .short = "asm", .on = arm },
     .{ .label = "vec x4", .short = "x4", .on = arm },
 };
 /// The columns every table shares: OpenBLAS, rstd and the libraries raced.
-pub const lib_count = 5;
+pub const lib_count = 6;
 /// `lib3`'s: `ob .S` is OpenBLAS's vortex `.S` through the bench's loops.
 pub const lib3_cols = lib_cols[0..lib_count].* ++ [_]Col{.{ .label = "ob .S", .short = "ob .S", .on = ob_asm }};
 pub const rstd_col = 1;

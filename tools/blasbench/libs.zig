@@ -41,6 +41,7 @@ pub const LibOptions = struct {
         .blis = null,
         .accelerate = if (os_tag.isDarwin()) "/System/Library/Frameworks/Accelerate.framework/Accelerate" else null,
         .mkl = null,
+        .armpl = null,
         .reference = null,
         .eigen = null,
         .aoclflame = null,
@@ -55,18 +56,19 @@ pub const LibOptions = struct {
 
 /// Where a library contestant comes from: rstd's public routines, or a
 /// library's `cblas_*` or Fortran-ABI routines. `mkl` is Intel's MKL (`mkl_rt`,
-/// LP64), loaded at run time only (issue #1418). `reference` is
+/// LP64), loaded at run time only (issue #1418); `armpl` Arm Performance
+/// Libraries (`libarmpl_lp64` or `_mp`), likewise (issue #1423). `reference` is
 /// Reference-LAPACK's `liblapack` (its BLAS through its own dependency),
 /// `eigen` the bench's shim (`nix/eigen_shim.cpp`), `aoclflame`
 /// AOCL-libFLAME's LAPACK.
-pub const Src = enum { rstd, openblas, blis, accelerate, reference, eigen, aoclflame, mkl };
+pub const Src = enum { rstd, openblas, blis, accelerate, reference, eigen, aoclflame, mkl, armpl };
 
 /// Whether `src` is a library every table races (OpenBLAS, BLIS,
-/// Accelerate, MKL): one that cannot load stops the bench, and only these load
+/// Accelerate, MKL, ArmPL): one that cannot load stops the bench, and only these load
 /// in `alone`. The reference binaries are skipped when they cannot load.
 pub fn raced(src: Src) bool {
     return switch (src) {
-        .openblas, .blis, .accelerate, .mkl => true,
+        .openblas, .blis, .accelerate, .mkl, .armpl => true,
         .rstd, .reference, .eigen, .aoclflame => false,
     };
 }
@@ -303,6 +305,7 @@ pub fn loadLibs(opts: LibOptions) !void {
         std.debug.print("accelerate: {s}, BLASGetThreading: {s}\n", .{ paths.get(.accelerate).?, accelThreading() });
     }
     if (loaded(.mkl)) try mklInit(paths.get(.mkl).?, opts.threads);
+    if (loaded(.armpl)) try armplInit(paths.get(.armpl).?, opts.threads);
     if (bb.alone) {
         io_note = "rstd is not raced here.";
         return;
@@ -347,6 +350,26 @@ fn mklInit(path: []const u8, threads: ?u31) !void {
         mklBranch(auto),
         (try need(.mkl, *const fn () callconv(.c) c_int, "MKL_Get_Max_Threads"))(),
         lapackVersion(.mkl, &buf),
+    });
+}
+
+/// ArmPL's version (`armplversion`) and threads: the OpenMP build's by
+/// `omp_set_num_threads` too, the serial build's one.
+fn armplInit(path: []const u8, threads: ?u31) !void {
+    var v: [3]c_int = undefined;
+    var tag: [*:0]const u8 = "";
+    (try need(.armpl, *const fn (*c_int, *c_int, *c_int, *[*:0]const u8) callconv(.c) void, "armplversion"))(&v[0], &v[1], &v[2], &tag);
+    const omp_max = lookup(.armpl, *const fn () callconv(.c) c_int, "omp_get_max_threads");
+    if (threads) |t| if (lookup(.armpl, *const fn (c_int) callconv(.c) void, "omp_set_num_threads")) |f| f(t);
+    var buf: [64]u8 = undefined;
+    std.debug.print("armpl: {s}\narmpl version: {d}.{d}.{d} {s}, threads: {d}, lapack: {s}\n", .{
+        path,
+        v[0],
+        v[1],
+        v[2],
+        tag,
+        if (omp_max) |f| f() else 1,
+        lapackVersion(.armpl, &buf),
     });
 }
 

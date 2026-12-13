@@ -146,7 +146,7 @@ pub fn raceLibGemm(io: Io, gpa: std.mem.Allocator, comptime p: Prec) !void {
         gpa.free(sb);
     };
 
-    const fns = [lib3_cols.len]?GemmFn(p){ libGemm(.openblas, p), libGemm(.rstd, p), libGemm(.blis, p), libGemm(.accelerate, p), libGemm(.mkl, p), null };
+    const fns = [lib3_cols.len]?GemmFn(p){ libGemm(.openblas, p), libGemm(.rstd, p), libGemm(.blis, p), libGemm(.accelerate, p), libGemm(.mkl, p), libGemm(.armpl, p), null };
     const LC = LibGemmCall(p);
     for (gemm_sizes) |n| {
         if (n > lb.n_max) continue;
