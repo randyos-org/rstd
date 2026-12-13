@@ -271,6 +271,12 @@ pub fn build(b: *Build) !void {
         const t = b.resolveTargetQuery(query);
         const t_mod = try addRstdModule(b, null, t, optimize, .all, .{});
         const t_test = try addRstdTest(b, t_mod, t, optimize, test_filter);
+        // CodeView took each Windows compile from 6 to 18 GB, past the CI
+        // runner's 16, which lost the runner (issue #1461)
+        if (query.os_tag == .windows) {
+            t_mod.strip = true;
+            t_test.root_module.strip = true;
+        }
         // emitted, so codegen and the link run too, as in zfls's builds
         _ = t_test.getEmittedBin();
         one.dependOn(&t_test.step);
