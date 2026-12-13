@@ -3,7 +3,9 @@
 //! `pf_fma_x86.h`; marton78/pffft efc1dd2d, UCAR and BSD-3, LICENSE) as
 //! `@Vector(lanes, f32)` code. SSE on x86, NEON on arm and aarch64, the
 //! 4xScalar mode elsewhere, all 4 lanes; with AVX, 8 lanes too (N35), for
-//! the sizes the 8-lane steps take (`finalize8.zig`).
+//! the sizes the 8-lane steps take (`finalize8.zig`). `f64` as
+//! `pffft_double.c` builds it (`pf_double.h`: `pf_avx_double.h`,
+//! `pf_sse2_double.h`, `pf_neon_double.h`), 4 lanes everywhere (#151).
 
 const std = @import("std");
 const sysinfo = @import("builtin");
@@ -13,15 +15,19 @@ const matrix = @import("../../../linalg/matrix.zig");
 const cpu = sysinfo.cpu;
 const file = @This();
 
-/// Whether pffft's `VMADD` and `VMSUB` fuse here: SSE with FMA3
-/// (`PFFFT_X86_HAVE_FMA`), NEON on aarch64, NEON with VFPv4 on arm
-/// (`__ARM_FEATURE_FMA`); never in the 4xScalar mode.
-pub const fused = switch (cpu.arch) {
-    .x86, .x86_64 => std.Target.x86.featureSetHas(cpu.features, .sse) and std.Target.x86.featureSetHas(cpu.features, .fma),
-    .aarch64, .aarch64_be => std.Target.aarch64.featureSetHas(cpu.features, .neon),
-    .arm, .armeb, .thumb, .thumbeb => std.Target.arm.featureSetHas(cpu.features, .neon) and std.Target.arm.featureSetHas(cpu.features, .vfp4d16sp),
-    else => false,
-};
+/// Whether pffft's `VMADD` and `VMSUB` fuse here for `T`: `f32` with SSE
+/// and FMA3 (`PFFFT_X86_HAVE_FMA`), NEON on aarch64, NEON with VFPv4 on
+/// arm (`__ARM_FEATURE_FMA`); `f64` (`pf_double.h`) with AVX and FMA3,
+/// NEON on aarch64 (SSE2's and arm's have none); never in the scalar modes.
+pub fn fused(comptime T: type) bool {
+    const x86 = std.Target.x86.featureSetHas;
+    return switch (cpu.arch) {
+        .x86, .x86_64 => x86(cpu.features, if (T == f32) .sse else .avx) and x86(cpu.features, .fma),
+        .aarch64, .aarch64_be => std.Target.aarch64.featureSetHas(cpu.features, .neon),
+        .arm, .armeb, .thumb, .thumbeb => T == f32 and std.Target.arm.featureSetHas(cpu.features, .neon) and std.Target.arm.featureSetHas(cpu.features, .vfp4d16sp),
+        else => false,
+    };
+}
 
 /// Whether the 8-lane kernels serve: AVX's 256-bit registers.
 pub const wide = switch (cpu.arch) {
@@ -34,52 +40,56 @@ pub const m_pi = 3.14159265358979323846;
 pub const m_sqrt2 = 1.41421356237309504880;
 pub const m_sqrt1_2 = 0.707106781186547524400844362104849039;
 
-/// A C double literal cast to float, `(float)x`: rounded twice, as pffft's.
-pub fn lit(comptime x: comptime_float) f32 {
+/// A C double literal as `T`, `(float)x` for `f32`: rounded twice, as pffft's.
+pub fn lit(comptime T: type, comptime x: comptime_float) T {
     return @floatCast(@as(f64, x));
 }
 
-/// The macros over `lanes`-wide vectors.
-pub fn For(comptime lanes: comptime_int) type {
+/// The macros over `lanes`-wide vectors of `T` (`f32`, or `f64` from
+/// `pf_double.h`, 4 lanes).
+pub fn For(comptime T: type, comptime lanes: comptime_int) type {
     return struct {
         pub const n = lanes;
-        pub const V = @Vector(lanes, f32);
-        /// pffft's `v4sf *`: callers' slices hold only f32 alignment.
-        pub const Ptr = [*]align(4) V;
-        pub const ConstPtr = [*]align(4) const V;
+        pub const V = @Vector(lanes, T);
+        /// pffft's `v4sf *`: callers' slices hold only `T`'s alignment.
+        pub const Ptr = [*]align(@alignOf(T)) V;
+        pub const ConstPtr = [*]align(@alignOf(T)) const V;
+        const fma = fused(T);
 
-        pub const lit = file.lit;
+        pub inline fn lit(comptime x: comptime_float) T {
+            return file.lit(T, x);
+        }
         pub const m_pi = file.m_pi;
         pub const m_sqrt2 = file.m_sqrt2;
         pub const m_sqrt1_2 = file.m_sqrt1_2;
 
         /// `LD_PS1`.
-        pub inline fn ld(f: f32) V {
+        pub inline fn ld(f: T) V {
             return @splat(f);
         }
 
         /// `VMADD(a, b, c)`: `a b + c`.
         pub inline fn madd(a: V, b: V, c: V) V {
-            return if (fused) @mulAdd(V, a, b, c) else a * b + c;
+            return if (fma) @mulAdd(V, a, b, c) else a * b + c;
         }
 
         /// `VMSUB(a, b, c)`: `c - a b` (`_mm_fnmadd_ps`, `vfmsq_f32`).
         pub inline fn msub(a: V, b: V, c: V) V {
-            return if (fused) @mulAdd(V, -a, b, c) else c - a * b;
+            return if (fma) @mulAdd(V, -a, b, c) else c - a * b;
         }
 
         /// `SVMUL`.
-        pub inline fn smul(f: f32, v: V) V {
+        pub inline fn smul(f: T, v: V) V {
             return ld(f) * v;
         }
 
         /// `SVMADD`.
-        pub inline fn smadd(f: f32, v: V, c: V) V {
+        pub inline fn smadd(f: T, v: V, c: V) V {
             return madd(ld(f), v, c);
         }
 
         /// `SVMSUB`.
-        pub inline fn smsub(f: f32, v: V, c: V) V {
+        pub inline fn smsub(f: T, v: V, c: V) V {
             return msub(ld(f), v, c);
         }
 
@@ -114,7 +124,7 @@ pub fn For(comptime lanes: comptime_int) type {
 
         /// `VTRANSPOSE4`, and its `lanes`-square kin, in place.
         pub inline fn transpose(x: *[lanes]V) void {
-            x.* = matrix.transposeVecs(lanes, f32, x.*);
+            x.* = matrix.transposeVecs(lanes, T, x.*);
         }
 
         /// `VTRANSPOSE4`, in place.
@@ -129,11 +139,11 @@ pub fn For(comptime lanes: comptime_int) type {
         }
 
         /// The floats behind `p`, for pffft's `v4sf_union` lane accesses.
-        pub inline fn floats(p: Ptr) [*]f32 {
+        pub inline fn floats(p: Ptr) [*]T {
             return @ptrCast(p);
         }
 
-        pub inline fn constFloats(p: ConstPtr) [*]const f32 {
+        pub inline fn constFloats(p: ConstPtr) [*]const T {
             return @ptrCast(p);
         }
     };

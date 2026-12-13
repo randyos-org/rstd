@@ -92,27 +92,131 @@ test "rules: thresholds at their edges, tiers and the chunk cap" {
     try zigstd.testExpectEqual(@as(u32, 1), rule(.swap, std.math.Complex(f64), X86.haswell).sizeMax(524287));
     try zigstd.testExpectEqual(@as(usize, 2), rule(.swap, std.math.Complex(f64), X86.haswell).chunkCount(524288));
 
-    const ztrmv = rule(.trmv, std.math.Complex(f64), X86.haswell);
+    // OpenBLAS's level 2, on a core without rstd's own (haswell's and zen's, below)
+    const ztrmv = rule(.trmv, std.math.Complex(f64), X86.skylakex);
     try zigstd.testExpectEqual(@as(u32, 1), ztrmv.sizeMax(96));
     try zigstd.testExpectEqual(@as(u32, 2), ztrmv.sizeMax(97));
     try zigstd.testExpectEqual(@as(u32, 2), ztrmv.sizeMax(127));
     try zigstd.testExpectEqual(@as(u32, std.math.maxInt(u32)), ztrmv.sizeMax(128));
-    try zigstd.testExpectEqual(@as(u32, 2), rule(.trmv, f64, X86.haswell).sizeMax(499));
+    try zigstd.testExpectEqual(@as(u32, 2), rule(.trmv, f64, X86.skylakex).sizeMax(499));
     try zigstd.testExpectEqual(@as(u32, 1), rule(.symv, f64, X86.haswell).sizeMax(199));
     try zigstd.testExpectEqual(@as(usize, 2), rule(.symv, f64, X86.haswell).chunkCount(200));
     try zigstd.testExpectEqual(@as(u32, 1), rule(.hemv, std.math.Complex(f64), X86.haswell).sizeMax(361));
     try zigstd.testExpectEqual(@as(usize, 8), rule(.hemv, std.math.Complex(f64), X86.haswell).chunkCount(362));
     try zigstd.testExpectEqual(@as(usize, 21), rule(.hemv, std.math.Complex(f64), X86.haswell).chunkCount(1024));
-    try zigstd.testExpectEqual(@as(u32, 2), rule(.tpmv, std.math.Complex(f32), X86.haswell).sizeMax(499));
+    try zigstd.testExpectEqual(@as(u32, 2), rule(.tpmv, std.math.Complex(f32), X86.skylakex).sizeMax(499));
 
-    try zigstd.testExpectEqual(@as(u32, 1), rule(.asum, f32, X86.haswell).sizeMax(100000));
-    try zigstd.testExpectEqual(@as(u32, 3), rule(.asum, f32, X86.haswell).sizeMax(300000));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.asum, f32, X86.skylakex).sizeMax(100000));
+    try zigstd.testExpectEqual(@as(u32, 3), rule(.asum, f32, X86.skylakex).sizeMax(300000));
+    // haswell's own, real only (issue #123)
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.asum, f64, X86.haswell).sizeMax(49999));
+    try zigstd.testExpectEqual(@as(u32, 2), rule(.asum, f64, X86.haswell).sizeMax(50000));
+    try zigstd.testExpectEqual(@as(u32, 4), rule(.asum, f32, X86.haswell).sizeMax(100000));
     try zigstd.testExpectEqual(@as(u32, 3), rule(.asum, std.math.Complex(f32), X86.haswell).sizeMax(30000));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.asum, f64, Arm64.vortexm4).sizeMax(10000));
+    try zigstd.testExpectEqual(@as(u32, std.math.maxInt(u32)), rule(.asum, f64, Arm64.vortexm4).sizeMax(10001));
+    try zigstd.testExpectEqual(@as(u32, 3), rule(.asum, f32, Arm64.cortexa53).sizeMax(300000));
     try zigstd.testExpectEqual(@as(u32, 1), rule(.trsm, f64, X86.haswell).sizeMax(1023));
     try zigstd.testExpectEqual(@as(u32, 1), rule(.syrk, f64, X86.haswell).sizeMax(product(&.{ 101, 100, 43 })));
     try zigstd.testExpectEqual(@as(u32, std.math.maxInt(u32)), rule(.syrk, f64, X86.haswell).sizeMax(product(&.{ 101, 100, 44 })));
     try zigstd.testExpectEqual(@as(u32, 1), rule(.syr2k, f64, X86.haswell).sizeMax(999));
     try zigstd.testExpectEqual(@as(u32, std.math.maxInt(u32)), rule(.syr2k, std.math.Complex(f32), X86.haswell).sizeMax(1000));
+}
+
+test "rules: haswell's own level-2 thresholds (issue #845), the other cores keeping OpenBLAS's" {
+    const C = std.math.Complex;
+    inline for (.{ .syr, .tpmv }) |f| {
+        try zigstd.testExpectEqual(@as(u32, 1), rule(f, f64, X86.haswell).sizeMax(511));
+        try zigstd.testExpectEqual(@as(usize, 2), rule(f, f64, X86.haswell).chunkCount(512));
+    }
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.her, C(f32), X86.haswell).sizeMax(255));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.trmv, f32, X86.haswell).sizeMax(511));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.trmv, C(f32), X86.haswell).sizeMax(383));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.trmv, C(f64), X86.haswell).chunkCount(256));
+    // `tbmv` (issue #854), chunked as `tpmv`
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.tbmv, f32, X86.haswell).sizeMax(1535));
+    try zigstd.testExpectEqual(@as(usize, 4), rule(.tbmv, f32, X86.haswell).chunkCount(1536));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.tbmv, C(f32), X86.haswell).sizeMax(1023));
+    try zigstd.testExpectEqual(@as(usize, 3), rule(.tbmv, f64, X86.haswell).chunkCount(1024));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.tbmv, f64, X86.skylakex).chunkCount(50));
+    // the complex symmetric `syr` and other cores keep OpenBLAS's
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.syr, C(f64), X86.haswell).chunkCount(50));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.syr, f64, X86.skylakex).chunkCount(50));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.trmv, f64, X86.skylakex).chunkCount(50));
+}
+
+test "rules: vortexm4's own level-2 thresholds (issue #853), the other cores keeping OpenBLAS's" {
+    const C = std.math.Complex;
+    const A = Arm64.vortexm4;
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.syr, f32, A).sizeMax(767));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.syr, f64, A).chunkCount(768));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.her, C(f32), A).sizeMax(383));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.her, C(f64), A).sizeMax(255));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.trmv, f32, A).sizeMax(1023));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.trmv, f64, A).sizeMax(511));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.trmv, C(f64), A).chunkCount(256));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.tpmv, f64, A).sizeMax(767));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.tpmv, C(f32), A).sizeMax(383));
+    try zigstd.testExpectEqual(@as(u32, 2), rule(.tpmv, C(f32), A).sizeMax(499));
+    try zigstd.testExpectEqual(@as(u32, std.math.maxInt(u32)), rule(.tpmv, C(f64), A).sizeMax(500));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.tbmv, f32, A).sizeMax(2047));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.tbmv, C(f64), A).sizeMax(1535));
+    // `sbmv` and `hbmv` (issue #881) on `n * n`, `gbmv`'s on other cores
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.sbmv, f64, A).sizeMax(3071 * 3071));
+    try zigstd.testExpectEqual(@as(usize, 38), rule(.sbmv, f32, A).chunkCount(3072 * 3072));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.sbmv, C(f32), A).sizeMax(1023 * 1023));
+    try zigstd.testExpectEqual(@as(usize, 3), rule(.sbmv, C(f64), A).chunkCount(512 * 512));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.sbmv, f64, Arm64.vortex).chunkCount(500 * 500));
+    // `symv` (the fused tridiagonalization's too, #885), the complex symmetric
+    // `syr` and other arm64 cores keep OpenBLAS's
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.symv, f64, A).chunkCount(200));
+    try zigstd.testExpectEqual(@as(u32, 2), rule(.symv, C(f32), A).sizeMax(50));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.syr, C(f64), A).chunkCount(50));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.syr, f64, Arm64.vortex).chunkCount(50));
+}
+
+test "rules: zen's own level-2 thresholds (issue #853), the other cores keeping OpenBLAS's" {
+    const C = std.math.Complex;
+    const Z = X86.zen;
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.syr, f32, Z).sizeMax(1535));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.syr, f32, Z).chunkCount(1536));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.syr, f64, Z).sizeMax(1023));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.her, C(f32), Z).sizeMax(767));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.her, C(f64), Z).sizeMax(511));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.her, C(f64), Z).chunkCount(512));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.trmv, f32, Z).sizeMax(1535));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.trmv, f64, Z).sizeMax(1023));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.trmv, C(f32), Z).sizeMax(1535));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.trmv, C(f64), Z).sizeMax(2047));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.tpmv, f32, Z).sizeMax(1535));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.tpmv, C(f32), Z).sizeMax(1023));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.tpmv, C(f64), Z).sizeMax(767));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.tpmv, C(f64), Z).chunkCount(768));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.tbmv, C(f64), Z).sizeMax(2047));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.sbmv, f32, Z).sizeMax(1535 * 1535));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.sbmv, f64, Z).sizeMax(2047 * 2047));
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.sbmv, C(f32), Z).sizeMax(2047 * 2047));
+    // `symv` and `hemv` (the fused tridiagonalization's, #885) and the
+    // complex symmetric `syr` keep OpenBLAS's
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.symv, f64, Z).chunkCount(200));
+    try zigstd.testExpectEqual(@as(usize, 8), rule(.hemv, C(f64), Z).chunkCount(362));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.syr, C(f64), Z).chunkCount(50));
+}
+
+test "rules: vortexm4's own axpy and dot split (issue #728), the other cores keeping OpenBLAS's" {
+    const C = std.math.Complex;
+    inline for (.{ .axpy, .dot }) |f| inline for (.{ f32, f64, C(f32), C(f64) }) |T| {
+        const r = rule(f, T, Arm64.vortexm4);
+        try zigstd.testExpectEqual(@as(u32, 1), r.sizeMax(10000));
+        try zigstd.testExpectEqual(@as(u32, 2), r.sizeMax(20000));
+        try zigstd.testExpectEqual(@as(u32, 4), r.sizeMax(32768));
+        try zigstd.testExpectEqual(@as(u32, 6), r.sizeMax(65536));
+        try zigstd.testExpectEqual(@as(u32, std.math.maxInt(u32)), r.sizeMax(70001));
+        try zigstd.testExpectEqual(@as(usize, 7), r.chunkCount(32768));
+        try zigstd.testExpectEqual(@as(usize, 14), r.chunkCount(65536));
+        try zigstd.testExpectEqual(@as(usize, 2), rule(f, T, Arm64.vortex).chunkCount(10001));
+        try zigstd.testExpectEqual(@as(u32, std.math.maxInt(u32)), rule(f, T, Arm64.vortex).sizeMax(65536));
+    };
 }
 
 test "rules: OpenBLAS's per-core overrides apply to their core and precision only" {
@@ -177,6 +281,7 @@ test "the worker count is the least of the CPUs, the ceiling and the size" {
     cfg = .{ .cpu_count = 2, .num_threads = 16 };
     try expect(&cfg, std.math.maxInt(u32), 2);
     try zigstd.testExpectTrue(cpuCount() >= 1);
+    try zigstd.testExpectTrue(threading.barrierCpuCount() >= 1 and threading.barrierCpuCount() <= cpuCount());
 }
 
 test "chunks follow the size and the core, never the CPU count or the ceiling" {
@@ -193,6 +298,33 @@ test "chunks follow the size and the core, never the CPU count or the ceiling" {
     }
 }
 
+test "zen caps level 1 past the last-level cache, chunks unchanged (issue #123)" {
+    const l3: u64 = 16 << 20;
+    const in_cache: Config = .{ .cpu_count = 16 };
+    const sized: Config = .{ .cpu_count = 16, .l3_bytes = l3 };
+    const Case = struct { r: threading.Rule, bytes: u64, max: u32 };
+    const cases = [_]Case{
+        .{ .r = rule(.axpy, f32, X86.zen), .bytes = 8, .max = 2 },
+        .{ .r = rule(.scal, f64, X86.zen), .bytes = 8, .max = 2 },
+        .{ .r = rule(.rot, std.math.Complex(f64), X86.zen), .bytes = 32, .max = 1 },
+        .{ .r = rule(.dot, f64, X86.zen), .bytes = 16, .max = 4 },
+        .{ .r = rule(.asum, f32, X86.zen), .bytes = 4, .max = 4 },
+    };
+    for (cases) |c| {
+        const edge: usize = @intCast(l3 / c.bytes);
+        for ([_]usize{ edge, edge + 1, 4 * edge }) |n| {
+            const free = planWith(&in_cache, c.r, n, n, .even, 8);
+            const capped = planWith(&sized, c.r, n, n, .even, 8);
+            try zigstd.testExpectEqualSlices(usize, free.chunks.bounds[0 .. free.chunks.count + 1], capped.chunks.bounds[0 .. capped.chunks.count + 1]);
+            const want = if (n > edge) @min(free.workers, c.max) else free.workers;
+            try zigstd.testExpectEqual(want, capped.workers);
+        }
+    }
+    if (!sysinfo.single_threaded) try zigstd.testExpectEqual(@as(u32, 16), planWith(&sized, rule(.axpy, f32, X86.zen), 1 << 20, 1 << 20, .even, 8).workers);
+    try zigstd.testExpectEqual(@as(?threading.Memory, null), rule(.axpy, f32, X86.haswell).memory);
+    try zigstd.testExpectEqual(@as(?threading.Memory, null), rule(.index, f32, X86.zen).memory);
+}
+
 test "single-threaded builds resolve to one worker over the same chunks" {
     if (!sysinfo.single_threaded) return error.SkipZigTest;
     _ = blas.vtable();
@@ -205,4 +337,48 @@ test "single-threaded builds resolve to one worker over the same chunks" {
 test "product saturates" {
     try zigstd.testExpectEqual(@as(u64, 24), product(&.{ 2, 3, 4 }));
     try zigstd.testExpectEqual(@as(u64, std.math.maxInt(u64)), product(&.{ 1 << 40, 1 << 40 }));
+}
+
+test "vortexm4's real gemv: one worker to 8 MB of matrix, then at most one per SME unit" {
+    const s = rule(.gemv, f32, Arm64.vortexm4);
+    try zigstd.testExpectEqual(@as(u32, 1), s.sizeMax(2 << 20));
+    try zigstd.testExpectTrue(s.sizeMax((2 << 20) + 1) >= 1);
+    try zigstd.testExpectEqual(@as(u32, 1), rule(.gemv, f64, Arm64.vortexm4).sizeMax(1 << 20));
+    // a cap past the tiers, too
+    const capped: threading.Rule = .{ .serial_max = 10, .tiers = &.{.{ .below = 100, .max = 8 }}, .max = 3 };
+    try zigstd.testExpectEqual(@as(u32, 3), capped.sizeMax(50));
+    try zigstd.testExpectEqual(@as(u32, 3), capped.sizeMax(500));
+    // complex keeps OpenBLAS's
+    try zigstd.testExpectEqual(rule(.gemv, std.math.Complex(f32), Arm64.vortex).serial_max, rule(.gemv, std.math.Complex(f32), Arm64.vortexm4).serial_max);
+    // transposed, every worker past 8 MB (issue #1050); elsewhere as `gemv`
+    const t = rule(.gemv_t, f32, Arm64.vortexm4);
+    try zigstd.testExpectEqual(@as(u32, 1), t.sizeMax(2 << 20));
+    try zigstd.testExpectEqual(@as(u32, std.math.maxInt(u32)), t.sizeMax((2 << 20) + 1));
+    // under 6 workers, one: the SME unit; 32 chunks of 2 M elements
+    for ([_][2]u32{ .{ 2, 1 }, .{ 5, 1 }, .{ 6, 6 }, .{ 12, 12 } }) |cw| {
+        const cfg: Config = .{ .cpu_count = cw[0] };
+        try zigstd.testExpectEqual(if (sysinfo.single_threaded) 1 else cw[1], planWith(&cfg, t, 64 << 20, 4096, .even, 64).workers);
+    }
+    try zigstd.testExpectEqual(rule(.gemv, f64, Arm64.vortex).serial_max, rule(.gemv_t, f64, Arm64.vortex).serial_max);
+}
+
+test "mayThread bounds plan: false means one worker, exact while no chunk drops (issue #1417)" {
+    _ = blas.vtable();
+    const saved = blas.config;
+    defer blas.config = saved;
+    const works = [_]u64{ 0, 1, 4095, 4096, 4097, 65536, 1 << 20, 1 << 30 };
+    for ([_][2]u32{ .{ 1, 0 }, .{ 2, 0 }, .{ 16, 0 }, .{ 16, 1 }, .{ 16, 3 } }) |cn| {
+        blas.config.cpu_count = cn[0];
+        blas.config.num_threads = @intCast(cn[1]);
+        inline for (.{ Family.gemv, Family.gemv_t, Family.dot, Family.ger, Family.trmv }) |f| {
+            inline for (.{ f32, std.math.Complex(f64) }) |T| {
+                for (works) |w| for ([_]usize{ 1, 64, 1 << 20 }) |len| {
+                    const may = threading.mayThread(f, T, w);
+                    const p = plan(f, T, w, len, .even, 1);
+                    if (!may) try zigstd.testExpectEqual(@as(u32, 1), p.workers);
+                    if (len == 1 << 20) try zigstd.testExpectEqual(may, p.workers > 1);
+                };
+            }
+        }
+    }
 }

@@ -20,7 +20,8 @@ pub fn Twiddles(comptime T: type) type {
         /// `Thigh`: double, or `T` when wider.
         const H = if (@bitSizeOf(T) > 64) T else f64;
 
-        pub fn init(al: Allocator, n: usize) Allocator.Error!Self {
+        /// `al` is an `Allocator`, or a `ComptimeAllocator` for the static plans.
+        pub fn init(al: anytype, n: usize) Allocator.Error!Self {
             const ang: H = 0.25 * std.math.pi / @as(H, @floatFromInt(n));
             const nval = (n + 2) / 2;
             var shift: std.math.Log2Int(usize) = 1;
@@ -36,7 +37,7 @@ pub fn Twiddles(comptime T: type) type {
             return .{ .n = n, .mask = mask, .shift = shift, .v1 = v1, .v2 = v2 };
         }
 
-        pub fn deinit(self: *Self, al: Allocator) void {
+        pub fn deinit(self: *Self, al: anytype) void {
             al.free(self.v1);
             al.free(self.v2);
             self.* = undefined;

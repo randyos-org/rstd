@@ -1,10 +1,11 @@
 //! `rstd.math.kernels.elementwise` (`../../design.md`, #614): functions over
 //! arrays, MKL's VM and Accelerate's vForce. One input: `y[i] = f(x[i])`,
 //! `y` may be `x`; two: `z[i] = f(x[i], y[i])`, `z` may be either. The
-//! transcendental functions are Zig's builtins, with the accuracy of Zig's
-//! `std.math` (musl's algorithms) on every lane; the arithmetic, `sqrt`,
-//! `abs` and the roundings are exact (correctly rounded). Real floats, and
-//! complex for the arithmetic and `abs`; the rest is #626.
+//! transcendental functions are Zig's builtins or `std.math`'s, with the
+//! accuracy of Zig's `std.math` (musl's algorithms) on every lane; the
+//! arithmetic, `sqrt`, `reciprocal`, `abs` and the roundings are exact
+//! (correctly rounded). Real floats, and complex for the arithmetic, `abs`,
+//! `angle`, `conjugate` and `exp` (#1175).
 
 const std = @import("std");
 const types = @import("../blas/types.zig");
@@ -45,9 +46,9 @@ pub fn sqrt(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!v
     return real(io, T, .sqrt, x, y);
 }
 
-/// `eˣ`, as `@exp`.
+/// `eˣ`, as `@exp`; complex as `std.math.complex.exp` (musl's `cexp`).
 pub fn exp(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
-    return real(io, T, .exp, x, y);
+    return map.unary(io, T, .exp, x, y);
 }
 
 /// `2ˣ`, as `@exp2`.
@@ -110,8 +111,134 @@ pub fn round(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!
     return real(io, T, .round, x, y);
 }
 
+/// `1/√x`, as `1 / @sqrt(x)`: two roundings.
+pub fn inverseSqrt(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .inverseSqrt, x, y);
+}
+
+/// `1/x`, correctly rounded.
+pub fn reciprocal(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .reciprocal, x, y);
+}
+
+/// `∛x`, as `std.math.cbrt` (musl's), element by element.
+pub fn cbrt(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .cbrt, x, y);
+}
+
+/// `√(x² + y²)` without overflow, as `std.math.hypot`, element by element.
+pub fn hypot(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void {
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.hypot: real only");
+    return map.binary(io, T, .hypot, x, y, z);
+}
+
+/// `eˣ − 1`, accurate near 0, as `std.math.expm1` (musl's).
+pub fn expm1(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .expm1, x, y);
+}
+
+/// `ln(1 + x)`, accurate near 0, as `std.math.log1p` (musl's).
+pub fn log1p(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .log1p, x, y);
+}
+
+/// `xʸ`, as `std.math.pow`, with its special cases (C99's `pow`).
+pub fn pow(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void {
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.pow: real only");
+    return map.binary(io, T, .pow, x, y, z);
+}
+
+/// `xᵇ` for one exponent `b`, as `pow`.
+pub fn powScalar(io: Io, comptime T: type, b: T, x: ConstStrided(T), y: Strided(T)) Error!void {
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.powScalar: real only");
+    return map.withScalar(io, T, .pow, b, x, y);
+}
+
+/// `sin x` into `s` and `cos x` into `c`, as `@sin` and `@cos`, the bits
+/// of `sin` and `cos`; `s` or `c` may be `x`.
+pub fn sincos(io: Io, comptime T: type, x: ConstStrided(T), s: Strided(T), c: Strided(T)) Error!void {
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.sincos: real only");
+    return map.sinCos(io, T, x, s, c);
+}
+
+/// `arcsin x`, as `std.math.asin` (musl's); NaN past `[-1, 1]`.
+pub fn asin(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .asin, x, y);
+}
+
+/// `arccos x`, as `std.math.acos` (musl's); NaN past `[-1, 1]`.
+pub fn acos(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .acos, x, y);
+}
+
+/// `arctan x`, as `std.math.atan` (musl's).
+pub fn atan(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .atan, x, y);
+}
+
+/// The angle of `(x, y)` in `(-π, π]`, Fortran's `ATAN2(Y, X)` order, as
+/// `std.math.atan2`.
+pub fn atan2(io: Io, comptime T: type, y: ConstStrided(T), x: ConstStrided(T), z: Strided(T)) Error!void {
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.atan2: real only");
+    return map.binary(io, T, .atan2, y, x, z);
+}
+
+/// `sinh x`, as `std.math.sinh` (musl's).
+pub fn sinh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .sinh, x, y);
+}
+
+/// `cosh x`, as `std.math.cosh` (musl's).
+pub fn cosh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .cosh, x, y);
+}
+
+/// `tanh x`, as `std.math.tanh` (musl's).
+pub fn tanh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .tanh, x, y);
+}
+
+/// `arsinh x`, as `std.math.asinh` (musl's).
+pub fn asinh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .asinh, x, y);
+}
+
+/// `arcosh x`; NaN below 1, as `std.math.acosh` (musl's).
+pub fn acosh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .acosh, x, y);
+}
+
+/// `artanh x`; NaN past `[-1, 1]`, as `std.math.atanh` (musl's).
+pub fn atanh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .atanh, x, y);
+}
+
+/// `ln |Γ(x)|`, as `std.math.lgamma` (musl's); `f32` and `f64`.
+pub fn lgamma(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .lgamma, x, y);
+}
+
+/// `Γ(x)` (Fortran's `GAMMA`), as `std.math.gamma` (musl's `tgamma`); NaN
+/// at the poles, the negative integers; `f32` and `f64`.
+pub fn tgamma(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    return real(io, T, .tgamma, x, y);
+}
+
+/// Complex `x`'s angle in `(-π, π]`, as `std.math.complex.arg`
+/// (`atan2(im, re)`).
+pub fn angle(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(Float(T))) Error!void {
+    if (comptime !isComplex(T)) @compileError("rstd.math.kernels.elementwise.angle: complex only");
+    return map.unary(io, T, .angle, x, y);
+}
+
+/// Complex `x`'s conjugate, exact.
+pub fn conjugate(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
+    if (comptime !isComplex(T)) @compileError("rstd.math.kernels.elementwise.conjugate: complex only");
+    return map.unary(io, T, .conjugate, x, y);
+}
+
 fn real(io: Io, comptime T: type, comptime op: map.Unary, x: ConstStrided(T), y: Strided(T)) Error!void {
-    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise." ++ @tagName(op) ++ ": complex is #626");
+    if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise." ++ @tagName(op) ++ ": real only");
     return map.unary(io, T, op, x, y);
 }
 

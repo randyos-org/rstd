@@ -18,6 +18,7 @@ const arch = if (is_uefi) @import("uefi.zig") else switch (sysinfo.target.cpu.ar
     .x86 => @import("x86.zig"),
     .x86_64 => @import("x86_64.zig"),
     .sparc64 => @import("sparc64.zig"),
+    .sparc => @import("sparc.zig"),
     .s390x => @import("s390x.zig"),
     .powerpc64le, .powerpc64 => @import("ppc64.zig"),
     .powerpc => @import("ppc32.zig"),

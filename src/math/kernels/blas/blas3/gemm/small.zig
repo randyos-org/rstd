@@ -6,6 +6,7 @@ const types = @import("../../types.zig");
 const Vtable = @import("../../Vtable.zig");
 const portable = @import("../../portable.zig");
 const params = @import("params.zig");
+const sme2 = @import("sme2/driver.zig");
 const stest = @import("../../_test/blas3/small.zig");
 
 const BlasLong = types.BlasLong;
@@ -22,6 +23,8 @@ pub const Permit = enum {
     skylakex,
     /// `kernel/arm64/gemm_small_kernel_permit_sve.c`
     sve,
+    /// `kernel/arm64/gemm_small_kernel_permit_vortexm4.c`
+    vortexm4,
     /// `kernel/power/gemm_small_kernel_permit_power10.c`
     power10,
     /// `kernel/loongarch64/[sd]gemm_small_matrix_permit.c` under `LA264`
@@ -42,6 +45,7 @@ pub fn permitFor(comptime family: params.Family, core: params.CoreOf(family)) Pe
         },
         .arm64 => switch (core) {
             .armv8sve, .a64fx, .armv9sme, .cortexa510, .cortexa710, .cortexx2, .neoversev1 => .sve,
+            .vortexm4 => .vortexm4,
             else => .generic,
         },
         .power64, .power64be => switch (core) {
@@ -115,6 +119,8 @@ pub fn allows(rule: Permit, double: bool, ta: bool, tb: bool, m: BlasLong, n: Bl
         .skylakex => mnk <= cube(100) and if (!ta) true else if (tb) double or k >= 4 else !(mn > 1200 or k < 32),
         // `BLASLONG MNK = M * N * K`, an integer product
         .sve => mn * k <= 64 * 64 * 64,
+        // vector shapes stay on the SME2 kernels, as upstream
+        .vortexm4 => m != 1 and n != 1 and vortexm4(double, ta, tb, m, mn, mnk),
         // `d` past gcc 11.2's `assemble_pairs` issue; `s` as gcc builds it,
         // where more than one thread caps it at 64^3 and one thread at
         // 100^3: always 64^3, so the path, and the bits, never follow the
@@ -123,6 +129,21 @@ pub fn allows(rule: Permit, double: bool, ta: bool, tb: bool, m: BlasLong, n: Bl
         .la264 => mnk <= if (ta) (if (double) cube(24) else cube(80)) else (if (double) cube(80) else cube(100)),
         .la464 => mnk <= if (ta) (if (double) cube(24) else cube(14)) else (if (double) cube(64) else cube(80)),
     };
+}
+
+/// `vortexm4`'s rule by form, from issue #1387's shape race on the M6 (one
+/// worker; `m`, `n`, `k` 2 to 4096, `M * N * K` 1000 to 65536), where
+/// upstream's one edge for all (`M * N * K` under 16000 `s`, 12000 `d`; "below
+/// the multiply-adds where the SME2 kernels become faster") stands for `nn`:
+/// - `nn`, `nt`: under a NEON register of rows (`SK_NV`) the kernels run
+///   `sk_rows`' scalar loops, where SME2 leads; `nt` leads to 48000;
+/// - `tn`: its dots lead for fewer than 8 rows or a `C` of at most 384, to
+///   the race's edge;
+/// - `tt`, loops throughout, leads only under SME2's own loops.
+fn vortexm4(double: bool, ta: bool, tb: bool, m: BlasLong, mn: i128, mnk: f64) bool {
+    const lanes: BlasLong = if (double) 2 else 4;
+    if (ta) return if (tb) mnk < sme2.small_work else (m < 8 or mn <= 384) and mnk < 65536;
+    return m >= lanes and mnk < @as(f64, if (tb) 48000 else if (double) 12000 else 16000);
 }
 
 /// The permit slots' functions for `rule`; complex follows the generic

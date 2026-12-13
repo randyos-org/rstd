@@ -12,6 +12,7 @@ pub const render = @import("render.zig");
 pub const renderdoc = @import("renderdoc.zig");
 pub const font = @import("font/__root__.zig");
 pub const sw = @import("sw.zig");
+pub const three = @import("three/__root__.zig");
 pub const vulkan = @import("vulkan/__root__.zig");
 
 const zigstd = @import("../zigstd.zig");
@@ -33,6 +34,8 @@ test {
     zigstd.testRefAllDecls(render);
     zigstd.testRefAllDecls(font);
     zigstd.testRefAllDecls(sw);
+    zigstd.testRefAllDecls(three);
+    _ = three;
     zigstd.testRefAllDecls(vulkan);
     zigstd.testRefAllDecls(shaders.layout);
 

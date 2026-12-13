@@ -1,21 +1,22 @@
 //! `rfftp`'s forward (real to halfcomplex) passes from PocketFFT
 //! (`pocketfft_hdronly.h`, cpp branch, commit 4d865cba, BSD-3, LICENSE):
 //! `radf2`, `radf3`, `radf4`, `radf5`. `cc` in, `ch` out, `wa` the twiddles
-//! as interleaved real and imaginary parts.
+//! as interleaved real and imaginary parts. `T` a float or a vector of
+//! them (`ix.zig`).
 
 const ix = @import("ix.zig");
 
 pub fn Forward(comptime T: type) type {
     return struct {
-        const taur: T = -0.5;
-        const taui: T = 0.8660254037844386467637231707529362;
-        const hsqt2: T = 0.707106781186547524400844362104849;
-        const tr11: T = 0.3090169943749474241022934171828191;
-        const ti11: T = 0.9510565162951535721164393333793821;
-        const tr12: T = -0.8090169943749474241022934171828191;
-        const ti12: T = 0.5877852522924731291687059546390728;
+        const taur: T = ix.sp(T, -0.5);
+        const taui: T = ix.sp(T, 0.8660254037844386467637231707529362);
+        const hsqt2: T = ix.sp(T, 0.707106781186547524400844362104849);
+        const tr11: T = ix.sp(T, 0.3090169943749474241022934171828191);
+        const ti11: T = ix.sp(T, 0.9510565162951535721164393333793821);
+        const tr12: T = ix.sp(T, -0.8090169943749474241022934171828191);
+        const ti12: T = ix.sp(T, 0.5877852522924731291687059546390728);
 
-        pub fn radf2(ido: usize, l1: usize, cc: [*]const T, ch: [*]T, wa: [*]const T) void {
+        pub fn radf2(ido: usize, l1: usize, cc: ix.ConstPtr(T), ch: ix.Ptr(T), wa: [*]const ix.Scalar(T)) void {
             const x: ix.Forward(T) = .{ .ido = ido, .l1 = l1, .cdim = 2, .cc = cc, .ch = ch, .wa = wa };
             for (0..l1) |k| ix.pm(T, x.CH(0, 0, k), x.CH(ido - 1, 1, k), x.CC(0, k, 0), x.CC(0, k, 1));
             if (ido & 1 == 0) for (0..l1) |k| {
@@ -34,7 +35,7 @@ pub fn Forward(comptime T: type) type {
             }
         }
 
-        pub fn radf3(ido: usize, l1: usize, cc: [*]const T, ch: [*]T, wa: [*]const T) void {
+        pub fn radf3(ido: usize, l1: usize, cc: ix.ConstPtr(T), ch: ix.Ptr(T), wa: [*]const ix.Scalar(T)) void {
             const x: ix.Forward(T) = .{ .ido = ido, .l1 = l1, .cdim = 3, .cc = cc, .ch = ch, .wa = wa };
             for (0..l1) |k| {
                 const cr2 = x.CC(0, k, 1) + x.CC(0, k, 2);
@@ -62,7 +63,7 @@ pub fn Forward(comptime T: type) type {
             }
         }
 
-        pub fn radf4(ido: usize, l1: usize, cc: [*]const T, ch: [*]T, wa: [*]const T) void {
+        pub fn radf4(ido: usize, l1: usize, cc: ix.ConstPtr(T), ch: ix.Ptr(T), wa: [*]const ix.Scalar(T)) void {
             const x: ix.Forward(T) = .{ .ido = ido, .l1 = l1, .cdim = 4, .cc = cc, .ch = ch, .wa = wa };
             for (0..l1) |k| {
                 var tr1: T = undefined;
@@ -101,7 +102,7 @@ pub fn Forward(comptime T: type) type {
             }
         }
 
-        pub fn radf5(ido: usize, l1: usize, cc: [*]const T, ch: [*]T, wa: [*]const T) void {
+        pub fn radf5(ido: usize, l1: usize, cc: ix.ConstPtr(T), ch: ix.Ptr(T), wa: [*]const ix.Scalar(T)) void {
             const x: ix.Forward(T) = .{ .ido = ido, .l1 = l1, .cdim = 5, .cc = cc, .ch = ch, .wa = wa };
             for (0..l1) |k| {
                 const cr2 = x.CC(0, k, 4) + x.CC(0, k, 1);

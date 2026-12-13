@@ -1,0 +1,97 @@
+name: Bench arm64
+
+# Started by hand (`gh workflow run "Bench arm64" --ref <branch>`, once this
+# file is on main) or by a push to a `bench/arm64*` branch, with the defaults: the
+# bench (tools/blasbench) on GitHub's arm64 Linux runner, Cobalt 100
+# (Neoverse N2, SVE2), against the latest scipy-openblas32 wheel's OpenBLAS
+# and, with `armpl`, Arm Performance Libraries (issues #1315, #1423). One run
+# per core in `cores` (`--ob-core`, for OpenBLAS and rstd alike; `default`
+# detects). Shared runners are noisy: read ratios within a run, not rates
+# across runs. The tables go to the run's summary.
+
+on:
+  push:
+    branches: ['bench/arm64*']
+  workflow_dispatch:
+    inputs:
+      args:
+        description: "The bench's options and sections"
+        default: "--only=gemm-small-nn,gemm-small-nt,gemm-small-tn,gemm-small-tt lib3"
+      cores:
+        description: "OPENBLAS_CORETYPE values, separated by spaces (default: detection)"
+        default: "default neoversev1"
+      armpl:
+        description: "ArmPL release to race, or `none`"
+        default: "26.07"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bench:
+    name: Bench (aarch64-linux-gnu)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: randyos-org/zig-toolchain/setup@main
+
+      - name: CPU
+        run: |
+          lscpu | grep -E '^(Model name|CPU\(s\)|Flags)' || true
+          grep -m1 'CPU part' /proc/cpuinfo || true
+
+      - name: OpenBLAS
+        run: |
+          python3 -m pip download --no-deps --only-binary=:all: --platform manylinux2014_aarch64 -d wheel scipy-openblas32
+          unzip -q -d ob wheel/*.whl
+          lib=$(find "$PWD/ob" -name 'libscipy_openblas*.so' | head -1)
+          test -n "$lib"
+          echo "OB_LIB=$lib" >> "$GITHUB_ENV"
+
+      # loaded at run time only, never shipped (Arm's EULA)
+      - name: ArmPL
+        if: ${{ inputs.armpl != 'none' }}
+        env:
+          V: ${{ inputs.armpl || '26.07' }}
+        run: |
+          curl -sSfL -o armpl.tar "https://developer.arm.com/-/cdn-downloads/permalink/Arm-Performance-Libraries/Version_${V}/arm-performance-libraries_${V}_deb_gcc.tar"
+          tar -xf armpl.tar
+          rm armpl.tar
+          s=$(find . -name 'arm-performance-libraries_*_deb.sh' | head -1)
+          n=$(awk '/^__START_OF_PAYLOAD__/ {print NR + 1; exit 0}' "$s")
+          mkdir -p armpl-pkg armpl
+          tail -n+"$n" "$s" | tar -xz -C armpl-pkg
+          rm "$s"
+          dpkg -x "$(find armpl-pkg -name 'armpl_*_gcc.deb' | head -1)" armpl
+          rm -rf armpl-pkg
+          lib=$(find "$PWD/armpl" -name libarmpl_lp64.so | head -1)
+          test -n "$lib"
+          echo "ARMPL_LIB=$lib" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: zig build flyoff-stage-native
+
+      - name: Bench
+        env:
+          ARGS: ${{ inputs.args || '--only=gemm-small-nn,gemm-small-nt,gemm-small-tn,gemm-small-tt lib3' }}
+          CORES: ${{ inputs.cores || 'default neoversev1' }}
+        run: |
+          mkdir -p logs
+          extra=()
+          if [ -n "${ARMPL_LIB:-}" ]; then extra+=("--armpl=$ARMPL_LIB"); fi
+          read -r -a args <<< "$ARGS"
+          for c in $CORES; do
+            core=()
+            if [ "$c" != default ]; then core=("--ob-core=$c"); fi
+            echo "## core: $c" | tee -a "$GITHUB_STEP_SUMMARY"
+            ./zig-out/flyoff-native/blas_bench "--openblas=$OB_LIB" "${extra[@]}" "${core[@]}" --threads=1 "${args[@]}" 2>&1 | tee "logs/bench-$c.log"
+            cat "logs/bench-$c.log" >> "$GITHUB_STEP_SUMMARY"
+          done

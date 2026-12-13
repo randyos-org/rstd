@@ -150,11 +150,14 @@ test "half-precision gemv: the kernels are the model, bit for bit, fused or not"
 }
 
 test "half-precision gemv: the @Vector kernels are the model, bit for bit" {
-    if (comptime !vector.ported.builds(.sbgemv_n)) return error.SkipZigTest;
+    var ran = false;
     inline for (bf16_kernel.families) |f| {
+        if (comptime !vector.ported.builds(portable.halfGemvSlot(f[0], false))) continue;
+        ran = true;
         try checkHalfBitsOf(f[1], f[2], false, false, vector.ported.entry(portable.halfGemvSlot(f[0], false)));
         try checkHalfBitsOf(f[1], f[2], true, false, vector.ported.entry(portable.halfGemvSlot(f[0], true)));
     }
+    if (!ran) return error.SkipZigTest;
 }
 
 test "half-precision gemv: an empty operand leaves beta*y" {

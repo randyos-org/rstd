@@ -1,8 +1,9 @@
 //! The complex Schur form of a Hessenberg matrix, from faer v0.24.4
 //! (<https://codeberg.org/sarah-quinones/faer>, tag `faer-v0.24.4`, MIT):
 //! `faer/src/linalg/evd/schur/complex_schur.rs`'s `lahqr` (`xLAHQR`'s
-//! single-shift QR, with faer's exceptional shift); `multishift_qr` is not
-//! ported yet.
+//! single-shift QR, with faer's exceptional shift); `multishift_qr`'s sweep
+//! is `schur_sweep.zig` (#928), its deflation `schur_deflate.zig` (#929),
+//! its driver `schur_multishift.zig` (#930).
 
 const std = @import("std");
 const ops = @import("ops.zig");

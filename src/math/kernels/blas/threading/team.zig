@@ -74,10 +74,13 @@ pub const Lent = struct {
     }
 };
 
-/// Spins of a wait before it sleeps; its time per spin (`pause` on Zen 3)
-/// is unmeasured, so the wait's length is too. BLIS and OpenBLAS spin without
-/// bound; the bound lets a fiber `Io` run the peer a waiter waits on, and a
-/// canceled waiter reach its futex.
+/// Spins of a wait before it sleeps where its workers are fibers: the bound
+/// lets a fiber `Io` run the peer a waiter waits on, and a canceled waiter
+/// reach its futex. On OS threads (`pool.osThreads`) a wait spins by time
+/// instead, the pool's `thread_timeout` on its `nop`s, as `blas_server.c`
+/// does. After 4096 `pause`s team workers slept at their barriers on Zen 3;
+/// spinning by time, `gemm` at 4 workers ran 1.65 times as fast, and 1.13
+/// with `pause` between looks (#721). BLIS and OpenBLAS spin without bound.
 pub const spin_limit = 1 << 12;
 
 /// A word workers wait on to change. They spin first, as BLIS's
@@ -90,10 +93,24 @@ pub const Signal = struct {
 
     /// Waits until the value is other than `old`; returns it.
     pub fn waitWhile(s: *Signal, io: Io, old: u32, lent: ?*Lent) Io.Cancelable!u32 {
-        for (0..spin_limit) |_| {
-            const x = s.value.load(.acquire);
-            if (x != old) return x;
-            std.atomic.spinLoopHint();
+        spin: {
+            // comptime first: without the pool its 64-bit ticks need not build
+            if (comptime pool.built) if (pool.osThreads(io)) {
+                const Changed = struct {
+                    s: *Signal,
+                    old: u32,
+                    fn done(c: @This()) bool {
+                        return c.s.value.load(.acquire) != c.old;
+                    }
+                };
+                if (pool.spinFor(Changed{ .s = s, .old = old }, Changed.done)) return s.value.load(.acquire);
+                break :spin;
+            };
+            for (0..spin_limit) |_| {
+                const x = s.value.load(.acquire);
+                if (x != old) return x;
+                std.atomic.spinLoopHint();
+            }
         }
         while (true) {
             // with `set`'s order, either it sees this sleeper or this sees its value

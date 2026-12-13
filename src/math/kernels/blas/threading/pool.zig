@@ -30,6 +30,12 @@ fn threaded(io: Io) ?*Io.Threaded {
     return @ptrCast(@alignCast(io.userdata));
 }
 
+/// Whether `io` is `Io.Threaded` on a target with the pool: its tasks are OS
+/// threads, so a wait may spin as long as the pool's own.
+pub fn osThreads(io: Io) bool {
+    return built and threaded(io) != null;
+}
+
 /// The pool workers a call on `io` may take: its `concurrent_limit` on
 /// `Io.Threaded`, which never changes after `init`; 0 on any other `Io`.
 pub fn allowance(io: Io) u32 {
@@ -81,7 +87,7 @@ fn timeout() u64 {
 }
 
 /// Spins on `done` until it is true or the timeout passes; whether it is.
-fn spinFor(ctx: anytype, comptime done: fn (@TypeOf(ctx)) bool) bool {
+pub fn spinFor(ctx: anytype, comptime done: fn (@TypeOf(ctx)) bool) bool {
     const start = rpcc();
     const limit = timeout();
     while (!done(ctx)) {

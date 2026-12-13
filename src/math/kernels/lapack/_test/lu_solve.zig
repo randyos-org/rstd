@@ -15,6 +15,7 @@ const lcheck = @import("check.zig");
 const fixtures = @import("fixtures.zig");
 const lu = @import("../lu.zig");
 const lu_tests = @import("lu.zig");
+const accel = @import("../../blas/apple_accel.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -41,13 +42,34 @@ const shrink = lu_tests.shrink;
 const solve = lu.solve;
 const unset = lu_tests.unset;
 
+/// `|L| |U|` of `p`'s factor, `n x n`, once per factor: in `f128` it is the
+/// slow part of a case for the wide types (issue #1126).
+fn factorMagnitude(comptime T: type, al: Allocator, p: *const fixtures.LuProblem(T)) ![]f128 {
+    const n = p.n;
+    const abs = try al.alloc(f128, 2 * n * n);
+    defer al.free(abs);
+    const la = abs[0 .. n * n];
+    const ua = abs[n * n ..];
+    for (0..n) |k| for (0..n) |i| {
+        la[i + k * n] = if (i >= k) reference.abs1(p.l(i, k)) else 0;
+        ua[i + k * n] = if (i <= k) reference.abs1(p.u(i, k)) else 0;
+    };
+    const mag = try al.alloc(f128, n * n);
+    for (0..n) |j| for (0..n) |i| {
+        var s: f128 = 0;
+        for (0..@min(i, j) + 1) |k| s += la[i + k * n] * ua[k + j * n];
+        mag[i + j * n] = s;
+    };
+    return mag;
+}
+
 /// `getrs` on `p`'s factor, `nrhs` right-hand sides with `ldb = n + 1` (the
 /// padding row NaN), then the residual in `W(T)` within `8 (n + 2)` ulps of
 /// `L` and `U` times `X` in magnitude: `P (A X - B)` against
-/// `|L| |U| |X|`, or for `op` transposed `op(A) X - B` against
+/// `|L| |U| |X|` (`mag`), or for `op` transposed `op(A) X - B` against
 /// `(|L| |U|)ᵀ P |X|`. With `nan_at`, `B(i, j)` is NaN: column `j` must come
 /// out all NaN, the others as without it, bit for bit.
-fn solveCase(comptime T: type, al: Allocator, p: *const fixtures.LuProblem(T), trans: Trans, nrhs: usize, seed: u64, nan_at: ?[2]usize) !void {
+fn solveCase(comptime T: type, al: Allocator, p: *const fixtures.LuProblem(T), mag: []const f128, trans: Trans, nrhs: usize, seed: u64, nan_at: ?[2]usize) !void {
     const n = p.n;
     const ldb = n + 1;
     const b = try al.alloc(T, ldb * nrhs);
@@ -61,14 +83,6 @@ fn solveCase(comptime T: type, al: Allocator, p: *const fixtures.LuProblem(T), t
     }
     var poison: guard.Poison = .{ .child = al };
     try getrs(poison.allocator(), check.io, T, trans, n, nrhs, p.a, p.lda, p.ipiv, b, ldb);
-    // `|L| |U|`
-    const mag = try al.alloc(f128, n * n);
-    defer al.free(mag);
-    for (0..n) |j| for (0..n) |i| {
-        var s: f128 = 0;
-        for (0..@min(i, j) + 1) |k| s += reference.abs1(p.l(i, k)) * reference.abs1(p.u(k, j));
-        mag[i + j * n] = s;
-    };
     const t = trans.transposed();
     const cj = isComplex(T) and trans.conjA();
     const F = Float(T);
@@ -133,9 +147,11 @@ fn SolveOn(comptime complex: bool) type {
                 var p = try fixtures.LuProblem(T).init(al, n, n, n * 17 + vi);
                 defer p.deinit(al);
                 _ = try p.factorIt(al);
+                const mag = try factorMagnitude(T, al, &p);
+                defer al.free(mag);
                 for ([_]Trans{ .n, .t, .r, .c }) |trans| for ([_]usize{ 1, 3 }) |nrhs| {
                     const nan_at: [2]usize = .{ (n * 7 + nrhs) % n, nrhs / 2 };
-                    solveCase(T, al, &p, trans, nrhs, n + nrhs, nan_at) catch |e| {
+                    solveCase(T, al, &p, mag, trans, nrhs, n + nrhs, nan_at) catch |e| {
                         check.say("{s}, blocking {s}\n", .{ @typeName(T), if (vi == 0) "shrunk" else "own" });
                         return e;
                     };
@@ -252,7 +268,8 @@ fn aheadOn(comptime T: type, v: *const Vtable, vi: usize) anyerror!void {
     _ = v;
     _ = vi;
     const al = testing.allocator;
-    for ([_][2]usize{ .{ 130, 130 }, .{ 150, 90 }, .{ 90, 150 }, .{ 41, 41 } }) |s| {
+    // 260: the last block's update past `team_grain`, on several workers (#839)
+    for ([_][2]usize{ .{ 130, 130 }, .{ 150, 90 }, .{ 90, 150 }, .{ 41, 41 }, .{ 260, 260 } }) |s| {
         if (check.rig() and s[0] * s[1] > 70 * 70) continue;
         var p = try fixtures.LuProblem(T).init(al, s[0], s[1], s[0] + 7 * s[1]);
         defer p.deinit(al);
@@ -376,4 +393,61 @@ test "getri: a zero pivot is Singular with A as getrf left it; bad arguments; em
     try testing.expectError(error.PivotOutOfRange, getri(fa, check.io, f64, 2, &a, 2, &ipiv));
     try getri(fa, check.io, f64, 0, &a, 1, &ipiv);
     for (a) |v| try testing.expect(std.math.isNan(v));
+}
+
+test "getrf, getrs and gesv go to Accelerate on arm64 macOS and agree with rstd's; a NaN in A stays on rstd" {
+    if (comptime !accel.available or accel.x86_64) return error.SkipZigTest;
+    _ = blas.vtable();
+    const was = accel.routing();
+    defer _ = accel.route(was);
+    if (!accel.route(true)) return error.SkipZigTest;
+    const al = testing.allocator;
+    inline for (.{ f32, f64, types.Complex32, types.Complex64 }) |T| {
+        const n = 40;
+        var p = try fixtures.LuProblem(T).init(al, n, n, 91);
+        defer p.deinit(al);
+        // a dominant diagonal: no interchanges, a well-conditioned solve
+        for (0..n) |i| p.a[i * (p.lda + 1)] = fromF64(T, 2 * n);
+        const a0 = try al.dupe(T, p.a);
+        defer al.free(a0);
+        const b = try al.alloc(T, n * 3);
+        defer al.free(b);
+        const b2 = try al.alloc(T, n * 3);
+        defer al.free(b2);
+        const ipiv2 = try al.alloc(usize, n);
+        defer al.free(ipiv2);
+        // `z`'s solve stays rstd's
+        const solves: usize = if (T == types.Complex64) 0 else 1;
+        // routed: the factor, then the solve, each one Accelerate call
+        var before = accel.calls.load(.monotonic);
+        try testing.expectEqual(@as(?usize, null), try p.factorIt(al));
+        try testing.expect(accel.calls.load(.monotonic) == before + 1);
+        check.fill(T, b, 5);
+        try getrs(al, check.io, T, .n, n, 3, p.a, p.lda, p.ipiv, b, n);
+        try testing.expect(accel.calls.load(.monotonic) == before + 1 + solves);
+        // rstd's own: the same pivots, factors and solutions within rounding
+        _ = accel.route(false);
+        const own = try al.dupe(T, a0);
+        defer al.free(own);
+        try testing.expectEqual(@as(?usize, null), try getrf(al, check.io, T, n, n, own, p.lda, ipiv2));
+        check.fill(T, b2, 5);
+        try getrs(al, check.io, T, .n, n, 3, own, p.lda, ipiv2, b2, n);
+        _ = accel.route(true);
+        try testing.expectEqualSlices(usize, ipiv2, p.ipiv);
+        const tol = check.tolerance(Float(T), 4 * n);
+        for (0..n) |j| try check.expectCloseSlices(T, own[j * p.lda ..][0..n], p.a[j * p.lda ..][0..n], tol);
+        try check.expectCloseSlices(T, b2, b, 16 * tol);
+        // gesv: two calls
+        @memcpy(p.a, a0);
+        check.fill(T, b, 5);
+        before = accel.calls.load(.monotonic);
+        try gesv(al, check.io, T, n, 3, p.a, p.lda, p.ipiv, b, n);
+        try testing.expect(accel.calls.load(.monotonic) == before + 1 + solves);
+        // a NaN: rstd's pivot search takes it, Accelerate's would not
+        @memcpy(p.a, a0);
+        p.a[3 + 2 * p.lda] = fromF64(T, nan);
+        before = accel.calls.load(.monotonic);
+        _ = try p.factorIt(al);
+        try testing.expect(accel.calls.load(.monotonic) == before);
+    }
 }

@@ -98,7 +98,7 @@ pub fn addShaderWith(
     };
 }
 
-/// Compile rgl's three generic pipelines and wire `rgl/shaders/__root__.zig`'s
+/// Compile rgl's generic pipelines and wire `rgl/shaders/__root__.zig`'s
 /// @embedFiles directly onto `rstd_mod`. Called from rstd's own
 /// build.zig (gated behind `-Dvulkan`), not from a consumer's; only the
 /// build.zig that created `rstd_mod` can add imports to it.
@@ -106,7 +106,9 @@ pub fn wireRglShaders(b: *Build, optimize: Optimize, rstd_mod: *Module) !void {
     const rgl = try addShader(b, optimize, b.path("src/rgl/shaders/shapes.zig"), "rgl.shapes", .{ ._rstd_mod = rstd_mod });
     const glyph = try addShader(b, optimize, b.path("src/rgl/shaders/glyph.zig"), "rgl.glyph", .{ ._rstd_mod = rstd_mod });
     const image = try addShader(b, optimize, b.path("src/rgl/shaders/image.zig"), "rgl.image", .{ ._rstd_mod = rstd_mod });
+    const triangles = try addShader(b, optimize, b.path("src/rgl/shaders/triangles.zig"), "rgl.triangles", .{ ._rstd_mod = rstd_mod });
     rgl.addToModule(rstd_mod);
     glyph.addToModule(rstd_mod);
     image.addToModule(rstd_mod);
+    triangles.addToModule(rstd_mod);
 }

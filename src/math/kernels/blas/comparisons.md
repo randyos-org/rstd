@@ -46,7 +46,7 @@ and complex, has since landed on `review` (`0f0bcde`, `ada0a2e`, `078049e`).
 | 5 | Rank updates skip zero columns (`ger`, `syr`, `her`, ...) | **Keep** the reference's skip (decided 2026-10-29); `ger`'s copies fixed | Done |
 | 8 | Reproducibility rule | **Keep**, but close the pitfalls listed | Medium |
 | 7 | Level 3: Goto/OpenBLAS driver, `level3_thread.c` protocol | **Keep driver**; BLIS-style threading and fused `beta` done; investigate a small-matrix path | Medium |
-| 9 | `@Vector` kernels, unroll, accumulators, prefetch | **Keep**; try C-tile prefetch and Apple `KC` | Low-medium |
+| 9 | `@Vector` kernels, unroll, accumulators, prefetch | **Keep**; C-tile prefetch and a larger Apple `KC` tried, no gain ([#126](https://github.com/randyos-org/rstd/issues/126)) | Low-medium |
 | 1 | `sdot` in f64 | **Keep** (more accurate than all references by the error bound in 1; not measured), measure cost | Low |
 | 6 | alpha = 0 / beta = 0 semantics, `scal` flag | **Keep** | Low |
 | 4 | Zero strides | **Keep** | Low |
@@ -296,11 +296,9 @@ strides; zero passes through to kernels, which loop sequentially. `frame/compat/
 `incx <= 0` guard, so BLIS `dscal` with a negative stride scales the vector and with zero
 scales `x(1)` `n` times: a deviation from the reference.
 
-**MKL** documents a zero increment on an input vector as all elements equal to `x[0]`
-(<https://www.intel.com/content/www/us/en/docs/onemkl/developer-reference-c/2025-2/vector-arguments-in-blas.html>).
-A zero stride on an *output* vector is not specified by any standard I found; the reference's
-sequential semantics is the de facto definition (uncertain: I could not locate the BLAS
-Technical Forum text on this).
+**MKL** documents a zero increment on an input vector as all elements equal to `x[0]` (<https://www.intel.com/content/www/us/en/docs/onemkl/developer-reference-c/2025-2/vector-arguments-in-blas.html>).
+
+**BLAS Technical Forum standard (2001).** Its own interface makes a zero increment illegal, on input and output vectors alike: "INCX = 0 is an illegal value" (chapter 2, section 2.5.3, p. 30, <https://www.netlib.org/blas/blast-forum/chapter2.pdf>), and each routine's binding sets an error flag for `incx` or `incy` equal to zero (DOT, section 2.8.2, p. 38, for one). For the Legacy BLAS it defers to the reference: the C interface "must supply error checking corresponding to that provided by the reference Fortran 77 BLAS implementation" (Annex B, section B.2.9, p. 186, <https://www.netlib.org/blas/blast-forum/cinterface.pdf>), and its sections on arguments (B.2.2 to B.2.10) say nothing of increments. So for the Legacy BLAS rstd implements, the reference's sequential semantics is the only definition of a zero stride on an *output* vector.
 
 **Assessment.** rstd follows the reference's sequential meaning everywhere but `axpy` with both
 strides zero, where it follows OpenBLAS's closed form. That closed form rounds once instead of `n`
@@ -497,6 +495,7 @@ BLIS's `jc x ic` ways over a shared packed `B` on `Io.Group.concurrent` (`thread
   `design.md`), its generic kernels on `@Vector`s under upstream's per-core permits; its
   per-core kernels are not. BLIS's sup path is its biggest practical win for small `m, n` or
   small `k`. **Investigate**; level-3 threading has landed.
+  **Measured** (T169, [#370](https://github.com/randyos-org/rstd/issues/370)), one thread against OpenBLAS: on Haswell BLIS 2.0's `haswell` sup path (thresholds 201) ties OpenBLAS's packed path, which rstd runs, at small squares and falls to 0.48 to 0.86 of it on `nn` with `k` = 32 to 64 from n = 512; rstd is at or above BLIS on almost every row. On the M6 BLIS 2.1's `firestorm` kernels (NEON, sup and packed alike) reach about a tenth of the SME2 real `gemm` OpenBLAS and rstd run, and in complex tie rstd's NEON tiles or lead them by up to about 15%, where both trail OpenBLAS's SME2 complex kernels 2 to 10 times ([#587](https://github.com/randyos-org/rstd/issues/587)). **Not ported** for x86_64 Haswell or arm64; Zen 3 (the `zen3` thresholds above) is unmeasured.
 
 ## 8. Threading and reproducibility
 
@@ -598,13 +597,10 @@ Apple cores dot
 is load-bound before it is FMA-bound. BLIS's lack of level-1 prefetch agrees with rstd's finding
 that OpenBLAS's prefetch-heavy arm64 kernels are slower on M6.
 
-**Recommendation: keep.** Two experiments are worth their small cost:
+**Recommendation: keep.** The two experiments this section suggested, both run on the M6 on `vortex`'s kernels ([#126](https://github.com/randyos-org/rstd/issues/126), `kern3` racing the kernel alone and the whole `gemm` in turn), gained nothing:
 
-1. `@prefetch` the `C` tile (one line per column) at tile entry, as BLIS does; `notes.md`
-   attributes part of the gemm loss to the `C` update.
-2. Blocking on Apple cores: BLIS Firestorm uses `KC` 4096 (`s`) and 3072 (`d`),
-   `MC` 480/256 (`config/firestorm/bli_cntx_init_firestorm.c:96-100`), against OpenBLAS's VORTEX
-   `Q` 1024/512, `P` 512/256 (`param.h`, VORTEX block). Sweep `Q` upward on M6.
+1. `@prefetch` of the `C` tile (one line per column) at tile entry, as BLIS does: the whole `gemm` kept the same 0.96 to 0.98 (`s`, `d`) of the kernel alone with and without it, and the rates moved only with the clock.
+2. Blocking on Apple cores (BLIS Firestorm uses `KC` 4096 for `s` and 3072 for `d`, `MC` 480/256, `config/firestorm/bli_cntx_init_firestorm.c:96-100`, against OpenBLAS's VORTEX `Q` 1024/512, `P` 512/256, `param.h`'s VORTEX block): `Q` at 1.25 and 1.5 times tied or trailed OpenBLAS's, and the kernel alone slowed with depth (`s`: 87, 80 and 74 GFLOP/s at `Q` 1024, 1280, 1536). An M1 to M3, with smaller caches, could differ.
 
 OpenBLAS's `param.h` block shared by VORTEX chooses `P`/`Q` by `NUM_CORES > 8` at build time,
 but VORTEX and VORTEXM4 always take the large set (`param.h:3625`), as `params_data/arm64.zig` has it.
@@ -619,9 +615,9 @@ real types and multiplies by a reciprocal for complex (`blas2/triangular_driver.
 
 **References.**
 
-- Neither OpenBLAS nor BLIS sets FTZ/DAZ; MKL also leaves it to the application (from memory;
+- Neither OpenBLAS nor BLIS sets FTZ/DAZ. Whether MKL does is unsourced: its documentation says nothing on it that we found ([#121](https://github.com/randyos-org/rstd/issues/121)), while
   Intel's compilers set FTZ and DAZ from `main` at every `-O` level but `-O0`: oneAPI DPC++/C++
-  Compiler 2025.2, "ftz, Qftz", <https://www.intel.com/content/www/us/en/docs/dpcpp-cpp-compiler/developer-guide-reference/2025-2/ftz-qftz.html>).
+  Compiler 2025.2, "ftz, Qftz", <https://www.intel.com/content/www/us/en/docs/dpcpp-cpp-compiler/developer-guide-reference/2025-2/ftz-qftz.html>.
 - BLIS `configure:375-387`: pre-inversion is the default, and disabling it improves "numerical
   robustness ... for certain cases involving denormal numbers that would otherwise result in
   overflow in the pre-inverted values".
@@ -744,7 +740,7 @@ Worth porting or emulating:
 4. **`normiv` / max-norm NaN propagation** (`frame/util/bli_util_unb_var1.c:449-486`).
 5. **trsm pre-inversion as an option** (`configure:375-387`) with division for robustness.
 6. **The sup path for small and skinny gemm** (`frame/3/bli_l3_sup*.c`, thresholds in
-   `config/zen3/bli_cntx_init_zen3.c:244-253`).
+   `config/zen3/bli_cntx_init_zen3.c:244-253`); no gain over OpenBLAS's packed path on Haswell or the M6 ([#370](https://github.com/randyos-org/rstd/issues/370)).
 7. **C-tile and A-panel prefetch in gemm microkernels**
    (`kernels/haswell/3/bli_gemm_haswell_asm_d6x8.c:127-175`).
 8. **Larger `KC` on Apple cores** (`config/firestorm/bli_cntx_init_firestorm.c:99`).
@@ -763,5 +759,4 @@ Where BLIS is not better and rstd should not follow it:
 
 - f64 `sdot` throughput on M6 and Zen: unmeasured after `4407e5a`.
 - ARMv7 NEON and AltiVec flushing: seen on the rigs, not on hardware.
-- The BLAS Technical Forum standard's wording on zero increments: not located.
 - BLIS level-3 thread-count invariance: true by construction (no `k` split), not documented.

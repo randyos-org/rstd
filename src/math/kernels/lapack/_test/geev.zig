@@ -39,6 +39,16 @@ fn vectorOf(comptime T: type, comptime C: type, wi: ?[]const Float(T), v: Mat(T)
     }
 }
 
+/// Eigenvalue j's condition, `1 / |uᴴ v|` of `geev`'s unit vectors, at
+/// least 1; `u` and `v` scratch.
+fn condition(comptime T: type, comptime C: type, wi: ?[]const Float(T), vl: Mat(T), vr: Mat(T), j: usize, u: []C, v: []C) Float(T) {
+    vectorOf(T, C, wi, vl, j, u);
+    vectorOf(T, C, wi, vr, j, v);
+    var s: C = .init(0, 0);
+    for (u, v) |x, y| s = s.add(x.conjugate().mul(y));
+    return @max(1 / @sqrt(s.re * s.re + s.im * s.im), 1);
+}
+
 /// `‖A v - λ v‖` and `‖uᴴ A - λ uᴴ‖` per vector within `tolerance`, each
 /// of unit norm with its largest entry real.
 fn expectGeev(comptime T: type, al: Allocator, a0: Mat(T), wr: []const Float(T), wi: ?[]const Float(T), w: ?[]const T, vl: Mat(T), vr: Mat(T)) !void {
@@ -114,13 +124,10 @@ fn geevCase(comptime T: type, al: Allocator, io: Io, a0: Mat(T)) !void {
         try evd.geev(al, io, T, jv, jv, n, a.slice(), n + 1, w, vl.slice(), n, vr.slice(), n, null);
         for (0..n) |j| try testing.expect(lcheck.isNanT(T, a.get(n, j)));
     }
-    const etol = tolerance(F, n, auxiliary.normMax(T, a0));
     if (comptime isComplex(T)) {
         try expectGeev(T, al, a0, &.{}, null, cw[0..n], vl, vr);
-        for (cw[0..n], cw[n..]) |x, y| try testing.expect(ops.abs(T, ops.sub(T, x, y)) <= etol);
     } else {
         try expectGeev(T, al, a0, ev[0..n], ev[n .. 2 * n], null, vl, vr);
-        for (ev[0 .. 2 * n], ev[2 * n ..]) |x, y| try testing.expect(@abs(x - y) <= etol);
         // pairs: positive imaginary part first
         var j: usize = 0;
         while (j < n) : (j += 1) if (ev[n + j] != 0) {
@@ -128,12 +135,44 @@ fn geevCase(comptime T: type, al: Allocator, io: Io, a0: Mat(T)) !void {
             j += 1;
         };
     }
+    try expectSameSpectrum(T, al, n, tolerance(F, n, auxiliary.normMax(T, a0)), ev, cw, vl, vr);
 }
 
-test "faer evd: geev, A v = λ v and uᴴ A = λ uᴴ, unit vectors, faer's sizes" {
+/// Each of the vector call's eigenvalues (`ev[0..2n]` real, `cw[0..n]`
+/// complex) matches its nearest unclaimed one of the values-only call's
+/// within `etol` times its condition: the two calls' sweeps differ in
+/// extent, so they round apart and may deflate in another order (#952).
+fn expectSameSpectrum(comptime T: type, al: Allocator, n: usize, etol: Float(T), ev: []const Float(T), cw: []const T, vl: Mat(T), vr: Mat(T)) !void {
+    const F = Float(T);
+    const C = std.math.Complex(F);
+    const cx = comptime isComplex(T);
+    const xs = try al.alloc(C, 2 * n);
+    defer al.free(xs);
+    const claimed = try al.alloc(bool, n);
+    defer al.free(claimed);
+    @memset(claimed, false);
+    for (0..n) |j| {
+        const k = condition(T, C, if (cx) null else ev[n .. 2 * n], vl, vr, j, xs[0..n], xs[n..]);
+        var best = std.math.inf(F);
+        var at: usize = n;
+        for (0..n) |q| if (!claimed[q]) {
+            const d = if (cx) ops.abs(T, ops.sub(T, cw[j], cw[n + q])) else @max(@abs(ev[j] - ev[2 * n + q]), @abs(ev[n + j] - ev[3 * n + q]));
+            if (d < best) {
+                best = d;
+                at = q;
+            }
+        };
+        try testing.expect(at < n and best <= etol * k);
+        claimed[at] = true;
+    }
+}
+
+test "faer evd: geev, A v = λ v and uᴴ A = λ uᴴ, unit vectors, faer's sizes and the multishift QR's" {
     const al = testing.allocator;
     inline for (test_types) |T| {
-        for ([_]usize{ 1, 2, 3, 4, 10, 15, 20, 50, 100 }) |n| {
+        for ([_]usize{ 1, 2, 3, 4, 10, 15, 20, 50, 100, 260 }) |n| {
+            // the multishift QR's size: the BLAS types only (the others are slow here)
+            if (n > 100 and T != f32 and T != f64 and T != types.Complex32 and T != types.Complex64) continue;
             const a0 = try ops.alloc(T, al, n, n);
             defer ops.free(T, al, a0);
             check.fill(T, a0.ptr[0 .. n * n], 3 * n + 2);
@@ -358,7 +397,8 @@ test "faer evd: geev gives one worker's bits at any worker count" {
     var runs: test_io.WorkerRuns = .init(al);
     defer runs.deinit();
     inline for (.{ f64, types.Complex32 }) |T| {
-        const n = 150;
+        // past `schur_multishift.routeFrom`: the multishift QR's `gemm`s too
+        const n = 260;
         const a0 = try ops.alloc(T, al, n, n);
         defer ops.free(T, al, a0);
         check.fill(T, a0.ptr[0 .. n * n], 11);

@@ -13,6 +13,7 @@ pub const ArgError = iface.ArgError;
 pub const HalfPrecision = iface.HalfPrecision;
 
 pub const gemv = iface.gemv;
+pub const gemvKept = iface.gemvKept;
 pub const gemvHalf = iface.gemvHalf;
 pub const ger = iface.ger;
 pub const gerc = iface.gerc;

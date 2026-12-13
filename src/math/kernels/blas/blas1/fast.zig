@@ -6,6 +6,7 @@
 //! `f64`, so the bits depend on neither the worker count nor the order (T198).
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const types = @import("../types.zig");
 const util = @import("../util.zig");
 const threading = @import("../threading.zig");
@@ -275,8 +276,9 @@ test "fast: within the f32 lanes' error bound of a plain loop" {
 
 test "fast: f32 lanes drop what f64 keeps" {
     // `.fast`'s `sum` is the core's kernel (issue #584), its lanes the
-    // core's: a portable one sums in `f64` and drops nothing
-    if (blas.kernel(.ssum_k) == sum_kernels.ssum_generic) return error.SkipZigTest;
+    // core's: a portable one sums in `f64` and drops nothing, and x86's
+    // `sum.S` (every core's) adds on the x87, whose 64-bit significand keeps them
+    if (blas.kernel(.ssum_k) == sum_kernels.ssum_generic or sysinfo.target.cpu.arch == .x86) return error.SkipZigTest;
     const n = 2 * W * 64;
     const tiny = std.math.ldexp(@as(f32, 1), -24);
     var x: [n]f32 = @splat(tiny);

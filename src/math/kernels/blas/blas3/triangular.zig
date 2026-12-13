@@ -11,6 +11,7 @@ const threading = @import("../threading.zig");
 const driver = @import("driver.zig");
 const tmm = @import("triangular/trmm.zig");
 const tsm = @import("triangular/trsm.zig");
+const shared = @import("triangular/shared.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -31,6 +32,7 @@ const trmmL = tmm.trmmL;
 const trmmR = tmm.trmmR;
 const trsmL = tsm.trsmL;
 const trsmR = tsm.trsmR;
+const Shared = shared.Shared;
 
 /// A copy of the triangle (`trsm_iunucopy` and the like); `offset` places
 /// the block's lines against its depth.
@@ -156,36 +158,41 @@ pub fn triLens(blk: Blocking, m: usize, n: usize, ka: usize) [3]usize {
 /// `alpha` first, never read for a zero one (`trmm_L.c`, `trmm_R.c`). Up to
 /// `want` workers run it.
 pub fn trmm(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, left: bool, upper: bool, trans: bool, conj: bool, unit: bool, m: usize, n: usize, alpha: T, a: [*]const T, lda: usize, b: [*]T, ldb: usize, want: u32) Error!void {
-    return triangular(allocator, io, T, vt, false, left, upper, trans, conj, unit, m, n, alpha, a, lda, b, ldb, want);
+    return triangularWith(allocator, io, T, vt, false, left, upper, trans, conj, unit, m, n, alpha, a, lda, b, ldb, want, .auto);
 }
 
 /// `B := alpha*inv(op(A))*B` (`left`) or `alpha*B*inv(op(A))`, as `trmm`
 /// takes its options (`trsm_L.c`, `trsm_R.c`). Up to `want` workers run it.
 pub fn trsm(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, left: bool, upper: bool, trans: bool, conj: bool, unit: bool, m: usize, n: usize, alpha: T, a: [*]const T, lda: usize, b: [*]T, ldb: usize, want: u32) Error!void {
-    return triangular(allocator, io, T, vt, true, left, upper, trans, conj, unit, m, n, alpha, a, lda, b, ldb, want);
+    return triangularWith(allocator, io, T, vt, true, left, upper, trans, conj, unit, m, n, alpha, a, lda, b, ldb, want, .auto);
 }
 
-fn triangular(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, comptime solve: bool, left: bool, upper: bool, trans: bool, conj: bool, unit: bool, m: usize, n: usize, alpha: T, a: [*]const T, lda: usize, b: [*]T, ldb: usize, want: u32) Error!void {
+/// Whether the parts of a threaded call share the packed `A`: where it pays
+/// (`auto`), or always (tests).
+pub const Share = enum { auto, always };
+
+/// `trmm` (or with `solve`, `trsm`), sharing `A` as `share` says.
+pub fn triangularWith(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, comptime solve: bool, left: bool, upper: bool, trans: bool, conj: bool, unit: bool, m: usize, n: usize, alpha: T, a: [*]const T, lda: usize, b: [*]T, ldb: usize, want: u32, share: Share) Error!void {
     // the reference passes `alpha` as `beta`; the drivers fold it in
     if (isZero(T, alpha)) return scale(T, vt, m, n, alpha, b, ldb);
     const s = unlessOne(T, alpha);
     const blk = Blocking.of(T, vt);
     const ap: [*]T = @constCast(a);
     const opt: Tri = .{ .left = left, .upper = upper, .trans = trans, .conj = isComplex(T) and conj, .unit = unit };
-    if (want > 1) return parallel(allocator, io, T, vt, solve, opt, blk, m, n, ap, lda, s, b, ldb, want);
+    if (want > 1) return parallel(allocator, io, T, vt, solve, opt, blk, m, n, ap, lda, s, b, ldb, want, share);
     var stack: [stack_bytes]u8 align(Work(T).alignment) = undefined;
     const lens = triLens(blk, m, n, if (left) m else n);
     const sc = try util.Scratch(T, Work(T).alignment, Work(T).alignment).init(allocator, &stack, Work(T).total(lens));
     defer sc.deinit(allocator);
-    triDrive(T, vt, solve, opt, blk, m, n, ap, lda, s, b, ldb, Work(T).at(sc.ptr, lens));
+    triDrive(T, vt, solve, opt, blk, m, n, ap, lda, s, b, ldb, Work(T).at(sc.ptr, lens), null);
 }
 
 /// The `trmm` (or with `solve`, `trsm`) loops on `work`.
-pub fn triDrive(comptime T: type, vt: *const Vtable, comptime solve: bool, o: Tri, blk: Blocking, m: usize, n: usize, a: [*]T, lda: usize, s: ?T, b: [*]T, ldb: usize, work: Work(T)) void {
+pub fn triDrive(comptime T: type, vt: *const Vtable, comptime solve: bool, o: Tri, blk: Blocking, m: usize, n: usize, a: [*]T, lda: usize, s: ?T, b: [*]T, ldb: usize, work: Work(T), sh: ?*const Shared(T)) void {
     if (solve) {
-        if (o.left) trsmL(T, vt, o, blk, m, n, a, lda, s, b, ldb, work) else trsmR(T, vt, o, blk, m, n, a, lda, s, b, ldb, work);
+        if (o.left) trsmL(T, vt, o, blk, m, n, a, lda, s, b, ldb, work, sh) else trsmR(T, vt, o, blk, m, n, a, lda, s, b, ldb, work, sh);
     } else {
-        if (o.left) trmmL(T, vt, o, blk, m, n, a, lda, s, b, ldb, work) else trmmR(T, vt, o, blk, m, n, a, lda, s, b, ldb, work);
+        if (o.left) trmmL(T, vt, o, blk, m, n, a, lda, s, b, ldb, work, sh) else trmmR(T, vt, o, blk, m, n, a, lda, s, b, ldb, work, sh);
     }
 }
 
@@ -197,13 +204,19 @@ pub fn scaleIf(comptime T: type, vt: *const Vtable, s: ?T, m: usize, n: usize, b
 
 // ---- threaded --------------------------------------------------------------------
 
+/// The narrowest part that shares `A`: narrower ones wait on the shared blocks
+/// longer than packing their own takes (Zen 5, 16 workers at n = 256; #1435).
+const share_width = 32;
+
 /// `trmm` or, with `solve`, `trsm` on up to `want` workers: column
 /// panels of `B` on the left, row panels on the right, as OpenBLAS's
 /// `gemm_thread_n` and `gemm_thread_m` divide it and BLIS splits its `jc` and
-/// `ic` loops. Each part is an independent serial problem on packing space
-/// of its own, so they run through `threading.forEach`; parts start on
-/// `unroll_n` columns or `unroll_m` rows, so tiles are the serial ones.
-fn parallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, comptime solve: bool, o: Tri, blk: Blocking, m: usize, n: usize, a: [*]T, lda: usize, s: ?T, b: [*]T, ldb: usize, want: u32) Error!void {
+/// `ic` loops. Each part is an independent serial problem, so they run
+/// through `threading.forEach`; parts start on `unroll_n` columns or
+/// `unroll_m` rows, so tiles are the serial ones. The parts share the packed
+/// `A` where that takes less space than a copy each and they are
+/// `share_width` wide (#1435).
+fn parallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, comptime solve: bool, o: Tri, blk: Blocking, m: usize, n: usize, a: [*]T, lda: usize, s: ?T, b: [*]T, ldb: usize, want: u32, share: Share) Error!void {
     const W = Work(T);
     const Parts = struct {
         vt: *const Vtable,
@@ -216,15 +229,19 @@ fn parallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, c
         s: ?T,
         b: [*]T,
         ldb: usize,
+        sh: ?*const Shared(T),
 
         /// Part `c`'s `m`, `n` and `B`.
         fn of(p: *const @This(), c: threading.Chunk) struct { usize, usize, [*]T } {
             return if (p.o.left) .{ p.m, c.end - c.start, p.b + c.start * p.ldb } else .{ c.end - c.start, p.n, p.b + c.start };
         }
 
+        /// Its packing space, less the `A` it shares.
         fn lens(p: *const @This(), c: threading.Chunk) [3]usize {
             const d = p.of(c);
-            return triLens(p.blk, d[0], d[1], if (p.o.left) p.m else p.n);
+            var l = triLens(p.blk, d[0], d[1], if (p.o.left) p.m else p.n);
+            if (p.sh != null) l[@intFromBool(!p.o.left)] = 0;
+            return l;
         }
 
         fn len(p: *const @This(), c: threading.Chunk) usize {
@@ -233,13 +250,26 @@ fn parallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, c
 
         fn one(p: *const @This(), c: threading.Chunk, buf: []T) void {
             const d = p.of(c);
-            triDrive(T, p.vt, solve, p.o, p.blk, d[0], d[1], p.a, p.lda, p.s, d[2], p.ldb, W.at(buf.ptr, p.lens(c)));
+            triDrive(T, p.vt, solve, p.o, p.blk, d[0], d[1], p.a, p.lda, p.s, d[2], p.ldb, W.at(buf.ptr, p.lens(c)), p.sh);
         }
     };
     const plan: threading.Plan = .{
         .chunks = .init(if (o.left) n else m, want, .even, if (o.left) blk.un else blk.um),
         .workers = want,
     };
-    const parts: Parts = .{ .vt = vt, .o = o, .blk = blk, .m = m, .n = n, .a = a, .lda = lda, .s = s, .b = b, .ldb = ldb };
+    var parts: Parts = .{ .vt = vt, .o = o, .blk = blk, .m = m, .n = n, .a = a, .lda = lda, .s = s, .b = b, .ldb = ldb, .sh = null };
+    const k = if (o.left) m else n;
+    const bound = shared.bounds(T, blk, k);
+    // the parts' own copies of `A`, the first part's as each one's
+    const own = parts.lens(plan.chunks.get(0))[@intFromBool(!o.left)] * plan.chunks.count;
+    const first = plan.chunks.get(0);
+    if (plan.chunks.count < 2 or (share == .auto and (first.end - first.start < share_width or bound[0] > own))) return threading.forEachPart(allocator, io, &plan, T, W.alignment, &parts, Parts.len, Parts.one);
+    const buf = try allocator.alignedAlloc(T, .fromByteUnits(W.alignment), bound[0]);
+    defer allocator.free(buf);
+    const blocks = try allocator.alloc(threading.Progress, bound[1]);
+    defer allocator.free(blocks);
+    @memset(blocks, .{});
+    const sh: Shared(T) = .{ .buf = buf, .blocks = blocks, .rows = blk.um };
+    parts.sh = &sh;
     try threading.forEachPart(allocator, io, &plan, T, W.alignment, &parts, Parts.len, Parts.one);
 }

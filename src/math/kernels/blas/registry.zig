@@ -198,6 +198,10 @@ pub fn Ports(comptime Core: type, comptime arch: []const u8, comptime ports: []c
             return comptime find(core, slot) != null;
         }
 
+        /// Whether a port fills `slot` on `core`, where the `@Vector` kernels
+        /// then do not displace it (`unfilled`).
+        pub const ported = hasSlot;
+
         /// Whether a port fills any slot on `core`.
         pub fn has(comptime core: Core) bool {
             for (ports) |p| {
@@ -256,6 +260,13 @@ pub fn Union(comptime Core: type, comptime parts: anytype) type {
 
         pub fn skips(comptime core: Core, comptime slot: Slot) bool {
             return parts[0].skips(core, slot);
+        }
+
+        pub fn ported(comptime core: Core, comptime slot: Slot) bool {
+            inline for (parts) |m| {
+                if (comptime @hasDecl(m, "ported") and m.ported(core, slot)) return true;
+            }
+            return false;
         }
 
         pub fn exportCore(comptime core: Core) void {
@@ -442,6 +453,10 @@ pub fn takes(comptime Core: type, comptime rule: Rule(Core), comptime converted:
 /// `Rule.unfilled`'s choice for `slot` on `core`.
 fn unfilled(comptime Core: type, comptime converted: anytype, comptime core: Core, comptime slot: Slot) bool {
     if (vector.routed(slot)) return true;
+    // a hand port of upstream's kernel for the core stays
+    inline for (converted) |m| {
+        if (@hasDecl(m, "ported") and m.ported(core, slot)) return false;
+    }
     // on Apple's systems too: Accelerate serves, these are the fallback (#590)
     if (displaces(core, slot)) return true;
     inline for (converted) |m| {
@@ -467,7 +482,7 @@ pub fn Vector(comptime Core: type, comptime rule: Rule(Core), comptime converted
 
         pub fn exportCore(comptime core: Core) void {
             inline for (vector.kernels) |k| {
-                if (comptime uses(core, k.slot)) exportNamed(vector.kernel(k, 4), vector.symbol(k.slot, core));
+                if (comptime uses(core, k.slot)) exportNamed(vector.kernel(k, vector.unroll(k, core)), vector.symbol(k.slot, core));
             }
         }
 

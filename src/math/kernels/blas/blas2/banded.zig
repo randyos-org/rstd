@@ -43,11 +43,16 @@ const isOne = util.isOne;
 // ---- unit-stride copies ------------------------------------------------------
 
 /// Room for one vector copy: on the stack when it fits, else from the
-/// allocator.
+/// allocator. Declare it `undefined`, then `clear` it: a `.{}` with
+/// defaults zeroed all of `stack` per call (7% of M6 `zgbmv` at n = 31, #1457).
 pub fn Scratch(comptime T: type) type {
     return struct {
-        stack: [stack_bytes]u8 align(@alignOf(T)) = undefined,
-        buf: ?util.Scratch(T, @alignOf(T), @alignOf(T)) = null,
+        stack: [stack_bytes]u8 align(@alignOf(T)),
+        buf: ?util.Scratch(T, @alignOf(T), @alignOf(T)),
+
+        pub fn clear(self: *@This()) void {
+            self.buf = null;
+        }
 
         /// `v` (length `n`, stride `inc`) as a unit-stride vector: `v` itself
         /// at stride 1, else a copy.
@@ -76,8 +81,10 @@ pub fn Scratch(comptime T: type) type {
 fn gbmvDriver(comptime T: type, comptime tr: bool, comptime cj: bool, comptime xc: bool, allocator: Allocator, io: Io, m: BlasLong, n: BlasLong, ku: BlasLong, kl: BlasLong, alpha: T, a: [*]T, lda: BlasLong, x: [*]T, incx: BlasLong, y: [*]T, incy: BlasLong) (Allocator.Error || Io.Cancelable)!void {
     const leny = if (tr) n else m;
     const lenx = if (tr) m else n;
-    var sy: Scratch(T) = .{};
-    var sx: Scratch(T) = .{};
+    var sy: Scratch(T) = undefined;
+    sy.clear();
+    var sx: Scratch(T) = undefined;
+    sx.clear();
     defer sy.deinit(allocator);
     defer sx.deinit(allocator);
     var g: Gbmv(T, tr, cj, xc) = .{
@@ -183,18 +190,20 @@ const Kind = @import("symmetric.zig").Kind;
 /// each chunk's columns go into a partial vector of their own, folded into `y`
 /// in chunk order (`threading.Partials`).
 fn mvDriver(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime packed_: bool, allocator: Allocator, io: Io, n: BlasLong, k: BlasLong, alpha: T, a: [*]T, lda: BlasLong, x: [*]T, incx: BlasLong, y: [*]T, incy: BlasLong) (Allocator.Error || Io.Cancelable)!void {
-    var sx: Scratch(T) = .{};
+    var sx: Scratch(T) = undefined;
+    sx.clear();
     defer sx.deinit(allocator);
     const X = try sx.unit(allocator, n, x, incx);
     const nu: usize = @intCast(n);
     const g: Mv(T, kind, lower, packed_) = .{ .n = n, .k = k, .alpha = alpha, .a = a, .lda = lda, .X = X };
     // `spmv.c`, `zspmv.c` and `zhpmv.c` as their full siblings `symv.c` and
     // `zsymv.c`; `sbmv.c`, `zsbmv.c` and `zhbmv.c` thread every call, here
-    // `gbmv.c`'s rule for the band matrix `S` is (`kl = ku = k`)
+    // `gbmv.c`'s rule for the band matrix `S` is (`kl = ku = k`), in a family
+    // of its own
     const p = if (packed_)
         threading.plan(.symv, T, nu, nu, if (lower) .falling else .rising, 8)
     else
-        threading.plan(.gbmv, T, threading.product(&.{ nu, nu }), nu, .even, 8);
+        threading.plan(.sbmv, T, threading.product(&.{ nu, nu }), nu, .even, 8);
     if (p.chunks.count > 1 and (packed_ or 2 * k >= 15)) {
         const parts: threading.Partials(T) = try .init(allocator, &p, &g, @TypeOf(g).rows);
         defer parts.deinit(allocator);
@@ -210,7 +219,8 @@ fn mvDriver(comptime T: type, comptime kind: Kind, comptime lower: bool, comptim
         try threading.forEach(io, &p, C{ .g = &g, .parts = &parts }, C.one);
         return parts.fold(io, y, incy);
     }
-    var sy: Scratch(T) = .{};
+    var sy: Scratch(T) = undefined;
+    sy.clear();
     defer sy.deinit(allocator);
     const Y = try sy.unit(allocator, n, y, incy);
     g.columns(Y, 0, 0, n);

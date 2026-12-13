@@ -167,6 +167,42 @@ test "x86_64's rot drivers rotate every element as the reference's blocks do, bi
     }
 }
 
+test "POWER8 to 10's rot ports round the block's products and contract the rest, bit for bit" {
+    const power = @import("power/kernel.zig");
+    // the C contracts by the core's flags, so the model does too
+    inline for (.{ .{ .srot_k, f32, 1, 16 }, .{ .drot_k, f64, 1, 16 }, .{ .csrot_k, f32, 2, 8 }, .{ .zdrot_k, f64, 2, 4 } }) |r| {
+        const F = r[1];
+        const w = r[2];
+        const kern = power.Ported.entry(r[0]);
+        try checkRot(if (w == 1) F else std.math.Complex(F), kern);
+        const c: F = 0.8;
+        const s: F = -0.6;
+        for (check.sizes) |n| for ([_]isize{ 1, 2 }) |inc| {
+            var x: [check.capacity * 2]F = undefined;
+            var y: [check.capacity * 2]F = undefined;
+            check.fill(F, &x, n + 3);
+            check.fill(F, &y, n + 5);
+            var want_x = x;
+            var want_y = y;
+            const step: usize = @intCast(inc);
+            const block = if (inc == 1) (n - n % r[3]) * w else 0;
+            for (0..n) |i| for (0..w) |j| {
+                const k = i * step * w + j;
+                if (k < block) {
+                    const a = want_x[k];
+                    want_x[k] = c * a + s * want_y[k];
+                    want_y[k] = c * want_y[k] - s * a;
+                } else driver.rotate(F, fma.fuse, &want_x[k], &want_y[k], c, s);
+            };
+            _ = kern(@intCast(n), &x, inc, &y, inc, c, s);
+            try std.testing.expectEqualSlices(F, &want_x, &x);
+            try std.testing.expectEqualSlices(F, &want_y, &y);
+        };
+    }
+}
+
 test {
     _ = setup;
+    _ = @import("mips/_test/msa.zig");
+    _ = @import("s390x/_test/zarch.zig");
 }

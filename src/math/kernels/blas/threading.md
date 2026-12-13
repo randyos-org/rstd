@@ -3,7 +3,7 @@
 This document specifies how rstd's BLAS routines use multiple threads: the public API, how
 work is divided, how results stay reproducible, and how the design degrades on targets
 without threads. The plan is implemented (`threading.zig`, `blas3/threaded.zig`, the level 1
-and 2 interfaces): every level 3 routine but `gemmt` threads, and levels 1 and 2 thread where
+and 2 interfaces): every level 3 routine threads, and levels 1 and 2 thread where
 the split keeps the bits ([Levels 1 and 2](#levels-1-and-2-fixed-chunks-dynamic-claiming-ordered-combine)).
 Upstream references are to the OpenBLAS checkout the kernels were converted from
 (v0.3.34-794), BLIS references to its tag 2.1, std references to Zig's `lib/std` at
@@ -177,7 +177,7 @@ What threads, as landed:
 - **Extremes:** values and indices, every type, folded exactly: the first NaN, else the first
   extreme, as one kernel call finds them. Where a complex key overflows, each chunk's kernel has
   picked by `|re|/4 + |im|/4`, and the fold does too between two such chunks, so the index is
-  the serial one.
+  the serial one. With one worker they make one kernel call, as the element-wise routines do ([#1101](https://github.com/randyos-org/rstd/issues/1101)).
 - **`gemv`:** rows without a transpose, columns with one, each chunk a serial kernel call with a
   buffer of its own. Rows split only on 4096-row blocks on x86_64: its `gemv_n` kernels take rows in
   `NBMAX` blocks and run a block's first `nb & 12` rows apart (Haswell's `sgemv_kernel_4x8`), so a
@@ -262,8 +262,8 @@ their `jc` groups are balanced by cost (`Shape.rising`, `falling`), as OpenBLAS'
 are added, which rounds differently from the kernel's own update, so a triangle's column cuts
 fall where the serial driver's chunks start, and its rows follow the serial column block
 (`drive`'s `r_lo`, `r_hi`); a full region's columns may split anywhere. `syr2k` runs its
-second pass over the same split. `gemmt` stays serial; upstream threads it through
-`syrk_thread` (`interface/gemmt.c`), which is T189
+second pass over the same split. `gemmt` runs the same loops over its triangle, as upstream's
+`interface/gemmt.c` takes `syrk_thread`, at that file's threshold
 ([#529](https://github.com/randyos-org/rstd/issues/529)).
 
 `trmm` and `trsm` split `B` into independent parts, as OpenBLAS's `gemm_thread_n` (left side,
@@ -291,15 +291,18 @@ The LAPACK routines (`../lapack/`) thread through the level-3 drivers, at upstre
 thresholds (`cholesky.zig`'s `threads`; [`design.md`](../../linalg/design.md#lapack)). Upstream switches to
 its `_parallel.c` algorithms, with other blocks, whenever it has more than one thread; here
 the problem size alone picks the algorithm, so its bits never depend on the worker count.
-`getrf`'s lookahead runs on `team`: the caller factors the next block while the other workers
+`getrf`'s lookahead runs on `team`: every worker first updates the next block's columns ([#908](https://github.com/randyos-org/rstd/issues/908)), then the caller factors that block, with its share of the workers by multiply-adds in a nested lookahead ([#888](https://github.com/randyos-org/rstd/issues/888)), while the other workers
 update the columns past it, every part on packing space allocated before the tasks start, and
-with `getrf_single.c`'s blocks, where upstream's depend on its thread count.
+with `getrf_single.c`'s blocks, where upstream's depend on its thread count; with no columns
+past the next block, all update and the next block recurses after them.
+
+The bidiagonal and tridiagonal divide and conquer (`../lapack/bidiag_svd.zig`, `../lapack/tridiag_evd.zig`) run their two halves at once on `team` (`../lapack/pair.zig`), as faer's `join_raw` does ([#780](https://github.com/randyos-org/rstd/issues/780), [#1237](https://github.com/randyos-org/rstd/issues/1237)): the first on the caller, the second on a worker, sharing the call's workers (the first takes the odd one) for their own halves and level-3 calls. The tridiagonal halves' workspace is cut before they start, and they allocate only for level 3, through `../lapack/Locked.zig`. Each half allocates as it recurses, unlike a BLAS task: from a block of its own, cut from the caller's scratch before the team starts, and past it from the caller's allocator through `../lapack/Locked.zig`, a spin lock held only for the allocator's call. A half's failure waits in a slot of its own until both end, the first half's first. Each half computes what it computes serially, so the bits do not depend on the worker count.
 
 Inside `potrf` a level-3 call takes one worker per `team_grain` (`threading/grain.zig`'s `crew`: 1000000 real multiply-adds, 4000000 on Windows, a complex one counting four), not the routine's whole count, and a block whose first `trsm` and `herk` would each take one worker at `block_grain` (1000000 everywhere) is factored by the single form, as upstream does on one thread (T193, [#546](https://github.com/randyos-org/rstd/issues/546)). Both follow the sizes alone, the drivers give the same bits for any count, and only `block_grain` picks an algorithm, so no result changes with the workers or the system. Upstream's `potrf_U_parallel.c` hands every `trsm` and `herk` all its threads, down to blocks of `4 * unroll_n`, which costs it nothing as its workers spin between calls. Here each call started a team (`Group.concurrent`, a wake per worker) and waited for it, before the pool ([#710](https://github.com/randyos-org/rstd/issues/710)); its grains stand until [#712](https://github.com/randyos-org/rstd/issues/712) times them again. Measured on the M6 (`vortexm4`, 12 CPUs, `tools/blasbench`'s `potrf` section, and a scratch build calling the drivers at fixed worker counts, 2026-11-19): an order 16 `herk` takes 0.3 us on one worker, 2.5 on 2, 6 on 4 and 20 on 12, an order 16 `trsm` 0.7 and 4; an order 64 complex `potrf` ran 16 such teams around 16 us of arithmetic, 1.2 GFLOP/s against 21 on one worker. A team pays from about 2000000 multiply-adds (order 128: `herk` 47 us on one worker, 36 on 2, 67 on 4; `trsm` 91, 61 and 59), and `potrf`'s rate is flat for grains from 400000 to 2500000.
 
 On Zen 3 (Windows, 16 CPUs) a team costs more (an order 16 `herk`: 0.8 us on one worker, 7 on 2, 16 on 4, 117 on 12), and so does fresh packing space: each driver asks its allocator, and with `malloc`'s new pages every call no team paid below order 512 (`herk` of order 256, `f64`: 466 us on one worker, 497 on 4 from `malloc`, 200 from a buffer touched before). With the grain alone `potrf` at n = 512 ran 12.5 GFLOP/s against 18.7 on one worker, and 25.2 from a warm buffer; at 1024, 23.0, 22.4 and 43.9. So `potrf` keeps what its calls free for the next ones (`../lapack/Kept.zig`), as upstream takes its buffer once per interface call (`blas_memory_alloc`). The M6 shows no difference between the two. Each `potrf` call still pays for its first buffer, which upstream's pool keeps between calls: at 1000000 the workers lost to one worker at n = 256 on Zen 3 (0.63 to 0.82 of its rate) and gained from 1024 (1.3 to 2.2), hence Windows' grain of 4000000, where n = 256 real runs on one worker.
 
-What is left to upstream's rate past n = 128 is the drivers' own scaling at these sizes, not `potrf`'s (the M6, `f64`, us on 1, 4 and 12 workers): `herk` of order 256 364, 216 and 157, of order 512 3009, 1180 and 538; `trsm` of order 256 640, 271 and 229, of order 512 4765, 1629 and 859. Twelve workers give 2.3 to 5.6 times one where upstream's `potrf` gets 5.6 at n = 1024. Dividing the triangle by columns alone (`ic` 1, as `level3_syrk_threaded.c`) halves `herk`'s time at orders 32 to 128 on 3 to 8 workers and changes nothing from 256 or in `potrf`; packing space from a warm buffer changes nothing either. `trtri`, `lauum` (so `potri`), `getrs` and `trtrs` still hand each call their whole count.
+What is left to upstream's rate past n = 128 is the drivers' own scaling at these sizes, not `potrf`'s (the M6, `f64`, us on 1, 4 and 12 workers): `herk` of order 256 364, 216 and 157, of order 512 3009, 1180 and 538; `trsm` of order 256 640, 271 and 229, of order 512 4765, 1629 and 859. Twelve workers give 2.3 to 5.6 times one where upstream's `potrf` gets 5.6 at n = 1024. Dividing the triangle by columns alone (`ic` 1, as `level3_syrk_threaded.c`) halves `herk`'s time at orders 32 to 128 on 3 to 8 workers and changes nothing from 256 or in `potrf`; packing space from a warm buffer changes nothing either. `lauum` (so `potri`'s second half) caps each call by its public entry point's rule (`blas3/threaded.zig`'s `syrkWorkers`, `triWorkers`): with each call's whole count it ran slower on 12 workers than on one up to n = 256 to 512 on the M6, `c` at 128 a third of one's rate, and now never drops below one ([#841](https://github.com/randyos-org/rstd/issues/841)). `trtri`, `getrs` and `trtrs` still hand each call their whole count.
 
 ### Thresholds
 
@@ -309,26 +312,27 @@ What is left to upstream's rate past n = 128 is the drivers' own scaling at thes
 | complex `gemm` | `MNK > 8192 * 4` | same |
 | `syrk`, `symm` | `(n+1)nk` over `109944 * 4`; `2m^2 n` over `65536 * 4` | triangle-balanced ways; `gemm`'s |
 | `syr2k` | `n * k >= 1000` | triangle-balanced ways |
+| `gemmt` | `(m+1)mk` over `65536 * 4` (`8192 * 4` complex) | triangle-balanced ways |
 | `trsm`, `trmm` | `m * n >= SMP_FACTOR (256 real, 128 cplx) * 4` | left: N panels; right: M panels |
 | `gemv` | `m * n >= 115200 * 4` | N: 4096-row chunks (arm64: 256-row); T: column chunks |
 | `gbmv` | `m * n >= 250000` (125000 complex), `kl + ku >= 15` | T: column chunks; N: partials |
 | `ger` | `m*n > 2048*4`: up to 3; `> 20480*4`: all | column chunks |
 | `symv`, `spmv` | `n >= 200` (rstd from [#710](https://github.com/randyos-org/rstd/issues/710); real `n >= 512` before, [#561](https://github.com/randyos-org/rstd/issues/561)); complex (`zsymv.c`, `zhpmv.c` for `hpmv`): `n < 50`: 1, `< 500`: 2 | column chunks, partials |
 | `hemv` | `zhemv.c`: `n >= 362` (rstd: 50-column chunks, [#706](https://github.com/randyos-org/rstd/issues/706)) | same |
-| `sbmv`, `hbmv` | none upstream; `gbmv`'s for `kl = ku = k` | same |
+| `sbmv`, `hbmv` | none upstream; `gbmv`'s for `kl = ku = k`, in a family of their own (`vortexm4`: rstd's own at `k = 32`, real serial below n = 3072, `c` below 1024, `z` below 512, [#881](https://github.com/randyos-org/rstd/issues/881)) | same |
 | `trmv` | `n < 50`: 1, `< 500`: 2; complex `n*n > 36*s*s*4`, `< 64*s*s*4`: 2 | same |
 | `tbmv`, `tpmv` | `n < 50`: 1, `< 500`: 2 | same |
 | `syr`, `spr`, `syr2`, `spr2` (real and complex symmetric) | `n < 50`: 1, `< 500`: 2 | sqrt-balanced column chunks |
 | `her`, `hpr`, `her2`, `hpr2` | `n < 100`: 1 | same |
-| `axpy` / `scal` / `swap` | `n > 10000` / `n > 1048576` / `n >= 8 MiB / sizeof(T)` | range chunks |
+| `axpy` / `scal` / `swap` | `n > 10000` (`vortexm4`: rstd's own, 5000-element chunks, at most 2, 4 and 6 workers to 20000, 40000 and 70000, [#728](https://github.com/randyos-org/rstd/issues/728)) / `n > 1048576` / `n >= 8 MiB / sizeof(T)` | range chunks |
 | `copy` | `copy_thunderx2t99.c`: `n > 10000` | range chunks |
-| `dot`, `asum`, `sum`, `rot` | x86_64 kernels: `n > 10000` (dot), `> 100000` | range chunks, ordered combine |
+| `dot`, `asum`, `sum`, `rot` | x86_64 kernels: `n > 10000` (dot; `vortexm4` as `axpy`), `> 100000` | range chunks, ordered combine |
 | extremes, indices | `iamax_thunderx2t99.c`, `izamax_thunderx2t99.c`: `n > 10000` | range chunks, exact fold |
 | `omatcopy` (`f32`, `f64`) | `omatcopy.c`: `rows * cols >= 65536 * 4`; transposed, at most `cols / 32` bands | bands of `A`'s columns, 32 wide at least where transposed |
 
 The level-3 rows decide whether to thread and the most workers; each call then takes at most one worker per `team_grain` of its real multiply-adds (`threading/grain.zig`'s `crew`, as inside `potrf` ([LAPACK](#lapack))), the public routines and LAPACK's own calls of them (`blas_calls.zig`, `relapack.zig`) alike, through `blas3/threaded.zig`'s `gemmWorkers` and its siblings: `gemm` `m * n * k`, `symm` `m * n * ka`, `syr2k` `(n+1)nk` and `syrk` half that, `trsm` and `trmm` all of `m * n * ka`, twice their products, as their drivers run well under `gemm`'s rate per product (half started teams too late at 128). OpenBLAS's workers spin between calls and lose nothing below it; a team here started per call before the pool ([#710](https://github.com/randyos-org/rstd/issues/710)), and on the M6 (`vortexm4`, 12 CPUs) the default workers ran order 64 `symm` at a fifth of one worker's rate and `gemm` at 128 at 0.6 ([#591](https://github.com/randyos-org/rstd/issues/591)).
 
-Level 2 caps the same way by bytes, as its calls are memory bound: `ger`, `symv` and `hemv` take at most one worker per `matrix_grain` (160 KiB) of their matrix, the whole square for `symv` and `hemv` (`threading/grain.zig`'s `share`). On the M6 at 4 MiB they peaked at 4 to 8 workers and lost past them, where OpenBLAS gained to 12, and complex `symv` at n = 64 ran half one worker's rate on two ([#707](https://github.com/randyos-org/rstd/issues/707)). That grain was 640 KiB while each worker cost its start; on the pool 160 KiB ran `ger` s 1024 at 114 GFLOP/s against 86, complex `symv` at 724 155 against 117 ([#710](https://github.com/randyos-org/rstd/issues/710)).
+Level 2 caps the same way by bytes, as its calls are memory bound: `ger`, `symv` and `hemv` take at most one worker per `matrix_grain` (160 KiB) of their matrix, the whole square for `symv` and `hemv` (`threading/grain.zig`'s `share`). Where that is one worker at any count, `symv` and `hemv` run as one chunk, as chunks on one worker only add partial vectors to fold: complex `symv`, chunked from n = 50 by `zsymv.c`'s rule, ran at 0.77 to 0.89 of its kernel's rate at n = 64 to 192 on Haswell, 0.88 to 0.96 as one chunk ([#1303](https://github.com/randyos-org/rstd/issues/1303)). On the M6 at 4 MiB they peaked at 4 to 8 workers and lost past them, where OpenBLAS gained to 12, and complex `symv` at n = 64 ran half one worker's rate on two ([#707](https://github.com/randyos-org/rstd/issues/707)). That grain was 640 KiB while each worker cost its start; on the pool 160 KiB ran `ger` s 1024 at 114 GFLOP/s against 86, complex `symv` at 724 155 against 117 ([#710](https://github.com/randyos-org/rstd/issues/710)).
 
 The `copy` and extremes rows are OpenBLAS's ThunderX2 kernels' own, taken as defaults for every
 core; the others are its generic interfaces' or x86_64 kernels'. Upstream threads `dot` only in
@@ -437,6 +441,8 @@ Rstd's workers parallelize around it (`apple_accel/split.zig`), under the rules 
   (columns); `gemm` (columns of `C` if it has as many as rows, else rows), `symm` and `hemm`
   (columns of `C` with `S` on the left, else rows), `trmm` and `trsm` (`B`'s columns on the
   left, rows on the right), on 64-row or column parts, rstd's level-2 quantum.
+- **Level 3 on arm64, one call.** On the M6 one Accelerate call ran level 3 as fast as its parts or faster on 1 and 12 workers but for a few complex rows (the parts led by up to 14%), up to 2.6 times (`trmm`), where on the Intel Mac the parts gain 1.5 to 4.3 times at 6 workers. Our reading: Accelerate runs level 3 on the matrix units its cores share, so more workers add little and smaller calls lose ([#729](https://github.com/randyos-org/rstd/issues/729)). So on arm64 `gemm`, `symm`, `hemm`, `trmm` and `trsm` make one call at any size (`split3`); the bits are one for any worker count all the same.
+- **Level 2 on arm64, one call to 8 MB.** A routed `gemv` or `ger` whose `A` is at most 8 MB makes one call there (`split2`), as `interface/gemv.c` runs `vortexm4` on one thread to 8 MB: on the M6 the parts lost to one call under it (to 0.47) and gained past it (to 1.45; [#838](https://github.com/randyos-org/rstd/issues/838)).
 - **What does not.** Each part must be a call of the same routine. The partial-vector products
   (`symv`, `trmv` and the rest), the rank updates and the rank-k updates keep one triangle, so
   their parts would be other routines or a fold rstd does not have for them; `gbmv`, `nrm2`
@@ -462,7 +468,7 @@ Reproducibility:
   a chunk may start anywhere.
 - **The caller's control state.** Threads do not inherit floating-point control state (x86
   Windows starts them at 53-bit x87 precision, 0x27f, where a MinGW main thread has 64-bit,
-  0x37f; on x86, seen during T03, no test records it; x64's convention fixes 0x27f at start,
+  0x37f; on x86 and x64 a test in `FpState.zig` checks a new thread's; x64's convention fixes 0x27f at start,
   Microsoft, "x64 calling convention", FPCSR, <https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention>;
   MinGW's `crtexe.c:216` runs `_fpreset`, an `fninit`, in Zig's `lib/libc/mingw/crt`, but not on
   an exe's new threads, `tlssup.c:84`). Every task enters through `team`'s worker or `Region.work`; `team` and `forEachIn`
@@ -655,7 +661,7 @@ wash to 4% ahead (geometric mean of the 32 cells per run).
 4. **Level 2** (done): `gemv`, `ger`, the rank updates and transposed `gbmv`; the symmetric,
    triangular, banded and packed products and untransposed `gbmv` by partial vectors.
 5. **Remaining level 3** (done): `symm`, `hemm` and the rank-k updates over the same
-   driver; `trmm` and `trsm` by panels of `B`.
+   driver, and `gemmt`; `trmm` and `trsm` by panels of `B`.
 6. **LAPACK** (done): `potrf`, `potri`, `trtri`, `lauum` by size-picked parallel algorithms,
    `getrf`'s lookahead, and `getrs`, `gesv`, `trtrs` through the drivers.
 

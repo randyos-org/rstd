@@ -105,7 +105,14 @@ pub fn Ops(comptime T: type) type {
         /// The gemv kernel `op` (`portable.gemvOp`): `y += alpha*op(A)*x`,
         /// `A` of `m` by `n`.
         pub fn gemvK(s: Self, comptime op: Op, m: BlasLong, n: BlasLong, alpha: T, a: [*]T, lda: BlasLong, x: [*]T, incx: BlasLong, y: [*]T, incy: BlasLong, buf: [*]F) void {
-            _ = @call(.auto, portable.kernel(T, s.vt, op), .{ m, n, 0 } ++ util.scalarArgs(T, alpha) ++ .{ raw(T, a), lda, raw(T, x), incx, raw(T, y), incy, buf });
+            s.gemvKAs(op, 0, m, n, alpha, a, lda, x, incx, y, incy, buf);
+        }
+
+        /// `gemvK` as one chunk of a threaded call: the reference's unused
+        /// `dummy1` is `chunk`, which `vortexm4`'s SME2 `gemv_t` reads
+        /// (`blas2/gemv/sme2/t.zig`, issue #1050).
+        pub fn gemvKAs(s: Self, comptime op: Op, chunk: BlasLong, m: BlasLong, n: BlasLong, alpha: T, a: [*]T, lda: BlasLong, x: [*]T, incx: BlasLong, y: [*]T, incy: BlasLong, buf: [*]F) void {
+            _ = @call(.auto, portable.kernel(T, s.vt, op), .{ m, n, chunk } ++ util.scalarArgs(T, alpha) ++ .{ raw(T, a), lda, raw(T, x), incx, raw(T, y), incy, buf });
         }
 
         /// `gemvK` of `op`, unit stride, a real `alpha`.

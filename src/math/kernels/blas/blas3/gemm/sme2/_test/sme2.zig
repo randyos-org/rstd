@@ -9,6 +9,7 @@ const Vtable = @import("../../../../Vtable.zig");
 const check = @import("../../../../_test/check.zig");
 const bitwise = @import("../../../../_test/bitwise.zig");
 const driver = @import("../driver.zig");
+const detect = @import("../detect.zig");
 const job = @import("../job.zig");
 
 const Allocator = std.mem.Allocator;
@@ -17,7 +18,7 @@ const Allocator = std.mem.Allocator;
 fn sme2Vtable() ?Vtable {
     if (comptime sysinfo.target.cpu.arch != .aarch64) return null;
     const vt = blas.cpu.vtableFromCoreType(.vortexm4);
-    if (vt.sme_sgemm_kernel == null or vt.sme_dgemm_kernel == null or !driver.usable()) return null;
+    if (vt.sme_sgemm_kernel == null or vt.sme_dgemm_kernel == null or !detect.usable()) return null;
     return vt;
 }
 

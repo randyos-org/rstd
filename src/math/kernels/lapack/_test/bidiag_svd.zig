@@ -1,4 +1,4 @@
-//! Tests of `../bidiag_svd.zig`, `../bdsqr.zig`, `../bidiag_secular.zig` and `../bidiag_deflate.zig`.
+//! Tests of `../bidiag_svd.zig`, `../bdsqr.zig`, `../bidiag_secular.zig`, `../lasd4.zig` and `../bidiag_deflate.zig`.
 
 const std = @import("std");
 const ops = @import("../ops.zig");
@@ -6,6 +6,7 @@ const hh = @import("../householder.zig");
 const bidiag_deflate = @import("../bidiag_deflate.zig");
 const bidiag_svd = @import("../bidiag_svd.zig");
 const bdsqr = @import("../bdsqr.zig");
+const lasd4_solver = @import("../lasd4.zig");
 
 const Mat = ops.Mat;
 const deflate = bidiag_deflate.deflate;
@@ -213,4 +214,59 @@ test "faer bidiag svd: the merged values sort fully, several out of place, ties 
     var r = [_]usize{ 0, 1, 2, 3 };
     sortAscending(f64, &u, &r);
     try testing.expectEqualSlices(usize, &.{ 0, 1, 3, 2 }, &r);
+}
+
+test "lasd4: every root of random secular equations against f128's, n 1 to 40, d(0) 0 or not" {
+    inline for (.{ f32, f64 }) |F| {
+        for ([_]usize{ 1, 2, 3, 4, 7, 40 }) |n| for (0..6) |seed| {
+            var prng = std.Random.DefaultPrng.init(n * 6 + seed);
+            const r = prng.random();
+            var d: [40]F = undefined;
+            var z: [40]F = undefined;
+            var d128: [40]f128 = undefined;
+            var z128: [40]f128 = undefined;
+            // even seeds start at 0, as `svdOfM` does; seed 4 has a tiny
+            // d(1) and z(1) for the geometric bisection
+            var acc: F = if (seed % 2 == 0) 0 else r.float(F);
+            for (0..n) |i| {
+                if (i > 0) acc += 0.01 + r.float(F);
+                d[i] = acc;
+                z[i] = r.float(F) * 2 - 1;
+            }
+            if (seed == 4 and n > 2) {
+                d[1] = 1e-9 * d[2];
+                z[1] = 1e-9;
+            }
+            var zz: F = 0;
+            for (z[0..n]) |x| zz += x * x;
+            for (z[0..n]) |*x| x.* /= @sqrt(zz);
+            for (0..n) |i| {
+                d128[i] = d[i];
+                z128[i] = z[i];
+            }
+            const rho: F = 0.5 + r.float(F);
+            var delta: [40]F = undefined;
+            var work: [40]F = undefined;
+            var delta128: [40]f128 = undefined;
+            var work128: [40]f128 = undefined;
+            for (0..n) |i| {
+                const root = try lasd4_solver.lasd4(F, i, d[0..n], z[0..n], delta[0..n], work[0..n], rho);
+                const ref = try lasd4_solver.lasd4(f128, i, d128[0..n], z128[0..n], delta128[0..n], work128[0..n], rho);
+                const sigma = root.shift + root.tau;
+                const ref_sigma = ref.shift + ref.tau;
+                const scale: f128 = @max(ref_sigma, d128[n - 1]);
+                try testing.expect(@abs(@as(f128, sigma) - ref_sigma) <= 16 * std.math.floatEps(F) * scale);
+                // between its poles; rounded onto one at worst
+                try testing.expect(sigma >= d[i] and (i == n - 1 or sigma <= d[i + 1]));
+                if (n == 1) continue;
+                // `d(j) - σ` from the origin, to the gap's relative accuracy
+                for (0..n) |j| {
+                    const gap = (@as(f128, d[j]) - root.shift) - root.tau;
+                    const want = d128[j] - ref_sigma;
+                    try testing.expect(@abs(gap - want) <= 64 * std.math.floatEps(F) * @max(@abs(want), @abs(@as(f128, root.tau))));
+                    try testing.expectApproxEqRel(@as(F, @floatCast(want)), delta[j], 64 * std.math.floatEps(F));
+                }
+            }
+        };
+    }
 }

@@ -189,7 +189,9 @@ pub fn Real(comptime F: type, comptime U: comptime_int) type {
             return 0;
         }
 
-        /// `x := c*x + s*y`, `y := c*y - s*x`.
+        /// `x := c*x + s*y`, `y := c*y - s*x`; on aarch64 as its `rot.S` rounds
+        /// them (`fmul` by `c`, then `fmla`, `fmls` by `s`), elsewhere the
+        /// product by `s` first.
         pub fn rot(n: BlasLong, x: [*]F, incx: BlasLong, y: [*]F, incy: BlasLong, c: F, s: F) callconv(.c) i32 {
             if (n <= 0) return 0;
             if (incx == 1 and incy == 1) {
@@ -200,8 +202,8 @@ pub fn Real(comptime F: type, comptime U: comptime_int) type {
                 while (i + W <= len) : (i += W) {
                     const xv = ld(x + i);
                     const yv = ld(y + i);
-                    st(x + i, mulAdd(V, cv, xv, sv * yv));
-                    st(y + i, mulAdd(V, cv, yv, -(sv * xv)));
+                    st(x + i, rotX(V, cv, sv, xv, yv));
+                    st(y + i, rotY(V, cv, sv, xv, yv));
                 }
                 while (i < len) : (i += 1) rot1(&x[i], &y[i], c, s);
                 return 0;
@@ -214,8 +216,18 @@ pub fn Real(comptime F: type, comptime U: comptime_int) type {
         inline fn rot1(xp: *F, yp: *F, c: F, s: F) void {
             const xv = xp.*;
             const yv = yp.*;
-            xp.* = mulAdd(F, c, xv, s * yv);
-            yp.* = mulAdd(F, c, yv, -(s * xv));
+            xp.* = rotX(F, c, s, xv, yv);
+            yp.* = rotY(F, c, s, xv, yv);
+        }
+
+        const arm64_form = sysinfo.target.cpu.arch == .aarch64;
+
+        inline fn rotX(comptime T: type, c: T, s: T, xv: T, yv: T) T {
+            return if (arm64_form) mulAdd(T, s, yv, c * xv) else mulAdd(T, c, xv, s * yv);
+        }
+
+        inline fn rotY(comptime T: type, c: T, s: T, xv: T, yv: T) T {
+            return if (arm64_form) mulAdd(T, -s, xv, c * yv) else mulAdd(T, c, yv, -(s * xv));
         }
 
         /// `y := alpha*x + beta*y`, `kernel/riscv64/axpby_rvv.c` and

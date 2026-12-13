@@ -57,14 +57,15 @@ pub const Chunks = struct {
     /// Bound `k` of `c` before rounding: `k/c` of the cost.
     fn cut(len: usize, c: usize, k: usize, shape: Shape) usize {
         return switch (shape) {
-            .even => @intCast(fraction(len, c, k)),
-            .rising => @intCast(std.math.sqrt(fraction(@as(u128, len) * len, c, k))),
-            .falling => len - @as(usize, @intCast(std.math.sqrt(fraction(@as(u128, len) * len, c, c - k)))),
+            // `usize` for `len`: no 128-bit division (issue #1417)
+            .even => fraction(usize, len, c, k),
+            .rising => @intCast(std.math.sqrt(fraction(u128, @as(u128, len) * len, c, k))),
+            .falling => len - @as(usize, @intCast(std.math.sqrt(fraction(u128, @as(u128, len) * len, c, c - k)))),
         };
     }
 
     /// `floor(x * k / c)` for `k <= c`, without overflow.
-    fn fraction(x: u128, c: usize, k: usize) u128 {
+    fn fraction(comptime X: type, x: X, c: usize, k: usize) X {
         return (x / c) * k + (x % c) * k / c;
     }
 };

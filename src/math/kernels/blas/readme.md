@@ -222,7 +222,9 @@ depend on the core ([`comparisons.md`](comparisons.md), X1). Where the `@Vector`
   `zsum_sse*.S`, `dot_sse2.S`, `dot_atom.S`, `ddot_bulldozer.S`, `zdot_*.S` and `dgemv_n*.S`)
   summed the same data otherwise elsewhere in memory. On the cores that use them the `@Vector`
   kernels, which load unaligned and never peel, take their place; the C kernels (`ddot.c` and the
-  like) stay. Haswell's `sasum.c` and `dasum.c` blocks peel too; their `@Vector` port does not.
+  like) stay. Haswell's `sasum.c` and `dasum.c` blocks peel too; their `@Vector` port does not,
+  nor do the ports of POWER10's `sasum.c`, `dasum.c`, `srot.c` and `drot.c`, whose peel also decides
+  which elements `rot` rounds in the block and which it fuses in C.
 - **`axpy` with a zero `alpha`** multiplies on every core, so `0 * x` gives NaN for NaN and
   infinities. The interface returns first, as the reference does, but the triangular and banded
   drivers call the kernel with `-x(j)`, which may be zero; kernels that returned at once made
@@ -232,7 +234,7 @@ depend on the core ([`comparisons.md`](comparisons.md), X1). Where the `@Vector`
 ### bfloat16 and half precision
 
 The kernels are portable Zig, the same on every core; the `@Vector` half `gemv` kernels of
-`riscv64_zvl256b`, Cooper Lake, Sapphire Rapids and Neoverse N2, V1 and V2 give the same bits.
+`riscv64_zvl256b`, Cooper Lake, Sapphire Rapids, Neoverse N2, V1 and V2 and POWER8 to 10 give the same bits.
 
 - **Conversions** (`sbtobf16`, `bf16to`): round to nearest even; denormals flush to a signed zero
   and NaNs come out quiet, in both directions.

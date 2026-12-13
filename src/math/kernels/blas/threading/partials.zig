@@ -81,6 +81,12 @@ pub fn Partials(comptime T: type) type {
                     const lo = @max(r.lo, c.start);
                     const hi = @min(r.hi, c.end);
                     if (lo >= hi) continue;
+                    // unit stride as slices, which vectorize: 7% of M6 sgbmv at
+                    // n = 16131 by rows (#1457)
+                    if (f.incy == 1) {
+                        for (f.y[lo..hi], f.s.buf[at + lo - r.lo ..][0 .. hi - lo]) |*d, v| d.* = add(d.*, v);
+                        continue;
+                    }
                     for (lo..hi) |row| {
                         const d = util.at(T, f.y, @as(i64, @intCast(row)) * f.incy);
                         d.* = add(d.*, f.s.buf[at + row - r.lo]);

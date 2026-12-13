@@ -71,8 +71,9 @@ pub fn chunked(comptime family: threading.Family, comptime T: type, n: isize) ?t
 }
 
 /// `family`'s plan for `n` elements, if it takes more than one worker; an
-/// element-wise routine otherwise makes one kernel call, with the same bits.
-fn spread(comptime family: threading.Family, comptime T: type, n: isize) ?threading.Plan {
+/// element-wise routine or an extreme otherwise makes one kernel call, with
+/// the same bits.
+pub fn spread(comptime family: threading.Family, comptime T: type, n: isize) ?threading.Plan {
     const p = chunked(family, T, n) orelse return null;
     return if (p.workers > 1) p else null;
 }

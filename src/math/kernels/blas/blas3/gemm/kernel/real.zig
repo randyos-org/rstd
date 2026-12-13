@@ -72,6 +72,17 @@ pub fn RealKernels(comptime T: type, comptime geo: Geometry) type {
             return 0;
         }
 
+        /// `gemm_kernel` on rows `[lo, hi)` of one row panel packed `width`
+        /// rows wide (`ba` and `c` at its first row), widened to whole vectors
+        /// within it: the tiles across a triangle's diagonal compute only the
+        /// rows it keeps (#1442). Rows of the panel outside `[lo, hi)` may be
+        /// written.
+        pub fn gemm_kernel_rows(lo: BlasLong, hi: BlasLong, width: BlasLong, bn: BlasLong, bk: BlasLong, alpha: T, ba: [*]T, bb: [*]T, c: [*]T, ldc: BlasLong) callconv(cc) i32 {
+            const r = kroot.vectorRows(vl, @intCast(lo), @intCast(hi), @intCast(width));
+            L.runIn(@intCast(width), r.hi - r.lo, @intCast(bn), @intCast(bk), alpha, ba + r.lo, bb, c + r.lo, @intCast(ldc));
+            return 0;
+        }
+
         const L = loops.Loops(T, geo, Out);
 
         /// `C += alpha * sum`, rounded back to `T`.

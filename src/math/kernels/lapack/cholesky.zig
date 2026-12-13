@@ -8,6 +8,7 @@ const std = @import("std");
 const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const driver = @import("../blas/blas3/driver.zig");
+const blas_tri = @import("../blas/blas3/triangular.zig");
 const accel = @import("../blas/apple_accel.zig");
 const Vtable = @import("../blas/Vtable.zig");
 const ops = @import("ops.zig");
@@ -103,7 +104,7 @@ pub fn potrfChecked(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, 
     const vt = interface.table(T);
     const blk = driver.Blocking.of(T, vt);
     const upper = uplo == .u;
-    const w = interface.threads(.potrf, T, n) orelse return factor(allocator, io, T, vt, upper, interface.dtbOf(vt), blk.q, n, a.ptr, lda);
+    const w = interface.threads(.potrf, T, n) orelse return factor(allocator, T, vt, upper, interface.dtbOf(vt), blk.q, n, a.ptr, lda);
     // one packing space for every team, as upstream's one buffer per call
     var kept: Kept = .init(allocator);
     defer kept.deinit();
@@ -120,10 +121,22 @@ pub fn potf2(comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) Potf2Er
 }
 
 /// `potrf_U_single.c` and `potrf_L_single.c`: the index of the first pivot
-/// that is not positive, or null. Upstream fuses the panel's `trsm`
-/// with the update's `herk` column block by column block; here each is one
-/// driver call, the same arithmetic.
-fn factor(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upper: bool, dtb: usize, q: usize, n: usize, a: [*]T, lda: usize) driver.Error!?usize {
+/// that is not positive, or null. Each fuses the panel's `trsm` with the
+/// update's `herk` as upstream does (`trailingFused`, `trailingFusedLower`).
+fn factor(allocator: Allocator, comptime T: type, vt: *const Vtable, upper: bool, dtb: usize, q: usize, n: usize, a: [*]T, lda: usize) Allocator.Error!?usize {
+    if (n <= dtb / 2) return unblocked(T, upper, n, a, lda);
+    const blk = driver.Blocking.of(T, vt);
+    const W = driver.Work(T);
+    const l = Packing(T).lens(blk, n);
+    var stack: [driver.stack_bytes]u8 align(W.alignment) = undefined;
+    const sc = try util.Scratch(T, W.alignment, W.alignment).init(allocator, &stack, W.up(l[0]) + W.total(l[1..4].*));
+    defer sc.deinit(allocator);
+    const pk: Packing(T) = .{ .tri = sc.ptr, .w = W.at(sc.ptr + W.up(l[0]), l[1..4].*) };
+    return factorOn(T, vt, blk, upper, dtb, q, n, a, lda, pk);
+}
+
+/// `factor`'s loop on `pk`.
+fn factorOn(comptime T: type, vt: *const Vtable, blk: driver.Blocking, upper: bool, dtb: usize, q: usize, n: usize, a: [*]T, lda: usize, pk: Packing(T)) ?usize {
     if (n <= dtb / 2) return unblocked(T, upper, n, a, lda);
     // `(n + 3) / 4` and `n / 4` as upstream has them
     const blocking = if (n > 4 * q) q else if (upper) (n + 3) / 4 else @max(1, n / 4);
@@ -131,10 +144,124 @@ fn factor(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upp
     while (j < n) : (j += blocking) {
         const bk = @min(n - j, blocking);
         const d = a + j * (lda + 1);
-        if (try factor(allocator, io, T, vt, upper, dtb, q, bk, d, lda)) |k| return k + j;
-        try trailing(allocator, io, T, vt, upper, n - j - bk, bk, d, lda, 1, threading.team_grain);
+        if (factorOn(T, vt, blk, upper, dtb, q, bk, d, lda, pk)) |k| return k + j;
+        const rest = n - j - bk;
+        if (rest == 0) continue;
+        if (upper) trailingFused(T, vt, blk, rest, bk, d, lda, pk) else trailingFusedLower(T, vt, blk, rest, bk, d, lda, pk);
     }
     return null;
+}
+
+/// `factor`'s packing space on one worker: `tri` the factored block's
+/// triangle, `w` `herk`'s rows, `A12`'s columns (`R` of them) and a tile.
+fn Packing(comptime T: type) type {
+    return struct {
+        tri: [*]T,
+        w: driver.Work(T),
+
+        fn lens(blk: driver.Blocking, n: usize) [4]usize {
+            const depth = @min(n, blk.q);
+            return .{ depth * depth, @min(n, @max(blk.p, rowStep(blk))) * depth, depth * @min(n, blk.r), blk.um * blk.un };
+        }
+    };
+}
+
+/// `potrf_U_single.c`'s update after the `bk` just factored at `d`, `rest`
+/// columns past it: each chunk of `A12`'s columns packed once and solved
+/// there by `U11⁻ᴴ` (`TRSM_KERNEL_LT`, `_LC` complex), the packing then
+/// `herk`'s `B` (`HERK_UC`) for `A22 -= A12ᴴ A12`, column block by block.
+fn trailingFused(comptime T: type, vt: *const Vtable, blk: driver.Blocking, rest: usize, bk: usize, d: [*]T, lda: usize, pk: Packing(T)) void {
+    const complex = comptime isComplex(T);
+    const o: driver.Tri = .{ .left = true, .upper = true, .trans = true, .conj = complex, .unit = false };
+    const du = blas_tri.unitTag(T, false);
+    const desc: driver.Desc = .{ .rows = .t, .cols = .n, .conj = if (complex) .l else .n, .region = .upper, .real_diag = complex };
+    const a12 = d + bk * lda;
+    const a22 = a12 + bk;
+    const x: driver.Matrix(T) = .{ .p = a12, .ld = lda };
+    blas_tri.triPack(T, vt, .trsm, .i, .{ .upper = true, .across = false }, false, bk, bk, d, lda, 0, 0, 0, pk.tri);
+    var js: usize = 0;
+    while (js < rest) : (js += blk.r) {
+        const min_j = @min(rest - js, blk.r);
+        var jjs = js;
+        while (jjs < js + min_j) {
+            const min_jj = blk.chunk(js + min_j - jjs);
+            const pb = pk.w.sb + bk * (jjs - js);
+            driver.colsCopy(T, vt, false, bk, min_jj, a12 + jjs * lda, lda, pb);
+            var is: usize = 0;
+            while (is < bk) : (is += blk.p) {
+                const min_i = @min(bk - is, blk.p);
+                blas_tri.triRun(T, vt, .trsm, o, false, min_i, min_jj, bk, du, pk.tri + bk * is, pb, a12 + is + jjs * lda, lda, @intCast(is));
+            }
+            jjs += min_jj;
+        }
+        // the rows of `A22` the column block meets, as `syrk`'s loops take them
+        const r_hi = js + min_j;
+        var is: usize = 0;
+        while (is < r_hi) {
+            const min_i = driver.Blocking.split(r_hi - is, blk.p, blk.um);
+            driver.packRows(T, vt, desc, x, bk, min_i, 0, is, pk.w.sa);
+            herkBlock(T, vt, desc, blk, is, min_i, js, min_j, bk, pk, a22, lda);
+            is += min_i;
+        }
+    }
+}
+
+/// `potrf_L_single.c`'s update after the `bk` just factored at `d`, `rest`
+/// rows below it: each row block of `A21` packed once, solved there by
+/// `L11⁻ᴴ` (`TRSM_KERNEL_RT`, `_RC` complex) and taken at once by `herk`
+/// (`HERK_LN`) for `A22 -= A21 A21ᴴ` in the first `R` columns, whose `B`
+/// it also packs from the solved rows; then the later column blocks.
+fn trailingFusedLower(comptime T: type, vt: *const Vtable, blk: driver.Blocking, rest: usize, bk: usize, d: [*]T, lda: usize, pk: Packing(T)) void {
+    const complex = comptime isComplex(T);
+    const o: driver.Tri = .{ .left = false, .upper = false, .trans = true, .conj = complex, .unit = false };
+    const du = blas_tri.unitTag(T, false);
+    const desc: driver.Desc = .{ .rows = .n, .cols = .t, .conj = if (complex) .r else .n, .region = .lower, .real_diag = complex };
+    const a21 = d + bk;
+    const a22 = a21 + bk * lda;
+    // whole panels of both unrolls, so `B`'s columns pack block by block
+    const rows = rowStep(blk);
+    blas_tri.triPack(T, vt, .trsm, .o, .{ .upper = false, .across = true }, false, bk, bk, d, lda, 0, 0, 0, pk.tri);
+    const min_j = @min(rest, blk.r);
+    var is: usize = 0;
+    while (is < rest) : (is += rows) {
+        const min_i = @min(rest - is, rows);
+        driver.rowsCopy(T, vt, false, bk, min_i, a21 + is, lda, pk.w.sa);
+        blas_tri.triRun(T, vt, .trsm, o, true, min_i, bk, bk, du, pk.w.sa, pk.tri, a21 + is, lda, 0);
+        if (is < min_j) driver.colsCopy(T, vt, true, bk, @min(min_i, min_j - is), a21 + is, lda, pk.w.sb + bk * is);
+        // the columns not yet packed lie above these rows, outside the triangle
+        herkBlock(T, vt, desc, blk, is, min_i, 0, min_j, bk, pk, a22, lda);
+    }
+    var js = min_j;
+    while (js < rest) : (js += blk.r) {
+        const nj = @min(rest - js, blk.r);
+        driver.colsCopy(T, vt, true, bk, nj, a21 + js, lda, pk.w.sb);
+        is = js;
+        while (is < rest) {
+            const min_i = driver.Blocking.split(rest - is, blk.p, blk.um);
+            driver.rowsCopy(T, vt, false, bk, min_i, a21 + is, lda, pk.w.sa);
+            herkBlock(T, vt, desc, blk, is, min_i, js, nj, bk, pk, a22, lda);
+            is += min_i;
+        }
+    }
+}
+
+/// `trailingFusedLower`'s row block: `P` rounded down to whole panels of
+/// `unroll_m` and `unroll_n`, at least one of each.
+fn rowStep(blk: driver.Blocking) usize {
+    const step = std.math.lcm(blk.um, blk.un);
+    return @max(step, blk.p / step * step);
+}
+
+/// `A22 -= A21ᴴ A21` (`A21 A21ᴴ` lower) on rows `[is, is + mi)` and columns
+/// `[js, js + nj)`, from `pk`'s packed rows and columns, chunk by chunk as
+/// `syrk`'s loops call `driver.block`.
+fn herkBlock(comptime T: type, vt: *const Vtable, desc: driver.Desc, blk: driver.Blocking, is: usize, mi: usize, js: usize, nj: usize, bk: usize, pk: Packing(T), c: [*]T, ldc: usize) void {
+    var jjs = js;
+    while (jjs < js + nj) {
+        const min_jj = blk.chunk(js + nj - jjs);
+        driver.block(T, vt, desc, blk, is, mi, jjs, min_jj, bk, scalar(T, -1), null, pk.w.sa, pk.w.sb + bk * (jjs - js), c, ldc, pk.w.tmp);
+        jjs += min_jj;
+    }
 }
 
 /// `potrf_U_parallel.c` and `potrf_L_parallel.c`: blocks of half the order
@@ -146,7 +273,7 @@ fn factor(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upp
 /// `oneWorker`): `factor` is the faster at one worker to n = 128 (issue #546).
 pub fn factorParallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upper: bool, blk: driver.Blocking, n: usize, a: [*]T, lda: usize, want: u32, grain: u64, block: u64) driver.Error!?usize {
     const blocking = @min((n / 2 + blk.un - 1) / blk.un * blk.un, blk.q);
-    if (n <= 4 * blk.un or oneWorker(T, block, n, blocking)) return factor(allocator, io, T, vt, upper, interface.dtbOf(vt), blk.q, n, a, lda);
+    if (n <= 4 * blk.un or oneWorker(T, block, n, blocking)) return factor(allocator, T, vt, upper, interface.dtbOf(vt), blk.q, n, a, lda);
     var i: usize = 0;
     while (i < n) : (i += blocking) {
         const bk = @min(n - i, blocking);
@@ -259,6 +386,8 @@ pub fn potri(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     try interface.holdsTriangle(uplo, n, a.len, lda);
     if (n == 0) return;
     if (tri.firstZero(T, n, a.ptr, lda) != null) return error.Singular;
+    // its `INFO` is 0: the arguments and the diagonal are checked
+    if (accel.potri(T, uplo, @intCast(n), a.ptr, @intCast(lda)) != null) return;
     // upstream runs both parallel algorithms, or both single ones
     const w = interface.threads(.potri, T, n);
     try tri.inverse(allocator, io, T, uplo == .u, false, n, a.ptr, lda, w);

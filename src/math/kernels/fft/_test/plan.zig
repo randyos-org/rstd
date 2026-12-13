@@ -7,7 +7,6 @@ const fft = @import("../__root__.zig");
 const Complex = std.math.Complex;
 const Plan = fft.Plan;
 const RealPlan = fft.RealPlan;
-const StaticPlan = fft.StaticPlan;
 const TrigTransformPlan = fft.TrigTransformPlan;
 const TrigTransformKind = fft.TrigTransformKind;
 const ModifiedCosineTransform = fft.ModifiedCosineTransform;
@@ -181,23 +180,6 @@ test "RealPlan unordered: circular convolution" {
     try plan.convolveAccumulate(&acc, &fa, &fb, 1.0 / @as(f32, n));
     try plan.backwardUnordered(&got, &acc, scratch);
     for (want, got) |w, g| try testing.expectApproxEqAbs(w, g, 1e-4);
-}
-
-test "StaticPlan matches Plan" {
-    const n = 12;
-    const static: StaticPlan(n, f64) = .{};
-    var plan = Plan(f64).init(testing.allocator, n) catch |e| return skip(e);
-    defer plan.deinit(testing.allocator);
-    const scratch = try testing.allocator.alloc(Complex(f64), @max(plan.scratchLen(), static.scratchLen()));
-    defer testing.allocator.free(scratch);
-
-    var in: [n]Complex(f64) = undefined;
-    signal(f64, &in);
-    var want: [n]Complex(f64) = undefined;
-    var got: [n]Complex(f64) = undefined;
-    try plan.transformInto(testing.io, &want, &in, scratch, .forward, .{}, .backward);
-    static.transformInto(testing.io, &got, &in, scratch, .forward, .{}, .backward) catch |e| return skip(e);
-    try testing.expectEqualSlices(Complex(f64), &want, &got); // dispatch by size alone: same bits
 }
 
 test "TrigTransformPlan: ortho DCT-II then DCT-III, and DCT-IV twice, give back the input" {
@@ -398,4 +380,108 @@ test "a batch runs as many at once as the scratch holds, with one slot's bits" {
     try r.forward(testing.io, &h1, &re, rscratch[0..r.scratchLen()], lay, .backward);
     try r.forward(testing.io, &h2, &re, rscratch, lay, .backward);
     try testing.expectEqualSlices(Complex(f64), &h1, &h2);
+}
+
+/// A batch of `2 lanes + 1` interleaved transforms, as an image's columns,
+/// with the scratch for all and for one: the same bits.
+fn checkLanes(comptime T: type, plan: anytype, n: usize, lanes: usize) !void {
+    const al = testing.allocator;
+    const count = 2 * lanes + 1;
+    const sl = plan.scratchLen();
+    const scratch = try al.alloc(Complex(T), count * sl);
+    defer al.free(scratch);
+    const x = try al.alloc(Complex(T), n * count);
+    defer al.free(x);
+    const one = try al.alloc(Complex(T), n * count);
+    defer al.free(one);
+    signal(T, x);
+    @memcpy(one, x);
+    const layout: fft.BatchLayout = .{ .count = count, .stride = count, .distance = 1 };
+    for ([_]fft.Direction{ .forward, .backward }) |dir| {
+        try plan.transform(testing.io, one, scratch[0..sl], dir, layout, .ortho);
+        try plan.transform(testing.io, x, scratch, dir, layout, .ortho);
+        try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(one), std.mem.sliceAsBytes(x));
+    }
+}
+
+/// `checkLanes` for a real plan, forward and back.
+fn checkRealLanes(comptime T: type, plan: anytype, n: usize, lanes: usize) !void {
+    const al = testing.allocator;
+    const count = 2 * lanes + 1;
+    const m = n / 2 + 1;
+    const sl = plan.scratchLen();
+    const scratch = try al.alloc(T, count * sl);
+    defer al.free(scratch);
+    const reals = try al.alloc(T, 3 * n * count);
+    defer al.free(reals);
+    const x = reals[0 .. n * count];
+    const r1 = reals[n * count .. 2 * n * count];
+    const r2 = reals[2 * n * count ..];
+    const halves = try al.alloc(Complex(T), 2 * m * count);
+    defer al.free(halves);
+    const h1 = halves[0 .. m * count];
+    const h2 = halves[m * count ..];
+    for (x, 0..) |*v, i| {
+        const t: f64 = @floatFromInt(i);
+        v.* = @floatCast(@sin(1 + 0.7 * t) + @cos(0.3 * t * t));
+    }
+    const lay: fft.BatchLayout = .{ .count = count, .stride = count, .distance = 1 };
+    const both: BatchLayouts = .{ .in = lay, .out = lay };
+    try plan.forward(testing.io, h1, x, scratch[0..sl], both, .ortho);
+    try plan.forward(testing.io, h2, x, scratch, both, .ortho);
+    try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(h1), std.mem.sliceAsBytes(h2));
+    try plan.backward(testing.io, r1, h1, scratch[0..sl], both, .ortho);
+    try plan.backward(testing.io, r2, h1, scratch, both, .ortho);
+    try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(r1), std.mem.sliceAsBytes(r2));
+}
+
+test "a real batch's SIMD lanes keep each transform's bits: mixed radix, the general passes, Bluestein's, StaticRealPlan" {
+    // rstd's own, not vDSP's
+    _ = fft.useAccelerate(false);
+    defer _ = fft.useAccelerate(true);
+    inline for (.{ f32, f64 }) |T| {
+        // radices 2 to 5, 7 and 11's general passes, Bluestein's 1009
+        for ([_]usize{ 1, 2, 7, 12, 13, 22, 26, 100, 360, 1009 }) |n| {
+            var plan = try RealPlan(T).init(testing.allocator, n);
+            defer plan.deinit(testing.allocator);
+            try checkRealLanes(T, &plan, n, @max(plan.lanes(), 2));
+        }
+        var p12 = try RealPlan(T).init(testing.allocator, 12);
+        defer p12.deinit(testing.allocator);
+        try testing.expectEqual(RealPlan(T).vlen, p12.lanes());
+        // Bluestein's takes lanes too (#916)
+        var p1009 = try RealPlan(T).init(testing.allocator, 1009);
+        defer p1009.deinit(testing.allocator);
+        try testing.expect(p1009.kind == .blue);
+        try testing.expectEqual(RealPlan(T).vlen, p1009.lanes());
+        inline for (.{ 12, 14 }) |n| {
+            const s: fft.StaticRealPlan(n, T) = .{};
+            try checkRealLanes(T, s, n, RealPlan(T).vlen);
+        }
+    }
+}
+
+test "a batch's SIMD lanes keep each transform's bits: mixed radix, the generic pass, Bluestein's, StaticPlan" {
+    // rstd's own, not vDSP's
+    _ = fft.useAccelerate(false);
+    defer _ = fft.useAccelerate(true);
+    inline for (.{ f32, f64 }) |T| {
+        for ([_]usize{ 1, 2, 7, 12, 13, 26, 100, 360, 1009 }) |n| {
+            var plan = try Plan(T).init(testing.allocator, n);
+            defer plan.deinit(testing.allocator);
+            try checkLanes(T, &plan, n, @max(plan.lanes(), 2));
+        }
+        var p12 = try Plan(T).init(testing.allocator, 12);
+        defer p12.deinit(testing.allocator);
+        try testing.expectEqual(Plan(T).vlen, p12.lanes());
+        // Bluestein's takes lanes too (#916)
+        var p1009 = try Plan(T).init(testing.allocator, 1009);
+        defer p1009.deinit(testing.allocator);
+        try testing.expect(p1009.kind == .blue);
+        try testing.expectEqual(Plan(T).vlen, p1009.lanes());
+        inline for (.{ 12, 13 }) |n| {
+            const s: fft.StaticPlan(n, T) = .{};
+            try checkLanes(T, s, n, Plan(T).vlen);
+        }
+    }
 }

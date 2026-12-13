@@ -1,65 +1,42 @@
-//! The secular equation of `bidiag_svd.zig`'s divide and conquer, from faer v0.24.4
-//! (`faer/src/linalg/svd/bidiag_svd.rs`, MIT).
+//! The secular equation of `bidiag_svd.zig`'s divide and conquer: its
+//! roots by `lasd4.zig` (`dlasd4.f`, issue #1356); `rootFinder`, faer
+//! v0.24.4's (`faer/src/linalg/svd/bidiag_svd.rs`, MIT), for
+//! `tridiag_evd.zig`.
 
 const std = @import("std");
 const mem = @import("../../../mem.zig");
 const blas_calls = @import("blas_calls.zig");
+const lasd4 = @import("lasd4.zig");
 
 const Io = std.Io;
 
-/// The secular function's data: the deflated `col0` and `diag` entries.
-pub fn Secular(comptime F: type) type {
-    return struct {
-        col0_perm: []const F,
-        diag_perm: []const F,
-
-        const Self = @This();
-
-        /// `secular_eq`: `1 + Σ c² / ((d - shift - mu) (d + shift + mu))`.
-        fn eval(e: Self, shift: F, mu: F) F {
-            var res: F = 1;
-            for (e.col0_perm, e.diag_perm) |c, d| res += (c / ((d - shift) - mu)) * (c / ((d + shift) + mu));
-            return res;
-        }
-
-        /// `batch_secular_eq`: four at once, its own way.
-        fn batch(e: Self, shift: [4]F, mu: [4]F) [4]F {
-            var res: [4]F = @splat(1);
-            for (e.col0_perm, e.diag_perm) |c, d| {
-                for (&res, mu, shift) |*r, m, s| r.* += (c * c) / (((d - s) - m) * ((d + s) + m));
-            }
-            return res;
-        }
-    };
-}
-
-/// `compute_singular_values`: each root as `shift + mu`, `shift` the nearer
-/// pole, for accuracy.
-pub fn singularValues(io: Io, comptime F: type, shifts: []F, mus: []F, s: []F, diag: []const F, col0: []const F, sec: Secular(F)) void {
-    const n = diag.len;
-    var actual_n = n;
-    while (actual_n > 1 and col0[actual_n - 1] == 0) actual_n -= 1;
-    for (0..n) |k| {
-        s[k] = 0;
-        shifts[k] = 0;
+/// `compute_singular_values`, by `dlasd4.f` as `dlasd8.f` calls it: each
+/// root as `shift + mu`, `shift` the pole `lasd4` takes as its origin.
+/// `perm` lists the entries with nonzero `col0`, which deflation leaves
+/// strictly increasing in `diag` from `diag[0] = 0`; `col0_perm` and
+/// `diag_perm` hold them. `work` holds `3 perm.len`.
+pub fn singularValues(io: Io, comptime F: type, shifts: []F, mus: []F, s: []F, diag: []const F, col0: []const F, perm: []const usize, col0_perm: []const F, diag_perm: []const F, work: []F) error{NoConvergence}!void {
+    const m = perm.len;
+    for (0..diag.len) |k| {
+        if (col0[k] != 0 and m > 1) continue;
+        s[k] = if (k == 0) col0[0] else diag[k];
+        shifts[k] = s[k];
         mus[k] = 0;
-        if (col0[k] == 0 or actual_n == 1) {
-            s[k] = if (k == 0) col0[0] else diag[k];
-            shifts[k] = s[k];
-            mus[k] = 0;
-            continue;
-        }
-        const last_k = k == actual_n - 1;
-        const left = diag[k];
-        const right = if (last_k) diag[actual_n - 1] + blas_calls.nrm2(io, F, n, @constCast(col0.ptr), 1) else blk: {
-            var l = k + 1;
-            while (col0[l] == 0) l += 1;
-            break :blk diag[l];
-        };
-        const r = rootFinder(F, sec, left, right, last_k);
-        s[k] = r[0] + r[1];
-        shifts[k] = r[0];
-        mus[k] = r[1];
+    }
+    if (m <= 1) return;
+    const z = work[0..m];
+    const delta = work[m .. 2 * m];
+    const sums = work[2 * m .. 3 * m];
+    // `dlasd8.f`: `z` scaled to unit norm, `rho` its square
+    const nrm = blas_calls.nrm2(io, F, m, @constCast(col0_perm.ptr), 1);
+    const inv = 1 / nrm;
+    for (z, col0_perm) |*x, c| x.* = c * inv;
+    const rho = nrm * nrm;
+    for (perm, 0..) |k, r| {
+        const root = try lasd4.lasd4(F, r, diag_perm, z, delta, sums, rho);
+        s[k] = root.shift + root.tau;
+        shifts[k] = root.shift;
+        mus[k] = root.tau;
     }
 }
 
@@ -67,7 +44,7 @@ pub fn singularValues(io: Io, comptime F: type, shifts: []F, mus: []F, s: []F, d
 /// secular function `sec` (its `eval(shift, mu)` and four at once,
 /// `batch`), as `.{ shift, mu }`: bracketing and bisection at geometric
 /// midpoints, then the secant method, then bisection if it leaves the
-/// bracket. The tridiagonal eigensolver shares it (`tridiag_evd.zig`).
+/// bracket. Only `tridiag_evd.zig` uses it now.
 pub fn rootFinder(comptime F: type, sec: anytype, left: F, right: F, last: bool) [2]F {
     const two: F = 2;
     const half: F = 0.5;

@@ -184,6 +184,9 @@ pub fn asmCheck(b: *Build, comp: *Compile, query: std.Target.Query) !*Build.Step
     // one section a large image's branches outrun their range (+-32 MiB on
     // PowerPC and 32-bit arm), which the assembler reports as an error
     check.addArg("-ffunction-sections");
+    // codegen optimized as the object's, without LLVM's passes, which could drop
+    // asm; at -O0 a large function outruns MIPS's 16-bit branches (#1291)
+    if (comp.root_module.optimize) |o| if (o != .debug) check.addArgs(&.{ "-O2", "-Xclang", "-disable-llvm-passes" });
     // an `SDKROOT` for another platform (Swift's for Windows) makes `zig cc`
     // warn for Darwin targets, and stderr fails the step; no SDK is read here
     check.removeEnvironmentVariable("SDKROOT");

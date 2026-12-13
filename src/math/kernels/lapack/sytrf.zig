@@ -104,7 +104,7 @@ fn sytrfBlocked(al: Allocator, io: Io, comptime T: type, comptime herm: bool, co
             var kb = m;
             var iinfo: ?usize = null;
             if (k + nb < n) {
-                const r = panel(T, herm, rook, false, m, nb, d, lda, p, w, ldw);
+                const r = try panel(al, io, T, herm, rook, false, m, nb, d, lda, p, w, ldw);
                 kb = r.kb;
                 iinfo = r.info;
                 // A22 -= L21 W21ᵀ (`xLASYF`), then L21 in LAPACK's form
@@ -122,7 +122,7 @@ fn sytrfBlocked(al: Allocator, io: Io, comptime T: type, comptime herm: bool, co
         var kb = k;
         var iinfo: ?usize = null;
         if (k > nb) {
-            const r = panel(T, herm, rook, true, k, nb, a, lda, ipiv, w, ldw);
+            const r = try panel(al, io, T, herm, rook, true, k, nb, a, lda, ipiv, w, ldw);
             kb = r.kb;
             iinfo = r.info;
             // A11 -= U12 W12ᵀ (`xLASYF`), W's last `kb` columns
@@ -138,21 +138,18 @@ fn sytrfBlocked(al: Allocator, io: Io, comptime T: type, comptime herm: bool, co
 /// `RELAPACK_?gemmt` as its `sytrf` calls it (`relapack/src/dgemmt.c` and
 /// the rest, `HAVE_XGEMMT` 0): `C := alpha A Bᵀ + beta C` on the `uplo`
 /// triangle of `n x n` `C`, `A` and `B` `n x k`; halves by `gemm` down to the
-/// relapack.crossover (`CROSSOVER_XGEMMT`, `sytrf`'s), then `gemv` per column.
+/// relapack.crossover (`CROSSOVER_XGEMMT`, `sytrf`'s), then each square by `gemm`.
 fn gemmtRec(al: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, k: usize, alpha: T, a: [*]const T, lda: usize, b: [*]const T, ldb: usize, beta: T, c: [*]T, ldc: usize) Error!void {
     if (n <= relapack.crossover) {
-        // `RELAPACK_?gemmt_rec2`: `xGEMV` `N` per column, `beta` first
-        for (0..n) |i| {
-            const lo = if (uplo == .l) i else 0;
-            const hi = if (uplo == .l) n else i + 1;
-            const y = c + i * ldc;
-            if (!ops.isZero(T, ops.sub(T, beta, scalar(T, 1)))) for (lo..hi) |r| {
-                y[r] = if (ops.isZero(T, beta)) scalar(T, 0) else ops.mul(T, beta, y[r]);
-            };
-            for (0..k) |j| {
-                const t = ops.mul(T, alpha, b[i + j * ldb]);
-                for (lo..hi) |r| y[r] = ops.add(T, y[r], ops.mul(T, t, a[r + j * lda]));
-            }
+        // not `RELAPACK_?gemmt_rec2`'s `xGEMV` per column: one `gemm` on a
+        // copy of the square, its triangle copied back (issue #1453)
+        var sq: [relapack.crossover * relapack.crossover]T = undefined;
+        for (0..n) |j| @memcpy(sq[j * n ..][0..n], c[j * ldc ..][0..n]);
+        try relapack.gemm(al, io, T, .n, .t, n, n, k, alpha, a, lda, b, ldb, beta, &sq, n);
+        for (0..n) |j| {
+            const lo = if (uplo == .l) j else 0;
+            const hi = if (uplo == .l) n else j + 1;
+            @memcpy(c[j * ldc + lo ..][0 .. hi - lo], sq[j * n + lo ..][0 .. hi - lo]);
         }
         return;
     }
