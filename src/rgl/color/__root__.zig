@@ -8,6 +8,8 @@ const hsl = @import("hsl.zig");
 const hsv = @import("hsv.zig");
 const ycbcr = @import("ycbcr.zig");
 
+pub const srgb8 = @import("srgb8.zig");
+
 pub const GammaLawConsts = standards.GammaLawConsts;
 pub const YCbCrConsts = standards.YCbCrConsts;
 pub const YCbCrRange = standards.YCbCrRange;
@@ -38,4 +40,5 @@ pub const YCbCrAf32 = ycbcr.YCbCrAf32;
 
 test {
     _ = @import("_test/conversions.zig");
+    _ = @import("_test/srgb8.zig");
 }

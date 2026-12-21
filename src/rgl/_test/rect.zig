@@ -207,3 +207,31 @@ test "rect: bounds unite and pad" {
     try testing.expectEqual(rect.Bounds{ .min = .{ .x = 1, .y = 3 }, .max = .{ .x = 9, .y = 9 } }, b.pad(1));
     try testing.expectEqual(rect.Bounds{ .min = .{ .x = 3, .y = 5 }, .max = .{ .x = 7, .y = 7 } }, b.pad(-1));
 }
+
+test "rect: a square's middle, drawn without the shader when only moved, matches the shader's" {
+    // turned a quarter about its center, every pixel goes through the shader
+    const turned: rect.Transform = .{ .{ 0, -1, 16 }, .{ 1, 0, 0 }, .{ 0, 0, 1 } };
+    var glass = box(2, 2, 14, 14, .{ .r = 0.3, .g = 0.6, .b = 0.9, .a = 0.6 });
+    glass.corner_radii = @splat(2);
+    glass.edge_softness = 1;
+    var frame = box(1, 1, 15, 15, red);
+    frame.border_thickness = 2;
+    frame.corner_radii = @splat(3);
+    for ([_]Instance{ glass, frame }) |inst| {
+        var moved = try canvas();
+        defer moved.deinit(testing.allocator);
+        var shaded = try canvas();
+        defer shaded.deinit(testing.allocator);
+        rect.drawPixels(&moved, .{}, &.{inst});
+        rect.drawPixels(&shaded, .{ .xform = turned }, &.{inst});
+        for (0..size) |y| for (0..size) |x| {
+            const a = moved.getPixel(@intCast(x), @intCast(y));
+            const b = shaded.getPixel(@intCast(x), @intCast(y));
+            inline for (.{ "r", "g", "b", "a" }) |ch| {
+                try testing.expect(@abs(@as(i16, @field(a, ch)) - @as(i16, @field(b, ch))) <= 1);
+            }
+        };
+        // the middle was drawn, or left alone for the border
+        try testing.expectEqual(inst.border_thickness == 0, lit(moved, 8, 8));
+    }
+}

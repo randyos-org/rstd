@@ -39,7 +39,10 @@ test "windows.present: an image lands on a device context in its colors and plac
     const pixels: [*]u8 = @ptrCast(bits orelse return error.TestUnexpectedResult);
     @memset(pixels[0 .. 5 * 4 * 4], 0);
 
-    try present.drawImage(dc, 1, 1, &img);
+    var small: [6 * 4 - 1]u8 = undefined;
+    try testing.expectError(error.BufferTooSmall, present.drawImage(dc, 1, 1, &img, &small));
+    var bgra: [6 * 4]u8 = undefined;
+    try present.drawImage(dc, 1, 1, &img, &bgra);
     _ = win32.GdiFlush();
 
     const at = struct {

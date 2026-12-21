@@ -19,6 +19,7 @@ const PointF32 = geometry.PointF32;
 const RGBAf32 = color.RGBAf32;
 const V4f32 = vector.V4f32;
 const srgb = color.SrgbStd.gamma_law;
+const srgb8 = color.srgb8;
 
 /// An axis-aligned box from `min` to `max`, in pixels.
 pub const Bounds = struct {
@@ -151,11 +152,17 @@ fn drawInstance(dst: *RgbaImage, frame: Frame, inst: Instance) void {
     // the pixels the transformed, sheared rectangle can reach
     const box = reach(dst, frame, inst) orelse return;
     const half: PointF32 = .{ .x = size.x / 2 * frame.scale.x, .y = size.y / 2 * frame.scale.y };
+    const inside = interior(frame, inst, half, box);
 
     var y = box.y0;
     while (y < box.y1) : (y += 1) {
         var x = box.x0;
         while (x < box.x1) : (x += 1) {
+            if (inside) |in| if (x == in.x0 and y >= in.y0 and y < in.y1) {
+                if (in.fill) |c| fillSpan(dst, y, x, in.x1, c);
+                x = in.x1 - 1;
+                continue;
+            };
             // the pixel's center, back in the rectangle's own space
             const p = inverse(frame, .{ .x = @as(f32, @floatFromInt(x)) + 0.5, .y = @as(f32, @floatFromInt(y)) + 0.5 });
             const u = (p.x - inst.dst.min.x) / (inst.dst.max.x - inst.dst.min.x);
@@ -168,6 +175,40 @@ fn drawInstance(dst: *RgbaImage, frame: Frame, inst: Instance) void {
 }
 
 const PixelBox = struct { x0: u32, y0: u32, x1: u32, y1: u32 };
+
+/// The pixels well inside a rectangle that is only moved, untextured and of
+/// one color, where the shader would give that color (a fill) or nothing (a
+/// border's middle), with a pixel of margin against rounding.
+const Interior = struct { x0: u32, y0: u32, x1: u32, y1: u32, fill: ?V4f32 };
+
+fn interior(frame: Frame, inst: Instance, half: PointF32, box: PixelBox) ?Interior {
+    const m = frame.group.xform;
+    if (m[0][0] != 1 or m[1][1] != 1 or m[0][1] != 0 or m[1][0] != 0) return null;
+    if (inst.shear != 0 or !(inst.dst.min.x < inst.dst.max.x and inst.dst.min.y < inst.dst.max.y)) return null;
+    if (frame.group.texture != null and !inst.omit_texture) return null;
+    for (inst.colors[1..]) |c| if (!std.meta.eql(c, inst.colors[0])) return null;
+    const r = @max(@max(inst.corner_radii[0], inst.corner_radii[1]), @max(inst.corner_radii[2], inst.corner_radii[3]));
+    const bt = inst.border_thickness;
+    // as `shade` measures: the inset box, less the border and its radius for a border
+    const less = 2 * inst.edge_softness + (if (bt > 0) bt + @max(r - bt, 0) else r) + 1;
+    const lx = half.x - less;
+    const ly = half.y - less;
+    if (!(lx > 0 and ly > 0)) return null;
+    const cx = (inst.dst.min.x + inst.dst.max.x) / 2 + m[0][2];
+    const cy = (inst.dst.min.y + inst.dst.max.y) / 2 + m[1][2];
+    const x0 = @max(@ceil(cx - lx - 0.5), @as(f32, @floatFromInt(box.x0)));
+    const y0 = @max(@ceil(cy - ly - 0.5), @as(f32, @floatFromInt(box.y0)));
+    const x1 = @min(@floor(cx + lx - 0.5) + 1, @as(f32, @floatFromInt(box.x1)));
+    const y1 = @min(@floor(cy + ly - 0.5) + 1, @as(f32, @floatFromInt(box.y1)));
+    if (!(x0 < x1 and y0 < y1)) return null;
+    var fill: ?V4f32 = null;
+    if (bt <= 0) {
+        var c = inst.colors[0].toArray();
+        c[3] *= frame.opacity;
+        fill = c;
+    }
+    return .{ .x0 = @intFromFloat(x0), .y0 = @intFromFloat(y0), .x1 = @intFromFloat(x1), .y1 = @intFromFloat(y1), .fill = fill };
+}
 
 fn reach(dst: *const RgbaImage, frame: Frame, inst: Instance) ?PixelBox {
     const m = frame.group.xform;
@@ -242,7 +283,13 @@ fn shade(frame: Frame, inst: Instance, half: PointF32, u: f32, v: f32) ?V4f32 {
             const th: f32 = @floatFromInt(texture.height);
             const uv = .{ (inst.src.min.x + u * src_size.x) / tw, (inst.src.min.y + v * src_size.y) / th };
             const s = sample.sample(texture, uv, .{ .filter = frame.group.filter, .wrap = .repeat });
-            c = .{
+            // a nearest texel is a whole byte, decoded by table
+            c = if (frame.group.filter == .nearest) .{
+                srgb8.decode(texelByte(s[0])),
+                srgb8.decode(texelByte(s[1])),
+                srgb8.decode(texelByte(s[2])),
+                s[3],
+            } else .{
                 color.gammaDecodeChannel(srgb, s[0]),
                 color.gammaDecodeChannel(srgb, s[1]),
                 color.gammaDecodeChannel(srgb, s[2]),
@@ -295,17 +342,32 @@ fn smoothstep(width: f32, x: f32) f32 {
     return t * t * (3 - 2 * t);
 }
 
+/// Pixels `x0` to `x1` of row `y` blended with `c`; when opaque, written.
+fn fillSpan(dst: *RgbaImage, y: u32, x0: u32, x1: u32, c: V4f32) void {
+    if (std.math.clamp(c[3], 0, 1) == 1) {
+        const p: color.RGBA = .{ .r = srgb8.encode(c[0]), .g = srgb8.encode(c[1]), .b = srgb8.encode(c[2]), .a = 255 };
+        for (x0..x1) |x| dst.setPixel(@intCast(x), y, p);
+        return;
+    }
+    for (x0..x1) |x| blend(dst, @intCast(x), y, c);
+}
+
+/// The byte a nearest sample came from.
+fn texelByte(v: f32) u8 {
+    return @intFromFloat(@round(std.math.clamp(v, 0, 1) * 255));
+}
+
 fn blend(dst: *RgbaImage, x: u32, y: u32, c: V4f32) void {
     const a = std.math.clamp(c[3], 0, 1);
     if (a == 0) return;
-    const under = dst.getPixel(x, y).toRGBAf32().toLinear(srgb);
-    const over: RGBAf32 = .{
-        .r = c[0] * a + under.r * (1 - a),
-        .g = c[1] * a + under.g * (1 - a),
-        .b = c[2] * a + under.b * (1 - a),
-        .a = a + under.a * (1 - a),
-    };
-    dst.setPixel(x, y, over.toGammaEncoded(srgb).toRGBA());
+    const under = dst.getPixel(x, y);
+    const rest = 1 - a;
+    dst.setPixel(x, y, .{
+        .r = srgb8.encode(c[0] * a + srgb8.decode(under.r) * rest),
+        .g = srgb8.encode(c[1] * a + srgb8.decode(under.g) * rest),
+        .b = srgb8.encode(c[2] * a + srgb8.decode(under.b) * rest),
+        .a = color.floatToByte(a + color.byteToFloat(under.a) * rest),
+    });
 }
 
 test {
