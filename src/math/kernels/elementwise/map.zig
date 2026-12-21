@@ -48,7 +48,7 @@ inline fn one(comptime V: type) V {
 
 /// Whether `T` goes through `@Vector` blocks: the IEEE types the targets'
 /// vectors hold, not `f64` on the x87.
-fn vectorized(comptime T: type) bool {
+pub fn vectorized(comptime T: type) bool {
     return switch (T) {
         f16, f32 => true,
         f64 => !scalar.x87_f64,

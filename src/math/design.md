@@ -78,6 +78,7 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `Side` | `enum { l, r }`: left, right | same | `kernels.blas` | yes |
 | `Extreme` | `enum { largest_magnitude, smallest_magnitude, largest, smallest }`: by magnitude (`\|re\| + \|im\|`) or by value | same | `kernels.blas` | yes |
 | `Summation` | `enum { plain, compensated, fast, reproducible }`: `f32` in `f64`; Neumaier's; `f32` in `f32` lanes; binned (Demmel and Nguyen), the same bits on any machine | same | `kernels.blas` | yes (#574) |
+| `Accuracy` | `enum { high, low }`: the plain function's path; a vector polynomial, faster within a stated bound (MKL's `VML_HA`, `VML_LA`) | same | `kernels.elementwise` | v0.2.0 (#1256) |
 | `HalfPrecision` | `enum { bf16_to_f32, bf16, f16_to_f32 }`: bfloat16 in, `f32` out; bfloat16 in and out; `f16` in, `f32` out | same | `kernels.blas` | yes |
 | `GemmGroup(In, Out)` | `struct { transa: Trans = .n, transb: Trans = .n, m: usize, n: usize, k: usize, alpha: Out, a: []const []const In, lda: usize, b: []const []const In, ldb: usize, beta: Out, c: []const []Out, ldc: usize }`: products of one shape for `gemmBatch` | same | `kernels.blas` | yes |
 | `Pivot` | `packed struct(usize) { row: Row, block: enum(u1) { one, two } }`, `Row` the unsigned integer one bit narrower than `usize` (`u63` on 64-bit): a Bunch-Kaufman pivot | same | `kernels.lapack` | yes |
@@ -475,6 +476,8 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 
 `Error = LengthError || Io.Cancelable` for all. One input: `y[i] = f(x[i])`, `y` may be `x`; two: `z[i] = f(x[i], y[i])`, `z` may be either. Each states its accuracy: the v0.1.0 set ([#614](https://github.com/randyos-org/rstd/issues/614)) is Zig's vector builtins, the accuracy of Zig's `std.math` (musl's algorithms), or exact. Real floats throughout; complex for the arithmetic, `abs`, `angle`, `conjugate` and `exp` ([#1175](https://github.com/randyos-org/rstd/issues/1175)).
 
+The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-org/rstd/issues/1255)): `.high` is the plain function, bit for bit; `.low` a vector polynomial from Arm optimized-routines' `la/` forms (MIT), within the bound its row states, for `f32` and `f64` where the target fuses multiply-adds (not x86_64's baseline); elsewhere `.high`'s path. Each element's bits are the same in a `@Vector` block, a tail or a strided view, so at any worker count.
+
 | Signature | Computes | Accelerate | MKL | Source | v0.1.0 |
 | --- | --- | --- | --- | --- | --- |
 | `add(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `x + y`, exact rounding | `vDSP_vadd`, `vDSP_zvadd` | `v?Add` | `@Vector` | yes (#614) |
@@ -483,6 +486,7 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `div(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `x / y` | `vvdiv`, `vDSP_zvdiv` | `v?Div` | `@Vector` | yes (#614) |
 | `sqrt(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `√x`, correctly rounded | `vvsqrt` | `v?Sqrt` | `@sqrt` | yes (#614) |
 | `exp(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `eˣ`; complex as `std.math.complex.exp` (#1175) | `vvexp` | `v?Exp` | `@exp` | yes (#614) |
+| `expWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `exp`; `.low` within 1.99 ulp (`f32`), 2.4 (`f64`) | `vvexp` | `v?Exp` (`VML_LA`) | Arm `la/exp.c`, `la/expf.c` | v0.2.0 (#1256) |
 | `exp2(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `2ˣ` | `vvexp2` | `v?Exp2` | `@exp2` | yes (#614) |
 | `log(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln x` | `vvlog` | `v?Ln` | `@log` | yes (#614) |
 | `log2(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `log₂ x` | `vvlog2` | `v?Log2` | `@log2` | yes (#614) |
