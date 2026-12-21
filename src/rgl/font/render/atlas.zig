@@ -376,7 +376,8 @@ fn placeGlyphs(
 }
 
 /// A text run's placements against a persistent `GlyphCache`: `atlas_pos`
-/// refers into the cache's texture (`cache.atlas`), which the caller already
+/// refers into the cache's one page (`cache.pages.items[0].image`; a page
+/// grows without bound by default), which the caller already
 /// holds and which outlives any single buildTextAtlasCached call.
 pub const CachedTextLayout = struct {
     glyphs: []GlyphPlacement,
@@ -415,7 +416,9 @@ pub fn buildTextAtlasCached(
     errdefer out_glyphs.deinit(gpa);
 
     for (text_layout.glyphs) |g| {
-        const rect = try cache.getOrAdd(gpa, self, g.glyph, scale) orelse continue;
+        const placed = try cache.getOrAdd(gpa, self, g.glyph, scale);
+        if (placed.page == null) continue;
+        const rect = placed.rect;
         try out_glyphs.append(gpa, .{
             // pixel_y2 is the glyph's topmost point above the baseline (Y-up,
             // from layout's funit bounding box); screen/texture space is
@@ -499,7 +502,7 @@ test "buildTextAtlasCached reuses a glyph's atlas placement across separate call
     defer alloc.free(font_bytes);
     const sfnt = try Sfnt.init(alloc, font_bytes, .{ .check = true });
 
-    var cache = try GlyphCache.init(alloc, 256);
+    var cache: GlyphCache = .init(.{ .page_size = 256 });
     defer cache.deinit(alloc);
 
     var first = try buildTextAtlasCached(sfnt, alloc, &cache, "AA", 1000, 0, 0, .{});
@@ -518,7 +521,7 @@ test "buildTextAtlasCached wraps text across lines when a wrap width is given" {
     defer alloc.free(font_bytes);
     const sfnt = try Sfnt.init(alloc, font_bytes, .{ .check = true });
 
-    var cache = try GlyphCache.init(alloc, 256);
+    var cache: GlyphCache = .init(.{ .page_size = 256 });
     defer cache.deinit(alloc);
 
     var result = try buildTextAtlasCached(sfnt, alloc, &cache, "AB CD", 1000, 0, 0, .{ .wrap_width_px = 500 });

@@ -264,6 +264,17 @@ pub fn scaleForPixelHeight(self: Self, height: f32) f32 {
     return height / span;
 }
 
+/// The height of capitals: OS/2's sCapHeight, else the top of "H", else the
+/// ascender (`verticalMetrics`).
+pub fn capitalHeight(self: Self) i32 {
+    if (self.os2) |os2| {
+        if (os2.version() >= 2 and os2.sCapHeight() > 0) return os2.sCapHeight();
+    }
+    const h = self.getGlyphIndex('H') orelse return self.verticalMetrics().ascender;
+    const box = self.getGlyphBoundingBox(h) orelse return self.verticalMetrics().ascender;
+    return box.y_max;
+}
+
 /// Format-agnostic glyph bounding box: dispatches like `glyphShape`.
 pub fn getGlyphBoundingBox(self: Self, glyph: GlyphIndex) ?aux_types.GlyphBoundingBox {
     if (self.cff) |cff| return charstring.glyphBoxT2(cff, glyph);
