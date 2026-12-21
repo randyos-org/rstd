@@ -68,14 +68,14 @@ pub fn fromString(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32, t
     return r;
 }
 
-const Decoded = struct {
+pub const Decoded = struct {
     /// Null for a byte that does not start valid UTF-8.
     codepoint: ?u21,
     size: u16,
 };
 
 /// The first codepoint of `s`, which is not empty.
-fn decode(s: []const u8) Decoded {
+pub fn decode(s: []const u8) Decoded {
     const invalid: Decoded = .{ .codepoint = null, .size = 1 };
     const n = std.unicode.utf8ByteSequenceLength(s[0]) catch return invalid;
     if (n > s.len) return invalid;
