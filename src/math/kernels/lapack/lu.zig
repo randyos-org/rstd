@@ -486,7 +486,7 @@ pub fn getf2(allocator: Allocator, comptime T: type, vt: *const Vtable, m: usize
         } else {
             for (1..@max(1, len)) |i| b[i] = sub(T, b[i], dotu(T, vt, i, a + i, ld, b));
             if (j >= m) continue;
-            k.gemvK(comptime portable.gemvOp(.n), @intCast(m - j), @intCast(j), scalar(T, -1), a + j, ld, b, 1, b + j, 1, sc.ptr);
+            k.gemvKAs(comptime portable.gemvOp(.n), level2.chunkBetween(@intCast(m - j), @intCast(j)), @intCast(m - j), @intCast(j), scalar(T, -1), a + j, ld, b, 1, b + j, 1, sc.ptr);
         }
         const p = j + @as(usize, @intCast(iamax(@intCast(m - j), @ptrCast(b + j), 1))) - 1;
         ipiv[j] = p;

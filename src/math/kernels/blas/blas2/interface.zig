@@ -15,7 +15,9 @@ const portable = @import("../portable.zig");
 const bf = @import("../ext/bf16/__root__.zig");
 const accel = @import("../apple_accel.zig");
 const threading = @import("../threading.zig");
-const Ops = @import("ops.zig").Ops;
+const ops = @import("ops.zig");
+const Ops = ops.Ops;
+const gemv_chunk = @import("gemv/chunk.zig");
 const Op = portable.Op;
 
 const Allocator = std.mem.Allocator;
@@ -75,17 +77,23 @@ fn Scratch(comptime F: type) type {
 /// `A` being `m` by `n`. `y` is scaled by `beta` first (a zero `beta`
 /// overwrites NaN), and nothing more happens for a zero `alpha`.
 pub fn gemv(allocator: Allocator, io: Io, comptime T: type, trans: Trans, m: isize, n: isize, alpha: T, a: [*]T, lda: isize, x: [*]T, incx: isize, beta: T, y: [*]T, incy: isize) Error!void {
-    return gemvAs(true, allocator, io, T, trans, m, n, alpha, a, lda, x, incx, beta, y, incy);
+    return gemvAs(true, false, allocator, io, T, trans, m, n, alpha, a, lda, x, incx, beta, y, incy);
 }
 
-/// `gemv` on rstd's kernels, never Accelerate's: for LAPACK routines whose
-/// small `gemv`s alternate with their own updates, where Accelerate's cost
-/// more than its rate gains (`sytrf`, issue #1120).
+/// `gemvBetween` on rstd's kernels, never Accelerate's: for LAPACK routines
+/// whose small `gemv`s alternate with their own updates, where Accelerate's
+/// cost more than its rate gains (`sytrf`, issue #1120).
 pub fn gemvKept(allocator: Allocator, io: Io, comptime T: type, trans: Trans, m: isize, n: isize, alpha: T, a: [*]T, lda: isize, x: [*]T, incx: isize, beta: T, y: [*]T, incy: isize) Error!void {
-    return gemvAs(false, allocator, io, T, trans, m, n, alpha, a, lda, x, incx, beta, y, incy);
+    return gemvAs(false, true, allocator, io, T, trans, m, n, alpha, a, lda, x, incx, beta, y, incy);
 }
 
-fn gemvAs(comptime routed: bool, allocator: Allocator, io: Io, comptime T: type, trans: Trans, m: isize, n: isize, alpha: T, a: [*]T, lda: isize, x: [*]T, incx: isize, beta: T, y: [*]T, incy: isize) Error!void {
+/// `gemv` for a LAPACK routine between its own vector work: a serial call up
+/// to `ops.between_max` products passes `ops.between` (issue #1467).
+pub fn gemvBetween(allocator: Allocator, io: Io, comptime T: type, trans: Trans, m: isize, n: isize, alpha: T, a: [*]T, lda: isize, x: [*]T, incx: isize, beta: T, y: [*]T, incy: isize) Error!void {
+    return gemvAs(true, true, allocator, io, T, trans, m, n, alpha, a, lda, x, incx, beta, y, incy);
+}
+
+fn gemvAs(comptime routed: bool, comptime between: bool, allocator: Allocator, io: Io, comptime T: type, trans: Trans, m: isize, n: isize, alpha: T, a: [*]T, lda: isize, x: [*]T, incx: isize, beta: T, y: [*]T, incy: isize) Error!void {
     if (!isComplex(T) and trans.conjX()) return error.InvalidTrans;
     if (m < 0) return error.InvalidM;
     if (n < 0) return error.InvalidN;
@@ -106,7 +114,7 @@ fn gemvAs(comptime routed: bool, allocator: Allocator, io: Io, comptime T: type,
         inline else => |t| {
             // `r`..`d` have no real kernel; `gemv` returned above for those
             if (comptime !isComplex(T) and t.conjX()) unreachable;
-            try gemvRun(allocator, io, T, t, m, n, alpha, a, lda, first(T, x, lenx, incx), incx, first(T, y, leny, incy), incy);
+            try gemvRun(allocator, io, T, t, between, m, n, alpha, a, lda, first(T, x, lenx, incx), incx, first(T, y, leny, incy), incy);
         },
     }
 }
@@ -124,7 +132,7 @@ const quantum = 64;
 /// unmeasured, so as x86_64.
 const gemv_rows = if (sysinfo.target.cpu.arch.isAarch64()) 256 else 4096;
 
-fn gemvRun(allocator: Allocator, io: Io, comptime T: type, comptime t: Trans, m: isize, n: isize, alpha: T, a: [*]T, lda: isize, x: [*]T, incx: isize, y: [*]T, incy: isize) (Allocator.Error || Io.Cancelable)!void {
+fn gemvRun(allocator: Allocator, io: Io, comptime T: type, comptime t: Trans, comptime between: bool, m: isize, n: isize, alpha: T, a: [*]T, lda: isize, x: [*]T, incx: isize, y: [*]T, incy: isize) (Allocator.Error || Io.Cancelable)!void {
     const F = Float(T);
     const complex = comptime isComplex(T);
     if (comptime !complex and t.conjX()) return;
@@ -167,7 +175,7 @@ fn gemvRun(allocator: Allocator, io: Io, comptime T: type, comptime t: Trans, m:
                     const s: isize = @intCast(c.start);
                     const pa: [*]T = @ptrCast(util.at(T, g.a, if (tr) s * g.lda else s));
                     const py: [*]T = @ptrCast(util.at(T, g.y, s * g.incy));
-                    Ops(T).init().gemvKAs(op, 1, @intCast(d[0]), @intCast(d[1]), g.alpha, pa, g.lda, g.x, g.incx, py, g.incy, part.ptr);
+                    Ops(T).init().gemvKAs(op, gemv_chunk.threaded, @intCast(d[0]), @intCast(d[1]), g.alpha, pa, g.lda, g.x, g.incx, py, g.incy, part.ptr);
                 }
             };
             const g: G = .{ .m = m, .n = n, .alpha = alpha, .a = a, .lda = lda, .x = x, .incx = incx, .y = y, .incy = incy };
@@ -181,7 +189,7 @@ fn gemvRun(allocator: Allocator, io: Io, comptime T: type, comptime t: Trans, m:
     // x86_64, for `cgemv_t.S` (<https://github.com/OpenMathLib/OpenBLAS/issues/746>,
     // `interface/zgemv.c:250`, v0.3.34-317), which no core here takes; no
     // kernel here lets what the buffer held reach `y` (`buffers.md`)
-    Ops(T).init().gemvK(op, m, n, alpha, a, lda, x, incx, y, incy, sc.ptr);
+    Ops(T).init().gemvKAs(op, if (between) ops.chunkBetween(m, n) else 0, m, n, alpha, a, lda, x, incx, y, incy, sc.ptr);
 }
 
 // ---- half-precision gemv -----------------------------------------------------

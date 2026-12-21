@@ -9,7 +9,8 @@
 //! count, would change the bits (issue #588). A chunk of a threaded call
 //! (`dummy1` 1, `blas2/ops.zig`'s `gemvKAs`) takes `column` too: its
 //! workers stream faster on their own cores than through the one SME unit
-//! (issue #1050).
+//! (issue #1050). So does a call between a routine's own vector work
+//! (`dummy1` `chunk.zig`'s `between`, issue #1467).
 
 const types = @import("../../../types.zig");
 const util = @import("../../../util.zig");
