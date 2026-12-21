@@ -78,6 +78,7 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `Side` | `enum { l, r }`: left, right | same | `kernels.blas` | yes |
 | `Extreme` | `enum { largest_magnitude, smallest_magnitude, largest, smallest }`: by magnitude (`\|re\| + \|im\|`) or by value | same | `kernels.blas` | yes |
 | `Summation` | `enum { plain, compensated, fast, reproducible }`: `f32` in `f64`; Neumaier's; `f32` in `f32` lanes; binned (Demmel and Nguyen), the same bits on any machine | same | `kernels.blas` | yes (#574) |
+| `Accuracy` | `enum { high, low }`: the plain function's path; a vector polynomial, faster within a stated bound (MKL's `VML_HA`, `VML_LA`) | same | `kernels.elementwise` | v0.2.0 (#1256) |
 | `HalfPrecision` | `enum { bf16_to_f32, bf16, f16_to_f32 }`: bfloat16 in, `f32` out; bfloat16 in and out; `f16` in, `f32` out | same | `kernels.blas` | yes |
 | `GemmGroup(In, Out)` | `struct { transa: Trans = .n, transb: Trans = .n, m: usize, n: usize, k: usize, alpha: Out, a: []const []const In, lda: usize, b: []const []const In, ldb: usize, beta: Out, c: []const []Out, ldc: usize }`: products of one shape for `gemmBatch` | same | `kernels.blas` | yes |
 | `Pivot` | `packed struct(usize) { row: Row, block: enum(u1) { one, two } }`, `Row` the unsigned integer one bit narrower than `usize` (`u63` on 64-bit): a Bunch-Kaufman pivot | same | `kernels.lapack` | yes |
@@ -272,7 +273,7 @@ As `src/math/kernels/lapack/` has it today. Accelerate (macOS 13.3's `$NEWLAPACK
 
 | Signature | Computes | LAPACK name (Accelerate, MKL) | rstd's source |
 | --- | --- | --- | --- |
-| `getrf(allocator, io, T, m: usize, n: usize, a: []T, lda: usize, ipiv: []usize) GetrfError!?usize` | `PA = LU`, partial pivoting; the first zero `U(i, i)`, if any | `?getrf` | OpenBLAS `getrf_single.c`, `getrf_parallel.c`; ReLAPACK with `-Drelapack` |
+| `getrf(allocator, io, T, m: usize, n: usize, a: []T, lda: usize, ipiv: []usize) GetrfError!?usize` | `PA = LU`, partial pivoting; the first zero `U(i, i)`, if any | `?getrf` | ReLAPACK `dgetrf.c` (#1297); OpenBLAS `getrf_single.c`, `getrf_parallel.c` by `algorithms.zig` |
 | `getrs(allocator, io, T, trans: Trans, n: usize, nrhs: usize, a: []const T, lda: usize, ipiv: []const usize, b: []T, ldb: usize) GetrsError!void` | solves `op(A)X = B` from `getrf`'s factor | `?getrs` | OpenBLAS `getrs` |
 | `gesv(allocator, io, T, n: usize, nrhs: usize, a: []T, lda: usize, ipiv: []usize, b: []T, ldb: usize) GesvError!void` | `getrf`, then `getrs` | `?gesv` | OpenBLAS `gesv` |
 | `gerfs(allocator, io, T, trans: Trans, n: usize, nrhs: usize, a: []const T, lda: usize, af: []const T, ldaf: usize, ipiv: []const usize, b: []const T, ldb: usize, x: []T, ldx: usize, ferr: []Float(T), berr: []Float(T)) GerfsError!void` | refines `getrs`'s `X` by `af`, `getrf`'s factor, with each column's backward error and forward bound (`lacn2`) | `?gerfs` | Reference-LAPACK `dgerfs.f`, `zgerfs.f` (v0.2.0) |
@@ -475,6 +476,8 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 
 `Error = LengthError || Io.Cancelable` for all. One input: `y[i] = f(x[i])`, `y` may be `x`; two: `z[i] = f(x[i], y[i])`, `z` may be either. Each states its accuracy: the v0.1.0 set ([#614](https://github.com/randyos-org/rstd/issues/614)) is Zig's vector builtins, the accuracy of Zig's `std.math` (musl's algorithms), or exact. Real floats throughout; complex for the arithmetic, `abs`, `angle`, `conjugate` and `exp` ([#1175](https://github.com/randyos-org/rstd/issues/1175)).
 
+The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-org/rstd/issues/1255)): `.high` is the plain function, bit for bit; `.low` a vector polynomial from Arm optimized-routines' `la/` forms (MIT), within the bound its row states, for `f32` and `f64` where the target fuses multiply-adds (not x86_64's baseline); elsewhere `.high`'s path. Each element's bits are the same in a `@Vector` block, a tail or a strided view, so at any worker count.
+
 | Signature | Computes | Accelerate | MKL | Source | v0.1.0 |
 | --- | --- | --- | --- | --- | --- |
 | `add(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `x + y`, exact rounding | `vDSP_vadd`, `vDSP_zvadd` | `v?Add` | `@Vector` | yes (#614) |
@@ -483,13 +486,21 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `div(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `x / y` | `vvdiv`, `vDSP_zvdiv` | `v?Div` | `@Vector` | yes (#614) |
 | `sqrt(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `√x`, correctly rounded | `vvsqrt` | `v?Sqrt` | `@sqrt` | yes (#614) |
 | `exp(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `eˣ`; complex as `std.math.complex.exp` (#1175) | `vvexp` | `v?Exp` | `@exp` | yes (#614) |
+| `expWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `exp`; `.low` within 1.99 ulp (`f32`), 2.4 (`f64`) | `vvexp` | `v?Exp` (`VML_LA`) | Arm `la/exp.c`, `la/expf.c` | v0.2.0 (#1256) |
 | `exp2(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `2ˣ` | `vvexp2` | `v?Exp2` | `@exp2` | yes (#614) |
+| `exp2With(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `exp2`; `.low` within 1.99 ulp (`f32`), 1.65 (`f64`) | `vvexp2` | `v?Exp2` (`VML_LA`) | Arm `la/exp2.c`, `la/exp2f.c` | v0.2.0 (#1264) |
 | `log(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln x` | `vvlog` | `v?Ln` | `@log` | yes (#614) |
+| `logWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `log`; `.low` within 3.35 ulp (`f32`), 2.17 (`f64`) | `vvlog` | `v?Ln` (`VML_LA`) | Arm `la/log.c`, `la/logf.c` | v0.2.0 (#1258) |
 | `log2(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `log₂ x` | `vvlog2` | `v?Log2` | `@log2` | yes (#614) |
+| `log2With(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `log2`; `.low` within 2.49 ulp (`f32`), 2.59 (`f64`) | `vvlog2` | `v?Log2` (`VML_LA`) | Arm `la/log2.c`, `la/log2f.c` | v0.2.0 (#1265) |
 | `log10(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `log₁₀ x` | `vvlog10` | `v?Log10` | `@log10` | yes (#614) |
+| `log10With(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `log10`; `.low` within 3.31 ulp (`f32`), 2.47 (`f64`) | `vvlog10` | `v?Log10` (`VML_LA`) | Arm `la/log10.c`, `la/log10f.c` | v0.2.0 (#1266) |
 | `sin(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `sin x` | `vvsin` | `v?Sin` | `@sin` | yes (#614) |
+| `sinWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `sin`; `.low` within 1.92 ulp (`f32`), 3.23 (`f64`) | `vvsin` | `v?Sin` (`VML_LA`) | Arm `la/sin.c`, `la/sinf.c` | v0.2.0 (#1260) |
 | `cos(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `cos x` | `vvcos` | `v?Cos` | `@cos` | yes (#614) |
+| `cosWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `cos`; `.low` within 2.19 ulp (`f32`), 3.28 (`f64`) | `vvcos` | `v?Cos` (`VML_LA`) | Arm `la/cos.c`, `la/cosf.c` | v0.2.0 (#1261) |
 | `tan(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `tan x` | `vvtan` | `v?Tan` | `@tan` | yes (#614) |
+| `tanWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `tan`; `.low` within 3.46 ulp (`f32`), 3.49 (`f64`) | `vvtan` | `v?Tan` (`VML_LA`) | Arm `la/tan.c`, `la/tanf.c` | v0.2.0 (#1263) |
 | `abs(io, T, x: ConstStrided(T), y: Strided(Float(T))) Error!void` | `\|x\|`; complex: the modulus, without overflow | `vvfabs`, `vDSP_zvabs` | `v?Abs` | `@abs`; complex by `std.math.hypot` | yes (#614) |
 | `floor(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `⌊x⌋` | `vvfloor` | `v?Floor` | `@floor` | yes (#614) |
 | `ceil(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `⌈x⌉` | `vvceil` | `v?Ceil` | `@ceil` | yes (#614) |
@@ -500,17 +511,25 @@ Since [#611](https://github.com/randyos-org/rstd/issues/611) the transforms take
 | `cbrt(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `∛x` | none | `v?Cbrt` | `std.math.cbrt` (musl's) | yes (#1164) |
 | `hypot(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `√(x² + y²)`, without overflow | none | `v?Hypot` | `std.math.hypot` | yes (#1164) |
 | `expm1(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `eˣ − 1`, accurate near 0 | `vvexpm1` | `v?Expm1` | `std.math.expm1` (musl's) | yes (#1166) |
+| `expm1With(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `expm1`; `.low` within 1.63 ulp (`f32`), 2.06 (`f64`) | `vvexpm1` | `v?Expm1` (`VML_LA`) | Arm `la/expm1.c`, `la/expm1f.c` | v0.2.0 (#1257) |
 | `log1p(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln(1 + x)`, accurate near 0 | `vvlog1p` | `v?Log1p` | `std.math.log1p` | yes (#1166) |
+| `log1pWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `log1p`; `.low` within 1.70 ulp (`f32`), 2.45 (`f64`) | `vvlog1p` | `v?Log1p` (`VML_LA`) | Arm `la/log1p.c`, `la/log1pf.c` | v0.2.0 (#1259) |
 | `pow(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `xʸ` | `vvpow` | `v?Pow` | `std.math.pow` | yes (#1166) |
 | `powScalar(io, T, b: T, x: ConstStrided(T), y: Strided(T)) Error!void` | `xᵇ`, one exponent | `vvpows` | `v?Powx` | `std.math.pow` | yes (#1166) |
 | `sincos(io, T, x: ConstStrided(T), s: Strided(T), c: Strided(T)) Error!void` | `sin x` and `cos x` in one pass, the bits of `sin` and `cos` | `vvsincos` | `v?SinCos` | `@sin`, `@cos` | yes (#1168) |
+| `sincosWith(io, T, x: ConstStrided(T), s: Strided(T), c: Strided(T), acc: Accuracy) Error!void` | `sincos`; `.low` within 1.92 ulp (`sin`), 1.93 (`cos`) for `f32`, 3.18 and 3.19 for `f64` | `vvsincos` | `v?SinCos` (`VML_LA`) | Arm `la/sincos.c`, `la/sincosf.c` | v0.2.0 (#1262) |
 | `asin(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arcsin x` | `vvasin` | `v?Asin` | `std.math.asin` | yes (#1168) |
+| `asinWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `asin`; `.low` within 2.41 ulp (`f32`), 2.70 (`f64`) | `vvasin` | `v?Asin` (`VML_LA`) | Arm `la/asin.c`, `la/asinf.c` | v0.2.0 (#1270) |
 | `acos(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arccos x` | `vvacos` | `v?Acos` | `std.math.acos` | yes (#1168) |
+| `acosWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `acos`; `.low` within 1.32 ulp (`f32`), 1.50 (`f64`) | `vvacos` | `v?Acos` (`VML_LA`) | Arm `la/acos.c`, `la/acosf.c` | v0.2.0 (#1271) |
 | `atan(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arctan x` | `vvatan` | `v?Atan` | `std.math.atan` | yes (#1168) |
 | `atan2(io, T, y: ConstStrided(T), x: ConstStrided(T), z: Strided(T)) Error!void` | the angle of `(x, y)`, Fortran's `ATAN2(Y, X)` order | `vvatan2` | `v?Atan2` | `std.math.atan2` | yes (#1168) |
 | `sinh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `sinh x` | `vvsinh` | `v?Sinh` | `std.math.sinh` | yes (#1170) |
+| `sinhWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `sinh`; `.low` within 2.26 ulp (`f32`), 2.53 (`f64`) | `vvsinh` | `v?Sinh` (`VML_LA`) | Arm `la/sinh.c`, `la/sinhf.c` | v0.2.0 (#1267) |
 | `cosh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `cosh x` | `vvcosh` | `v?Cosh` | `std.math.cosh` | yes (#1170) |
+| `coshWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `cosh`; `.low` within 2.39 ulp (`f32`), 2.63 (`f64`) | `vvcosh` | `v?Cosh` (`VML_LA`) | Arm `la/cosh.c`, `la/coshf.c` | v0.2.0 (#1268) |
 | `tanh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `tanh x` | `vvtanh` | `v?Tanh` | `std.math.tanh` | yes (#1170) |
+| `tanhWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `tanh`; `.low` within 2.59 ulp (`f32`), 2.71 (`f64`) | `vvtanh` | `v?Tanh` (`VML_LA`) | Arm `la/tanh.c`, `la/tanhf.c` | v0.2.0 (#1269) |
 | `asinh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arsinh x` | `vvasinh` | `v?Asinh` | `std.math.asinh` | yes (#1170) |
 | `acosh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arcosh x` | `vvacosh` | `v?Acosh` | `std.math.acosh` | yes (#1170) |
 | `atanh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `artanh x` | `vvatanh` | `v?Atanh` | `std.math.atanh` | yes (#1170) |

@@ -3,8 +3,9 @@
 //! `getrf_parallel.c`, `lapack/getf2/getf2_k.c`, `zgetf2_k.c`), `getrs`
 //! (`lapack/getrs/getrs_single.c`, `zgetrs_single.c`) and `gesv`
 //! (`interface/lapack/gesv.c`), Reference-LAPACK's `xGETRF2` semantics
-//! (`lapack-netlib/SRC/zgetrf2.f`). Departures and threading: design.md's
-//! LAPACK section.
+//! (`lapack-netlib/SRC/zgetrf2.f`). `getrf` and `gesv` factor by
+//! ReLAPACK's recursion by default (`algorithms.zig`, issue #1297).
+//! Departures and threading: design.md's LAPACK section.
 
 const std = @import("std");
 const mem = @import("../../../mem.zig");
@@ -22,6 +23,8 @@ const ops = @import("ops.zig");
 const interface = @import("interface.zig");
 const lapack_tri = @import("triangular.zig");
 const accel = @import("../blas/apple_accel.zig");
+const algorithms = @import("algorithms.zig");
+const relapack = @import("relapack.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -35,6 +38,7 @@ const mul = ops.mul;
 const Work = driver.Work;
 const BlasLong = types.BlasLong;
 const Float = types.Float;
+const Algorithm = algorithms.Algorithm;
 
 /// What `getrf` returns: a slice too short (`a`, or `ipiv` under
 /// `min(m, n)`), a leading dimension too small, and the allocator's and
@@ -51,13 +55,18 @@ pub const GetrfError = interface.ShapeError || Allocator.Error || Io.Cancelable;
 /// completes, as the reference's does, and the caller decides. A NaN pivot
 /// is not zero: its column below fills with NaN.
 pub fn getrf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize, a: []T, lda: usize, ipiv: []usize) GetrfError!?usize {
+    return getrfBy(algorithms.getrf, allocator, io, T, m, n, a, lda, ipiv);
+}
+
+/// `getrf` by `algorithm` (`algorithms.zig`): its tests take both.
+pub fn getrfBy(comptime algorithm: Algorithm, allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize, a: []T, lda: usize, ipiv: []usize) GetrfError!?usize {
     comptime ops.requireFloat(T, "getrf");
     try util.holds(a.len, m, n, lda);
     if (ipiv.len < @min(m, n)) return error.SliceTooShort;
     if (m == 0 or n == 0) return null;
     if (getrfAccel(T, m, n, a, lda, ipiv)) |k| return k;
     const want = interface.threads(.getrf, T, @as(u64, m) * n) orelse 1;
-    return factorWith(allocator, io, T, m, n, a.ptr, lda, ipiv.ptr, want);
+    return factorWith(algorithm, allocator, io, T, m, n, a.ptr, lda, ipiv.ptr, want);
 }
 
 /// `accel.getrf` (macOS on arm64; issue #840), `INFO` as `getrf`'s result,
@@ -68,8 +77,11 @@ fn getrfAccel(comptime T: type, m: usize, n: usize, a: []T, lda: usize, ipiv: []
     return if (info == 0) @as(?usize, null) else @as(usize, @intCast(info - 1));
 }
 
-/// The factorization on up to `want` workers: the first zero pivot, or null.
-fn factorWith(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize, want: u32) driver.Error!?usize {
+/// The factorization by `algorithm`, OpenBLAS's on up to `want` workers
+/// (ReLAPACK's threads inside its `trsm` and `gemm`): the first zero pivot,
+/// or null.
+fn factorWith(comptime algorithm: Algorithm, allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize, want: u32) driver.Error!?usize {
+    if (algorithm == .relapack) return relapack.getrf(allocator, io, T, m, n, a, lda, ipiv);
     const vt = interface.table(T);
     const blk = driver.Blocking.of(T, vt);
     if (want > 1) return factorAhead(allocator, io, T, vt, blk, m, n, a, lda, ipiv, want);
@@ -401,7 +413,7 @@ pub fn gesv(allocator: Allocator, io: Io, comptime T: type, n: usize, nrhs: usiz
         if (try accel.getrs(allocator, T, .n, @intCast(n), @intCast(nrhs), a.ptr, @intCast(lda), ipiv[0..n], b.ptr, @intCast(ldb))) return;
         return solve(allocator, io, T, .n, n, nrhs, a.ptr, lda, ipiv.ptr, b.ptr, ldb, want);
     }
-    if (try factorWith(allocator, io, T, n, n, a.ptr, lda, ipiv.ptr, want) != null) return error.Singular;
+    if (try factorWith(algorithms.getrf, allocator, io, T, n, n, a.ptr, lda, ipiv.ptr, want) != null) return error.Singular;
     if (nrhs == 0) return;
     try solve(allocator, io, T, .n, n, nrhs, a.ptr, lda, ipiv.ptr, b.ptr, ldb, want);
 }

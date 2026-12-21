@@ -5,12 +5,32 @@
 //! accuracy of Zig's `std.math` (musl's algorithms) on every lane; the
 //! arithmetic, `sqrt`, `reciprocal`, `abs` and the roundings are exact
 //! (correctly rounded). Real floats, and complex for the arithmetic, `abs`,
-//! `angle`, `conjugate` and `exp` (#1175).
+//! `angle`, `conjugate` and `exp` (#1175). The `*With` forms take an
+//! `Accuracy`: `.high` is the plain function, `.low` a vector polynomial
+//! within the bound each states (#1255).
 
 const std = @import("std");
 const types = @import("../blas/types.zig");
 const strided = @import("../blas/strided.zig");
 const map = @import("map.zig");
+const accuracy = @import("accuracy.zig");
+const low = @import("low/util.zig");
+const low_exp = @import("low/exp.zig");
+const low_exp2 = @import("low/exp2.zig");
+const low_expm1 = @import("low/expm1.zig");
+const low_log = @import("low/log.zig");
+const low_log2 = @import("low/log2.zig");
+const low_log10 = @import("low/log10.zig");
+const low_log1p = @import("low/log1p.zig");
+const low_sin = @import("low/sin.zig");
+const low_cos = @import("low/cos.zig");
+const low_sinh = @import("low/sinh.zig");
+const low_cosh = @import("low/cosh.zig");
+const low_tanh = @import("low/tanh.zig");
+const low_asin = @import("low/asin.zig");
+const low_acos = @import("low/acos.zig");
+const low_sincos = @import("low/sincos.zig");
+const low_tan = @import("low/tan.zig");
 
 const Io = std.Io;
 const Float = types.Float;
@@ -20,6 +40,10 @@ const Strided = strided.Strided;
 
 /// A length mismatch between the views, or cancellation.
 pub const Error = map.Error;
+
+/// The `*With` forms' algorithm: `.high`, the plain function's; `.low`, a
+/// vector polynomial.
+pub const Accuracy = accuracy.Accuracy;
 
 /// `x + y`, correctly rounded.
 pub fn add(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void {
@@ -51,9 +75,23 @@ pub fn exp(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!vo
     return map.unary(io, T, .exp, x, y);
 }
 
+/// `exp` by `acc`: `.low` is Arm's vector polynomial (`low/exp.zig`),
+/// within 1.99 ulp (`f32`) and 2.4 ulp (`f64`).
+pub fn expWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_exp.Exp(T){}, x, y);
+    return exp(io, T, x, y);
+}
+
 /// `2ˣ`, as `@exp2`.
 pub fn exp2(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .exp2, x, y);
+}
+
+/// `exp2` by `acc`: `.low` is Arm's vector polynomial (`low/exp2.zig`),
+/// within 1.99 ulp (`f32`) and 1.65 ulp (`f64`).
+pub fn exp2With(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_exp2.Exp2(T){}, x, y);
+    return exp2(io, T, x, y);
 }
 
 /// `ln x`, as `@log`.
@@ -61,9 +99,23 @@ pub fn log(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!vo
     return real(io, T, .log, x, y);
 }
 
+/// `log` by `acc`: `.low` is Arm's vector polynomial (`low/log.zig`),
+/// within 3.35 ulp (`f32`) and 2.17 ulp (`f64`).
+pub fn logWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_log.Log(T){}, x, y);
+    return log(io, T, x, y);
+}
+
 /// `log₂ x`, as `@log2`.
 pub fn log2(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .log2, x, y);
+}
+
+/// `log2` by `acc`: `.low` is Arm's vector polynomial (`low/log2.zig`),
+/// within 2.49 ulp (`f32`) and 2.59 ulp (`f64`).
+pub fn log2With(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_log2.Log2(T){}, x, y);
+    return log2(io, T, x, y);
 }
 
 /// `log₁₀ x`, as `@log10`.
@@ -71,9 +123,23 @@ pub fn log10(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!
     return real(io, T, .log10, x, y);
 }
 
+/// `log10` by `acc`: `.low` is Arm's vector polynomial (`low/log10.zig`),
+/// within 3.31 ulp (`f32`) and 2.47 ulp (`f64`).
+pub fn log10With(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_log10.Log10(T){}, x, y);
+    return log10(io, T, x, y);
+}
+
 /// `sin x`, as `@sin`.
 pub fn sin(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .sin, x, y);
+}
+
+/// `sin` by `acc`: `.low` is Arm's vector polynomial (`low/sin.zig`),
+/// within 1.92 ulp (`f32`) and 3.23 ulp (`f64`).
+pub fn sinWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_sin.Sin(T){}, x, y);
+    return sin(io, T, x, y);
 }
 
 /// `cos x`, as `@cos`.
@@ -81,9 +147,23 @@ pub fn cos(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!vo
     return real(io, T, .cos, x, y);
 }
 
+/// `cos` by `acc`: `.low` is Arm's vector polynomial (`low/cos.zig`),
+/// within 2.19 ulp (`f32`) and 3.28 ulp (`f64`).
+pub fn cosWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_cos.Cos(T){}, x, y);
+    return cos(io, T, x, y);
+}
+
 /// `tan x`, as `@tan`.
 pub fn tan(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .tan, x, y);
+}
+
+/// `tan` by `acc`: `.low` is Arm's vector polynomial (`low/tan.zig`),
+/// within 3.46 ulp (`f32`) and 3.49 ulp (`f64`).
+pub fn tanWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_tan.Tan(T){}, x, y);
+    return tan(io, T, x, y);
 }
 
 /// `|x|`, exact; complex: the modulus by `std.math.hypot`, without overflow.
@@ -137,9 +217,23 @@ pub fn expm1(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!
     return real(io, T, .expm1, x, y);
 }
 
+/// `expm1` by `acc`: `.low` is Arm's vector polynomial (`low/expm1.zig`),
+/// within 1.63 ulp (`f32`) and 2.06 ulp (`f64`).
+pub fn expm1With(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_expm1.Expm1(T){}, x, y);
+    return expm1(io, T, x, y);
+}
+
 /// `ln(1 + x)`, accurate near 0, as `std.math.log1p` (musl's).
 pub fn log1p(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .log1p, x, y);
+}
+
+/// `log1p` by `acc`: `.low` is Arm's vector polynomial (`low/log1p.zig`),
+/// within 1.70 ulp (`f32`) and 2.45 ulp (`f64`).
+pub fn log1pWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_log1p.Log1p(T){}, x, y);
+    return log1p(io, T, x, y);
 }
 
 /// `xʸ`, as `std.math.pow`, with its special cases (C99's `pow`).
@@ -161,14 +255,35 @@ pub fn sincos(io: Io, comptime T: type, x: ConstStrided(T), s: Strided(T), c: St
     return map.sinCos(io, T, x, s, c);
 }
 
+/// `sincos` by `acc`: `.low` is Arm's vector polynomial (`low/sincos.zig`),
+/// `sin` within 1.92 ulp and `cos` 1.93 (`f32`), 3.18 and 3.19 (`f64`).
+pub fn sincosWith(io: Io, comptime T: type, x: ConstStrided(T), s: Strided(T), c: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each2(io, T, low_sincos.SinCos(T){}, x, s, c);
+    return sincos(io, T, x, s, c);
+}
+
 /// `arcsin x`, as `std.math.asin` (musl's); NaN past `[-1, 1]`.
 pub fn asin(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .asin, x, y);
 }
 
+/// `asin` by `acc`: `.low` is Arm's vector polynomial (`low/asin.zig`),
+/// within 2.41 ulp (`f32`) and 2.70 ulp (`f64`).
+pub fn asinWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_asin.Asin(T){}, x, y);
+    return asin(io, T, x, y);
+}
+
 /// `arccos x`, as `std.math.acos` (musl's); NaN past `[-1, 1]`.
 pub fn acos(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .acos, x, y);
+}
+
+/// `acos` by `acc`: `.low` is Arm's vector polynomial (`low/acos.zig`),
+/// within 1.32 ulp (`f32`) and 1.50 ulp (`f64`).
+pub fn acosWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_acos.Acos(T){}, x, y);
+    return acos(io, T, x, y);
 }
 
 /// `arctan x`, as `std.math.atan` (musl's).
@@ -188,14 +303,35 @@ pub fn sinh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!v
     return real(io, T, .sinh, x, y);
 }
 
+/// `sinh` by `acc`: `.low` is Arm's vector polynomial (`low/sinh.zig`),
+/// within 2.26 ulp (`f32`) and 2.53 ulp (`f64`).
+pub fn sinhWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_sinh.Sinh(T){}, x, y);
+    return sinh(io, T, x, y);
+}
+
 /// `cosh x`, as `std.math.cosh` (musl's).
 pub fn cosh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .cosh, x, y);
 }
 
+/// `cosh` by `acc`: `.low` is Arm's vector polynomial (`low/cosh.zig`),
+/// within 2.39 ulp (`f32`) and 2.63 ulp (`f64`).
+pub fn coshWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_cosh.Cosh(T){}, x, y);
+    return cosh(io, T, x, y);
+}
+
 /// `tanh x`, as `std.math.tanh` (musl's).
 pub fn tanh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .tanh, x, y);
+}
+
+/// `tanh` by `acc`: `.low` is Arm's vector polynomial (`low/tanh.zig`),
+/// within 2.59 ulp (`f32`) and 2.71 ulp (`f64`).
+pub fn tanhWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_tanh.Tanh(T){}, x, y);
+    return tanh(io, T, x, y);
 }
 
 /// `arsinh x`, as `std.math.asinh` (musl's).
@@ -244,4 +380,20 @@ fn real(io: Io, comptime T: type, comptime op: map.Unary, x: ConstStrided(T), y:
 
 test {
     _ = @import("_test/elementwise.zig");
+    _ = @import("low/_test/exp.zig");
+    _ = @import("low/_test/exp2.zig");
+    _ = @import("low/_test/expm1.zig");
+    _ = @import("low/_test/log.zig");
+    _ = @import("low/_test/log2.zig");
+    _ = @import("low/_test/log10.zig");
+    _ = @import("low/_test/log1p.zig");
+    _ = @import("low/_test/sin.zig");
+    _ = @import("low/_test/cos.zig");
+    _ = @import("low/_test/sincos.zig");
+    _ = @import("low/_test/sinh.zig");
+    _ = @import("low/_test/cosh.zig");
+    _ = @import("low/_test/tanh.zig");
+    _ = @import("low/_test/asin.zig");
+    _ = @import("low/_test/acos.zig");
+    _ = @import("low/_test/tan.zig");
 }

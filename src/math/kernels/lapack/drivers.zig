@@ -3,7 +3,7 @@
 //! `zhesv.f`, `dgbsv.f`, OpenBLAS v0.3.34-317; modified BSD).
 
 const std = @import("std");
-const options = @import("lapack_options");
+const algorithms = @import("algorithms.zig");
 const util = @import("../blas/util.zig");
 const types = @import("../blas/types.zig");
 const interface = @import("interface.zig");
@@ -21,7 +21,7 @@ const Uplo = types.Uplo;
 const Pivot = sytrf_factor.Pivot;
 
 /// The `potrf` the package exports (ReLAPACK's with `-Drelapack`).
-const potrf = if (options.relapack) relapack.potrf else cholesky.potrf;
+const potrf = if (algorithms.potrf == .relapack) relapack.potrf else cholesky.potrf;
 
 /// What `posv` returns: `potrf`'s (`NotPositiveDefinite` when a leading
 /// minor is not, `B` untouched then), which hold `potrs`'s.

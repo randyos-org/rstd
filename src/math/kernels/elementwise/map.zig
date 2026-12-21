@@ -48,7 +48,7 @@ inline fn one(comptime V: type) V {
 
 /// Whether `T` goes through `@Vector` blocks: the IEEE types the targets'
 /// vectors hold, not `f64` on the x87.
-fn vectorized(comptime T: type) bool {
+pub fn vectorized(comptime T: type) bool {
     return switch (T) {
         f16, f32 => true,
         f64 => !scalar.x87_f64,
@@ -287,36 +287,53 @@ pub fn withScalar(io: Io, comptime T: type, comptime op: Binary, b: T, x: ConstS
     return run(io, T, x.n, Ctx{ .x = x, .b = b, .y = y }, Ctx.run);
 }
 
-/// `s[i] = sin(x[i])` and `c[i] = cos(x[i])`, `sin`'s and `cos`'s bits;
-/// either output may be `x`.
-pub fn sinCos(io: Io, comptime T: type, x: ConstStrided(T), s: Strided(T), c: Strided(T)) Error!void {
+/// `s[i], c[i] = f.one(x[i])` for a function value `f` whose `one` maps a
+/// `T` to two; where `f` has `vector(f, comptime L, v)`, the `@Vector` form
+/// with the same bits, stride-1 views go through it. Either output may be
+/// `x`.
+pub fn each2(io: Io, comptime T: type, f: anytype, x: ConstStrided(T), s: Strided(T), c: Strided(T)) Error!void {
     try x.sameLength(s);
     try x.sameLength(c);
+    const F = @TypeOf(f);
     const Ctx = struct {
         x: ConstStrided(T),
         s: Strided(T),
         c: Strided(T),
+        f: F,
 
         fn run(k: @This(), ch: threading.Chunk) void {
             var i = ch.start;
-            if (comptime vectorized(T)) if (unit(k.x) and unit(k.s) and unit(k.c)) {
+            if (comptime vectorized(T) and @hasDecl(F, "vector")) if (unit(k.x) and unit(k.s) and unit(k.c)) {
                 const L = shared.lanes(T);
                 while (i + L <= ch.end) : (i += L) {
-                    const v: @Vector(L, T) = k.x.data[i..][0..L].*;
-                    const sv = sinOf(@Vector(L, T), v);
-                    const cv = cosOf(@Vector(L, T), v);
-                    k.s.data[i..][0..L].* = sv;
-                    k.c.data[i..][0..L].* = cv;
+                    const r = k.f.vector(L, k.x.data[i..][0..L].*);
+                    k.s.data[i..][0..L].* = r[0];
+                    k.c.data[i..][0..L].* = r[1];
                 }
             };
             while (i < ch.end) : (i += 1) {
-                const v = k.x.get(i);
-                ref(k.s, i).* = sinOf(T, v);
-                ref(k.c, i).* = cosOf(T, v);
+                const r = k.f.one(k.x.get(i));
+                ref(k.s, i).* = r[0];
+                ref(k.c, i).* = r[1];
             }
         }
     };
-    return run(io, T, x.n, Ctx{ .x = x, .s = s, .c = c }, Ctx.run);
+    return run(io, T, x.n, Ctx{ .x = x, .s = s, .c = c, .f = f }, Ctx.run);
+}
+
+/// `s[i] = sin(x[i])` and `c[i] = cos(x[i])`, `sin`'s and `cos`'s bits;
+/// either output may be `x`.
+pub fn sinCos(io: Io, comptime T: type, x: ConstStrided(T), s: Strided(T), c: Strided(T)) Error!void {
+    const Plain = struct {
+        pub fn vector(_: @This(), comptime L: comptime_int, v: @Vector(L, T)) [2]@Vector(L, T) {
+            return .{ sinOf(@Vector(L, T), v), cosOf(@Vector(L, T), v) };
+        }
+
+        pub fn one(_: @This(), v: T) [2]T {
+            return .{ sinOf(T, v), cosOf(T, v) };
+        }
+    };
+    return each2(io, T, Plain{}, x, s, c);
 }
 
 /// `@sin` alone in a call: LLVM merges `@sin` and `@cos` of one value into

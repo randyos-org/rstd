@@ -6,12 +6,17 @@ const portable = @import("../../blas/portable.zig");
 const Vtable = @import("../../blas/Vtable.zig");
 const ops = @import("../ops.zig");
 const lu = @import("../lu.zig");
+const algorithms = @import("../algorithms.zig");
 
 const Allocator = std.mem.Allocator;
 const Float = types.Float;
 const isComplex = types.isComplex;
 const scalar = ops.scalar;
 const getrf = lu.getrf;
+const Algorithm = algorithms.Algorithm;
+
+/// Both of `getrf`'s algorithms (issue #1297).
+const both = [_]Algorithm{ .relapack, .openblas };
 
 const testing = std.testing;
 const check = @import("../../blas/_test/check.zig");
@@ -58,18 +63,21 @@ fn factorOn(comptime T: type, v: *const Vtable, vi: usize) anyerror!void {
     const al = testing.allocator;
     for (shapes) |s| {
         if (check.rig() and s[0] * s[1] > 70 * 70) continue;
-        var p = try fixtures.LuProblem(T).init(al, s[0], s[1], s[0] * 31 + s[1]);
-        defer p.deinit(al);
-        var poison: guard.Poison = .{ .child = al };
-        const zero = p.factorIt(poison.allocator()) catch |e| {
-            check.say("getrf {s} {d}x{d}\n", .{ @typeName(T), s[0], s[1] });
-            return e;
-        };
-        try testing.expectEqual(@as(?usize, null), zero);
-        p.expectFactor(al) catch |e| {
-            check.say("{s}, blocking {s}\n", .{ @typeName(T), if (vi == 0) "shrunk" else "own" });
-            return e;
-        };
+        for (both) |g| {
+            var p = try fixtures.LuProblem(T).init(al, s[0], s[1], s[0] * 31 + s[1]);
+            defer p.deinit(al);
+            p.algorithm = g;
+            var poison: guard.Poison = .{ .child = al };
+            const zero = p.factorIt(poison.allocator()) catch |e| {
+                check.say("getrf {s} {s} {d}x{d}\n", .{ @tagName(g), @typeName(T), s[0], s[1] });
+                return e;
+            };
+            try testing.expectEqual(@as(?usize, null), zero);
+            p.expectFactor(al) catch |e| {
+                check.say("{s} {s}, blocking {s}\n", .{ @tagName(g), @typeName(T), if (vi == 0) "shrunk" else "own" });
+                return e;
+            };
+        }
     }
 }
 
@@ -104,9 +112,10 @@ fn singularOn(comptime T: type, v: *const Vtable, vi: usize) anyerror!void {
     _ = v;
     const al = testing.allocator;
     const n: usize = if (vi == 0) 40 else 70;
-    for ([_]usize{ n, n + 9 }) |m| {
+    for ([_]usize{ n, n + 9 }) |m| for (both) |g| {
         var p = try fixtures.LuProblem(T).init(al, m, n, 5 + m);
         defer p.deinit(al);
+        p.algorithm = g;
         const aw = try al.dupe(W(T), p.aw);
         defer al.free(aw);
         for (zero_at) |k| {
@@ -129,7 +138,7 @@ fn singularOn(comptime T: type, v: *const Vtable, vi: usize) anyerror!void {
         };
         p.store();
         try expectSingular(T, al, &p, 1, "rank one");
-    }
+    };
 }
 
 test "getrf: the first zero pivot, the factorization completed, on every linked core" {
@@ -149,7 +158,8 @@ fn nanOn(comptime T: type, v: *const Vtable, vi: usize) anyerror!void {
     const n = 40;
     var p = try fixtures.LuProblem(T).init(al, n, n, 11);
     defer p.deinit(al);
-    for ([_][2]usize{ .{ 0, 0 }, .{ 7, 3 }, .{ 39, 20 }, .{ 0, 39 } }) |at| {
+    for (both) |g| for ([_][2]usize{ .{ 0, 0 }, .{ 7, 3 }, .{ 39, 20 }, .{ 0, 39 } }) |at| {
+        p.algorithm = g;
         p.store();
         p.a[at[0] + at[1] * p.lda] = fromF64(T, nan);
         // a zero column past the NaN's
@@ -164,7 +174,7 @@ fn nanOn(comptime T: type, v: *const Vtable, vi: usize) anyerror!void {
         }
         // the last pivot is NaN
         try testing.expect(isNanT(T, p.a[(n - 1) * (p.lda + 1)]));
-    }
+    };
 }
 
 test "getrf: NaN is never a zero pivot, on every linked core" {

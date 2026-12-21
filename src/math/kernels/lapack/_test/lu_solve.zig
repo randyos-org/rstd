@@ -238,6 +238,21 @@ fn Threaded(comptime T: type) type {
             out[out.len - 1] = fromF64(T, if (k) |z| @floatFromInt(z) else -1);
         }
 
+        /// The public `getrf`, threading by `blas.config`'s workers.
+        pub fn public(c: @This(), io: Io, want: u32, out: []T) anyerror!void {
+            const saved = blas.config.cpu_count;
+            defer blas.config.cpu_count = saved;
+            blas.config.cpu_count = want;
+            const p = c.p;
+            const al = testing.allocator;
+            const ipiv = try al.alloc(usize, @min(p.m, p.n));
+            defer al.free(ipiv);
+            @memcpy(out[0..p.a.len], p.a);
+            const k = try getrf(al, io, T, p.m, p.n, out[0..p.a.len], p.lda, ipiv);
+            for (ipiv, out[p.a.len..][0..ipiv.len]) |v, *o| o.* = fromF64(T, @floatFromInt(v));
+            out[out.len - 1] = fromF64(T, if (k) |z| @floatFromInt(z) else -1);
+        }
+
         /// The public `getrs` and `gesv` (their solutions after their
         /// factors), threading by `blas.config`'s workers.
         pub fn solve(c: @This(), io: Io, want: u32, out: []T) anyerror!void {
@@ -274,11 +289,13 @@ fn aheadOn(comptime T: type, v: *const Vtable, vi: usize) anyerror!void {
         var p = try fixtures.LuProblem(T).init(al, s[0], s[1], s[0] + 7 * s[1]);
         defer p.deinit(al);
         try lcheck.expectSameBits(T, Threaded(T){ .p = &p }, Threaded(T).run, (Threaded(T){ .p = &p }).len(), "getrf");
+        try lcheck.expectSameBits(T, Threaded(T){ .p = &p }, Threaded(T).public, (Threaded(T){ .p = &p }).len(), "getrf, default");
         // two zero columns: the first one's pivot, the factorization completed
         for (0..s[0]) |i| for ([_]usize{ 17, 30 }) |j| {
             p.a[i + j * p.lda] = scalar(T, 0);
         };
         try lcheck.expectSameBits(T, Threaded(T){ .p = &p }, Threaded(T).run, (Threaded(T){ .p = &p }).len(), "getrf, singular");
+        try lcheck.expectSameBits(T, Threaded(T){ .p = &p }, Threaded(T).public, (Threaded(T){ .p = &p }).len(), "getrf, default, singular");
     }
 }
 
