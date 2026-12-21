@@ -521,6 +521,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `asin(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arcsin x` | `vvasin` | `v?Asin` | `std.math.asin` | yes (#1168) |
 | `asinWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `asin`; `.low` within 2.41 ulp (`f32`), 2.70 (`f64`) | `vvasin` | `v?Asin` (`VML_LA`) | Arm `la/asin.c`, `la/asinf.c` | v0.2.0 (#1270) |
 | `acos(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arccos x` | `vvacos` | `v?Acos` | `std.math.acos` | yes (#1168) |
+| `acosWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `acos`; `.low` within 1.32 ulp (`f32`), 1.50 (`f64`) | `vvacos` | `v?Acos` (`VML_LA`) | Arm `la/acos.c`, `la/acosf.c` | v0.2.0 (#1271) |
 | `atan(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arctan x` | `vvatan` | `v?Atan` | `std.math.atan` | yes (#1168) |
 | `atan2(io, T, y: ConstStrided(T), x: ConstStrided(T), z: Strided(T)) Error!void` | the angle of `(x, y)`, Fortran's `ATAN2(Y, X)` order | `vvatan2` | `v?Atan2` | `std.math.atan2` | yes (#1168) |
 | `sinh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `sinh x` | `vvsinh` | `v?Sinh` | `std.math.sinh` | yes (#1170) |
