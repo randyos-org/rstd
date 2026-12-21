@@ -83,7 +83,29 @@ const f32_const = struct {
     const exponent_bias = 0x3f800000;
 };
 
+/// `x = n ln2 + r`: `n`, its exponent bits, `2^n` and `eʳ − 1`.
+fn Parts32(comptime L: comptime_int) type {
+    const V = @Vector(L, f32);
+    return struct { n: V, e: @Vector(L, u32), scale: V, poly: V };
+}
+
+/// `eˣ` for `|x|` below the special bound: the source's `v_expf_inline`
+/// (which takes `|x|` itself), shared with `cosh`.
+pub inline fn fast32(comptime L: comptime_int, x: @Vector(L, f32)) @Vector(L, f32) {
+    const a = parts32(L, x);
+    return madd(a.poly, a.scale, a.scale);
+}
+
 fn exp32(comptime L: comptime_int, x: @Vector(L, f32)) @Vector(L, f32) {
+    const V = @Vector(L, f32);
+    const a = parts32(L, x);
+    const out = madd(a.poly, a.scale, a.scale);
+    const special = @abs(x) >= splat(V, f32_const.special_bound);
+    if (!util.any(special)) return out;
+    return exp_special.special32(L, a.poly, a.n, a.e, special, a.scale);
+}
+
+inline fn parts32(comptime L: comptime_int, x: @Vector(L, f32)) Parts32(L) {
     const V = @Vector(L, f32);
     const U = @Vector(L, u32);
     const k = f32_const;
@@ -100,8 +122,5 @@ fn exp32(comptime L: comptime_int, x: @Vector(L, f32)) @Vector(L, f32) {
     var q = madd(r, splat(V, k.c2), splat(V, k.c3));
     q = madd(p, r2, q);
     const poly = madd(q, r2, splat(V, k.c4) * r);
-    const out = madd(poly, scale, scale);
-    const special = @abs(x) >= splat(V, k.special_bound);
-    if (!util.any(special)) return out;
-    return exp_special.special32(L, poly, n, e, special, scale);
+    return .{ .n = n, .e = e, .scale = scale, .poly = poly };
 }
