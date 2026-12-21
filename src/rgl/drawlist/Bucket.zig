@@ -52,6 +52,7 @@ pub const mesh = geo3d.mesh;
 pub const text = text_mod.text;
 pub const textRun = text_mod.textRun;
 pub const truncatedFancyRunList = text_mod.truncatedFancyRunList;
+pub const truncatedFancyRunFuzzyMatches = text_mod.truncatedFancyRunFuzzyMatches;
 
 // The stacks; push returns the value it hides, pop the value it removes, and
 // pop panics when nothing is pushed: a pop without its push is a bug in the

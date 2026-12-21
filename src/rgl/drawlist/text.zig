@@ -1,9 +1,11 @@
 //! Text drawn as rectangles: each piece of a run is its glyph's part of an
 //! atlas, placed from the pen on the baseline and tinted by the color.
 //!
-//! After `dr_truncated_fancy_run_list`, `dr_text_run` and `dr_text`
-//! (`src/draw/draw.h`, `draw.c`), commit d33d0a49 of EpicGames/raddebugger;
-//! MIT, Copyright (c) Epic Games Tools.
+//! After `dr_truncated_fancy_run_list`,
+//! `dr_truncated_fancy_run_fuzzy_matches`, `dr_text_run` and `dr_text`
+//! (`src/draw/draw.h`, `draw.c`), and `Rng1U64` (`src/base/base_math.h`),
+//! commit d33d0a49 of EpicGames/raddebugger; MIT, Copyright (c) Epic Games
+//! Tools.
 
 const std = @import("std");
 const font = @import("../font/cache/__root__.zig");
@@ -81,6 +83,56 @@ pub fn truncatedFancyRunList(self: *Bucket, arena: Allocator, p: PointF32, list:
             }
             advance += piece.advance;
         }
+    }
+}
+
+/// A range of bytes, the minimum inclusive (`Rng1U64`).
+pub const RangeU64 = struct {
+    min: u64 = 0,
+    max: u64 = 0,
+
+    /// Its ends in order (`r1u64`).
+    pub fn of(a: u64, b: u64) RangeU64 {
+        return .{ .min = @min(a, b), .max = @max(a, b) };
+    }
+
+    /// `contains_1u64`
+    pub fn contains(self: RangeU64, x: u64) bool {
+        return self.min <= x and x < self.max;
+    }
+};
+
+/// A rounded rectangle in `color` behind the glyphs of each range of
+/// `ranges`, bytes of the text of `list` drawn from `p`, up to `max_x`
+/// pixels (`dr_truncated_fancy_run_fuzzy_matches`).
+pub fn truncatedFancyRunFuzzyMatches(self: *Bucket, arena: Allocator, p: PointF32, list: *const fancy.FRunList, max_x: f32, ranges: []const RangeU64, color: RGBAf32) Allocator.Error!void {
+    for (ranges) |range| {
+        var lo: f32 = 100000;
+        var hi: f32 = 0;
+        var byte_off: u64 = 0;
+        var advance: f32 = 0;
+        var ascent: f32 = 0;
+        var descent: f32 = 0;
+        for (list.items.items) |fr| {
+            ascent = fr.run.ascent;
+            descent = fr.run.descent;
+            for (fr.run.pieces) |piece| {
+                if (range.contains(byte_off)) {
+                    lo = @min(advance + piece.offset.x, lo);
+                    hi = @max(advance + piece.advance, hi);
+                }
+                if (!fr.icon) byte_off += piece.decode_size;
+                advance += piece.advance;
+            }
+        }
+        if (lo >= hi) continue;
+        var rect: Bounds = .{
+            .min = .{ .x = p.x + lo - ascent / 4, .y = p.y - descent - ascent - ascent / 8 },
+            .max = .{ .x = p.x + hi + ascent / 4, .y = p.y - descent - ascent + ascent / 8 + list.dim.y },
+        };
+        rect.min.x = @min(rect.min.x, p.x + max_x);
+        rect.max.x = @min(rect.max.x, p.x + max_x);
+        _ = try self.rect(arena, rect, color, (descent + ascent) / 4, 0, 1);
     }
 }
 

@@ -117,6 +117,36 @@ test "drawlist: a run list too wide is cut short before its trailer" {
     for (insts) |inst| try testing.expect(inst.dst.max.x <= 6 * col + 1);
 }
 
+test "drawlist: fuzzy matches are rounded rectangles behind their glyphs, cut at the width" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var cache: font.Cache = .init(testing.allocator);
+    defer cache.deinit();
+    const tag = try fonts.open(&cache, fonts.consolas);
+    const col = try cache.columnSize(tag, 11);
+
+    var list: draw.FStrList = .empty;
+    try list.pushNew(arena, .{ .font = tag, .color = white, .size = 11 }, .{}, "abcdefghij");
+    const runs = try draw.frunsFromFstrs(arena, &cache, null, 0, &list);
+    const run = runs.items.items[0].run;
+    const ranges = [_]draw.RangeU64{ .of(3, 1), .{ .min = 8, .max = 10 }, .{ .min = 20, .max = 30 } };
+    const p: PointF32 = .{ .x = 5, .y = 20 };
+
+    var b: Bucket = .empty;
+    try b.truncatedFancyRunFuzzyMatches(arena, p, &runs, 9 * col, &ranges, white);
+    const insts = try instances(arena, &b);
+    // the range past the text draws nothing
+    try testing.expectEqual(@as(usize, 2), insts.len);
+    const pad = run.ascent / 4;
+    try testing.expectEqual(p.x + col + run.pieces[1].offset.x - pad, insts[0].dst.min.x);
+    try testing.expectEqual(p.x + 3 * col + pad, insts[0].dst.max.x);
+    try testing.expectEqual((run.descent + run.ascent) / 4, insts[0].corner_radii[0]);
+    // the second is cut at 9 columns
+    try testing.expectEqual(p.x + 8 * col + run.pieces[8].offset.x - pad, insts[1].dst.min.x);
+    try testing.expectEqual(p.x + 9 * col, insts[1].dst.max.x);
+}
+
 test "drawlist: a sample of text written to a PNG" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();

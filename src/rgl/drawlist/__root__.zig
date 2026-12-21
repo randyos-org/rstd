@@ -15,6 +15,7 @@ pub const Bucket = @import("Bucket.zig");
 pub const Context = @import("Context.zig");
 pub const Stack = @import("stack.zig").Stack;
 pub const submit = @import("submit.zig").submit;
+pub const RangeU64 = @import("text.zig").RangeU64;
 
 pub const BatchList = batch.BatchList;
 pub const batch_cap = batch.default_cap;
