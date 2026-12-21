@@ -536,6 +536,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `asinh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arsinh x` | `vvasinh` | `v?Asinh` | `std.math.asinh` | yes (#1170) |
 | `asinhWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `asinh`; `.low` within 2.60 ulp (`f32`), 2.87 (`f64`) | `vvasinh` | `v?Asinh` (`VML_LA`) | Arm `la/asinh.c`, `la/asinhf.c` | v0.2.0 (#1276) |
 | `acosh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arcosh x` | `vvacosh` | `v?Acosh` | `std.math.acosh` | yes (#1170) |
+| `acoshWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `acosh`; `.low` within 3.22 ulp (`f32`), 3.03 (`f64`) | `vvacosh` | `v?Acosh` (`VML_LA`) | Arm `la/acosh.c`, `la/acoshf.c` | v0.2.0 (#1277) |
 | `atanh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `artanh x` | `vvatanh` | `v?Atanh` | `std.math.atanh` | yes (#1170) |
 | `erf(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | the error function | none | `v?Erf` | openlibm `s_erf.c` (BSD), as SpecialFunctions.jl calls it; num.zig `erf` | backlog; the source's license awaits #1173 |
 | `erfc(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `1 − erf x`, accurate for large `x` | none | `v?Erfc` | openlibm `s_erf.c` | backlog; the source's license awaits #1173 |
