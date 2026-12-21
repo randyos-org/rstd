@@ -20,12 +20,13 @@ const Error = driver.Error;
 
 /// The workers `family`'s rule (`threading.md`) gives `work` on the
 /// selected core, at most one per `threading.team_grain` of the call's
-/// `madds` real multiply-adds (#591), for the drivers' `want`.
+/// `madds` real multiply-adds (#591), or the first few one per `small_grain`
+/// (#1476; `threading.teamCrew`), for the drivers' `want`.
 fn workers(comptime family: threading.Family, comptime T: type, work: u64, madds: u64) u32 {
     // selects the core first, which fills `blas.config`
     const r = threading.rule(family, T, blas.coreType());
     const w = @min(threading.workers(&blas.config, r.sizeMax(work)), threading.chunks_max);
-    return threading.crew(T, w, threading.team_grain, madds);
+    return threading.teamCrew(T, w, madds);
 }
 
 /// `gemm`'s workers for an `m x n` `C` and depth `k`.
