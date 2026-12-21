@@ -3,6 +3,7 @@
 //! triangle alone, so an infinity meets no packed zero, unlike upstream.
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const types = @import("../../types.zig");
 const util = @import("../../util.zig");
 const gk = @import("../gemm/kernel.zig");
@@ -193,11 +194,21 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// (#719: the masked product of every lane was 62% of `f32` trmm's
         /// time at n = 64 on Zen 3).
         pub fn diagonal(left: bool, from: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, pc: [*]F, ld: usize, alpha: F) void {
+            switch (wn) {
+                inline 1...nr => |cw| switch (left) {
+                    inline else => |l| switch (from) {
+                        inline else => |f| diagonalTile(l, f, cw, d0, d1, off, pa, pb, pc, ld, alpha),
+                    },
+                },
+                else => unreachable,
+            }
+        }
+
+        fn diagonalTile(comptime left: bool, comptime from: bool, comptime wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, pc: [*]F, ld: usize, alpha: F) void {
+            @setEvalBranchQuota(100_000);
             var s: [nr][mv]H = @splat(@splat(@splat(0)));
-            if (left) {
-                if (from) leftBlock(true, wn, d0, d1, off, pa, pb, &s) else leftBlock(false, wn, d0, d1, off, pa, pb, &s);
-            } else if (from) rightBlock(true, wn, d0, d1, off, pa, pb, &s) else rightBlock(false, wn, d0, d1, off, pa, pb, &s);
-            inline for (0..nr) |j| if (j < wn) inline for (0..mv) |h| {
+            if (left) leftBlock(from, wn, d0, d1, off, pa, pb, &s) else rightBlock(from, wn, d0, d1, off, pa, pb, &s);
+            inline for (0..wn) |j| inline for (0..mv) |h| {
                 const c = pc + j * ld + h * vl;
                 c[0..vl].* = @as(H, c[0..vl].*) + @as(H, @splat(alpha)) * s[j][h];
             };
@@ -241,11 +252,31 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
             for (lo..hi) |d| {
                 var x: [mv]H = undefined;
                 inline for (0..mv) |h| x[h] = pa[d * mr + h * vl ..][0..vl].*;
+                const y = columns(0, wn, pb + d * wn);
                 inline for (0..wn) |j| {
-                    const y: H = @splat(pb[d * wn + j]);
-                    inline for (0..mv) |h| s[j][h] = madd(x[h], y, s[j][h]);
+                    inline for (0..mv) |h| s[j][h] = madd(x[h], y[j], s[j][h]);
                 }
             }
+        }
+
+        /// AArch64: `B` in whole vectors, each column by lane (`fmla .s[i]`);
+        /// a broadcast per column is an `ld1r`, which takes a vector-pipe slot
+        /// from the multiply-adds on the N2 (#1462, #1464).
+        const by_lane = sysinfo.target.cpu.arch == .aarch64 or sysinfo.target.cpu.arch == .aarch64_be;
+
+        /// Columns `lo` to `hi` of `B` at one depth, `p`, each broadcast.
+        inline fn columns(comptime lo: usize, comptime hi: usize, p: [*]const F) [hi - lo]H {
+            var y: [hi - lo]H = undefined;
+            if (by_lane) {
+                inline for (0..(hi - lo + vl - 1) / vl) |q| {
+                    const w = @min(vl, hi - lo - q * vl);
+                    const v = gk.load(F, w, p + lo + q * vl);
+                    inline for (0..w) |i| y[q * vl + i] = @splat(if (w == 1) v else v[i]);
+                }
+            } else inline for (lo..hi) |j| {
+                y[j - lo] = @splat(p[j]);
+            }
+            return y;
         }
 
         const vl = geo.vl;
@@ -260,12 +291,14 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// columns go in groups of `group`: all `nr * mv` sums at once spilled
         /// at every depth (Zen 5, `f32` at n = 64); each sum's depths keep
         /// their order, so the bits hold.
-        fn leftBlock(comptime from: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[nr][mv]H) void {
+        fn leftBlock(comptime from: bool, comptime wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[nr][mv]H) void {
             inline for (0..mv) |q| {
                 const base = off + @as(isize, @intCast(q * vl));
                 const lo = clamp(base, d0, d1);
                 const hi = clamp(base + vl, d0, d1);
                 inline for (0..groups) |g| if (g * group < wn) for (lo..hi) |d| {
+                    const j0 = g * group;
+                    const y = columns(j0, @min(wn, (g + 1) * group), pb + d * wn);
                     // lane numbers against the depth's offset: LLVM fuses this
                     // select into a masked FMA, where rows against the depth
                     // took an FMA and a masked move (#1429)
@@ -274,10 +307,10 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                     const keep = if (from) lane <= at else lane >= at;
                     inline for (0..mv) |h| if (h == q or (if (from) h < q else h > q)) {
                         const x: H = pa[d * mr + h * vl ..][0..vl].*;
-                        inline for (g * group..@min(nr, (g + 1) * group)) |j| if (j < wn) {
-                            const f = madd(x, @splat(pb[d * wn + j]), s[j][h]);
+                        inline for (j0..@min(wn, (g + 1) * group)) |j| {
+                            const f = madd(x, y[j - j0], s[j][h]);
                             s[j][h] = if (h == q) @select(F, keep, f, s[j][h]) else f;
-                        };
+                        }
                     };
                 };
             }
@@ -289,13 +322,14 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
 
         /// Right: column `j` of the tile is column `off + j`, kept at depth `d`
         /// when `d >= off + j` (`from`), else when `d <= off + j`.
-        fn rightBlock(comptime from: bool, wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[nr][mv]H) void {
+        fn rightBlock(comptime from: bool, comptime wn: usize, d0: usize, d1: usize, off: isize, pa: [*]const F, pb: [*]const F, s: *[nr][mv]H) void {
             for (d0..d1) |d| {
                 const di: isize = @intCast(d);
+                const y = columns(0, wn, pb + d * wn);
                 inline for (0..mv) |h| {
                     const x: H = pa[d * mr + h * vl ..][0..vl].*;
-                    inline for (0..nr) |j| if (j < wn and (if (from) di >= off + j else di <= off + j)) {
-                        s[j][h] = madd(x, @splat(pb[d * wn + j]), s[j][h]);
+                    inline for (0..wn) |j| if (if (from) di >= off + j else di <= off + j) {
+                        s[j][h] = madd(x, y[j], s[j][h]);
                     };
                 }
             }
