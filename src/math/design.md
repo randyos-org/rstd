@@ -504,6 +504,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `cbrt(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `∛x` | none | `v?Cbrt` | `std.math.cbrt` (musl's) | yes (#1164) |
 | `hypot(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `√(x² + y²)`, without overflow | none | `v?Hypot` | `std.math.hypot` | yes (#1164) |
 | `expm1(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `eˣ − 1`, accurate near 0 | `vvexpm1` | `v?Expm1` | `std.math.expm1` (musl's) | yes (#1166) |
+| `expm1With(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `expm1`; `.low` within 1.63 ulp (`f32`), 2.06 (`f64`) | `vvexpm1` | `v?Expm1` (`VML_LA`) | Arm `la/expm1.c`, `la/expm1f.c` | v0.2.0 (#1257) |
 | `log1p(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln(1 + x)`, accurate near 0 | `vvlog1p` | `v?Log1p` | `std.math.log1p` | yes (#1166) |
 | `pow(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `xʸ` | `vvpow` | `v?Pow` | `std.math.pow` | yes (#1166) |
 | `powScalar(io, T, b: T, x: ConstStrided(T), y: Strided(T)) Error!void` | `xᵇ`, one exponent | `vvpows` | `v?Powx` | `std.math.pow` | yes (#1166) |
