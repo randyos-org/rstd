@@ -1384,6 +1384,7 @@ MCGA
 mcpu
 MDAD
 MDCT
+mdesk
 mdgen
 mdutil
 mediaanalysisd
