@@ -25,6 +25,7 @@ const low_log1p = @import("low/log1p.zig");
 const low_sin = @import("low/sin.zig");
 const low_cos = @import("low/cos.zig");
 const low_sinh = @import("low/sinh.zig");
+const low_cosh = @import("low/cosh.zig");
 const low_sincos = @import("low/sincos.zig");
 const low_tan = @import("low/tan.zig");
 
@@ -297,6 +298,13 @@ pub fn cosh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!v
     return real(io, T, .cosh, x, y);
 }
 
+/// `cosh` by `acc`: `.low` is Arm's vector polynomial (`low/cosh.zig`),
+/// within 2.39 ulp (`f32`) and 2.63 ulp (`f64`).
+pub fn coshWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_cosh.Cosh(T){}, x, y);
+    return cosh(io, T, x, y);
+}
+
 /// `tanh x`, as `std.math.tanh` (musl's).
 pub fn tanh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .tanh, x, y);
@@ -359,5 +367,6 @@ test {
     _ = @import("low/_test/cos.zig");
     _ = @import("low/_test/sincos.zig");
     _ = @import("low/_test/sinh.zig");
+    _ = @import("low/_test/cosh.zig");
     _ = @import("low/_test/tan.zig");
 }
