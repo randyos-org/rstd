@@ -30,6 +30,7 @@ const low_tanh = @import("low/tanh.zig");
 const low_asin = @import("low/asin.zig");
 const low_acos = @import("low/acos.zig");
 const low_atan = @import("low/atan.zig");
+const low_atan2 = @import("low/atan2.zig");
 const low_sincos = @import("low/sincos.zig");
 const low_tan = @import("low/tan.zig");
 
@@ -306,6 +307,13 @@ pub fn atan2(io: Io, comptime T: type, y: ConstStrided(T), x: ConstStrided(T), z
     return map.binary(io, T, .atan2, y, x, z);
 }
 
+/// `atan2` by `acc`: `.low` is Arm's vector polynomial (`low/atan2.zig`),
+/// within 2.13 ulp (`f32`) and 1.97 ulp (`f64`).
+pub fn atan2With(io: Io, comptime T: type, y: ConstStrided(T), x: ConstStrided(T), z: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.eachPair(io, T, low_atan2.Atan2(T){}, y, x, z);
+    return atan2(io, T, y, x, z);
+}
+
 /// `sinh x`, as `std.math.sinh` (musl's).
 pub fn sinh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .sinh, x, y);
@@ -404,5 +412,6 @@ test {
     _ = @import("low/_test/asin.zig");
     _ = @import("low/_test/acos.zig");
     _ = @import("low/_test/atan.zig");
+    _ = @import("low/_test/atan2.zig");
     _ = @import("low/_test/tan.zig");
 }

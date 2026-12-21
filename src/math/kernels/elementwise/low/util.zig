@@ -43,3 +43,18 @@ pub fn Unary(comptime T: type, comptime f: anytype) type {
         }
     };
 }
+
+/// `f(L, T, a, b)`, a lane-wise vector function of two, as
+/// `map.eachPair`'s function value, as `Unary` for one.
+pub fn Binary(comptime T: type, comptime f: anytype) type {
+    return struct {
+        pub fn vector(_: @This(), comptime L: comptime_int, a: @Vector(L, T), b: @Vector(L, T)) @Vector(L, T) {
+            return f(L, T, a, b);
+        }
+
+        pub fn one(_: @This(), a: T, b: T) T {
+            const L = shared.lanes(T);
+            return f(L, T, splat(@Vector(L, T), a), splat(@Vector(L, T), b))[0];
+        }
+    };
+}
