@@ -18,6 +18,7 @@ const isComplex = types.isComplex;
 const Op = portable.Op;
 pub const Conj = gemm_kernels.Conj;
 pub const gemm = drout.gemm;
+pub const gemmSmall = drout.gemmSmall;
 pub const gemmBlocked = drout.gemmBlocked;
 pub const gemmt = drout.gemmt;
 const scaleBlock = drout.scaleBlock;
