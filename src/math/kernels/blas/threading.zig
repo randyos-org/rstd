@@ -34,6 +34,7 @@ pub const Memory = rules.Memory;
 pub const rule = rules.rule;
 pub const product = rules.product;
 pub const team_grain = grain.team_grain;
+pub const small_grain = grain.small_grain;
 pub const crew = grain.crew;
 pub const teamCrew = grain.teamCrew;
 pub const matrix_grain = grain.matrix_grain;

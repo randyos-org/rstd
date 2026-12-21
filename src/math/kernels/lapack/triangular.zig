@@ -9,6 +9,7 @@ const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const driver = @import("../blas/blas3/driver.zig");
 const threaded = @import("../blas/blas3/threaded.zig");
+const threading = @import("../blas/threading.zig");
 const triangular = @import("../blas/blas2/triangular.zig");
 const level2 = @import("../blas/blas2/ops.zig");
 const sym = @import("../blas/blas2/symmetric.zig");
@@ -123,11 +124,20 @@ fn inverseSingle(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtab
     }
 }
 
+/// `inverseParallel`'s workers for an `m x n x k` call: `want`, at most one per
+/// `small_grain`. All `want` ran order 128 complex at 0.81 to 0.84 of OpenBLAS
+/// on the M6's 12, its efficiency cores among them; `teamCrew`'s four lost a
+/// fifth on its Linux VM's 6 (#1486).
+fn inner(comptime T: type, want: u32, mnk: []const u64) u32 {
+    return threading.crew(T, want, threading.small_grain, threading.product(mnk));
+}
+
 /// `trtri_U_parallel.c` and `trtri_L_parallel.c`: `trti2` up to
 /// `dtb_entries`, else blocks of `Q`, or a quarter of `n` below `4 * Q`.
 /// Each block's off-diagonal part is solved by its diagonal block (with
 /// -1), that block inverted recursively, then the rest updated and
-/// multiplied by it (`GEMM_NN`, `TRMM_LN*`), on up to `want` workers.
+/// multiplied by it (`GEMM_NN`, `TRMM_LN*`), each on up to `want` workers
+/// (`inner`).
 fn inverseParallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upper: bool, unit: bool, dtb: usize, q: usize, n: usize, a: [*]T, lda: usize, want: u32) driver.Error!void {
     if (n <= dtb) return unblockedInverse(T, upper, unit, n, a, lda);
     const blocking = if (n < 4 * q) (n + 3) / 4 else q;
@@ -139,20 +149,20 @@ fn inverseParallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vt
         const d = a + i * (lda + 1);
         if (upper) {
             const rest = n - i - bk;
-            if (i > 0) try driver.trsm(allocator, io, T, vt, false, true, false, false, unit, i, bk, minus, d, lda, a + i * lda, lda, want);
+            if (i > 0) try driver.trsm(allocator, io, T, vt, false, true, false, false, unit, i, bk, minus, d, lda, a + i * lda, lda, inner(T, want, &.{ i, bk, bk }));
             try inverseParallel(allocator, io, T, vt, upper, unit, dtb, q, bk, d, lda, want);
             if (rest > 0) {
                 const b = d + bk * lda;
-                if (i > 0) try driver.gemm(allocator, io, T, vt, false, false, .n, i, rest, bk, one, a + i * lda, lda, b, lda, one, a + (i + bk) * lda, lda, want);
-                try driver.trmm(allocator, io, T, vt, true, true, false, false, unit, bk, rest, one, d, lda, b, lda, want);
+                if (i > 0) try driver.gemm(allocator, io, T, vt, false, false, .n, i, rest, bk, one, a + i * lda, lda, b, lda, one, a + (i + bk) * lda, lda, inner(T, want, &.{ i, rest, bk }));
+                try driver.trmm(allocator, io, T, vt, true, true, false, false, unit, bk, rest, one, d, lda, b, lda, inner(T, want, &.{ bk, rest, bk }));
             }
         } else {
             const m = n - bk - i;
-            if (m > 0) try driver.trsm(allocator, io, T, vt, false, false, false, false, unit, m, bk, minus, d, lda, d + bk, lda, want);
+            if (m > 0) try driver.trsm(allocator, io, T, vt, false, false, false, false, unit, m, bk, minus, d, lda, d + bk, lda, inner(T, want, &.{ m, bk, bk }));
             try inverseParallel(allocator, io, T, vt, upper, unit, dtb, q, bk, d, lda, want);
             if (i > 0) {
-                if (m > 0) try driver.gemm(allocator, io, T, vt, false, false, .n, m, i, bk, one, d + bk, lda, a + i, lda, one, a + i + bk, lda, want);
-                try driver.trmm(allocator, io, T, vt, true, false, false, false, unit, bk, i, one, d, lda, a + i, lda, want);
+                if (m > 0) try driver.gemm(allocator, io, T, vt, false, false, .n, m, i, bk, one, d + bk, lda, a + i, lda, one, a + i + bk, lda, inner(T, want, &.{ m, i, bk }));
+                try driver.trmm(allocator, io, T, vt, true, false, false, false, unit, bk, i, one, d, lda, a + i, lda, inner(T, want, &.{ bk, i, bk }));
             }
         }
         if (upper) {
