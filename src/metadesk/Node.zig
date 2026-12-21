@@ -61,6 +61,15 @@ pub fn create(arena: Allocator, kind: Kind, flags: Flags, string: []const u8, ra
     return n;
 }
 
+/// A main node whose string and raw string are `string`, the last child of
+/// `parent` if there is one, as the config's nodes are made (`cfg_node_new`,
+/// `src/config/config_core.c`).
+pub fn new(arena: Allocator, parent: ?*Node, string: []const u8) Allocator.Error!*Node {
+    const n = try create(arena, .main, 0, string, string, 0);
+    if (parent) |p| p.pushChild(n);
+    return n;
+}
+
 /// The node flags of a token's (`md_node_flags_from_token_flags`).
 pub fn flagsFromToken(f: token.Flags) Flags {
     const t = token.flag;

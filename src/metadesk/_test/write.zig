@@ -6,11 +6,7 @@ const md = @import("../__root__.zig");
 const testing = std.testing;
 const Node = md.Node;
 
-fn node(arena: std.mem.Allocator, parent: ?*Node, string: []const u8) !*Node {
-    const n = try Node.create(arena, .main, 0, string, string, 0);
-    if (parent) |p| p.pushChild(n);
-    return n;
-}
+const node = Node.new;
 
 const panels_text =
     \\window: split_x panels:
@@ -70,4 +66,18 @@ test "metadesk text: lines indented by their depth" {
     const out = try md.indented(testing.allocator, "\n\na:\n{\n  b:\n{\nc\n}\n\n}");
     defer testing.allocator.free(out);
     try testing.expectEqualStrings("a:\n{\n  b:\n  {\n    c\n  }\n\n}\n", out);
+}
+
+test "metadesk node: a new node is its parent's last child" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const root = try Node.new(a, null, "root");
+    const first = try Node.new(a, root, "a");
+    const second = try Node.new(a, root, "b c");
+    try testing.expectEqual(first, root.first);
+    try testing.expectEqual(second, root.last);
+    try testing.expectEqual(root, second.parent);
+    try testing.expectEqualStrings("b c", second.raw_string);
+    try testing.expectEqual(Node.Kind.main, second.kind);
 }
