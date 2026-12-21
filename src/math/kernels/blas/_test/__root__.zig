@@ -10,6 +10,7 @@ test {
     _ = @import("blas1/interface.zig");
     _ = @import("blas1/interface_any.zig");
     _ = @import("blas1/rot_reals.zig");
+    _ = @import("blas1/stride2.zig");
     _ = @import("blas1/threaded.zig");
     _ = @import("blas2/banded.zig");
     _ = @import("blas2/edge.zig");
