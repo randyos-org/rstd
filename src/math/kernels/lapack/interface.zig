@@ -145,8 +145,10 @@ pub fn threads(comptime r: Routine, comptime T: type, size: u64) ?u32 {
             if (size < nmax) return null;
             break :blk size / nmax;
         },
-        // `potri.c`: below 180; `zpotri.c`: below 200 (`DOUBLE` 150)
-        .potri => if (size < @as(u64, if (!complex) 180 else if (double) 150 else 200)) return null else any,
+        // `potri.c`: below 180; complex as `trtri` and `lauum`, below 64, not
+        // `zpotri.c`'s 200 (`DOUBLE` 150): on the M6 OpenBLAS ran z 128 at 1.8
+        // times its one-thread rate, twice rstd's single form (#1468)
+        .potri => if (size < @as(u64, if (complex) 64 else 180)) return null else any,
         // `trtri.c`: up to 150; `ztrtri.c`: below 64
         .trtri => if (if (complex) size < 64 else size <= 150) return null else any,
     };

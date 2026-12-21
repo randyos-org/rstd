@@ -864,7 +864,7 @@ allows.
 - **Threads.** Each interface's thread rule is upstream (`interface.zig`'s `threads`):
   `getrf` from `m * n` 40000 (`DOUBLE` 10000; complex 10000), `gesv` from `n * n` alike,
   `potrf` from `n` 128 (`DOUBLE` and complex 64), `lauum`, `getrs` and `trtrs` from 64,
-  `trtri` past 150 (complex from 64), `potri` from 180 (complex 200, `DOUBLE` 150). Upstream
+  `trtri` past 150 (complex from 64), `potri` from 180 (complex from 64, where `zpotri.c` waits for 200, `DOUBLE` 150: [#1468](https://github.com/randyos-org/rstd/issues/1468)). Upstream
   runs its `_parallel.c` algorithm when it has more than one thread; here the size alone
   picks it, so one worker past the threshold runs it too, and the drivers' workers keep the
   bits ([`threading.md`](../kernels/blas/threading.md)). No result depends on the worker count.
