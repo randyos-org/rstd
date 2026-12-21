@@ -7,6 +7,7 @@ pub const color = @import("color/__root__.zig");
 pub const draw = @import("draw.zig");
 pub const geometry = @import("geometry.zig");
 pub const pack = @import("pack.zig");
+pub const rect = @import("rect.zig");
 pub const shaders = @import("shaders/__root__.zig");
 pub const render = @import("render.zig");
 pub const renderdoc = @import("renderdoc.zig");
@@ -31,6 +32,8 @@ test {
     zigstd.testRefAllDecls(draw);
     zigstd.testRefAllDecls(geometry);
     zigstd.testRefAllDecls(pack);
+    zigstd.testRefAllDecls(rect);
+    _ = rect;
     zigstd.testRefAllDecls(render);
     zigstd.testRefAllDecls(font);
     zigstd.testRefAllDecls(sw);

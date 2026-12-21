@@ -1,0 +1,189 @@
+//! Tests: rgl's rectangle instances: fill, corners, borders, soft edges,
+//! per-corner colors, texture, shear, transform, clip and transparency.
+
+const std = @import("std");
+const rect = @import("../rect.zig");
+const RgbaImage = @import("../image.zig").RgbaImage;
+const color = @import("../color/__root__.zig");
+
+const testing = std.testing;
+const RGBA = color.RGBA;
+const RGBAf32 = color.RGBAf32;
+const Instance = rect.Instance;
+
+const size = 16;
+const white: RGBAf32 = .{ .r = 1, .g = 1, .b = 1, .a = 1 };
+const red: RGBAf32 = .{ .r = 1, .g = 0, .b = 0, .a = 1 };
+const blue: RGBAf32 = .{ .r = 0, .g = 0, .b = 1, .a = 1 };
+const black: RGBA = .{ .r = 0, .g = 0, .b = 0, .a = 255 };
+
+fn canvas() !RgbaImage {
+    return RgbaImage.init(testing.allocator, size, size, black);
+}
+
+/// A rectangle from (x0, y0) to (x1, y1) of one color.
+fn box(x0: f32, y0: f32, x1: f32, y1: f32, c: RGBAf32) Instance {
+    return .{ .dst = .{ .min = .{ .x = x0, .y = y0 }, .max = .{ .x = x1, .y = y1 } }, .colors = @splat(c) };
+}
+
+fn lit(img: RgbaImage, x: u32, y: u32) bool {
+    return !img.getPixel(x, y).equals(black);
+}
+
+test "rect: a plain rectangle fills exactly its pixels" {
+    var img = try canvas();
+    defer img.deinit(testing.allocator);
+    rect.drawPixels(&img, .{}, &.{box(4, 5, 10, 9, white)});
+    for (0..size) |y| for (0..size) |x| {
+        const inside = x >= 4 and x < 10 and y >= 5 and y < 9;
+        try testing.expectEqual(inside, lit(img, @intCast(x), @intCast(y)));
+    };
+    try testing.expect(img.getPixel(4, 5).equals(.{ .r = 255, .g = 255, .b = 255, .a = 255 }));
+}
+
+test "rect: rounded corners leave the corner pixels out" {
+    var img = try canvas();
+    defer img.deinit(testing.allocator);
+    var inst = box(0, 0, 16, 16, white);
+    inst.corner_radii = @splat(6);
+    rect.drawPixels(&img, .{}, &.{inst});
+    for ([_][2]u32{ .{ 0, 0 }, .{ 15, 0 }, .{ 0, 15 }, .{ 15, 15 } }) |p| try testing.expect(!lit(img, p[0], p[1]));
+    try testing.expect(lit(img, 8, 8));
+    try testing.expect(lit(img, 8, 0));
+    try testing.expect(lit(img, 0, 8));
+}
+
+test "rect: one rounded corner leaves the others square" {
+    var img = try canvas();
+    defer img.deinit(testing.allocator);
+    var inst = box(0, 0, 16, 16, white);
+    inst.corner_radii[@backingInt(rect.Corner.top_left)] = 8;
+    rect.drawPixels(&img, .{}, &.{inst});
+    try testing.expect(!lit(img, 0, 0));
+    try testing.expect(lit(img, 15, 0));
+    try testing.expect(lit(img, 15, 15));
+}
+
+test "rect: a border leaves the middle empty" {
+    var img = try canvas();
+    defer img.deinit(testing.allocator);
+    var inst = box(2, 2, 14, 14, white);
+    inst.border_thickness = 2;
+    rect.drawPixels(&img, .{}, &.{inst});
+    try testing.expect(lit(img, 2, 2));
+    try testing.expect(lit(img, 3, 8));
+    try testing.expect(lit(img, 13, 13));
+    try testing.expect(!lit(img, 4, 4));
+    try testing.expect(!lit(img, 8, 8));
+    try testing.expect(!lit(img, 1, 8));
+}
+
+test "rect: soft edges fade from the middle outward" {
+    var img = try canvas();
+    defer img.deinit(testing.allocator);
+    var inst = box(0, 0, 16, 16, white);
+    inst.edge_softness = 2;
+    rect.drawPixels(&img, .{}, &.{inst});
+    const edge = img.getPixel(0, 8).r;
+    const near = img.getPixel(2, 8).r;
+    const middle = img.getPixel(8, 8).r;
+    try testing.expect(edge < near);
+    try testing.expect(near < middle);
+    try testing.expectEqual(@as(u8, 255), middle);
+}
+
+test "rect: corner colors meet in between" {
+    var img = try canvas();
+    defer img.deinit(testing.allocator);
+    var inst = box(0, 0, 16, 16, red);
+    inst.colors[@backingInt(rect.Corner.top_right)] = blue;
+    inst.colors[@backingInt(rect.Corner.bottom_right)] = blue;
+    rect.drawPixels(&img, .{}, &.{inst});
+    const left = img.getPixel(0, 8);
+    const right = img.getPixel(15, 8);
+    try testing.expect(left.r > 240 and left.b < 80);
+    try testing.expect(right.b > 240 and right.r < 80);
+    // both halfway in linear light, so well above half once encoded
+    const mid = img.getPixel(8, 8);
+    try testing.expect(mid.r > 170 and mid.r < 200);
+    try testing.expect(mid.b > 170 and mid.b < 200);
+}
+
+test "rect: the texture's part is drawn, tinted" {
+    var tex = try RgbaImage.init(testing.allocator, 4, 2, .{ .r = 255, .g = 255, .b = 255, .a = 255 });
+    defer tex.deinit(testing.allocator);
+    // its right half is transparent
+    for (0..2) |y| for (2..4) |x| tex.setPixel(@intCast(x), @intCast(y), RGBA.blank);
+
+    var img = try canvas();
+    defer img.deinit(testing.allocator);
+    var inst = box(0, 0, 16, 8, red);
+    inst.src = .{ .max = .{ .x = 4, .y = 2 } };
+    var plain = box(0, 8, 16, 16, red);
+    plain.omit_texture = true;
+    rect.drawPixels(&img, .{ .texture = &tex }, &.{ inst, plain });
+    try testing.expect(img.getPixel(2, 4).equals(.{ .r = 255, .g = 0, .b = 0, .a = 255 }));
+    try testing.expect(!lit(img, 12, 4));
+    try testing.expect(lit(img, 12, 12));
+}
+
+test "rect: shear moves the right edge down" {
+    var img = try canvas();
+    defer img.deinit(testing.allocator);
+    var inst = box(0, 0, 16, 4, white);
+    inst.shear = 8;
+    rect.drawPixels(&img, .{}, &.{inst});
+    try testing.expect(lit(img, 0, 1));
+    try testing.expect(!lit(img, 15, 1));
+    try testing.expect(lit(img, 15, 9));
+    try testing.expect(!lit(img, 0, 9));
+}
+
+test "rect: the transform scales and moves, the clip cuts" {
+    var img = try canvas();
+    defer img.deinit(testing.allocator);
+    const xform: rect.Transform = .{ .{ 2, 0, 4 }, .{ 0, 2, 2 }, .{ 0, 0, 1 } };
+    rect.drawPixels(&img, .{ .xform = xform }, &.{box(0, 0, 3, 3, white)});
+    for (0..size) |y| for (0..size) |x| {
+        const inside = x >= 4 and x < 10 and y >= 2 and y < 8;
+        try testing.expectEqual(inside, lit(img, @intCast(x), @intCast(y)));
+    };
+
+    var cut = try canvas();
+    defer cut.deinit(testing.allocator);
+    const clip: rect.Bounds = .{ .min = .{ .x = 6, .y = 0 }, .max = .{ .x = 16, .y = 4 } };
+    rect.drawPixels(&cut, .{ .xform = xform, .clip = clip }, &.{box(0, 0, 3, 3, white)});
+    try testing.expect(!lit(cut, 5, 3));
+    try testing.expect(lit(cut, 6, 3));
+    try testing.expect(!lit(cut, 6, 4));
+}
+
+test "rect: transparency fades a group, and nothing is drawn at 1" {
+    var img = try canvas();
+    defer img.deinit(testing.allocator);
+    rect.drawPixels(&img, .{ .transparency = 0.5 }, &.{box(0, 0, 8, 16, white)});
+    rect.drawPixels(&img, .{ .transparency = 1 }, &.{box(8, 0, 16, 16, white)});
+    const half = img.getPixel(4, 8).r;
+    // half of white in linear light is about 188 encoded
+    try testing.expect(half > 180 and half < 195);
+    try testing.expect(!lit(img, 12, 8));
+}
+
+test "rect: off the target, empty and degenerate rectangles draw nothing and do not trap" {
+    var img = try canvas();
+    defer img.deinit(testing.allocator);
+    const nan = std.math.nan(f32);
+    rect.drawPixels(&img, .{}, &.{
+        box(-40, -40, -8, -8, white),
+        box(20, 20, 400, 400, white),
+        box(4, 4, 4, 9, white),
+        box(nan, 0, 8, 8, white),
+    });
+    rect.drawPixels(&img, .{ .xform = .{ .{ 0, 0, 0 }, .{ 0, 0, 0 }, .{ 0, 0, 1 } } }, &.{box(0, 0, 8, 8, white)});
+    for (0..size) |y| for (0..size) |x| try testing.expect(!lit(img, @intCast(x), @intCast(y)));
+
+    // partly on the target
+    rect.drawPixels(&img, .{}, &.{box(-8, -8, 2, 2, white)});
+    try testing.expect(lit(img, 1, 1));
+    try testing.expect(!lit(img, 2, 2));
+}

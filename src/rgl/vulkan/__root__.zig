@@ -18,6 +18,7 @@ const RGBA = color.RGBA;
 const RgbaImage = @import("../image.zig").RgbaImage;
 const vga_font = @import("../font/vga/__root__.zig");
 const layout = @import("../shaders/layout.zig");
+const rect_inst = @import("../rect.zig");
 const three = @import("../three/__root__.zig");
 const zigstd = @import("../../zigstd.zig");
 const Allocator = zigstd.Allocator;
@@ -195,6 +196,13 @@ pub fn drawTriangles(surface: *VkSurface, vertices: []const three.Vertex, option
     if (draws.len > 0 and std.meta.eql(draws[draws.len - 1].options, options)) {
         draws[draws.len - 1].count += count;
     } else surface.triangle_draws.appendAssumeCapacity(.{ .first = first, .count = count, .options = options });
+}
+
+/// Rectangle instances have no pipeline here yet (N258):
+/// `RectsUnsupported`, always.
+pub fn drawRects(surface: *VkSurface, group: rect_inst.Group, instances: []const rect_inst.Instance) error{RectsUnsupported}!void {
+    _ = .{ surface, group, instances };
+    return error.RectsUnsupported;
 }
 
 /// Batches one instance of an app- or custom-shader-owned pipeline, using
