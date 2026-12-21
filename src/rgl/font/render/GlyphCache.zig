@@ -67,14 +67,17 @@ pub const Glyph = struct {
     /// From the pen on the baseline to the bitmap's top left, in pixels.
     bearing_x: i32 = 0,
     bearing_y: i32 = 0,
-    /// In pixels; the hinter's for a hinted glyph.
+    /// In pixels; for a hinted glyph the hinter's, scaled to `Hinting.size`
+    /// where the hinter took the whole ppem, as DirectWrite's GDI-compatible
+    /// glyph metrics are.
     advance: f32 = 0,
 };
 
 /// How `add` hints a glyph.
 pub const Hinting = struct {
     font: *hint.Font,
-    ppem: u16,
+    /// 26.6 pixels per em (`hint.Font.loadSize`).
+    size: u32,
     opts: hint.Font.Options = .{},
 };
 
@@ -120,7 +123,7 @@ pub fn getOrAddHinted(self: *Self, gpa: Allocator, font: *hint.Font, glyph: Glyp
     const head = font.sfnt.head orelse return error.GlyphInvalid;
     const scale = @as(f32, @floatFromInt(ppem)) / @as(f32, @floatFromInt(head.unitsPerEm()));
     try self.locations.ensureUnusedCapacity(gpa, 1);
-    const g = try self.add(gpa, font.sfnt.*, glyph, scale, .{ .font = font, .ppem = ppem, .opts = opts });
+    const g = try self.add(gpa, font.sfnt.*, glyph, scale, .{ .font = font, .size = @as(u32, ppem) << 6, .opts = opts });
     self.locations.putAssumeCapacityNoClobber(glyph, g);
     return g;
 }
@@ -132,14 +135,14 @@ pub fn add(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f3
     self.scratch.clearRetainingCapacity();
     hinted: {
         const hn = hinting orelse break :hinted;
-        const r = rasterize.glyphBitmapHinted(hn.font, gpa, &self.scratch, @backingInt(glyph), hn.ppem, hn.opts) catch |err| switch (err) {
+        const r = rasterize.glyphBitmapHintedSize(hn.font, gpa, &self.scratch, @backingInt(glyph), hn.size, hn.opts) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
                 self.scratch.clearRetainingCapacity();
                 break :hinted;
             },
         };
-        const advance = @as(f32, @floatFromInt(r.advance)) / 64;
+        const advance = r.advanceAt(hn.size);
         return self.store(gpa, .{ .bearing_x = r.bitmap.off_x, .bearing_y = r.bitmap.off_y, .advance = advance }, r.bitmap.width, r.bitmap.height);
     }
     const bmp = rasterize.glyphBitmap(sfnt, gpa, &self.scratch, glyph, scale, scale) catch |err| switch (err) {

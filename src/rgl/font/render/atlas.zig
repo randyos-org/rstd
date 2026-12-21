@@ -114,7 +114,7 @@ pub const Hinting = struct {
 
 pub const Options = struct {
     type: AtlasType = .coverage,
-    /// Coverage atlases only: glyphs hinted at the pixel size rounded, with
+    /// Coverage atlases only: glyphs hinted at the pixel size (in 26.6), with
     /// their hinted advances; msdf atlases are never hinted.
     hinting: ?Hinting = null,
     /// Only consulted when `type == .msdf`.
@@ -194,11 +194,11 @@ fn rasterText(
     }
 }
 
-/// A coverage glyph hinted at the pixel size rounded; its advance hinted too.
+/// A coverage glyph hinted at the pixel size in 26.6; its advance hinted too.
 fn rasterHinted(hn: Hinting, gpa: Allocator, pixels: *std.ArrayList(u8), glyph: GlyphIndex, pixel_size: f32) !RasterGlyph {
-    const ppem: u16 = @intFromFloat(@max(1, @round(pixel_size)));
+    const size: u32 = @intFromFloat(@min(@max(64, @round(pixel_size * 64)), 0xFFFF << 6));
     const off = pixels.items.len;
-    const r = try rasterize.glyphBitmapHinted(hn.font, gpa, pixels, @backingInt(glyph), ppem, hn.options);
+    const r = try rasterize.glyphBitmapHintedSize(hn.font, gpa, pixels, @backingInt(glyph), size, hn.options);
     const bmp = r.bitmap;
     return .{
         .glyph = glyph,
@@ -207,7 +207,7 @@ fn rasterHinted(hn: Hinting, gpa: Allocator, pixels: *std.ArrayList(u8), glyph: 
         .height = bmp.height,
         .bearing_x = @floatFromInt(bmp.off_x),
         .bearing_y = @floatFromInt(bmp.off_y),
-        .advance = @as(f32, @floatFromInt(r.advance)) / 64.0,
+        .advance = r.advanceAt(size),
     };
 }
 

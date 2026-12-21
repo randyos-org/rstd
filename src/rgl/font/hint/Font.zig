@@ -51,7 +51,8 @@ blend: ?*vary.Blend = null,
 /// TrueType instances by size and target.
 instances: std.AutoHashMapUnmanaged(Key, *truetype.Instance) = .empty,
 
-const Key = struct { ppem: u16, target: Target };
+/// `size` in 26.6 pixels per em.
+const Key = struct { size: u32, target: Target };
 
 pub fn init(allocator: Allocator, sfnt: *const Sfnt) Font {
     return .{ .allocator = allocator, .sfnt = sfnt, .tricky = tricky_fonts.isTricky(sfnt) };
@@ -108,12 +109,12 @@ pub fn defaultMode(f: *const Font, target: Target) Mode {
     return .designer;
 }
 
-fn instance(f: *Font, ppem: u16, target: Target) Error!*truetype.Instance {
-    const key: Key = .{ .ppem = ppem, .target = target };
+fn instance(f: *Font, size: u32, target: Target) Error!*truetype.Instance {
+    const key: Key = .{ .size = size, .target = target };
     if (f.instances.get(key)) |i| return i;
     const inst = try f.allocator.create(truetype.Instance);
     errdefer f.allocator.destroy(inst);
-    inst.* = try .init(f.allocator, f.sfnt, .{ .ppem = ppem, .target = if (target == .light) .light else .normal, .blend = f.blend });
+    inst.* = try .init(f.allocator, f.sfnt, .{ .size = size, .target = if (target == .light) .light else .normal, .blend = f.blend });
     errdefer inst.deinit();
     try f.instances.put(f.allocator, key, inst);
     return inst;
@@ -121,23 +122,36 @@ fn instance(f: *Font, ppem: u16, target: Target) Error!*truetype.Instance {
 
 /// Glyph `gid` at `ppem` in 26.6 pixels; the caller owns it.
 pub fn load(f: *Font, allocator: Allocator, gid: u16, ppem: u16, opts: Options) Error!Glyph {
+    return f.loadSize(allocator, gid, @as(u32, ppem) << 6, opts);
+}
+
+/// As `load`, at `size`, 26.6 pixels per em at 72 dpi (`FT_Set_Char_Size`),
+/// which need not be whole. TrueType bytecode hints at the whole ppem when
+/// the font's `head` flags ask (`truetype.Instance.init`), as DirectWrite
+/// also does; the glyph's `em` says which.
+pub fn loadSize(f: *Font, allocator: Allocator, gid: u16, size: u32, opts: Options) Error!Glyph {
     var mode = opts.mode;
     // a tricky face is never autohinted
     if (mode == .default or (mode == .auto and f.tricky)) mode = f.defaultMode(opts.target);
-    switch (mode) {
-        .none, .designer => {
+    var em = size;
+    var g: Glyph = switch (mode) {
+        .none, .designer => g: {
             const hinted = mode == .designer;
             if (f.sfnt.cffOutlines() != null) {
-                var inst: cff.Instance = try .init(f.sfnt, ppem);
+                var inst: cff.Instance = try .initSize(f.sfnt, size);
                 inst.blend = f.blend;
-                return cff.load(allocator, &inst, @fromBackingInt(gid), hinted);
+                break :g try cff.load(allocator, &inst, @fromBackingInt(gid), hinted);
             }
-            return truetype.Loader.load(allocator, try f.instance(ppem, opts.target), gid, hinted);
+            const inst = try f.instance(size, opts.target);
+            if (hinted) em = inst.em;
+            break :g try truetype.Loader.load(allocator, inst, gid, hinted);
         },
-        .auto => {
+        .auto => g: {
             if (f.autohinter == null) f.autohinter = try .init(f.allocator, f.sfnt, f.blend);
-            return f.autohinter.?.load(allocator, gid, ppem, if (opts.target == .light) .light else .normal);
+            break :g try f.autohinter.?.loadSize(allocator, gid, size, if (opts.target == .light) .light else .normal);
         },
         .default => unreachable,
-    }
+    };
+    g.em = em;
+    return g;
 }

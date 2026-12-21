@@ -19,8 +19,14 @@ scale: i32,
 blend: ?*const vary.Blend = null,
 
 pub fn init(sfnt: *const Sfnt, ppem: u16) Error!Instance {
+    return initSize(sfnt, @as(u32, ppem) << 6);
+}
+
+/// At `size`, 26.6 pixels per em at 72 dpi, unrounded: the CFF driver
+/// scales by the size asked (`cffobjs.c` `cff_size_request`).
+pub fn initSize(sfnt: *const Sfnt, size: u32) Error!Instance {
     const cff = sfnt.cffOutlines() orelse return error.NotCff;
     const head = sfnt.head orelse return error.NotCff;
-    if (ppem == 0) return error.InvalidPpem;
-    return .{ .sfnt = sfnt, .cff = cff, .scale = fixed.div(@as(i32, ppem) << 6, head.unitsPerEm()) };
+    _ = fixed.ppemOf(size) orelse return error.InvalidPpem;
+    return .{ .sfnt = sfnt, .cff = cff, .scale = fixed.div(@intCast(size), head.unitsPerEm()) };
 }

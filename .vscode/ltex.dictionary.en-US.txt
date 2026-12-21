@@ -811,6 +811,7 @@ futimesat
 fvar
 FWAIT
 fwidth
+fword
 fxch
 fxcpmadd
 fxcpnsma
@@ -1450,6 +1451,7 @@ movsldup
 movss
 movups
 movw
+MPPEM
 mprotect
 MPSINTI
 mq_getsetattr
@@ -2379,7 +2381,10 @@ tsign
 tsml
 tstdc
 TSUFFIX
+ttdriver
+ttgload
 Ttmm
+ttobjs
 ttysclp
 Turbopack
 tuxcall
@@ -2445,6 +2450,7 @@ untimed
 untransposed
 unvectorizable
 unwrite
+upem
 upfirdn
 Uplo
 uprobe

@@ -22,6 +22,15 @@ pub fn ceil(x: i32) i32 {
     return floor(x +% 63);
 }
 
+/// The whole ppem of `size`, 26.6 pixels per em, rounded as
+/// `FT_Request_Metrics` (`src/base/ftobjs.c`) rounds it; null at 0 or past
+/// `u16`, where FreeType fails with `Invalid_Pixel_Size`.
+pub fn ppemOf(size: u32) ?u16 {
+    if (size > (0xFFFF << 6) + 31) return null;
+    const p: u16 = @intCast((size + 32) >> 6);
+    return if (p == 0) null else p;
+}
+
 /// `x` rounded to a multiple of `n`, a power of two.
 pub fn roundPad(x: i32, n: i32) i32 {
     return (x +% @divTrunc(n, 2)) & ~(n - 1);

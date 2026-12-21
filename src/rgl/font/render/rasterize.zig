@@ -45,6 +45,8 @@ pub fn rasterize(gpa: Allocator, result: Coverage, vertices: []Vertex, o: Raster
 /// A glyph hinted at a whole pixel size (`hint.Font`), FreeType's outline in
 /// FreeType's box.
 pub const glyphBitmapHinted = hinted.glyphBitmapHinted;
+/// As `glyphBitmapHinted`, at a 26.6 size that need not be whole.
+pub const glyphBitmapHintedSize = hinted.glyphBitmapHintedSize;
 
 /// Caller owns returned memory.
 pub fn glyphBitmap(

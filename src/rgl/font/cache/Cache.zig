@@ -161,7 +161,8 @@ pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!
         const scale = style.em_px / face.units_per_em;
         const hinting: ?GlyphCache.Hinting = if (style.flags.hinted) .{
             .font = &face.hinter,
-            .ppem = @intFromFloat(std.math.clamp(@round(style.em_px), 1, std.math.maxInt(u16))),
+            // the size itself, as the reference's provider hints
+            .size = @intFromFloat(std.math.clamp(@round(style.em_px * 64), 64, 0xFFFF << 6)),
             .opts = .{ .target = if (style.flags.smooth) .light else .normal },
         } else null;
         g = try self.atlas.add(self.gpa, face.sfnt, gid, scale, hinting);
