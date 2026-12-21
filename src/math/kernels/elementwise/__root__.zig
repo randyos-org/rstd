@@ -27,6 +27,7 @@ const low_cos = @import("low/cos.zig");
 const low_sinh = @import("low/sinh.zig");
 const low_cosh = @import("low/cosh.zig");
 const low_tanh = @import("low/tanh.zig");
+const low_asin = @import("low/asin.zig");
 const low_sincos = @import("low/sincos.zig");
 const low_tan = @import("low/tan.zig");
 
@@ -265,6 +266,13 @@ pub fn asin(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!v
     return real(io, T, .asin, x, y);
 }
 
+/// `asin` by `acc`: `.low` is Arm's vector polynomial (`low/asin.zig`),
+/// within 2.41 ulp (`f32`) and 2.70 ulp (`f64`).
+pub fn asinWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_asin.Asin(T){}, x, y);
+    return asin(io, T, x, y);
+}
+
 /// `arccos x`, as `std.math.acos` (musl's); NaN past `[-1, 1]`.
 pub fn acos(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .acos, x, y);
@@ -377,5 +385,6 @@ test {
     _ = @import("low/_test/sinh.zig");
     _ = @import("low/_test/cosh.zig");
     _ = @import("low/_test/tanh.zig");
+    _ = @import("low/_test/asin.zig");
     _ = @import("low/_test/tan.zig");
 }

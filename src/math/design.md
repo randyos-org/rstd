@@ -519,6 +519,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `sincos(io, T, x: ConstStrided(T), s: Strided(T), c: Strided(T)) Error!void` | `sin x` and `cos x` in one pass, the bits of `sin` and `cos` | `vvsincos` | `v?SinCos` | `@sin`, `@cos` | yes (#1168) |
 | `sincosWith(io, T, x: ConstStrided(T), s: Strided(T), c: Strided(T), acc: Accuracy) Error!void` | `sincos`; `.low` within 1.92 ulp (`sin`), 1.93 (`cos`) for `f32`, 3.18 and 3.19 for `f64` | `vvsincos` | `v?SinCos` (`VML_LA`) | Arm `la/sincos.c`, `la/sincosf.c` | v0.2.0 (#1262) |
 | `asin(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arcsin x` | `vvasin` | `v?Asin` | `std.math.asin` | yes (#1168) |
+| `asinWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `asin`; `.low` within 2.41 ulp (`f32`), 2.70 (`f64`) | `vvasin` | `v?Asin` (`VML_LA`) | Arm `la/asin.c`, `la/asinf.c` | v0.2.0 (#1270) |
 | `acos(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arccos x` | `vvacos` | `v?Acos` | `std.math.acos` | yes (#1168) |
 | `atan(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arctan x` | `vvatan` | `v?Atan` | `std.math.atan` | yes (#1168) |
 | `atan2(io, T, y: ConstStrided(T), x: ConstStrided(T), z: Strided(T)) Error!void` | the angle of `(x, y)`, Fortran's `ATAN2(Y, X)` order | `vvatan2` | `v?Atan2` | `std.math.atan2` | yes (#1168) |
