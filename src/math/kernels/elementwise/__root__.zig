@@ -29,6 +29,7 @@ const low_cosh = @import("low/cosh.zig");
 const low_tanh = @import("low/tanh.zig");
 const low_asin = @import("low/asin.zig");
 const low_acos = @import("low/acos.zig");
+const low_atan = @import("low/atan.zig");
 const low_sincos = @import("low/sincos.zig");
 const low_tan = @import("low/tan.zig");
 
@@ -291,6 +292,13 @@ pub fn atan(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!v
     return real(io, T, .atan, x, y);
 }
 
+/// `atan` by `acc`: `.low` is Arm's vector polynomial (`low/atan.zig`),
+/// within 2.12 ulp (`f32`) and 2.45 ulp (`f64`).
+pub fn atanWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_atan.Atan(T){}, x, y);
+    return atan(io, T, x, y);
+}
+
 /// The angle of `(x, y)` in `(-π, π]`, Fortran's `ATAN2(Y, X)` order, as
 /// `std.math.atan2`.
 pub fn atan2(io: Io, comptime T: type, y: ConstStrided(T), x: ConstStrided(T), z: Strided(T)) Error!void {
@@ -395,5 +403,6 @@ test {
     _ = @import("low/_test/tanh.zig");
     _ = @import("low/_test/asin.zig");
     _ = @import("low/_test/acos.zig");
+    _ = @import("low/_test/atan.zig");
     _ = @import("low/_test/tan.zig");
 }
