@@ -57,8 +57,8 @@ How the code is structured, and why, is in [`design.md`](../../linalg/design.md)
   From ReLAPACK's recursive algorithms: `sygst`, `hegst`, `pbtrf`, `trsyl` and `tgsyl` (with
   its `dif` estimates; both return `scale` and whether close eigenvalues were perturbed); `sytrf`,
   `hetrf`, `sytrfRook`, `hetrfRook` and `gbtrf` with Reference-LAPACK's loops where ReLAPACK's
-  are wrong ([#242](https://github.com/randyos-org/rstd/issues/242), [#243](https://github.com/randyos-org/rstd/issues/243), [#244](https://github.com/randyos-org/rstd/issues/244)); and with `-Drelapack`, `potrf`, `getrf`, `trtri` and
-  `lauum` in place of OpenBLAS's.
+  are wrong ([#242](https://github.com/randyos-org/rstd/issues/242), [#243](https://github.com/randyos-org/rstd/issues/243), [#244](https://github.com/randyos-org/rstd/issues/244)); `getrf` in place of OpenBLAS's by default, and with `-Drelapack`
+  `potrf`, `trtri` and `lauum` too ([#1297](https://github.com/randyos-org/rstd/issues/1297)).
   From Reference-LAPACK, where no other source has its own: `lange`, `gecon` (which returns
   `error.EstimateFailed` for the reference's `INFO = 1`), `gebal` (which returns its block `lo..hi`, 0-based, `hi` past the end, as `gebak`, `gehrd`, `orghr` and `hseqr` take it), `gebak`, `trexc` (`ifst`, `ilst` 0-based) and `trsen`
   (`error.SwapRejected` for a swap too ill-conditioned to make) and `gelsy` over faer's `geqp3`;

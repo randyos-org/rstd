@@ -273,7 +273,7 @@ As `src/math/kernels/lapack/` has it today. Accelerate (macOS 13.3's `$NEWLAPACK
 
 | Signature | Computes | LAPACK name (Accelerate, MKL) | rstd's source |
 | --- | --- | --- | --- |
-| `getrf(allocator, io, T, m: usize, n: usize, a: []T, lda: usize, ipiv: []usize) GetrfError!?usize` | `PA = LU`, partial pivoting; the first zero `U(i, i)`, if any | `?getrf` | OpenBLAS `getrf_single.c`, `getrf_parallel.c`; ReLAPACK with `-Drelapack` |
+| `getrf(allocator, io, T, m: usize, n: usize, a: []T, lda: usize, ipiv: []usize) GetrfError!?usize` | `PA = LU`, partial pivoting; the first zero `U(i, i)`, if any | `?getrf` | ReLAPACK `dgetrf.c` (#1297); OpenBLAS `getrf_single.c`, `getrf_parallel.c` by `algorithms.zig` |
 | `getrs(allocator, io, T, trans: Trans, n: usize, nrhs: usize, a: []const T, lda: usize, ipiv: []const usize, b: []T, ldb: usize) GetrsError!void` | solves `op(A)X = B` from `getrf`'s factor | `?getrs` | OpenBLAS `getrs` |
 | `gesv(allocator, io, T, n: usize, nrhs: usize, a: []T, lda: usize, ipiv: []usize, b: []T, ldb: usize) GesvError!void` | `getrf`, then `getrs` | `?gesv` | OpenBLAS `gesv` |
 | `gerfs(allocator, io, T, trans: Trans, n: usize, nrhs: usize, a: []const T, lda: usize, af: []const T, ldaf: usize, ipiv: []const usize, b: []const T, ldb: usize, x: []T, ldx: usize, ferr: []Float(T), berr: []Float(T)) GerfsError!void` | refines `getrs`'s `X` by `af`, `getrf`'s factor, with each column's backward error and forward bound (`lacn2`) | `?gerfs` | Reference-LAPACK `dgerfs.f`, `zgerfs.f` (v0.2.0) |

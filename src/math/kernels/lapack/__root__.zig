@@ -1,10 +1,11 @@
 //! LAPACK over rstd's BLAS: OpenBLAS's own routines where it has them,
 //! ReLAPACK's, faer's methods and Reference-LAPACK's past those, behind
 //! Reference-LAPACK's interfaces in the BLAS's conventions
-//! (`../blas/readme.md`). `-Drelapack` takes ReLAPACK's `potrf`, `getrf`,
-//! `trtri` and `lauum`, as OpenBLAS's `RELAPACK_REPLACE`.
+//! (`../blas/readme.md`). `getrf` is ReLAPACK's by default; `-Drelapack`
+//! takes its `potrf`, `trtri` and `lauum` too (`algorithms.zig`).
 
 const options = @import("lapack_options");
+const algorithms = @import("algorithms.zig");
 const types = @import("../blas/types.zig");
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
@@ -94,9 +95,10 @@ pub const PotrsError = cholesky.PotrsError;
 pub const PotriError = cholesky.PotriError;
 /// `pbtrf`: `error.NotPositiveDefinite`.
 pub const PbtrfError = relapack.PbtrfError;
-/// Whether `potrf`, `getrf`, `trtri` and `lauum` are ReLAPACK's (`-Drelapack`).
+/// Whether `potrf`, `trtri` and `lauum` are ReLAPACK's too (`-Drelapack`);
+/// `getrf` is either way (issue #1297).
 pub const uses_relapack = options.relapack;
-pub const potrf = if (options.relapack) relapack.potrf else cholesky.potrf;
+pub const potrf = if (algorithms.potrf == .relapack) relapack.potrf else cholesky.potrf;
 /// `posv`: `potrf`'s errors, `B` untouched when `A` is not positive definite.
 pub const PosvError = drivers.PosvError;
 pub const posv = drivers.posv;
@@ -124,7 +126,7 @@ pub const GesvError = lu.GesvError;
 pub const GetriError = lu.GetriError;
 /// `gbtrf`: returns the first zero `U(i, i)`'s `i` (0-based), or null.
 pub const GbtrfError = gbtrf_factor.GbtrfError;
-pub const getrf = if (options.relapack) relapack.getrf else lu.getrf;
+pub const getrf = lu.getrf;
 pub const getrs = lu.getrs;
 pub const gesv = lu.gesv;
 pub const getri = lu.getri;
@@ -149,9 +151,9 @@ pub const TrtriError = triangular.TrtriError;
 pub const LauumError = triangular.LauumError;
 /// `trtrs`: `error.Singular`.
 pub const TrtrsError = triangular.TrtrsError;
-pub const trtri = if (options.relapack) relapack.trtri else triangular.trtri;
+pub const trtri = if (algorithms.trtri == .relapack) relapack.trtri else triangular.trtri;
 pub const trti2 = triangular.trti2;
-pub const lauum = if (options.relapack) relapack.lauum else triangular.lauum;
+pub const lauum = if (algorithms.lauum == .relapack) relapack.lauum else triangular.lauum;
 pub const lauu2 = triangular.lauu2;
 pub const trtrs = triangular.trtrs;
 
