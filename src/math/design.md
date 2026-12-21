@@ -538,6 +538,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `acosh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arcosh x` | `vvacosh` | `v?Acosh` | `std.math.acosh` | yes (#1170) |
 | `acoshWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `acosh`; `.low` within 3.22 ulp (`f32`), 3.03 (`f64`) | `vvacosh` | `v?Acosh` (`VML_LA`) | Arm `la/acosh.c`, `la/acoshf.c` | v0.2.0 (#1277) |
 | `atanh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `artanh x` | `vvatanh` | `v?Atanh` | `std.math.atanh` | yes (#1170) |
+| `atanhWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `atanh`; `.low` within 2.94 ulp (`f32`), 3.31 (`f64`) | `vvatanh` | `v?Atanh` (`VML_LA`) | Arm `la/atanh.c`, `la/atanhf.c` | v0.2.0 (#1278) |
 | `erf(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | the error function | none | `v?Erf` | openlibm `s_erf.c` (BSD), as SpecialFunctions.jl calls it; num.zig `erf` | backlog; the source's license awaits #1173 |
 | `erfc(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `1 − erf x`, accurate for large `x` | none | `v?Erfc` | openlibm `s_erf.c` | backlog; the source's license awaits #1173 |
 | `lgamma(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln \|Γ(x)\|` | none | `v?LGamma` | `std.math.lgamma` (musl's `lgamma_r.c`) | yes (#1172) |
