@@ -19,6 +19,7 @@ const low_exp = @import("low/exp.zig");
 const low_exp2 = @import("low/exp2.zig");
 const low_expm1 = @import("low/expm1.zig");
 const low_log = @import("low/log.zig");
+const low_log2 = @import("low/log2.zig");
 const low_log1p = @import("low/log1p.zig");
 const low_sin = @import("low/sin.zig");
 const low_cos = @import("low/cos.zig");
@@ -102,6 +103,13 @@ pub fn logWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc:
 /// `log₂ x`, as `@log2`.
 pub fn log2(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .log2, x, y);
+}
+
+/// `log2` by `acc`: `.low` is Arm's vector polynomial (`low/log2.zig`),
+/// within 2.49 ulp (`f32`) and 2.59 ulp (`f64`).
+pub fn log2With(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_log2.Log2(T){}, x, y);
+    return log2(io, T, x, y);
 }
 
 /// `log₁₀ x`, as `@log10`.
@@ -328,6 +336,7 @@ test {
     _ = @import("low/_test/exp2.zig");
     _ = @import("low/_test/expm1.zig");
     _ = @import("low/_test/log.zig");
+    _ = @import("low/_test/log2.zig");
     _ = @import("low/_test/log1p.zig");
     _ = @import("low/_test/sin.zig");
     _ = @import("low/_test/cos.zig");

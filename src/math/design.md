@@ -492,6 +492,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `log(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln x` | `vvlog` | `v?Ln` | `@log` | yes (#614) |
 | `logWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `log`; `.low` within 3.35 ulp (`f32`), 2.17 (`f64`) | `vvlog` | `v?Ln` (`VML_LA`) | Arm `la/log.c`, `la/logf.c` | v0.2.0 (#1258) |
 | `log2(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `log₂ x` | `vvlog2` | `v?Log2` | `@log2` | yes (#614) |
+| `log2With(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `log2`; `.low` within 2.49 ulp (`f32`), 2.59 (`f64`) | `vvlog2` | `v?Log2` (`VML_LA`) | Arm `la/log2.c`, `la/log2f.c` | v0.2.0 (#1265) |
 | `log10(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `log₁₀ x` | `vvlog10` | `v?Log10` | `@log10` | yes (#614) |
 | `sin(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `sin x` | `vvsin` | `v?Sin` | `@sin` | yes (#614) |
 | `sinWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `sin`; `.low` within 1.92 ulp (`f32`), 3.23 (`f64`) | `vvsin` | `v?Sin` (`VML_LA`) | Arm `la/sin.c`, `la/sinf.c` | v0.2.0 (#1260) |
