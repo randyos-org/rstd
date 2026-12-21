@@ -2,8 +2,8 @@
 //! with `B0`; `v0.3.34-794-gdbf2c24c9`, BSD-3-Clause, the OpenBLAS Project),
 //! for the cores whose `KERNEL` file includes `KERNEL.ARMV8SVE` (`small.zig`'s
 //! `.sve` permit). Upstream's blocks: two vectors of rows, then one, then a
-//! partial one, by its column groups per form; `B` packed for `nn` and `nt`,
-//! `A` for `tn` and `tt`, where upstream packs. Each element is its sum over
+//! partial one, by its column groups per form; `B` packed for `nn` and `s`
+//! `nt`, `A` for `tn` and `tt`, where upstream packs. Each element is its sum over
 //! the depth in order, fused, then `alpha` and `beta` as the generic kernels
 //! store them, so the bits match theirs (issue #1315). Upstream `malloc`s its
 //! packs; these take a 16 KiB stack buffer and read unpacked where a pack
@@ -100,7 +100,8 @@ pub fn Sve(comptime T: type) type {
             switch (form) {
                 // `j` outer: `B`'s column group packed once for every row block
                 .nn, .nt => {
-                    const pack = o.m >= 2 * vl and o.n >= 8 and o.k >= 8 and 4 * o.k <= pack_len;
+                    // `dgemm_small_kernel_nt_sve.c` reads `B` in place; the others pack it
+                    const pack = (form == .nn or T == f32) and o.m >= 2 * vl and o.n >= 8 and o.k >= 8 and 4 * o.k <= pack_len;
                     var j: usize = 0;
                     inline for (comptime groups(T, form)) |g| {
                         while (j + g <= o.n) : (j += g) {
