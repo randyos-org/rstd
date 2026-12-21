@@ -81,15 +81,29 @@ pub fn expectExact(comptime T: type, comptime with: anytype, x: []const T, want:
     }
 }
 
-fn bits(comptime T: type, v: T) @Int(.unsigned, @bitSizeOf(T)) {
+pub fn bits(comptime T: type, v: T) @Int(.unsigned, @bitSizeOf(T)) {
     return @bitCast(v);
 }
 
-const sizes = [_]usize{ 0, 1, 3, 15, 16, 17, 64, 1000, 3001 };
+pub const sizes = [_]usize{ 0, 1, 3, 15, 16, 17, 64, 1000, 3001 };
 const strides = [_][2]isize{ .{ 1, 1 }, .{ 2, 1 }, .{ 1, -3 }, .{ -2, -1 } };
 
-fn span(n: usize, stride: isize) usize {
+pub fn span(n: usize, stride: isize) usize {
     return if (n == 0) 0 else (n - 1) * @abs(stride) + 1;
+}
+
+/// `check.fill`'s `[-1, 1]` times `scale`, with a NaN, infinities, a
+/// subnormal and `-0` among the values.
+pub fn fillSpecial(comptime T: type, buf: []T, seed: u64, scale: T) void {
+    check.fill(T, buf, seed);
+    for (buf, 0..) |*v, i| v.* = switch (i % 29) {
+        5 => std.math.nan(T),
+        11 => std.math.inf(T),
+        17 => -std.math.inf(T),
+        23 => std.math.floatTrueMin(T),
+        26 => -0.0,
+        else => v.* * scale,
+    };
 }
 
 /// `with` at `.low` gives each element `one(x)`'s bits in `@Vector` blocks,
@@ -102,15 +116,7 @@ pub fn expectSameBits(comptime T: type, comptime with: anytype, comptime one: fn
     defer al.free(bx);
     const by = try al.alloc(T, 3 * 3001);
     defer al.free(by);
-    check.fill(T, bx, 11);
-    for (bx, 0..) |*v, i| v.* = switch (i % 29) {
-        5 => std.math.nan(T),
-        11 => std.math.inf(T),
-        17 => -std.math.inf(T),
-        23 => std.math.floatTrueMin(T),
-        26 => -0.0,
-        else => v.* * scale,
-    };
+    fillSpecial(T, bx, 11, scale);
     for (sizes) |n| for (strides) |s| {
         const x = try ConstStrided(T).init(bx[0..span(n, s[0])], n, s[0]);
         const y = try Strided(T).init(by[0..span(n, s[1])], n, s[1]);
