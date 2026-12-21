@@ -39,12 +39,21 @@ pub fn gemm(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, t
     }
     const cj = comptime isComplex(T);
     // a target's small-matrix kernels come before its SME2 ones (`interface/gemm.c`)
-    if (small.gemm(T, vt, ta, tb, cj and conj.ofA(), cj and conj.ofB(), m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)) return;
+    if (gemmSmall(T, vt, ta, tb, conj, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)) return;
     if (comptime !cj) if (try sme2.gemm(allocator, io, T, vt, ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc, want)) return;
     const x: Matrix(T) = .{ .p = @constCast(a), .ld = lda };
     const y: Matrix(T) = .{ .p = @constCast(b), .ld = ldb };
     const d: Desc = .{ .rows = if (ta) .t else .n, .cols = if (tb) .t else .n, .conj = if (comptime isComplex(T)) conj else .n };
     try run(allocator, io, T, vt, d, m, n, k, alpha, x, y, null, unlessOne(T, beta), c, ldc, want);
+}
+
+/// The small-matrix path of `gemm` (`small.zig`), for a nonzero `alpha` and
+/// depth; true if it ran. `interface.zig` takes it before the thread count,
+/// as `interface/gemm.c` does.
+pub fn gemmSmall(comptime T: type, vt: *const Vtable, ta: bool, tb: bool, conj: Conj, m: usize, n: usize, k: usize, alpha: T, a: [*]const T, lda: usize, b: [*]const T, ldb: usize, beta: T, c: [*]T, ldc: usize) bool {
+    if (k == 0 or isZero(T, alpha)) return false;
+    const cj = comptime isComplex(T);
+    return small.gemm(T, vt, ta, tb, cj and conj.ofA(), cj and conj.ofB(), m, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
 }
 
 /// `C += alpha*A*B` on the blocked loops alone, one worker, never the
