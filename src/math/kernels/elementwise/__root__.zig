@@ -5,12 +5,17 @@
 //! accuracy of Zig's `std.math` (musl's algorithms) on every lane; the
 //! arithmetic, `sqrt`, `reciprocal`, `abs` and the roundings are exact
 //! (correctly rounded). Real floats, and complex for the arithmetic, `abs`,
-//! `angle`, `conjugate` and `exp` (#1175).
+//! `angle`, `conjugate` and `exp` (#1175). The `*With` forms take an
+//! `Accuracy`: `.high` is the plain function, `.low` a vector polynomial
+//! within the bound each states (#1255).
 
 const std = @import("std");
 const types = @import("../blas/types.zig");
 const strided = @import("../blas/strided.zig");
 const map = @import("map.zig");
+const accuracy = @import("accuracy.zig");
+const low = @import("low/util.zig");
+const low_exp = @import("low/exp.zig");
 
 const Io = std.Io;
 const Float = types.Float;
@@ -20,6 +25,10 @@ const Strided = strided.Strided;
 
 /// A length mismatch between the views, or cancellation.
 pub const Error = map.Error;
+
+/// The `*With` forms' algorithm: `.high`, the plain function's; `.low`, a
+/// vector polynomial.
+pub const Accuracy = accuracy.Accuracy;
 
 /// `x + y`, correctly rounded.
 pub fn add(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void {
@@ -49,6 +58,13 @@ pub fn sqrt(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!v
 /// `eˣ`, as `@exp`; complex as `std.math.complex.exp` (musl's `cexp`).
 pub fn exp(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return map.unary(io, T, .exp, x, y);
+}
+
+/// `exp` by `acc`: `.low` is Arm's vector polynomial (`low/exp.zig`),
+/// within 1.99 ulp (`f32`) and 2.4 ulp (`f64`).
+pub fn expWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_exp.Exp(T){}, x, y);
+    return exp(io, T, x, y);
 }
 
 /// `2ˣ`, as `@exp2`.
@@ -244,4 +260,5 @@ fn real(io: Io, comptime T: type, comptime op: map.Unary, x: ConstStrided(T), y:
 
 test {
     _ = @import("_test/elementwise.zig");
+    _ = @import("low/_test/exp.zig");
 }
