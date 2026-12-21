@@ -31,6 +31,7 @@ const low_asin = @import("low/asin.zig");
 const low_acos = @import("low/acos.zig");
 const low_atan = @import("low/atan.zig");
 const low_atan2 = @import("low/atan2.zig");
+const low_hypot = @import("low/hypot.zig");
 const low_sincos = @import("low/sincos.zig");
 const low_tan = @import("low/tan.zig");
 
@@ -212,6 +213,13 @@ pub fn cbrt(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!v
 pub fn hypot(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void {
     if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.hypot: real only");
     return map.binary(io, T, .hypot, x, y, z);
+}
+
+/// `hypot` by `acc`: `.low` is Arm's vector kernel (`low/hypot.zig`),
+/// within 1.21 ulp.
+pub fn hypotWith(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.eachPair(io, T, low_hypot.Hypot(T){}, x, y, z);
+    return hypot(io, T, x, y, z);
 }
 
 /// `eˣ − 1`, accurate near 0, as `std.math.expm1` (musl's).
@@ -413,5 +421,6 @@ test {
     _ = @import("low/_test/acos.zig");
     _ = @import("low/_test/atan.zig");
     _ = @import("low/_test/atan2.zig");
+    _ = @import("low/_test/hypot.zig");
     _ = @import("low/_test/tan.zig");
 }
