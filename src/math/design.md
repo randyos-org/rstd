@@ -510,6 +510,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `reciprocal(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `1/x` | `vvrec` | `v?Inv` | `@Vector` | yes (#1164) |
 | `cbrt(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `∛x` | none | `v?Cbrt` | `std.math.cbrt` (musl's) | yes (#1164) |
 | `hypot(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `√(x² + y²)`, without overflow | none | `v?Hypot` | `std.math.hypot` | yes (#1164) |
+| `hypotWith(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T), acc: Accuracy) Error!void` | `hypot`; `.low` within 1.21 ulp | none | `v?Hypot` (`VML_LA`) | Arm `la/hypot.c`, `la/hypotf.c` | v0.2.0 (#1275) |
 | `expm1(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `eˣ − 1`, accurate near 0 | `vvexpm1` | `v?Expm1` | `std.math.expm1` (musl's) | yes (#1166) |
 | `expm1With(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `expm1`; `.low` within 1.63 ulp (`f32`), 2.06 (`f64`) | `vvexpm1` | `v?Expm1` (`VML_LA`) | Arm `la/expm1.c`, `la/expm1f.c` | v0.2.0 (#1257) |
 | `log1p(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln(1 + x)`, accurate near 0 | `vvlog1p` | `v?Log1p` | `std.math.log1p` | yes (#1166) |
