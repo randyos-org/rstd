@@ -25,7 +25,7 @@ pub fn log(comptime L: comptime_int, comptime T: type, x: @Vector(L, T)) @Vector
     };
 }
 
-const base64: core.Base64 = .{
+pub const base64: core.Base64 = .{
     .table = &table.data,
     .c = .{ -0x1.ffffffffffff7p-2, 0x1.55555555170d4p-2, -0x1.0000000399c27p-2, 0x1.999b2e90e94cap-3, -0x1.554e550bd501ep-3 },
     .hi = .e,
