@@ -534,6 +534,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `tanh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `tanh x` | `vvtanh` | `v?Tanh` | `std.math.tanh` | yes (#1170) |
 | `tanhWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `tanh`; `.low` within 2.59 ulp (`f32`), 2.71 (`f64`) | `vvtanh` | `v?Tanh` (`VML_LA`) | Arm `la/tanh.c`, `la/tanhf.c` | v0.2.0 (#1269) |
 | `asinh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arsinh x` | `vvasinh` | `v?Asinh` | `std.math.asinh` | yes (#1170) |
+| `asinhWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `asinh`; `.low` within 2.60 ulp (`f32`), 2.87 (`f64`) | `vvasinh` | `v?Asinh` (`VML_LA`) | Arm `la/asinh.c`, `la/asinhf.c` | v0.2.0 (#1276) |
 | `acosh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arcosh x` | `vvacosh` | `v?Acosh` | `std.math.acosh` | yes (#1170) |
 | `atanh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `artanh x` | `vvatanh` | `v?Atanh` | `std.math.atanh` | yes (#1170) |
 | `erf(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | the error function | none | `v?Erf` | openlibm `s_erf.c` (BSD), as SpecialFunctions.jl calls it; num.zig `erf` | backlog; the source's license awaits #1173 |

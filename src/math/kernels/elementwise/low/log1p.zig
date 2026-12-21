@@ -102,7 +102,8 @@ const f32_const = struct {
     const c7 = -0x1.6f0d5ep-5;
 };
 
-fn inline32(comptime L: comptime_int, x: @Vector(L, f32)) @Vector(L, f32) {
+/// The source's `log1pf_inline`: no special cases; `asinh` shares it.
+pub fn inline32(comptime L: comptime_int, x: @Vector(L, f32)) @Vector(L, f32) {
     const V = @Vector(L, f32);
     const U = @Vector(L, u32);
     const I = @Vector(L, i32);

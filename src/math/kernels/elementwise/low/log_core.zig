@@ -1,5 +1,5 @@
-//! What the logarithms share, ported from Arm optimized-routines (commit
-//! 18338174, MIT): `math/aarch64/advsimd/la/log.c`, `log2.c`, `log10.c`
+//! What the logarithms and `asinh` share, ported from Arm optimized-routines
+//! (commit 18338174, MIT): `math/aarch64/advsimd/la/log.c`, `log2.c`, `log10.c`
 //! (`f64`: one table-driven core in each base) and `logf.c`, `log2f.c`,
 //! `log10f.c` (`f32`: the reduction and the special path), over `@Vector`.
 
@@ -75,6 +75,12 @@ inline fn core64(comptime L: comptime_int, u: @Vector(L, u64), u_off: @Vector(L,
     y = madd(r2, splat(V, b.c[4]), y);
     y = madd(r2, y, p);
     return madd(y, r2, hi);
+}
+
+/// `log x` in `b`'s base for positive normal `x`: no special cases.
+pub inline fn normal64(comptime L: comptime_int, x: @Vector(L, f64), comptime b: Base64) @Vector(L, f64) {
+    const u: @Vector(L, u64) = @bitCast(x);
+    return core64(L, u, u -% splat(@Vector(L, u64), f64_const.off), b);
 }
 
 /// `log x` in `b`'s base in every lane of `x`.
