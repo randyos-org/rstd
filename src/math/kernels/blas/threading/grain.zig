@@ -5,12 +5,12 @@ const types = @import("../types.zig");
 
 /// Real multiply-adds (a complex one counts four) a level-3 call needs per
 /// worker, public (#591) or inside a threaded routine (#546). Measured, not
-/// upstream's (`threading.md`): a team costs 2 us a worker to start on the
-/// M6 (macOS), where `potrf`'s rate is flat from 400000 to 2500000, and 4 to
-/// 10 on Zen 3 (Windows), where teams of two lose at 1000000; upstream's
-/// workers spin between calls. Elsewhere macOS's, unmeasured. No result
-/// depends on it.
-pub const team_grain: u64 = if (sysinfo.target.os.tag == .windows) 4_000_000 else 1_000_000;
+/// upstream's (`threading.md`): on the pool the M6 gains from 250000 on
+/// macOS (12 workers) and Linux (6), where 1000000 left order 64 complex
+/// `gemm` on one worker at 0.4 of OpenBLAS (#1465); on Zen 3 (Windows) teams
+/// of two lose at 1000000; upstream's workers spin between calls. Elsewhere
+/// macOS's, unmeasured. No result depends on it.
+pub const team_grain: u64 = if (sysinfo.target.os.tag == .windows) 4_000_000 else 250_000;
 
 /// Bytes of matrix a level-2 call (`ger`, `symv`, `hemv`) needs per worker.
 /// Measured on the M6, not upstream's: memory bound, they lose past one
