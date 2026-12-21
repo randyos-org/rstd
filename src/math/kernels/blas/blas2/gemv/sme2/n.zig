@@ -6,11 +6,14 @@
 //! Both make each `y_i` one fused chain over the columns in order, from
 //! `alpha x_j` rounded first, so the path, and so the worker count, never
 //! changes the bits; upstream's NEON paths sum a row tail's four columns
-//! apart (`gvn_neon`, `sgemv_n_neon.c`), which would (issue #588).
+//! apart (`gvn_neon`, `sgemv_n_neon.c`), which would (issue #588). A call
+//! between a routine's own vector work (`dummy` `chunk.zig`'s `between`) takes
+//! `vector.zig`'s too (issue #1467).
 
 const types = @import("../../../types.zig");
 const util = @import("../../../util.zig");
 const vector = @import("../../../vector.zig");
+const gemv_chunk = @import("../chunk.zig");
 const detect = @import("../../../blas3/gemm/sme2/detect.zig");
 const job = @import("../../../blas3/gemm/sme2/job.zig");
 const streaming = @import("../../../blas3/gemm/sme2/streaming.zig");
@@ -33,7 +36,7 @@ pub fn GemvN(comptime F: type) type {
     return struct {
         pub fn call(m: BlasLong, n: BlasLong, dummy: BlasLong, alpha: F, a: [*]F, lda: BlasLong, x: [*]F, incx: BlasLong, y: [*]F, incy: BlasLong, buffer: [*]F) callconv(.c) i32 {
             if (m < 1 or n < 1 or alpha == 0) return 0;
-            if (m < min_rows or m * n < min_work or !detect.usable()) return vector.Real(F, 4).gemv_n(m, n, dummy, alpha, a, lda, x, incx, y, incy, buffer);
+            if (dummy == gemv_chunk.between or m < min_rows or m * n < min_work or !detect.usable()) return vector.Real(F, 4).gemv_n(m, n, dummy, alpha, a, lda, x, incx, y, incy, buffer);
             const mu: usize = @intCast(m);
             const nu: usize = @intCast(n);
             var buf = buffer;

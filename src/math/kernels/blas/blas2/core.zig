@@ -14,6 +14,7 @@ pub const HalfPrecision = iface.HalfPrecision;
 
 pub const gemv = iface.gemv;
 pub const gemvKept = iface.gemvKept;
+pub const gemvBetween = iface.gemvBetween;
 pub const gemvHalf = iface.gemvHalf;
 pub const ger = iface.ger;
 pub const gerc = iface.gerc;

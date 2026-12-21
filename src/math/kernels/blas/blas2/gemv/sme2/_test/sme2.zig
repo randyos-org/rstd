@@ -2,7 +2,8 @@
 //! scalar loops that sum as they promise, bit for bit, on both sides of the
 //! SME2 thresholds; skipped where the `vortexm4` object is not linked. Where
 //! the CPU runs no SME2, only the fallbacks run; a threaded call's chunk
-//! takes the fallback (issue #1050).
+//! takes the fallback (issue #1050), as does a call between LAPACK's own
+//! vector work (issue #1467).
 
 const std = @import("std");
 const sysinfo = @import("builtin");
@@ -13,6 +14,7 @@ const types = @import("../../../../types.zig");
 const check = @import("../../../../_test/check.zig");
 const bitwise = @import("../../../../_test/bitwise.zig");
 const job = @import("../../../../blas3/gemm/sme2/job.zig");
+const gemv_chunk = @import("../../chunk.zig");
 
 const BlasLong = types.BlasLong;
 
@@ -120,12 +122,12 @@ test "vortexm4's gemv sums as its SME2 tile does, on every path" {
     }
 }
 
-test "vortexm4's gemv sums alike as a chunk of a threaded call, off the SME unit" {
+test "vortexm4's gemv sums alike off the SME unit: a threaded chunk, a call between" {
     const vt = vortexm4() orelse return error.SkipZigTest;
     inline for (.{ f32, f64 }) |F| {
         const vl = job.Shape(F).vl;
-        for ([_]bool{ false, true }) |trans| for ([_]usize{ 48, 64 * vl + 5 }) |m| for ([_]usize{ 16, 37 }) |n| {
-            try runAs(F, &vt, 1, trans, m, n, 1, 1);
+        for ([_]BlasLong{ gemv_chunk.threaded, gemv_chunk.between }) |chunk| for ([_]bool{ false, true }) |trans| for ([_]usize{ 48, 64 * vl + 5 }) |m| for ([_]usize{ 16, 37 }) |n| {
+            try runAs(F, &vt, chunk, trans, m, n, 1, 1);
         };
     }
 }

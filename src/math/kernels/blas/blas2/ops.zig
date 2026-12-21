@@ -6,6 +6,7 @@ const types = @import("../types.zig");
 const util = @import("../util.zig");
 const Vtable = @import("../Vtable.zig");
 const portable = @import("../portable.zig");
+const gemv_chunk = @import("gemv/chunk.zig");
 
 const BlasLong = types.BlasLong;
 const Trans = types.Trans;
@@ -13,6 +14,21 @@ const Op = portable.Op;
 const isComplex = types.isComplex;
 const Float = types.Float;
 const raw = util.raw;
+
+/// `gemvKAs`'s `chunk` for a call between a routine's own vector work, up to
+/// `between_max` products: `vortexm4`'s SME2 kernels (`gemv/sme2/`) then take
+/// their NEON path, with the same bits, as the streaming switch cost LAPACK's
+/// panels more than it gained (issue #1467). Other kernels ignore it.
+pub const between = gemv_chunk.between;
+
+/// The most `m * n` products `between` serves: past it the SME2 path paid in
+/// `gehrd`'s blocked calls (issue #1467).
+pub const between_max = 256 * 256;
+
+/// `between` for an `m` by `n` call up to `between_max`, else 0.
+pub fn chunkBetween(m: BlasLong, n: BlasLong) BlasLong {
+    return if (m * n <= between_max) between else 0;
+}
 
 /// Arithmetic on `T` that reads the same for real and complex.
 pub fn Num(comptime T: type) type {

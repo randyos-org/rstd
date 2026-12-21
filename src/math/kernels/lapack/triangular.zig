@@ -328,9 +328,9 @@ fn kernelProduct(allocator: Allocator, comptime T: type, vt: *const Vtable, uppe
         d.* = scalar(T, ops.re(T, d.*) + sum);
         const ii: BlasLong = @intCast(i);
         if (upper) {
-            k.gemvK(comptime portable.gemvOp(if (complex) .o else .n), ii, len, one, a + (i + 1) * lda, ld, r, ld, v, 1, sc.ptr);
+            k.gemvKAs(comptime portable.gemvOp(if (complex) .o else .n), level2.chunkBetween(ii, len), ii, len, one, a + (i + 1) * lda, ld, r, ld, v, 1, sc.ptr);
         } else {
-            k.gemvK(comptime portable.gemvOp(if (complex) .u else .t), len, ii, one, a + i + 1, ld, r, 1, v, ld, sc.ptr);
+            k.gemvKAs(comptime portable.gemvOp(if (complex) .u else .t), level2.chunkBetween(len, ii), len, ii, one, a + i + 1, ld, r, 1, v, ld, sc.ptr);
         }
     }
 }

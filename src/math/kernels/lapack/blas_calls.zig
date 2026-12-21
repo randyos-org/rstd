@@ -106,18 +106,18 @@ pub fn gram(al: Allocator, io: Io, comptime T: type, upper: bool, alpha: Float(T
     try driver.syrk(al, io, T, table(T), comptime isComplex(T), upper, upper, n, k, scalar(T, alpha), a.ptr, a.ld, null, 0, scalar(T, beta), c.ptr, c.ld, w);
 }
 
-/// `y := alpha op(A) x + beta y` (`l2.gemv`; `trans` as its letters), `A`
-/// being `m x n`. Unlike `gemv`, `y` is scaled by `beta` even for an empty
-/// product.
+/// `y := alpha op(A) x + beta y` (`l2.gemvBetween`; `trans` as its letters),
+/// `A` being `m x n`. Unlike `gemv`, `y` is scaled by `beta` even for an
+/// empty product.
 pub fn gemv(al: Allocator, io: Io, comptime T: type, trans: Trans, alpha: T, a: Mat(T), x: [*]T, incx: usize, beta: T, y: [*]T, incy: usize) Error!void {
-    return gemvAs(l2.gemv, al, io, T, trans, alpha, a, x, incx, beta, y, incy);
+    return gemvAs(l2.gemvBetween, al, io, T, trans, alpha, a, x, incx, beta, y, incy);
 }
 
 /// `gemv` between a routine's own updates (`sytrf`'s): on rstd's kernels
 /// (`l2.gemvKept`) but for `f32`, whose Accelerate `gemv` still won there
 /// (n = 128 on the M6: `sytrf` 1.6 times rstd's; issue #1120).
 pub fn gemvKept(al: Allocator, io: Io, comptime T: type, trans: Trans, alpha: T, a: Mat(T), x: [*]T, incx: usize, beta: T, y: [*]T, incy: usize) Error!void {
-    return gemvAs(if (T == f32) l2.gemv else l2.gemvKept, al, io, T, trans, alpha, a, x, incx, beta, y, incy);
+    return gemvAs(if (T == f32) l2.gemvBetween else l2.gemvKept, al, io, T, trans, alpha, a, x, incx, beta, y, incy);
 }
 
 fn gemvAs(comptime f: anytype, al: Allocator, io: Io, comptime T: type, trans: Trans, alpha: T, a: Mat(T), x: [*]T, incx: usize, beta: T, y: [*]T, incy: usize) Error!void {
