@@ -51,7 +51,7 @@ pub fn addBlasKernels(b: *Build, mod: *Module, target: ResolvedTarget, cores: rs
     if (!option_read) {
         option_read = true;
         force_llvm = b.option(bool, "blas-llvm", "Build the BLAS kernel objects with LLVM (default true); false uses the self-hosted backend, which the converted assembly does not build on");
-        relapack = b.option(bool, "relapack", "LAPACK's potrf, getrf, trtri and lauum from ReLAPACK's recursive algorithms instead of OpenBLAS's, as OpenBLAS's BUILD_RELAPACK with RELAPACK_REPLACE") orelse false;
+        relapack = b.option(bool, "relapack", "LAPACK's potrf, trtri and lauum from ReLAPACK's recursive algorithms instead of OpenBLAS's, as OpenBLAS's BUILD_RELAPACK with RELAPACK_REPLACE; getrf is ReLAPACK's either way") orelse false;
         quad_precision = b.option(bool, "quad-precision", "The BLAS's extended type (q and x routines) as f128 in software, as OpenBLAS's QUAD_PRECISION; turns x87 EXPRECISION off") orelse false;
     }
     const lapack_opts = b.addOptions();
