@@ -495,6 +495,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `sin(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `sin x` | `vvsin` | `v?Sin` | `@sin` | yes (#614) |
 | `sinWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `sin`; `.low` within 1.92 ulp (`f32`), 3.23 (`f64`) | `vvsin` | `v?Sin` (`VML_LA`) | Arm `la/sin.c`, `la/sinf.c` | v0.2.0 (#1260) |
 | `cos(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `cos x` | `vvcos` | `v?Cos` | `@cos` | yes (#614) |
+| `cosWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `cos`; `.low` within 2.19 ulp (`f32`), 3.28 (`f64`) | `vvcos` | `v?Cos` (`VML_LA`) | Arm `la/cos.c`, `la/cosf.c` | v0.2.0 (#1261) |
 | `tan(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `tan x` | `vvtan` | `v?Tan` | `@tan` | yes (#614) |
 | `abs(io, T, x: ConstStrided(T), y: Strided(Float(T))) Error!void` | `\|x\|`; complex: the modulus, without overflow | `vvfabs`, `vDSP_zvabs` | `v?Abs` | `@abs`; complex by `std.math.hypot` | yes (#614) |
 | `floor(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `⌊x⌋` | `vvfloor` | `v?Floor` | `@floor` | yes (#614) |

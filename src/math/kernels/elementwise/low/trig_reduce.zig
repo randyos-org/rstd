@@ -193,3 +193,41 @@ pub fn lookup32(comptime L: comptime_int, k: @Vector(L, u32)) SinCos(L, f32) {
     }
     return out;
 }
+
+/// `x = k + r`'s sines and cosines: `k`'s in `t`, `r`'s in `e` (`cos r − 1`).
+pub fn Sum(comptime L: comptime_int, comptime T: type) type {
+    return struct { t: SinCos(L, T), e: SinCos(L, T) };
+}
+
+/// Finite `x` reduced for `sinSum` and `cosSum` (`f64`'s fast reduction).
+pub fn sum(comptime L: comptime_int, comptime T: type, x: @Vector(L, T)) Sum(L, T) {
+    return switch (T) {
+        f64 => s: {
+            const red = reduce64(L, x, false);
+            break :s .{ .t = lookup64(L, red.k), .e = eval64(L, red.hi, red.lo, false) };
+        },
+        f32 => s: {
+            const red = reduce32(L, x);
+            break :s .{ .t = lookup32(L, red.k), .e = eval32(L, red.hi, red.lo) };
+        },
+        else => unreachable,
+    };
+}
+
+/// `sin(k + r) = cos k sin r + sin k (cos r − 1) + sin k`.
+pub fn sinSum(comptime L: comptime_int, comptime T: type, s: Sum(L, T)) @Vector(L, T) {
+    return switch (T) {
+        f64 => madd(s.t.sin, s.e.cos, madd(s.t.cos, s.e.sin, s.t.sin)),
+        f32 => madd(s.t.cos, s.e.sin, s.t.sin * s.e.cos) + s.t.sin,
+        else => unreachable,
+    };
+}
+
+/// `cos(k + r) = cos k (cos r − 1) − sin k sin r + cos k`.
+pub fn cosSum(comptime L: comptime_int, comptime T: type, s: Sum(L, T)) @Vector(L, T) {
+    return switch (T) {
+        f64 => madd(-s.t.sin, s.e.sin, madd(s.e.cos, s.t.cos, s.t.cos)),
+        f32 => madd(-s.t.sin, s.e.sin, s.t.cos * s.e.cos) + s.t.cos,
+        else => unreachable,
+    };
+}

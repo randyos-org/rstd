@@ -20,6 +20,7 @@ const low_expm1 = @import("low/expm1.zig");
 const low_log = @import("low/log.zig");
 const low_log1p = @import("low/log1p.zig");
 const low_sin = @import("low/sin.zig");
+const low_cos = @import("low/cos.zig");
 
 const Io = std.Io;
 const Float = types.Float;
@@ -113,6 +114,13 @@ pub fn sinWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc:
 /// `cos x`, as `@cos`.
 pub fn cos(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .cos, x, y);
+}
+
+/// `cos` by `acc`: `.low` is Arm's vector polynomial (`low/cos.zig`),
+/// within 2.19 ulp (`f32`) and 3.28 ulp (`f64`).
+pub fn cosWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_cos.Cos(T){}, x, y);
+    return cos(io, T, x, y);
 }
 
 /// `tan x`, as `@tan`.
@@ -297,4 +305,5 @@ test {
     _ = @import("low/_test/log.zig");
     _ = @import("low/_test/log1p.zig");
     _ = @import("low/_test/sin.zig");
+    _ = @import("low/_test/cos.zig");
 }
