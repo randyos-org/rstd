@@ -47,6 +47,19 @@ pub const Bounds = struct {
         };
     }
 
+    /// The box around both (`union_2f32`).
+    pub fn unite(self: Bounds, other: Bounds) Bounds {
+        return .{
+            .min = .{ .x = @min(self.min.x, other.min.x), .y = @min(self.min.y, other.min.y) },
+            .max = .{ .x = @max(self.max.x, other.max.x), .y = @max(self.max.y, other.max.y) },
+        };
+    }
+
+    /// Grown by `by` on each side; shrunk when it is negative (`pad_2f32`).
+    pub fn pad(self: Bounds, by: f32) Bounds {
+        return .{ .min = .{ .x = self.min.x - by, .y = self.min.y - by }, .max = .{ .x = self.max.x + by, .y = self.max.y + by } };
+    }
+
     pub fn center(self: Bounds) PointF32 {
         return .{ .x = (self.min.x + self.max.x) / 2, .y = (self.min.y + self.max.y) / 2 };
     }

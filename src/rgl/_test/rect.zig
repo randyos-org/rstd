@@ -199,3 +199,11 @@ test "rect: bounds contain, intersect, center, shift and transform" {
     try testing.expectEqual(rect.Bounds{ .min = .{ .x = 5, .y = 3 }, .max = .{ .x = 17, .y = 7 } }, t);
     try testing.expectEqual(white, RGBAf32.fromArray(white.toArray()));
 }
+
+test "rect: bounds unite and pad" {
+    const b = rect.Bounds.fromPosSize(.{ .x = 2, .y = 4 }, .{ .x = 6, .y = 4 });
+    const u = b.unite(.{ .min = .{ .x = 5, .y = 0 }, .max = .{ .x = 20, .y = 6 } });
+    try testing.expectEqual(rect.Bounds{ .min = .{ .x = 2, .y = 0 }, .max = .{ .x = 20, .y = 8 } }, u);
+    try testing.expectEqual(rect.Bounds{ .min = .{ .x = 1, .y = 3 }, .max = .{ .x = 9, .y = 9 } }, b.pad(1));
+    try testing.expectEqual(rect.Bounds{ .min = .{ .x = 3, .y = 5 }, .max = .{ .x = 7, .y = 7 } }, b.pad(-1));
+}

@@ -1,10 +1,11 @@
-//! Colors: the standards' constants, channel conversions, and the RGB, HSL
-//! and Y'CbCr types.
+//! Colors: the standards' constants, channel conversions, and the RGB, HSL,
+//! HSV and Y'CbCr types.
 
 const standards = @import("standards.zig");
 const channel = @import("channel.zig");
 const rgb = @import("rgb.zig");
 const hsl = @import("hsl.zig");
+const hsv = @import("hsv.zig");
 const ycbcr = @import("ycbcr.zig");
 
 pub const GammaLawConsts = standards.GammaLawConsts;
@@ -31,6 +32,7 @@ pub const RGBAf32 = rgb.RGBAf32;
 pub const BGRA = rgb.BGRA;
 pub const HSLA = hsl.HSLA;
 pub const HSLAf32 = hsl.HSLAf32;
+pub const HSVAf32 = hsv.HSVAf32;
 pub const YCbCrA = ycbcr.YCbCrA;
 pub const YCbCrAf32 = ycbcr.YCbCrAf32;
 

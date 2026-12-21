@@ -16,6 +16,7 @@ const RGBA = rgl_color.RGBA;
 const RGBAf32 = rgl_color.RGBAf32;
 const HSLA = rgl_color.HSLA;
 const HSLAf32 = rgl_color.HSLAf32;
+const HSVAf32 = rgl_color.HSVAf32;
 const YCbCrA = rgl_color.YCbCrA;
 const YCbCrAf32 = rgl_color.YCbCrAf32;
 
@@ -77,6 +78,21 @@ test "HSLAf32.toRGBAf32 matches the Wikipedia HSL reference table" {
         try zigstd.testExpectApproxEqAbs(sample.g, rgba.g, 0.003);
         try zigstd.testExpectApproxEqAbs(sample.b, rgba.b, 0.003);
     }
+}
+
+test "HSVAf32.toRGBAf32 matches the Wikipedia reference table" {
+    for (_hsl_rgb_samples) |sample| {
+        // the table's V and S_HSV by their definitions
+        const v = @max(sample.r, sample.g, sample.b);
+        const s = if (v == 0) 0 else (v - @min(sample.r, sample.g, sample.b)) / v;
+        const rgba = (HSVAf32{ .h = sample.h_deg / 360.0, .s = s, .v = v, .a = 0.5 }).toRGBAf32();
+        try zigstd.testExpectApproxEqAbs(sample.r, rgba.r, 0.003);
+        try zigstd.testExpectApproxEqAbs(sample.g, rgba.g, 0.003);
+        try zigstd.testExpectApproxEqAbs(sample.b, rgba.b, 0.003);
+        try zigstd.testExpectEqual(@as(f32, 0.5), rgba.a);
+    }
+    // a hue of 1 is red again
+    try zigstd.testExpectEqual(@as(f32, 1), (HSVAf32{ .h = 1, .s = 1, .v = 1, .a = 1 }).toRGBAf32().r);
 }
 
 test "a u32 holds r low on every target, and toNative puts the bytes in field order" {
