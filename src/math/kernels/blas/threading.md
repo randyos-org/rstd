@@ -143,7 +143,7 @@ the problem size and the routine's chunk size, never on `w`:
   round to a quantum the routine picks.
 - **Claiming.** The caller and up to `w - 1` helpers from the pool (above), else started through
   `Group.concurrent` (futures on `Dispatch`, below), stopping at the first refused; each claims the next
-  chunk from an atomic counter until none remain. The work spreads over whatever actually runs:
+  chunk from an atomic counter until none remain. Under `forEachPart` worker `i` (the caller 0) first begins chunk `i` unless another has, and the counter skips chunks begun, so with a chunk per worker each finds its part of the scratch in its own cache, written there the call before: order 64 `trmm` d ran about 1.13 times as fast on the M6, on 4 or 12 workers and on the Linux VM ([#1484](https://github.com/randyos-org/rstd/issues/1484)). `forEach` keeps the counter alone: that order cost order 128 `gesdd` d a third of its rate on the VM. The work spreads over whatever actually runs:
   all workers when the `Io` runs them all, fewer when it admits fewer (late starters find
   nothing left), and the remaining workers absorb the load when a core is busy. Not
   `Group.async`: a helper it ran inline would claim every chunk before the next started, and
