@@ -42,7 +42,7 @@ pub fn sincos(comptime L: comptime_int, comptime T: type, x: @Vector(L, T)) [2]@
     // infinities keep the fast path's NaN
     const large = @select(bool, @abs(x) > splat(V, range), @abs(x) < splat(V, std.math.inf(T)), splat(@Vector(L, bool), false));
     if (!util.any(large)) return .{ s, r[1] };
-    const sum = reduce.sum(L, T, x);
+    const sum = reduce.sum(L, T, x, false);
     return .{ @select(T, large, reduce.sinSum(L, T, sum), s), @select(T, large, reduce.cosSum(L, T, sum), r[1]) };
 }
 

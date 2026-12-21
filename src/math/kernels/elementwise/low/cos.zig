@@ -31,6 +31,6 @@ pub fn cos(comptime L: comptime_int, comptime T: type, x: @Vector(L, T)) @Vector
     const large = @abs(x) >= splat(V, k.range);
     if (!util.any(large)) return y;
     // infinities keep the fast path's NaN
-    const big = reduce.cosSum(L, T, reduce.sum(L, T, x));
+    const big = reduce.cosSum(L, T, reduce.sum(L, T, x, false));
     return @select(T, large, @select(T, @abs(x) < splat(V, std.math.inf(T)), big, y), y);
 }
