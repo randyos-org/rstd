@@ -12,6 +12,15 @@ const types = @import("../types.zig");
 /// macOS's, unmeasured. No result depends on it.
 pub const team_grain: u64 = if (sysinfo.target.os.tag == .windows) 4_000_000 else 250_000;
 
+/// A public level-3 call's first `small_crew` workers need only this many
+/// real multiply-adds each: on the M6 order 64 real `symm`, `trmm` and `trsm`
+/// ran up to twice as fast on 4 workers as on `team_grain`'s one, while
+/// order 128 lost with 12 at this grain (#1476). Windows keeps `team_grain`.
+pub const small_grain: u64 = if (sysinfo.target.os.tag == .windows) team_grain else team_grain / 4;
+
+/// The workers `small_grain` may give a call.
+pub const small_crew: u32 = 4;
+
 /// Bytes of matrix a level-2 call (`ger`, `symv`, `hemv`) needs per worker.
 /// Measured on the M6, not upstream's: memory bound, they lose past one
 /// worker a grain (#707); on the pool (#710) 160 KiB beat 640 there.
@@ -23,6 +32,12 @@ pub const matrix_grain: u64 = 160 * 1024;
 pub fn crew(comptime T: type, want: u32, grain: u64, madds: u64) u32 {
     const each: u64 = if (comptime types.isComplex(T)) 4 else 1;
     return share(want, grain, madds *| each);
+}
+
+/// `crew` at `team_grain`, or up to `small_crew` workers at `small_grain`
+/// where that gives more: a public level-3 call's workers.
+pub fn teamCrew(comptime T: type, want: u32, madds: u64) u32 {
+    return @max(crew(T, want, team_grain, madds), crew(T, @min(want, small_crew), small_grain, madds));
 }
 
 /// `want` workers, at most one per `grain` of `work`, at least one.
