@@ -17,6 +17,7 @@ const accuracy = @import("accuracy.zig");
 const low = @import("low/util.zig");
 const low_exp = @import("low/exp.zig");
 const low_expm1 = @import("low/expm1.zig");
+const low_log = @import("low/log.zig");
 
 const Io = std.Io;
 const Float = types.Float;
@@ -76,6 +77,13 @@ pub fn exp2(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!v
 /// `ln x`, as `@log`.
 pub fn log(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .log, x, y);
+}
+
+/// `log` by `acc`: `.low` is Arm's vector polynomial (`low/log.zig`),
+/// within 3.35 ulp (`f32`) and 2.17 ulp (`f64`).
+pub fn logWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_log.Log(T){}, x, y);
+    return log(io, T, x, y);
 }
 
 /// `log₂ x`, as `@log2`.
@@ -270,4 +278,5 @@ test {
     _ = @import("_test/elementwise.zig");
     _ = @import("low/_test/exp.zig");
     _ = @import("low/_test/expm1.zig");
+    _ = @import("low/_test/log.zig");
 }
