@@ -18,6 +18,7 @@ const low = @import("low/util.zig");
 const low_exp = @import("low/exp.zig");
 const low_expm1 = @import("low/expm1.zig");
 const low_log = @import("low/log.zig");
+const low_log1p = @import("low/log1p.zig");
 
 const Io = std.Io;
 const Float = types.Float;
@@ -174,6 +175,13 @@ pub fn log1p(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!
     return real(io, T, .log1p, x, y);
 }
 
+/// `log1p` by `acc`: `.low` is Arm's vector polynomial (`low/log1p.zig`),
+/// within 1.70 ulp (`f32`) and 2.45 ulp (`f64`).
+pub fn log1pWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_log1p.Log1p(T){}, x, y);
+    return log1p(io, T, x, y);
+}
+
 /// `xʸ`, as `std.math.pow`, with its special cases (C99's `pow`).
 pub fn pow(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void {
     if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.pow: real only");
@@ -279,4 +287,5 @@ test {
     _ = @import("low/_test/exp.zig");
     _ = @import("low/_test/expm1.zig");
     _ = @import("low/_test/log.zig");
+    _ = @import("low/_test/log1p.zig");
 }
