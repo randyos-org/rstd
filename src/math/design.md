@@ -527,6 +527,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `cosh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `cosh x` | `vvcosh` | `v?Cosh` | `std.math.cosh` | yes (#1170) |
 | `coshWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `cosh`; `.low` within 2.39 ulp (`f32`), 2.63 (`f64`) | `vvcosh` | `v?Cosh` (`VML_LA`) | Arm `la/cosh.c`, `la/coshf.c` | v0.2.0 (#1268) |
 | `tanh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `tanh x` | `vvtanh` | `v?Tanh` | `std.math.tanh` | yes (#1170) |
+| `tanhWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `tanh`; `.low` within 2.59 ulp (`f32`), 2.71 (`f64`) | `vvtanh` | `v?Tanh` (`VML_LA`) | Arm `la/tanh.c`, `la/tanhf.c` | v0.2.0 (#1269) |
 | `asinh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arsinh x` | `vvasinh` | `v?Asinh` | `std.math.asinh` | yes (#1170) |
 | `acosh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arcosh x` | `vvacosh` | `v?Acosh` | `std.math.acosh` | yes (#1170) |
 | `atanh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `artanh x` | `vvatanh` | `v?Atanh` | `std.math.atanh` | yes (#1170) |
