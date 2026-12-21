@@ -16,6 +16,7 @@ const map = @import("map.zig");
 const accuracy = @import("accuracy.zig");
 const low = @import("low/util.zig");
 const low_exp = @import("low/exp.zig");
+const low_exp2 = @import("low/exp2.zig");
 const low_expm1 = @import("low/expm1.zig");
 const low_log = @import("low/log.zig");
 const low_log1p = @import("low/log1p.zig");
@@ -77,6 +78,13 @@ pub fn expWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc:
 /// `2ˣ`, as `@exp2`.
 pub fn exp2(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .exp2, x, y);
+}
+
+/// `exp2` by `acc`: `.low` is Arm's vector polynomial (`low/exp2.zig`),
+/// within 1.99 ulp (`f32`) and 1.65 ulp (`f64`).
+pub fn exp2With(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_exp2.Exp2(T){}, x, y);
+    return exp2(io, T, x, y);
 }
 
 /// `ln x`, as `@log`.
@@ -317,6 +325,7 @@ fn real(io: Io, comptime T: type, comptime op: map.Unary, x: ConstStrided(T), y:
 test {
     _ = @import("_test/elementwise.zig");
     _ = @import("low/_test/exp.zig");
+    _ = @import("low/_test/exp2.zig");
     _ = @import("low/_test/expm1.zig");
     _ = @import("low/_test/log.zig");
     _ = @import("low/_test/log1p.zig");
