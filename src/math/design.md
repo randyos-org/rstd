@@ -488,6 +488,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `exp(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `eˣ`; complex as `std.math.complex.exp` (#1175) | `vvexp` | `v?Exp` | `@exp` | yes (#614) |
 | `expWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `exp`; `.low` within 1.99 ulp (`f32`), 2.4 (`f64`) | `vvexp` | `v?Exp` (`VML_LA`) | Arm `la/exp.c`, `la/expf.c` | v0.2.0 (#1256) |
 | `exp2(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `2ˣ` | `vvexp2` | `v?Exp2` | `@exp2` | yes (#614) |
+| `exp2With(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `exp2`; `.low` within 1.99 ulp (`f32`), 1.65 (`f64`) | `vvexp2` | `v?Exp2` (`VML_LA`) | Arm `la/exp2.c`, `la/exp2f.c` | v0.2.0 (#1264) |
 | `log(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln x` | `vvlog` | `v?Ln` | `@log` | yes (#614) |
 | `logWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `log`; `.low` within 3.35 ulp (`f32`), 2.17 (`f64`) | `vvlog` | `v?Ln` (`VML_LA`) | Arm `la/log.c`, `la/logf.c` | v0.2.0 (#1258) |
 | `log2(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `log₂ x` | `vvlog2` | `v?Log2` | `@log2` | yes (#614) |
