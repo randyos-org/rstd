@@ -44,8 +44,9 @@ pub fn sweep(comptime T: type, buf: []T, lo: T, hi: T) void {
 
 /// `with(x)` (a `*With` form at `.low`) within `bound` ulps of `ref(x)` in
 /// `f128` over a sweep of `[lo, hi]` and `[-hi, -lo]`; the worst printed if
-/// not.
+/// not. Skipped where `.low` is the plain function (`expectHighIsPlain`).
 pub fn expectWithin(comptime T: type, comptime with: anytype, comptime ref: fn (f128) f128, lo: T, hi: T, bound: f128) !void {
+    if (comptime !low.available(T)) return;
     const al = testing.allocator;
     const n = 20000;
     const x = try al.alloc(T, n);
