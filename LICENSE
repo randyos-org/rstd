@@ -671,8 +671,8 @@ DEALINGS IN THE SOFTWARE.
 ---
 
 The RAD Debugger (https://github.com/EpicGames/raddebugger, commit d33d0a49:
-src/font_cache and src/render, ported in src/rgl/font/cache/ and
-src/rgl/rect.zig)
+src/font_cache, src/draw and src/render, ported in src/rgl/font/cache/,
+src/rgl/drawlist/ and src/rgl/rect.zig)
 
 MIT License
 

@@ -25,10 +25,49 @@ pub const Bounds = struct {
     min: PointF32 = .zero,
     max: PointF32 = .zero,
 
+    /// The box from corner `p` of size `s`.
+    pub fn fromPosSize(p: PointF32, s: PointF32) Bounds {
+        return .{ .min = p, .max = p.add(s) };
+    }
+
     pub fn size(self: Bounds) PointF32 {
         return self.max.sub(self.min);
     }
+
+    /// The minimum inclusive, the maximum exclusive (`contains_2f32`).
+    pub fn contains(self: Bounds, p: PointF32) bool {
+        return self.min.x <= p.x and p.x < self.max.x and self.min.y <= p.y and p.y < self.max.y;
+    }
+
+    /// The overlap; inverted when there is none (`intersect_2f32`).
+    pub fn intersect(self: Bounds, other: Bounds) Bounds {
+        return .{
+            .min = .{ .x = @max(self.min.x, other.min.x), .y = @max(self.min.y, other.min.y) },
+            .max = .{ .x = @min(self.max.x, other.max.x), .y = @min(self.max.y, other.max.y) },
+        };
+    }
+
+    pub fn center(self: Bounds) PointF32 {
+        return .{ .x = (self.min.x + self.max.x) / 2, .y = (self.min.y + self.max.y) / 2 };
+    }
+
+    pub fn shift(self: Bounds, by: PointF32) Bounds {
+        return .{ .min = self.min.add(by), .max = self.max.add(by) };
+    }
+
+    /// Both corners through `m` (the reference's `xform_3f32` on each), not
+    /// the box around the transformed box.
+    pub fn transform(self: Bounds, m: Transform) Bounds {
+        return .{ .min = transformPoint(self.min, m), .max = transformPoint(self.max, m) };
+    }
 };
+
+fn transformPoint(p: PointF32, m: Transform) PointF32 {
+    return .{
+        .x = m[0][0] * p.x + m[0][1] * p.y + m[0][2],
+        .y = m[1][0] * p.x + m[1][1] * p.y + m[1][2],
+    };
+}
 
 /// The corners in the order per-corner values are given: x first, then y
 /// (the reference's `Corner_00`, `Corner_01`, `Corner_10`, `Corner_11`).

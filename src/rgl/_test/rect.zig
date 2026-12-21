@@ -187,3 +187,15 @@ test "rect: off the target, empty and degenerate rectangles draw nothing and do 
     try testing.expect(lit(img, 1, 1));
     try testing.expect(!lit(img, 2, 2));
 }
+
+test "rect: bounds contain, intersect, center, shift and transform" {
+    const b = rect.Bounds.fromPosSize(.{ .x = 2, .y = 4 }, .{ .x = 6, .y = 4 });
+    try testing.expect(b.contains(.{ .x = 2, .y = 4 }) and !b.contains(.{ .x = 8, .y = 6 }));
+    const o = b.intersect(.{ .min = .{ .x = 5, .y = 0 }, .max = .{ .x = 20, .y = 6 } });
+    try testing.expectEqual(rect.Bounds{ .min = .{ .x = 5, .y = 4 }, .max = .{ .x = 8, .y = 6 } }, o);
+    try testing.expectEqual(@as(f32, 5), b.center().x);
+    try testing.expectEqual(@as(f32, 9), b.shift(.{ .x = 1, .y = 1 }).max.y);
+    const t = b.transform(.{ .{ 2, 0, 1 }, .{ 0, 1, -1 }, .{ 0, 0, 1 } });
+    try testing.expectEqual(rect.Bounds{ .min = .{ .x = 5, .y = 3 }, .max = .{ .x = 17, .y = 7 } }, t);
+    try testing.expectEqual(white, RGBAf32.fromArray(white.toArray()));
+}

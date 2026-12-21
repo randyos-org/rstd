@@ -5,6 +5,7 @@ pub const Surface = @import("Surface.zig");
 pub const codecs = @import("codecs/__root__.zig");
 pub const color = @import("color/__root__.zig");
 pub const draw = @import("draw.zig");
+pub const drawlist = @import("drawlist/__root__.zig");
 pub const geometry = @import("geometry.zig");
 pub const pack = @import("pack.zig");
 pub const rect = @import("rect.zig");
@@ -30,6 +31,7 @@ test {
     zigstd.testRefAllDecls(codecs);
     zigstd.testRefAllDecls(color);
     zigstd.testRefAllDecls(draw);
+    zigstd.testRefAllDecls(drawlist);
     zigstd.testRefAllDecls(geometry);
     zigstd.testRefAllDecls(pack);
     zigstd.testRefAllDecls(rect);
