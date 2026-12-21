@@ -497,6 +497,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `cos(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `cos x` | `vvcos` | `v?Cos` | `@cos` | yes (#614) |
 | `cosWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `cos`; `.low` within 2.19 ulp (`f32`), 3.28 (`f64`) | `vvcos` | `v?Cos` (`VML_LA`) | Arm `la/cos.c`, `la/cosf.c` | v0.2.0 (#1261) |
 | `tan(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `tan x` | `vvtan` | `v?Tan` | `@tan` | yes (#614) |
+| `tanWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `tan`; `.low` within 3.46 ulp (`f32`), 3.49 (`f64`) | `vvtan` | `v?Tan` (`VML_LA`) | Arm `la/tan.c`, `la/tanf.c` | v0.2.0 (#1263) |
 | `abs(io, T, x: ConstStrided(T), y: Strided(Float(T))) Error!void` | `\|x\|`; complex: the modulus, without overflow | `vvfabs`, `vDSP_zvabs` | `v?Abs` | `@abs`; complex by `std.math.hypot` | yes (#614) |
 | `floor(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `⌊x⌋` | `vvfloor` | `v?Floor` | `@floor` | yes (#614) |
 | `ceil(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `⌈x⌉` | `vvceil` | `v?Ceil` | `@ceil` | yes (#614) |

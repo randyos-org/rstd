@@ -22,6 +22,7 @@ const low_log1p = @import("low/log1p.zig");
 const low_sin = @import("low/sin.zig");
 const low_cos = @import("low/cos.zig");
 const low_sincos = @import("low/sincos.zig");
+const low_tan = @import("low/tan.zig");
 
 const Io = std.Io;
 const Float = types.Float;
@@ -127,6 +128,13 @@ pub fn cosWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc:
 /// `tan x`, as `@tan`.
 pub fn tan(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .tan, x, y);
+}
+
+/// `tan` by `acc`: `.low` is Arm's vector polynomial (`low/tan.zig`),
+/// within 3.46 ulp (`f32`) and 3.49 ulp (`f64`).
+pub fn tanWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_tan.Tan(T){}, x, y);
+    return tan(io, T, x, y);
 }
 
 /// `|x|`, exact; complex: the modulus by `std.math.hypot`, without overflow.
@@ -315,4 +323,5 @@ test {
     _ = @import("low/_test/sin.zig");
     _ = @import("low/_test/cos.zig");
     _ = @import("low/_test/sincos.zig");
+    _ = @import("low/_test/tan.zig");
 }

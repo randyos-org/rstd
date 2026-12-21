@@ -199,12 +199,12 @@ pub fn Sum(comptime L: comptime_int, comptime T: type) type {
     return struct { t: SinCos(L, T), e: SinCos(L, T) };
 }
 
-/// Finite `x` reduced for `sinSum` and `cosSum` (`f64`'s fast reduction).
-pub fn sum(comptime L: comptime_int, comptime T: type, x: @Vector(L, T)) Sum(L, T) {
+/// Finite `x` reduced for the angle sums; `accurate` as `reduce64`'s.
+pub fn sum(comptime L: comptime_int, comptime T: type, x: @Vector(L, T), comptime accurate: bool) Sum(L, T) {
     return switch (T) {
         f64 => s: {
-            const red = reduce64(L, x, false);
-            break :s .{ .t = lookup64(L, red.k), .e = eval64(L, red.hi, red.lo, false) };
+            const red = reduce64(L, x, accurate);
+            break :s .{ .t = lookup64(L, red.k), .e = eval64(L, red.hi, red.lo, accurate) };
         },
         f32 => s: {
             const red = reduce32(L, x);
@@ -218,7 +218,7 @@ pub fn sum(comptime L: comptime_int, comptime T: type, x: @Vector(L, T)) Sum(L, 
 pub fn sinSum(comptime L: comptime_int, comptime T: type, s: Sum(L, T)) @Vector(L, T) {
     return switch (T) {
         f64 => madd(s.t.sin, s.e.cos, madd(s.t.cos, s.e.sin, s.t.sin)),
-        f32 => madd(s.t.cos, s.e.sin, s.t.sin * s.e.cos) + s.t.sin,
+        f32 => sinLast(L, T, s),
         else => unreachable,
     };
 }
@@ -227,7 +227,17 @@ pub fn sinSum(comptime L: comptime_int, comptime T: type, s: Sum(L, T)) @Vector(
 pub fn cosSum(comptime L: comptime_int, comptime T: type, s: Sum(L, T)) @Vector(L, T) {
     return switch (T) {
         f64 => madd(-s.t.sin, s.e.sin, madd(s.e.cos, s.t.cos, s.t.cos)),
-        f32 => madd(-s.t.sin, s.e.sin, s.t.cos * s.e.cos) + s.t.cos,
+        f32 => cosLast(L, T, s),
         else => unreachable,
     };
+}
+
+/// `sinSum` with `sin k` added last, as `f32` and `tan` take it.
+pub fn sinLast(comptime L: comptime_int, comptime T: type, s: Sum(L, T)) @Vector(L, T) {
+    return madd(s.t.cos, s.e.sin, s.t.sin * s.e.cos) + s.t.sin;
+}
+
+/// `cosSum` with `cos k` added last, as `f32` and `tan` take it.
+pub fn cosLast(comptime L: comptime_int, comptime T: type, s: Sum(L, T)) @Vector(L, T) {
+    return madd(-s.t.sin, s.e.sin, s.t.cos * s.e.cos) + s.t.cos;
 }
