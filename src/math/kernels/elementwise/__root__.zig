@@ -21,6 +21,7 @@ const low_log = @import("low/log.zig");
 const low_log1p = @import("low/log1p.zig");
 const low_sin = @import("low/sin.zig");
 const low_cos = @import("low/cos.zig");
+const low_sincos = @import("low/sincos.zig");
 
 const Io = std.Io;
 const Float = types.Float;
@@ -217,6 +218,13 @@ pub fn sincos(io: Io, comptime T: type, x: ConstStrided(T), s: Strided(T), c: St
     return map.sinCos(io, T, x, s, c);
 }
 
+/// `sincos` by `acc`: `.low` is Arm's vector polynomial (`low/sincos.zig`),
+/// `sin` within 1.92 ulp and `cos` 1.93 (`f32`), 3.18 and 3.19 (`f64`).
+pub fn sincosWith(io: Io, comptime T: type, x: ConstStrided(T), s: Strided(T), c: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each2(io, T, low_sincos.SinCos(T){}, x, s, c);
+    return sincos(io, T, x, s, c);
+}
+
 /// `arcsin x`, as `std.math.asin` (musl's); NaN past `[-1, 1]`.
 pub fn asin(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .asin, x, y);
@@ -306,4 +314,5 @@ test {
     _ = @import("low/_test/log1p.zig");
     _ = @import("low/_test/sin.zig");
     _ = @import("low/_test/cos.zig");
+    _ = @import("low/_test/sincos.zig");
 }

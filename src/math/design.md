@@ -513,6 +513,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `pow(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `xʸ` | `vvpow` | `v?Pow` | `std.math.pow` | yes (#1166) |
 | `powScalar(io, T, b: T, x: ConstStrided(T), y: Strided(T)) Error!void` | `xᵇ`, one exponent | `vvpows` | `v?Powx` | `std.math.pow` | yes (#1166) |
 | `sincos(io, T, x: ConstStrided(T), s: Strided(T), c: Strided(T)) Error!void` | `sin x` and `cos x` in one pass, the bits of `sin` and `cos` | `vvsincos` | `v?SinCos` | `@sin`, `@cos` | yes (#1168) |
+| `sincosWith(io, T, x: ConstStrided(T), s: Strided(T), c: Strided(T), acc: Accuracy) Error!void` | `sincos`; `.low` within 1.92 ulp (`sin`), 1.93 (`cos`) for `f32`, 3.18 and 3.19 for `f64` | `vvsincos` | `v?SinCos` (`VML_LA`) | Arm `la/sincos.c`, `la/sincosf.c` | v0.2.0 (#1262) |
 | `asin(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arcsin x` | `vvasin` | `v?Asin` | `std.math.asin` | yes (#1168) |
 | `acos(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arccos x` | `vvacos` | `v?Acos` | `std.math.acos` | yes (#1168) |
 | `atan(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arctan x` | `vvatan` | `v?Atan` | `std.math.atan` | yes (#1168) |
