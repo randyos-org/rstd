@@ -104,6 +104,40 @@ pub const Body = struct {
             \\ mov w0, wzr
             \\ ret
             \\ 20004:
+            // both strides 2 (#1471): four elements a step, loaded by `ld2`, stored
+            // lane by lane, so no other element is written; KERNEL_S1's products,
+            // `-s` as INIT_F1 has it. The groups leave an element after them, so
+            // the odd lanes read stay inside the vectors.
+            \\ cmp x2, #2
+            \\ ccmp x4, #2, #0, eq
+            \\ bne 20030f
+            \\ sub x5, x0, #1
+            \\ lsr x5, x5, #2
+            \\ cbz x5, 20030f
+            \\ sub x0, x0, x5, lsl #2
+            \\ dup v16.4s, v0.s[0]
+            \\ dup v17.4s, v1.s[0]
+            \\ movi v18.4s, #0
+            \\ fsub v18.4s, v18.4s, v17.4s
+            \\ mov x6, #8
+            \\ 20031:
+            \\ ld2 {v2.4s, v3.4s}, [x1]
+            \\ ld2 {v4.4s, v5.4s}, [x3]
+            \\ fmul v6.4s, v2.4s, v16.4s
+            \\ fmla v6.4s, v4.4s, v17.4s
+            \\ fmul v7.4s, v4.4s, v16.4s
+            \\ fmla v7.4s, v2.4s, v18.4s
+            \\ st1 {v6.s}[0], [x1], x6
+            \\ st1 {v6.s}[1], [x1], x6
+            \\ st1 {v6.s}[2], [x1], x6
+            \\ st1 {v6.s}[3], [x1], x6
+            \\ st1 {v7.s}[0], [x3], x6
+            \\ st1 {v7.s}[1], [x3], x6
+            \\ st1 {v7.s}[2], [x3], x6
+            \\ st1 {v7.s}[3], [x3], x6
+            \\ subs x5, x5, #1
+            \\ bne 20031b
+            \\ 20030:
             \\ INIT_S
             \\ INIT_F1
             \\ asr x5, x0, #2
