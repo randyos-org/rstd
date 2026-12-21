@@ -35,6 +35,7 @@ const low_acos = @import("low/acos.zig");
 const low_atan = @import("low/atan.zig");
 const low_atan2 = @import("low/atan2.zig");
 const low_hypot = @import("low/hypot.zig");
+const low_pow = @import("low/pow.zig");
 const low_sincos = @import("low/sincos.zig");
 const low_tan = @import("low/tan.zig");
 
@@ -255,10 +256,23 @@ pub fn pow(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: 
     return map.binary(io, T, .pow, x, y, z);
 }
 
+/// `pow` by `acc`: `.low` is Arm's vector polynomial (`low/pow.zig`),
+/// within 2.58 ulp (`f32`) and 1.05 ulp (`f64`).
+pub fn powWith(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.eachPair(io, T, low_pow.Pow(T){}, x, y, z);
+    return pow(io, T, x, y, z);
+}
+
 /// `xᵇ` for one exponent `b`, as `pow`.
 pub fn powScalar(io: Io, comptime T: type, b: T, x: ConstStrided(T), y: Strided(T)) Error!void {
     if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.powScalar: real only");
     return map.withScalar(io, T, .pow, b, x, y);
+}
+
+/// `powScalar` by `acc`: `.low` is `powWith`'s, with its bits.
+pub fn powScalarWith(io: Io, comptime T: type, b: T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_pow.PowScalar(T){ .b = b }, x, y);
+    return powScalar(io, T, b, x, y);
 }
 
 /// `sin x` into `s` and `cos x` into `c`, as `@sin` and `@cos`, the bits
@@ -449,5 +463,6 @@ test {
     _ = @import("low/_test/atan.zig");
     _ = @import("low/_test/atan2.zig");
     _ = @import("low/_test/hypot.zig");
+    _ = @import("low/_test/pow.zig");
     _ = @import("low/_test/tan.zig");
 }

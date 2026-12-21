@@ -19,6 +19,12 @@ const Strided = strided.Strided;
 /// each pair of signs; the worst printed if not. Skipped where `.low` is the
 /// plain function.
 pub fn expectWithin(comptime T: type, comptime with: anytype, comptime ref: fn (f128, f128) f128, lo: T, hi: T, bound: f128) !void {
+    return expectWithinEach(T, with, ref, .{ lo, hi }, .{ lo, hi }, bound);
+}
+
+/// `expectWithin` with `a` a sweep of `ra` and `b` one of `rb` in another
+/// order.
+pub fn expectWithinEach(comptime T: type, comptime with: anytype, comptime ref: fn (f128, f128) f128, ra: [2]T, rb: [2]T, bound: f128) !void {
     if (comptime !low.available(T)) return;
     const al = testing.allocator;
     const n = 20000;
@@ -26,12 +32,15 @@ pub fn expectWithin(comptime T: type, comptime with: anytype, comptime ref: fn (
     defer al.free(a);
     const b = try al.alloc(T, n);
     defer al.free(b);
+    const s = try al.alloc(T, n);
+    defer al.free(s);
     const out = try al.alloc(T, n);
     defer al.free(out);
+    lc.sweep(T, s, rb[0], rb[1]);
     for ([_]T{ 1, -1 }) |sa| for ([_]T{ 1, -1 }) |sb| {
-        lc.sweep(T, a, sa * lo, sa * hi);
+        lc.sweep(T, a, sa * ra[0], sa * ra[1]);
         // 7919 is prime to n: a permutation
-        for (b, 0..) |*v, i| v.* = (sb / sa) * a[(i * 7919) % n];
+        for (b, 0..) |*v, i| v.* = sb * s[(i * 7919) % n];
         try with(check.io, T, .of(a), .of(b), .of(out), .low);
         var worst: f128 = 0;
         var at: usize = 0;
