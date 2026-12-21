@@ -47,7 +47,30 @@ const f64_const = struct {
     const c10 = 0x1.1f143d060a28ap-29;
 };
 
+/// `x = n ln2 + f`: `n`, `2^n`, `expm1(f)` and (`f32`) `n`'s exponent bits.
+fn Parts(comptime L: comptime_int, comptime T: type) type {
+    const V = @Vector(L, T);
+    return struct { n: V, scale: V, poly: V, e: @Vector(L, @Int(.unsigned, @bitSizeOf(T))) };
+}
+
+/// `eˣ − 1` for `|x|` below the special bound: the sources' `expm1_inline`
+/// and `expm1f_inline`, which `sinh` and `tanh` share.
+pub inline fn fast(comptime L: comptime_int, comptime T: type, x: @Vector(L, T)) @Vector(L, T) {
+    const a = if (T == f32) parts32(L, x) else parts64(L, x);
+    return madd(a.poly, a.scale, a.scale - splat(@Vector(L, T), 1));
+}
+
 fn expm1f64(comptime L: comptime_int, x: @Vector(L, f64)) @Vector(L, f64) {
+    const V = @Vector(L, f64);
+    const k = f64_const;
+    const a = parts64(L, x);
+    const y = madd(a.poly, a.scale, a.scale - splat(V, 1));
+    const special = @abs(x) >= splat(V, k.special_bound);
+    if (!util.any(special)) return y;
+    return @select(f64, special, exp_special.special64(L, a.poly, a.n, a.scale, k.scale_bound) - splat(V, 1), y);
+}
+
+inline fn parts64(comptime L: comptime_int, x: @Vector(L, f64)) Parts(L, f64) {
     const V = @Vector(L, f64);
     const U = @Vector(L, u64);
     const k = f64_const;
@@ -72,11 +95,9 @@ fn expm1f64(comptime L: comptime_int, x: @Vector(L, f64)) @Vector(L, f64) {
     // scale = 2^n; lanes past the scale bound or NaN (NEON's conversion
     // saturates) take the split below or stay NaN
     const ni: @Vector(L, i64) = @intFromFloat(@select(f64, @abs(n) <= splat(V, k.scale_bound), n, splat(V, 0)));
-    const scale: V = @bitCast((@as(U, @bitCast(ni)) << @splat(52)) +% splat(U, k.exponent_bias));
-    const y = madd(poly, scale, scale - splat(V, 1));
-    const special = @abs(x) >= splat(V, k.special_bound);
-    if (!util.any(special)) return y;
-    return @select(f64, special, exp_special.special64(L, poly, n, scale, k.scale_bound) - splat(V, 1), y);
+    const e = @as(U, @bitCast(ni)) << @splat(52);
+    const scale: V = @bitCast(e +% splat(U, k.exponent_bias));
+    return .{ .n = n, .scale = scale, .poly = poly, .e = e };
 }
 
 const f32_const = struct {
@@ -97,6 +118,16 @@ const f32_const = struct {
 
 fn expm1f32(comptime L: comptime_int, x: @Vector(L, f32)) @Vector(L, f32) {
     const V = @Vector(L, f32);
+    const k = f32_const;
+    const a = parts32(L, x);
+    const y = madd(a.poly, a.scale, a.scale - splat(V, 1));
+    const special = @abs(x) >= splat(V, k.special_bound);
+    if (!util.any(special)) return y;
+    return @select(f32, special, exp_special.special32(L, a.poly, a.n, a.e, special, a.scale) - splat(V, 1), y);
+}
+
+inline fn parts32(comptime L: comptime_int, x: @Vector(L, f32)) Parts(L, f32) {
+    const V = @Vector(L, f32);
     const U = @Vector(L, u32);
     const k = f32_const;
     // x = n ln2 + r, r in [-ln2/2, ln2/2]
@@ -114,8 +145,5 @@ fn expm1f32(comptime L: comptime_int, x: @Vector(L, f32)) @Vector(L, f32) {
     var poly = madd(r2, p23, p01);
     poly = madd(r4, splat(V, k.c4), poly);
     poly = madd(r2, poly, r);
-    const y = madd(poly, scale, scale - splat(V, 1));
-    const special = @abs(x) >= splat(V, k.special_bound);
-    if (!util.any(special)) return y;
-    return @select(f32, special, exp_special.special32(L, poly, n, e, special, scale) - splat(V, 1), y);
+    return .{ .n = n, .scale = scale, .poly = poly, .e = e };
 }
