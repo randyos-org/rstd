@@ -42,11 +42,12 @@ pub fn symmWorkers(comptime T: type, m: u64, n: u64, ka: u64) u32 {
 }
 
 /// `syrk`'s and `herk`'s for an order `n` `C` and depth `k`, or with `two`
-/// `syr2k`'s and `her2k`'s; `syrk.c` counts `(n + 1) * n * k`, a product
-/// taking half that, and `syr2k.c` `n * k`.
+/// `syr2k`'s and `her2k`'s; `syrk.c` counts `(n + 1) * n * k`, and `syr2k.c`
+/// `n * k`. Workers by twice `syrk`'s products, as `triWorkers`: its
+/// triangle ran under `gemm`'s rate per product (#1466).
 pub fn syrkWorkers(comptime T: type, two: bool, n: u64, k: u64) u32 {
     const nnk = threading.product(&.{ n +| 1, n, k });
-    return if (two) workers(.syr2k, T, threading.product(&.{ n, k }), nnk) else workers(.syrk, T, nnk, nnk / 2);
+    return if (two) workers(.syr2k, T, threading.product(&.{ n, k }), nnk) else workers(.syrk, T, nnk, nnk);
 }
 
 /// `gemmt`'s for an order `m` `C` and depth `k`; `gemmt.c` counts
