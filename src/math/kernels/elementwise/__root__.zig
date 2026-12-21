@@ -28,6 +28,7 @@ const low_sinh = @import("low/sinh.zig");
 const low_cosh = @import("low/cosh.zig");
 const low_tanh = @import("low/tanh.zig");
 const low_asin = @import("low/asin.zig");
+const low_acos = @import("low/acos.zig");
 const low_sincos = @import("low/sincos.zig");
 const low_tan = @import("low/tan.zig");
 
@@ -278,6 +279,13 @@ pub fn acos(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!v
     return real(io, T, .acos, x, y);
 }
 
+/// `acos` by `acc`: `.low` is Arm's vector polynomial (`low/acos.zig`),
+/// within 1.32 ulp (`f32`) and 1.50 ulp (`f64`).
+pub fn acosWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_acos.Acos(T){}, x, y);
+    return acos(io, T, x, y);
+}
+
 /// `arctan x`, as `std.math.atan` (musl's).
 pub fn atan(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .atan, x, y);
@@ -386,5 +394,6 @@ test {
     _ = @import("low/_test/cosh.zig");
     _ = @import("low/_test/tanh.zig");
     _ = @import("low/_test/asin.zig");
+    _ = @import("low/_test/acos.zig");
     _ = @import("low/_test/tan.zig");
 }
