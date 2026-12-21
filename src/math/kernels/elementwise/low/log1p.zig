@@ -65,8 +65,8 @@ inline fn poly64(comptime L: comptime_int, m: @Vector(L, f64), m2: @Vector(L, f6
     return p;
 }
 
-/// The source's `log1p_inline`: no special cases. `acosh` takes the `k = 0`
-/// shortcut (`k0`), the polynomial alone near 0.
+/// The source's `log1p_inline`: no special cases; `acosh` and `atanh` share
+/// it, `acosh` with the `k = 0` shortcut (`k0`): the polynomial alone near 0.
 pub fn inline64(comptime L: comptime_int, x: @Vector(L, f64), comptime k0: bool) @Vector(L, f64) {
     const V = @Vector(L, f64);
     const U = @Vector(L, u64);
@@ -107,8 +107,8 @@ const f32_const = struct {
     const c7 = -0x1.6f0d5ep-5;
 };
 
-/// The source's `log1pf_inline`: no special cases; `asinh` and `acosh` share
-/// it.
+/// The source's `log1pf_inline`: no special cases; `asinh`, `acosh` and
+/// `atanh` share it.
 pub fn inline32(comptime L: comptime_int, x: @Vector(L, f32)) @Vector(L, f32) {
     const V = @Vector(L, f32);
     const U = @Vector(L, u32);

@@ -29,6 +29,7 @@ const low_cosh = @import("low/cosh.zig");
 const low_tanh = @import("low/tanh.zig");
 const low_asinh = @import("low/asinh.zig");
 const low_acosh = @import("low/acosh.zig");
+const low_atanh = @import("low/atanh.zig");
 const low_asin = @import("low/asin.zig");
 const low_acos = @import("low/acos.zig");
 const low_atan = @import("low/atan.zig");
@@ -389,6 +390,13 @@ pub fn atanh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!
     return real(io, T, .atanh, x, y);
 }
 
+/// `atanh` by `acc`: `.low` is Arm's vector polynomial (`low/atanh.zig`),
+/// within 2.94 ulp (`f32`) and 3.31 ulp (`f64`).
+pub fn atanhWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_atanh.Atanh(T){}, x, y);
+    return atanh(io, T, x, y);
+}
+
 /// `ln |Γ(x)|`, as `std.math.lgamma` (musl's); `f32` and `f64`.
 pub fn lgamma(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .lgamma, x, y);
@@ -435,6 +443,7 @@ test {
     _ = @import("low/_test/tanh.zig");
     _ = @import("low/_test/asinh.zig");
     _ = @import("low/_test/acosh.zig");
+    _ = @import("low/_test/atanh.zig");
     _ = @import("low/_test/asin.zig");
     _ = @import("low/_test/acos.zig");
     _ = @import("low/_test/atan.zig");
