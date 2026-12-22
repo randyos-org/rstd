@@ -189,6 +189,9 @@ pub fn main(init: std.process.Init) !void {
     }
     // MKL's OpenMP workers spin 200 ms after each call likewise (issue #1418)
     if (!alone and opts.threads != 1 and init.environ_map.get("KMP_BLOCKTIME") == null) libs.setEnv("KMP_BLOCKTIME", "0");
+    // and libgomp's, in OpenMP builds of OpenBLAS, which ignore
+    // `OPENBLAS_THREAD_TIMEOUT` (issue #1536)
+    if (!alone and opts.threads != 1 and init.environ_map.get("OMP_WAIT_POLICY") == null) libs.setEnv("OMP_WAIT_POLICY", "passive");
     // a program's default limits: `--threads` caps rstd by its ceiling alone, as
     // `Io.Threaded` frees a slot only after its task wakes the awaiter (issue #684)
     var threaded: Io.Threaded = .init(std.heap.c_allocator, .{});
