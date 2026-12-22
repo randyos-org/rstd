@@ -1,6 +1,7 @@
 pub const clipboard = @import("clipboard.zig");
 pub const commctrl = @import("commctrl.zig");
 pub const console = @import("console.zig");
+pub const fonts = @import("fonts.zig");
 pub const constants = @import("constants.zig");
 pub const job = @import("job.zig");
 pub const menu = @import("menu.zig");

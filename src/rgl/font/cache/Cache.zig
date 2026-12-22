@@ -8,6 +8,7 @@
 //! EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const types = @import("types.zig");
 const run = @import("run.zig");
 const measure = @import("measure.zig");
@@ -15,6 +16,7 @@ const GlyphCache = @import("../render/GlyphCache.zig");
 const coverage = @import("../render/coverage.zig");
 const Face = @import("Face.zig");
 const Style = @import("Style.zig");
+const system_fonts = if (sysinfo.target.os.tag == .windows) @import("../../../_os/windows/fonts.zig") else struct {};
 
 const Allocator = std.mem.Allocator;
 const GlyphIndex = @import("../sfnt/types.zig").GlyphIndex;
@@ -78,14 +80,20 @@ pub fn reset(self: *Cache) void {
     self.atlas.reset(self.gpa);
 }
 
-/// The font at `path`, opened once (`fnt_tag_from_path`). Unlike the
-/// reference, a font that cannot be read or parsed is an error, and the
-/// system's fonts folders are not searched.
+/// The font at `path`, opened once (`fnt_tag_from_path`). Where no file
+/// is, a name without a folder is looked for among the system's fonts,
+/// as the reference's font provider does, and by its family as well on
+/// Windows (`rstd.windows.fonts`). Unlike the reference, a font that cannot
+/// be read or parsed is an error. Paths on Windows are one in any case.
 pub fn tagFromPath(self: *Cache, io: std.Io, path: []const u8) OpenError!Tag {
     if (self.paths.get(path)) |tag| return tag;
+    if (sysinfo.target.os.tag == .windows) {
+        var it = self.paths.iterator();
+        while (it.next()) |e| if (std.ascii.eqlIgnoreCase(e.key_ptr.*, path)) return e.value_ptr.*;
+    }
     const data = std.Io.Dir.cwd().readFileAlloc(io, path, self.gpa, .limited(max_font_bytes)) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.FileNotFound => return error.FontNotFound,
+        error.FileNotFound => return self.tagFromSystem(io, path),
         else => return error.FontUnreadable,
     };
     const face = face: {
@@ -97,6 +105,14 @@ pub fn tagFromPath(self: *Cache, io: std.Io, path: []const u8) OpenError!Tag {
     const tag = try self.addFace(face);
     self.paths.putAssumeCapacityNoClobber(face.path, tag);
     return tag;
+}
+
+/// The system's font `name`, by the path it was found at.
+fn tagFromSystem(self: *Cache, io: std.Io, name: []const u8) OpenError!Tag {
+    if (sysinfo.target.os.tag != .windows) return error.FontNotFound;
+    const found = try system_fonts.find(self.gpa, name) orelse return error.FontNotFound;
+    defer self.gpa.free(found);
+    return self.tagFromPath(io, found);
 }
 
 /// The font in `data`, which must outlive the cache, opened once per slice

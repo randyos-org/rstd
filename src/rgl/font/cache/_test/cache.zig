@@ -2,6 +2,7 @@
 //! Windows fonts folder.
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const font = @import("../__root__.zig");
 const fonts = @import("fonts.zig");
 
@@ -42,6 +43,18 @@ test "font cache: a path or the same bytes give the same tag; bad fonts are erro
     try testing.expectError(error.FontInvalid, cache.tagFromData("not a font at all, only some words"));
     try testing.expectError(error.FontInvalid, cache.tagFromData(data[0..64]));
     try testing.expectError(error.FontNotFound, cache.tagFromPath(testing.io, "C:\\Windows\\Fonts\\no-such-font.ttf"));
+}
+
+test "font cache: a font named by its file or its family is the system's" {
+    var cache: font.Cache = .init(testing.allocator);
+    defer cache.deinit();
+    const tag = try fonts.open(&cache, fonts.consolas);
+    if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
+    // the same font, though the system writes its folder `C:\WINDOWS`
+    try testing.expectEqual(tag, try cache.tagFromPath(testing.io, "consola.ttf"));
+    try testing.expectEqual(tag, try cache.tagFromPath(testing.io, "Consolas"));
+    try testing.expectEqual(tag, try cache.tagFromPath(testing.io, "c:\\windows\\fonts\\CONSOLA.TTF"));
+    try testing.expectError(error.FontNotFound, cache.tagFromPath(testing.io, "No Such Font Family"));
 }
 
 test "font cache: an ASCII run has a piece per character whose advances add up" {
