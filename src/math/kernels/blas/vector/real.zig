@@ -166,7 +166,12 @@ pub fn Real(comptime F: type, comptime U: comptime_int) type {
                 while (i < len) : (i += 1) y[i] = x[i];
                 return 0;
             }
+            // four a step: per-core objects leave the plain loop rolled on
+            // `vortex`, `vortexm4` and `neoversen2`, at about half the rate (#1471)
             var i: BlasLong = 0;
+            while (i + 4 <= n) : (i += 4) {
+                inline for (0..4) |c| at(F, y, (i + c) * incy).* = at(F, x, (i + c) * incx).*;
+            }
             while (i < n) : (i += 1) at(F, y, i * incy).* = at(F, x, i * incx).*;
             return 0;
         }
