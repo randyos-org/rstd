@@ -233,7 +233,10 @@ pub fn isModified(self: *const Buffer) bool {
     return self.history.currentId() != self.history.saved_id;
 }
 
+/// Marks the text as saved and ends the open step, so that an edit after it
+/// is a change.
 pub fn markSaved(self: *Buffer) void {
+    self.history.open = false;
     self.history.saved_id = self.history.currentId();
 }
 

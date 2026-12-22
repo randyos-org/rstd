@@ -207,3 +207,16 @@ test "text: a large file" {
     try testing.expectEqual(@as(u64, line_len * lines), b.len());
     try testing.expectEqual(@as(u64, 64 * 1000), b.lineStart(1000));
 }
+
+test "text: typing after a save is a change" {
+    var b = try Buffer.initText(testing.allocator, "ab");
+    defer b.deinit();
+    try b.setSelections(&.{.at(2)}, 0);
+    try b.edit(&.{.{ .range = .{ .min = 2, .max = 2 }, .text = "c" }}, null, 0, .typing);
+    b.markSaved();
+    try b.edit(&.{.{ .range = .{ .min = 3, .max = 3 }, .text = "d" }}, null, 0, .typing);
+    try testing.expect(b.isModified());
+    try testing.expect(try b.undo());
+    try expectText(&b, "abc");
+    try testing.expect(!b.isModified());
+}
