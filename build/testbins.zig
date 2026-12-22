@@ -1,0 +1,61 @@
+//! The programs of the debug-format tests (`rstd.pe`, `rstd.pdb` and the
+//! formats after them): `test/bins`, compiled for x86_64-windows in Debug
+//! and never run, so any host can build them. LLD writes a PDB beside each.
+
+const std = @import("std");
+const rstdbuild = @import("../src/buildutils/__root__.zig");
+const Build = rstdbuild.Build;
+const Module = Build.Module;
+
+const Bin = struct {
+    /// Its fields' prefix in `rstd_test_bins`.
+    name: []const u8,
+    /// Its source in `test/bins`.
+    src: []const u8,
+    kind: enum { exe, dll },
+    /// The image's extension.
+    ext: []const u8,
+};
+
+const bins = [_]Bin{
+    .{ .name = "prog_c", .src = "prog.c", .kind = .exe, .ext = "exe" },
+    .{ .name = "lib_c", .src = "lib.c", .kind = .dll, .ext = "dll" },
+    .{ .name = "prog_zig", .src = "prog.zig", .kind = .exe, .ext = "exe" },
+};
+
+var cached: ?*Module = null;
+
+/// `rstd_test_bins`: for each program, `<name>_image`, `<name>_pdb` and
+/// `<name>_src`, its bytes.
+pub fn module(b: *Build) !*Module {
+    if (cached) |m| if (m.owner == b) return m;
+    const target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu });
+    const wf = b.addWriteFiles();
+    var src: std.ArrayList(u8) = .empty;
+    try src.appendSlice(b.allocator, "//! The debug-format tests' programs (build/testbins.zig).\n\n");
+    for (bins) |bin| {
+        const is_zig = std.mem.endsWith(u8, bin.src, ".zig");
+        const mod = b.createModule(.{
+            .root_source_file = if (is_zig) b.path(b.fmt("test/bins/{s}", .{bin.src})) else null,
+            .target = target,
+            .optimize = .debug,
+            .link_libc = if (is_zig) null else true,
+        });
+        if (!is_zig) mod.addCSourceFile(.{ .file = b.path(b.fmt("test/bins/{s}", .{bin.src})), .flags = &.{"-std=c11"} });
+        const c = switch (bin.kind) {
+            .exe => b.addExecutable(.{ .name = bin.name, .root_module = mod, .use_llvm = true, .use_lld = true }),
+            .dll => b.addLibrary(.{ .name = bin.name, .root_module = mod, .linkage = .dynamic, .use_llvm = true, .use_lld = true }),
+        };
+        const image = b.fmt("{s}.{s}", .{ bin.name, bin.ext });
+        const pdb = b.fmt("{s}.pdb", .{bin.name});
+        _ = wf.addCopyFile(c.getEmittedBin(), image);
+        _ = wf.addCopyFile(c.getEmittedPdb(), pdb);
+        _ = wf.addCopyFile(b.path(b.fmt("test/bins/{s}", .{bin.src})), bin.src);
+        try src.print(b.allocator, "pub const {s}_image = @embedFile(\"{s}\");\n", .{ bin.name, image });
+        try src.print(b.allocator, "pub const {s}_pdb = @embedFile(\"{s}\");\n", .{ bin.name, pdb });
+        try src.print(b.allocator, "pub const {s}_src = @embedFile(\"{s}\");\n", .{ bin.name, bin.src });
+    }
+    const m = b.createModule(.{ .root_source_file = wf.add("test_bins.zig", src.items) });
+    cached = m;
+    return m;
+}

@@ -9,6 +9,7 @@ const qemutest = @import("qemu/__root__.zig");
 const wasmtest = @import("wasmtest.zig");
 const sshtest = @import("sshtest.zig");
 const testfonts = @import("testfonts.zig");
+const testbins = @import("testbins.zig");
 const hintrefs = @import("hintrefs.zig");
 const bench = @import("bench.zig");
 const shader_probe = @import("../src/rgl/shaders/probe.zig");
@@ -72,6 +73,7 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
     test_mod.optimize = optimize;
     if (tsan and target.result.os.tag == .linux and target.result.abi.isGnu()) test_mod.sanitize_thread = true;
     test_mod.addImport("rstd_test_fonts", try testfonts.module(b));
+    test_mod.addImport("rstd_test_bins", try testbins.module(b));
     // the program `rstd.demon`'s tests debug (src/_os/windows/demon/_test)
     if (target.result.os.tag == .windows and target.result.cpu.arch == .x86_64) {
         const debuggee = b.addExecutable(.{ .name = "demon-debuggee", .root_module = b.createModule(.{
