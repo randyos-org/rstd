@@ -9,6 +9,7 @@ pub const Buffer = @import("Buffer.zig");
 pub const History = @import("History.zig");
 pub const Range = @import("Range.zig");
 pub const Selection = @import("Selection.zig");
+pub const Snapshot = @import("Snapshot.zig");
 pub const find = @import("find.zig");
 pub const format = @import("format.zig");
 pub const lines = @import("lines.zig");
@@ -27,6 +28,7 @@ test {
     _ = @import("_test/find.zig");
     _ = @import("_test/lines.zig");
     _ = @import("_test/pattern.zig");
+    _ = @import("_test/snapshot.zig");
     _ = @import("_test/unusual.zig");
     _ = @import("_test/whitespace.zig");
 }
