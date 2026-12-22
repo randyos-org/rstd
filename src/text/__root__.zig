@@ -1,0 +1,22 @@
+//! Text being edited: a buffer (a piece table with a line index, an undo
+//! history and several selections) read from and written to files in
+//! their own encodings and line endings, made for an editor and for an
+//! incremental parser that follows its changes.
+
+const edit_mod = @import("edit.zig");
+
+pub const Buffer = @import("Buffer.zig");
+pub const History = @import("History.zig");
+pub const Range = @import("Range.zig");
+pub const Selection = @import("Selection.zig");
+pub const format = @import("format.zig");
+
+pub const Point = Buffer.Point;
+pub const Change = Buffer.Change;
+pub const Replacement = edit_mod.Replacement;
+pub const EditError = edit_mod.EditError;
+
+test {
+    _ = @import("_test/buffer.zig");
+    _ = @import("_test/file.zig");
+}
