@@ -7,6 +7,7 @@ const blas = @import("../../__root__.zig");
 const driver = @import("../../blas3/driver.zig");
 const triangular = @import("../../blas3/triangular.zig");
 const ScratchCache = @import("../../ScratchCache.zig");
+const apple_accel = @import("../../apple_accel.zig");
 const test_io = @import("../io.zig");
 const check = @import("../check.zig");
 const bitwise = @import("../bitwise.zig");
@@ -126,6 +127,11 @@ test "the public *With forms give the plain forms' bits and keep their scratch" 
     fill(f64, &c1, 3);
     for (0..n) |i| a[i + i * n] = n;
     var c2 = c1;
+    // rstd's own path: on arm64 macOS these go to Accelerate, with no scratch
+    _ = blas.vtable();
+    const was = apple_accel.routing();
+    defer _ = apple_accel.route(was);
+    _ = apple_accel.route(false);
     var cache: ScratchCache = .init(al);
     defer cache.deinit();
     for (0..2) |_| {
