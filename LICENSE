@@ -702,7 +702,8 @@ The RAD Debugger (https://github.com/EpicGames/raddebugger, commit d33d0a49:
 src/font_cache, src/draw and src/render, ported in src/rgl/font/cache/,
 src/rgl/drawlist/ and src/rgl/rect.zig; src/x64 and src/arch, ported in
 src/arch/; src/demon and src/win32/demon, ported in src/demon/ and
-src/_os/windows/demon/)
+src/_os/windows/demon/; src/artifact_cache, src/content's keys and
+src/base/base_thread_context.c's access scopes, ported in src/artifact/)
 
 MIT License
 
