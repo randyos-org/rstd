@@ -27,3 +27,16 @@ test "font cache: hinted runs at 11 points are as wide as unhinted ones, give or
         }
     }
 }
+
+test "font cache: accented letters hint at every size and raster mode" {
+    var cache: font.Cache = .init(testing.allocator);
+    defer cache.deinit();
+    for ([_][]const u8{ fonts.segoe, fonts.consolas }) |path| {
+        const tag = try fonts.open(&cache, path);
+        for ([_]f32{ 8, 9, 10, 11, 12, 14, 16, 20 }) |size| {
+            for ([_]font.RasterFlags{ .{ .hinted = true }, .{ .hinted = true, .smooth = true } }) |flags| {
+                _ = try cache.runFromString(tag, size, 0, 0, flags, "\u{e9}\u{e8}\u{ea}\u{eb}\u{e0}\u{e7}\u{f1}\u{f6}\u{fc}\u{c9}\u{c5}\u{e5}\u{ef}");
+            }
+        }
+    }
+}
