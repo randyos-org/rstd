@@ -13,6 +13,7 @@ pub const find = @import("find.zig");
 pub const format = @import("format.zig");
 pub const lines = @import("lines.zig");
 pub const pattern = @import("pattern.zig");
+pub const whitespace = @import("whitespace.zig");
 
 pub const Point = Buffer.Point;
 pub const Change = Buffer.Change;
@@ -25,4 +26,5 @@ test {
     _ = @import("_test/find.zig");
     _ = @import("_test/lines.zig");
     _ = @import("_test/pattern.zig");
+    _ = @import("_test/whitespace.zig");
 }
