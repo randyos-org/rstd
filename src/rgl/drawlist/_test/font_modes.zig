@@ -46,7 +46,7 @@ test "drawlist: a sample of every raster mode, written to look at" {
         y += 6;
     };
     var surface = try rgl.Surface.init(arena, 720, @intFromFloat(y), .{ .sw = .{ .fill = background } });
-    try draw.submit(&surface, &b);
+    try draw.submit(testing.allocator, &surface, &b);
 
     const png = try rgl.codecs.png.encode(arena, &surface.impl.sw.target);
     const dir = std.Io.Dir.cwd();

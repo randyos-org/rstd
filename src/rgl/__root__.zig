@@ -2,6 +2,7 @@ const image = @import("image.zig");
 pub const Image = image.Image;
 pub const RgbaImage = image.RgbaImage;
 pub const Surface = @import("Surface.zig");
+pub const blur = @import("blur.zig");
 pub const codecs = @import("codecs/__root__.zig");
 pub const color = @import("color/__root__.zig");
 pub const draw = @import("draw.zig");
@@ -28,6 +29,7 @@ test {
     _ = @import("shaders/lib/math.zig");
     zigstd.testRefAllDecls(image);
     zigstd.testRefAllDecls(Surface);
+    zigstd.testRefAllDecls(blur);
     zigstd.testRefAllDecls(codecs);
     zigstd.testRefAllDecls(color);
     zigstd.testRefAllDecls(draw);

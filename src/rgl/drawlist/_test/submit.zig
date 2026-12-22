@@ -20,7 +20,7 @@ fn box(x0: f32, y0: f32, x1: f32, y1: f32) Bounds {
 
 fn surfaceOf(arena: std.mem.Allocator, bucket: *const Bucket) !rgl.Surface {
     var surface = try rgl.Surface.init(arena, size, size, .{ .sw = .{ .fill = black } });
-    try draw.submit(&surface, bucket);
+    try draw.submit(testing.allocator, &surface, bucket);
     return surface;
 }
 
@@ -58,7 +58,7 @@ test "drawlist: a transformed rectangle is moved and scaled" {
     try expectLit(&surface, 5, 3, 13, 7);
 }
 
-test "drawlist: groups after a blur are still drawn, the blur skipped" {
+test "drawlist: a blur blurs what is drawn before it, not after" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -66,9 +66,16 @@ test "drawlist: groups after a blur are still drawn, the blur skipped" {
     var b: Bucket = .empty;
     _ = try b.rect(arena, box(0, 0, 4, 4), white, 0, 0, 0);
     _ = try b.blur(arena, box(0, 0, 16, 16), 4, 0);
-    _ = try b.rect(arena, box(4, 0, 8, 4), white, 0, 0, 0);
+    _ = try b.rect(arena, box(8, 8, 12, 12), white, 0, 0, 0);
     const surface = try surfaceOf(arena, &b);
-    try expectLit(&surface, 0, 0, 8, 4);
+    const target = surface.impl.sw.target;
+    // the first spread past its edge, inside the blur's mask
+    try testing.expect(!target.getPixel(5, 3).equals(black));
+    // outside the mask, two pixels in from the area's edge, it stays sharp
+    try testing.expect(target.getPixel(1, 1).equals(target.getPixel(0, 0)));
+    // the second, drawn after, is sharp
+    try testing.expect(!target.getPixel(11, 11).equals(black));
+    try testing.expect(target.getPixel(13, 11).equals(black));
 }
 
 test "drawlist: a sub-bucket is drawn under the parent's transform and clip" {

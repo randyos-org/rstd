@@ -4,6 +4,7 @@
 //! (allocation), hence `!void`.
 
 const Surface = @import("Surface.zig");
+const blur_mod = @import("blur.zig");
 const geometry = @import("geometry.zig");
 pub const Point = geometry.Point;
 pub const PointF32 = geometry.PointF32;
@@ -103,6 +104,16 @@ pub fn drawTriangles(surface: *Surface, vertices: []const three.Vertex, options:
 pub fn drawRects(surface: *Surface, group: rect_inst.Group, instances: []const rect_inst.Instance) !void {
     switch (surface.impl) {
         inline else => |*s, tag| return backend(tag).drawRects(s, group, instances),
+    }
+}
+
+/// A Gaussian blur of what is under `area` (`blur.zig`), within `clip`
+/// and inside its corners of `corner_radii`; its scratch from `gpa`. sw
+/// only so far: vulkan fails with `error.BlurUnsupported` (N258).
+pub fn blur(gpa: zigstd.Allocator, surface: *Surface, area: rect_inst.Bounds, clip: ?rect_inst.Bounds, blur_size: f32, corner_radii: [4]f32) !void {
+    switch (surface.impl) {
+        .sw => |*s| try blur_mod.blurPixels(gpa, &s.target, area, clip, blur_size, corner_radii),
+        .vulkan => return error.BlurUnsupported,
     }
 }
 

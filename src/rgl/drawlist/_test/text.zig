@@ -65,7 +65,7 @@ test "drawlist: text on a software surface lights pixels only within its run" {
         const string = "Hello, gl\u{e9}yph!";
         try b.text(arena, &cache, tag, 11, 0, 0, flags, p, white, string);
         var surface = try rgl.Surface.init(arena, 140, 48, .{ .sw = .{ .fill = black } });
-        try draw.submit(&surface, &b);
+        try draw.submit(testing.allocator, &surface, &b);
 
         const run = try cache.runFromString(tag, 11, 0, 0, flags, string);
         const x0: u32 = @intFromFloat(p.x);
@@ -173,7 +173,7 @@ test "drawlist: a sample of text written to a PNG" {
         y += @ceil(m.descent + m.line_gap);
     }
     var surface = try rgl.Surface.init(arena, 520, @intFromFloat(y + 4), .{ .sw = .{ .fill = .{ .r = 30, .g = 30, .b = 36, .a = 255 } } });
-    try draw.submit(&surface, &b);
+    try draw.submit(testing.allocator, &surface, &b);
 
     const png = try rgl.codecs.png.encode(arena, &surface.impl.sw.target);
     const dir = std.Io.Dir.cwd();
