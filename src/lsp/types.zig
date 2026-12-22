@@ -123,6 +123,14 @@ pub fn object(v: Value) ReadError!std.json.ObjectMap {
     };
 }
 
+/// The items of the array `v` is.
+pub fn array(v: Value) ReadError![]const Value {
+    return switch (v) {
+        .array => |a| a.items,
+        else => error.BadParams,
+    };
+}
+
 /// The string `v` is.
 pub fn string(v: Value) ReadError![]const u8 {
     return switch (v) {

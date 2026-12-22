@@ -1,4 +1,4 @@
-//! The answers of a server's language features that an editor shows:
+//! The nswers of a server's language features that an editor shows:
 //! completion items, signature help and hover, read from the result of a
 //! response (a `std.json.Value`) in an arena; and what a server's
 //! capabilities say of them.
@@ -9,6 +9,7 @@ const types = @import("types.zig");
 const Allocator = std.mem.Allocator;
 const Range = types.Range;
 const ReadError = types.ReadError;
+const array = types.array;
 const Value = std.json.Value;
 
 /// Text for a person, plain or in Markdown: a `MarkupContent`, a string,
@@ -306,13 +307,6 @@ pub fn plainFromSnippet(arena: Allocator, snippet: []const u8) Allocator.Error![
         }
     }
     return out.items;
-}
-
-fn array(v: Value) ReadError![]const Value {
-    return switch (v) {
-        .array => |a| a.items,
-        else => error.BadParams,
-    };
 }
 
 fn boolean(v: ?Value) bool {
