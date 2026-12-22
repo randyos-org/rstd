@@ -198,8 +198,10 @@ What threads, as landed:
   (`threading.Partials`), and the partials are added to `y` in chunk order, each sum rounded to
   its type; that fold splits `y`'s rows over the workers, which cannot change a bit. A call past
   one chunk folds whatever the worker count, so its bits differ from the one-pass order a call
-  under one chunk keeps, and match across worker counts by construction. OpenBLAS's
-  `symv_thread.c` (`:197`, `:259-291`) does the same with one buffer per thread, summed by
+  under one chunk keeps, and match across worker counts by construction. On one worker `gbmv`
+  adds each chunk's partial to `y` as soon as the chunk is done, the same order from one vector
+  that stays in cache (`Partials.serial`, [#1470](https://github.com/randyos-org/rstd/issues/1470)).
+  OpenBLAS's `symv_thread.c` (`:197`, `:259-291`) does the same with one buffer per thread, summed by
   `AXPYU_K`, so its bits follow the thread count. `symv` and `hemv` call the core's kernel on
   their columns (its `offset` argument, as `symv_thread.c`); the banded and packed ones and
   `gbmv` run the serial drivers' columns; `trmv`, `tbmv` and `tpmv` port the out-of-place

@@ -77,7 +77,7 @@ pub fn Scratch(comptime T: type) type {
 /// Above the threshold, as `gbmv_thread.c`, the columns split: with a
 /// transpose each element of `y` is one column's dot; without, each chunk's
 /// columns go into a partial vector of their own, folded into `y` in chunk
-/// order (`threading.Partials`).
+/// order (`threading.Partials`), on one worker each as it is done.
 fn gbmvDriver(comptime T: type, comptime tr: bool, comptime cj: bool, comptime xc: bool, allocator: Allocator, io: Io, m: BlasLong, n: BlasLong, ku: BlasLong, kl: BlasLong, alpha: T, a: [*]T, lda: BlasLong, x: [*]T, incx: BlasLong, y: [*]T, incy: BlasLong) (Allocator.Error || Io.Cancelable)!void {
     const leny = if (tr) n else m;
     const lenx = if (tr) m else n;
@@ -103,17 +103,16 @@ fn gbmvDriver(comptime T: type, comptime tr: bool, comptime cj: bool, comptime x
     const p = threading.plan(.gbmv, T, threading.product(&.{ @intCast(m), @intCast(n) }), @intCast(cols), .even, 8);
     const split = kl + ku >= 15 and p.chunks.count > 1;
     if (!tr and split) {
-        const parts: threading.Partials(T) = try .init(allocator, &p, &g, @TypeOf(g).rows);
+        const G = @TypeOf(g);
+        if (p.workers <= 1) return threading.Partials(T).serial(allocator, &p, &g, G.rows, G.part, y, incy);
+        const parts: threading.Partials(T) = try .init(allocator, &p, &g, G.rows);
         defer parts.deinit(allocator);
         const C = struct {
-            g: *const @TypeOf(g),
+            g: *const G,
             parts: *const threading.Partials(T),
 
             fn one(c: @This(), ch: threading.Chunk) void {
-                var h = c.g.*;
-                h.Y = c.parts.take(ch.index).ptr;
-                h.yb = @intCast(c.parts.rows[ch.index].lo);
-                h.columns(@intCast(ch.start), @intCast(ch.end));
+                c.g.part(ch, c.parts.take(ch.index), c.parts.rows[ch.index]);
             }
         };
         try threading.forEach(io, &p, C{ .g = &g, .parts = &parts }, C.one);
@@ -148,6 +147,14 @@ fn Gbmv(comptime T: type, comptime tr: bool, comptime cj: bool, comptime xc: boo
 
         fn chunk(g: *const @This(), c: threading.Chunk) void {
             g.columns(@intCast(c.start), @intCast(c.end));
+        }
+
+        /// Chunk `c`'s columns into `v`, its partial vector over rows `r`.
+        fn part(g: *const @This(), c: threading.Chunk, v: []T, r: threading.Rows) void {
+            var h = g.*;
+            h.Y = v.ptr;
+            h.yb = @intCast(r.lo);
+            h.columns(@intCast(c.start), @intCast(c.end));
         }
 
         fn columns(g: *const @This(), c0: BlasLong, c1: BlasLong) void {
