@@ -7,6 +7,7 @@ pub const job = @import("job.zig");
 pub const menu = @import("menu.zig");
 pub const messages = @import("messages.zig");
 pub const present = @import("present.zig");
+pub const shell = @import("shell.zig");
 
 const zigstd = @import("../../zigstd.zig");
 
