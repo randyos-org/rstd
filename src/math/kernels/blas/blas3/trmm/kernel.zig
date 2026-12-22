@@ -9,6 +9,7 @@ const util = @import("../../util.zig");
 const gk = @import("../gemm/kernel.zig");
 const complex_diagonal = @import("complex_diagonal.zig");
 const complex_fused = @import("complex_fused.zig");
+const complex_vector_fused = @import("complex_vector_fused.zig");
 
 const BlasLong = types.BlasLong;
 
@@ -178,9 +179,11 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// unsplit geometry: one element a vector too (`f64` on NEON, #1450).
         pub const vector_complex_diag = complex and !geo.split and A == F;
         pub const ComplexDiagonal = complex_diagonal.ComplexDiagonal(F, geo);
-        /// Whole complex tiles in one pass, on contracted geometries (`complex_fused.zig`).
-        pub const vector_complex_fused = complex and geo.contracted;
-        pub const ComplexFused = complex_fused.ComplexFused(T, geo);
+        /// Whole complex tiles in one pass: on contracted geometries
+        /// (`complex_fused.zig`), and on AArch64's vectors of whole elements
+        /// (`complex_vector_fused.zig`, #1450; timed on the M6 alone).
+        pub const vector_complex_fused = complex and (geo.contracted or (by_lane and !geo.split and A == F));
+        pub const ComplexFused = if (geo.contracted) complex_fused.ComplexFused(T, geo) else complex_vector_fused.ComplexVectorFused(T, geo);
         pub const tile_rows = mr;
 
         /// The diagonal block of a whole tile, `mr` rows by `wn` columns, added
