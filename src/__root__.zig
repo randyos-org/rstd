@@ -29,6 +29,7 @@ pub const debug = @import("debug.zig");
 pub const dll = @import("dll.zig");
 pub const io = @import("io.zig");
 pub const log = @import("log.zig");
+pub const lsp = @import("lsp/__root__.zig");
 pub const bootinfo = @import("bootinfo.zig");
 pub const math = @import("math/__root__.zig");
 pub const metadesk = @import("metadesk/__root__.zig");
