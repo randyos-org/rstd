@@ -46,6 +46,7 @@ fn esc(s: *Screen, e: Parser.Esc) void {
 
 fn csi(s: *Screen, c: Parser.Csi) void {
     if (c.private == '?') return privateMode(s, c);
+    if (c.private == 0 and c.intermediate == ' ' and c.final == 'q') return cursorStyle(s, c.param(0, 0));
     if (c.private != 0 or c.intermediate != 0) return;
     const n = c.param(0, 1);
     switch (c.final) {
@@ -132,6 +133,7 @@ fn privateMode(s: *Screen, c: Parser.Csi) void {
             s.moveTo(0, 0);
         },
         7 => s.modes.autowrap = on,
+        12 => s.modes.cursor_blink = on,
         25 => s.modes.cursor_visible = on,
         47, 1047 => s.useAlternate(on, false),
         1049 => s.useAlternate(on, true),
@@ -139,6 +141,23 @@ fn privateMode(s: *Screen, c: Parser.Csi) void {
         2004 => s.modes.bracketed_paste = on,
         else => {},
     };
+}
+
+/// DECSCUSR: 1 to 6 a blinking or steady block, underline or bar; 0 the defaults.
+fn cursorStyle(s: *Screen, ps: u16) void {
+    if (ps > 6) return;
+    if (ps == 0) {
+        const d: Screen.Modes = .{};
+        s.modes.cursor_shape = d.cursor_shape;
+        s.modes.cursor_blink = d.cursor_blink;
+        return;
+    }
+    s.modes.cursor_shape = switch ((ps + 1) / 2) {
+        1 => .block,
+        2 => .underline,
+        else => .bar,
+    };
+    s.modes.cursor_blink = ps % 2 == 1;
 }
 
 fn osc(s: *Screen, data: []const u8) void {

@@ -21,8 +21,14 @@ pub const Cursor = struct {
     origin: bool = false,
 };
 
+pub const CursorShape = enum { block, underline, bar };
+
 pub const Modes = struct {
     cursor_visible: bool = true,
+    /// As the program asks by DECSCUSR (`CSI Ps SP q`); 0 gives these defaults.
+    cursor_shape: CursorShape = .block,
+    /// By DECSCUSR, or mode 12.
+    cursor_blink: bool = false,
     autowrap: bool = true,
     insert: bool = false,
     /// Arrow keys are sent as `ESC O A` rather than `ESC [ A` (DECCKM).
@@ -446,4 +452,5 @@ test {
     _ = @import("_test/parser.zig");
     _ = @import("_test/screen.zig");
     _ = @import("_test/recorded.zig");
+    _ = @import("_test/selection.zig");
 }

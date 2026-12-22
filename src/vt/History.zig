@@ -11,6 +11,9 @@ limit: usize = 0,
 /// The ring's index of the oldest line.
 start: usize = 0,
 count: usize = 0,
+/// The lines kept since it was made, those dropped or cleared since included,
+/// so that a view scrolled up can stay on its lines as more come.
+total: u64 = 0,
 
 /// A history of up to `limit` lines of `columns` cells.
 pub fn init(gpa: std.mem.Allocator, columns: u16, limit: usize) std.mem.Allocator.Error!History {
@@ -31,6 +34,7 @@ pub fn line(self: *const History, i: usize) []const Cell {
 /// Keeps `row`, cut or padded to the history's width.
 pub fn push(self: *History, row: []const Cell) void {
     if (self.limit == 0) return;
+    self.total +%= 1;
     const dest = if (self.count < self.limit) blk: {
         self.count += 1;
         break :blk self.slot(self.count - 1);
@@ -52,6 +56,7 @@ pub fn resize(self: *History, gpa: std.mem.Allocator, columns: u16) std.mem.Allo
     if (columns == self.columns) return;
     var next = try init(gpa, columns, self.limit);
     for (0..self.count) |i| next.push(self.line(i));
+    next.total = self.total;
     self.deinit(gpa);
     self.* = next;
 }

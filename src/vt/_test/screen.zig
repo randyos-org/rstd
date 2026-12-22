@@ -157,3 +157,34 @@ test "vt palette: xterm's 256 colors" {
     try testing.expectEqual([3]u8{ 95, 135, 175 }, paletteRgb(16 + 36 + 12 + 3));
     try testing.expectEqual([3]u8{ 238, 238, 238 }, paletteRgb(255));
 }
+
+test "vt screen: the cursor's shape and blinking by DECSCUSR and mode 12" {
+    var s = try Screen.init(gpa, 4, 2, 0);
+    defer s.deinit();
+    try testing.expectEqual(Screen.CursorShape.block, s.modes.cursor_shape);
+    try testing.expect(!s.modes.cursor_blink);
+    s.feed("\x1b[5 q");
+    try testing.expectEqual(Screen.CursorShape.bar, s.modes.cursor_shape);
+    try testing.expect(s.modes.cursor_blink);
+    s.feed("\x1b[4 q");
+    try testing.expectEqual(Screen.CursorShape.underline, s.modes.cursor_shape);
+    try testing.expect(!s.modes.cursor_blink);
+    s.feed("\x1b[?12h");
+    try testing.expect(s.modes.cursor_blink);
+    // out of range leaves it, 0 is the defaults
+    s.feed("\x1b[9 q");
+    try testing.expectEqual(Screen.CursorShape.underline, s.modes.cursor_shape);
+    s.feed("\x1b[0 q");
+    try testing.expectEqual(Screen.CursorShape.block, s.modes.cursor_shape);
+    try testing.expect(!s.modes.cursor_blink);
+}
+
+test "vt history: counts every line kept, those dropped at its limit too" {
+    var s = try Screen.init(gpa, 4, 1, 2);
+    defer s.deinit();
+    s.feed("1\r\n2\r\n3\r\n4");
+    try testing.expectEqual(@as(usize, 2), s.history.count);
+    try testing.expectEqual(@as(u64, 3), s.history.total);
+    try s.resize(3, 1);
+    try testing.expectEqual(@as(u64, 3), s.history.total);
+}
