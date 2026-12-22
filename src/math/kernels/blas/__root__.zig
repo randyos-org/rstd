@@ -10,6 +10,8 @@ pub const strided = @import("strided.zig");
 pub const Strided = strided.Strided;
 pub const ConstStrided = strided.ConstStrided;
 pub const Config = @import("Config.zig");
+/// A caller-owned scratch cache for level 3's `*With` forms (issue #1481).
+pub const ScratchCache = @import("ScratchCache.zig");
 /// The `@Vector` kernels some cores install; `tools/blasbench` races them.
 pub const vector = @import("vector.zig");
 const blas1 = @import("blas1/__root__.zig");
@@ -24,6 +26,7 @@ const band = blas2.banded;
 const rank = blas2.rank;
 const l3 = blas3.interface;
 const l3api = blas3.api;
+const l3cached = blas3.cached;
 
 // ---- the BLAS routines ---------------------------------------------------------
 //
@@ -150,6 +153,26 @@ pub const gemmBatch = l3api.gemmBatch;
 pub const gemmBatchStrided = l3api.gemmBatchStrided;
 pub const gemmHalfBatch = l3api.gemmHalfBatch;
 pub const gemmHalfBatchStrided = l3api.gemmHalfBatchStrided;
+
+// level 3 with its scratch from a `ScratchCache`
+pub const gemmWith = l3cached.gemmWith;
+pub const gemm3mWith = l3cached.gemm3mWith;
+pub const gemmtWith = l3cached.gemmtWith;
+pub const gemmHalfWith = l3cached.gemmHalfWith;
+pub const symmWith = l3cached.symmWith;
+pub const hemmWith = l3cached.hemmWith;
+pub const symm3mWith = l3cached.symm3mWith;
+pub const hemm3mWith = l3cached.hemm3mWith;
+pub const syrkWith = l3cached.syrkWith;
+pub const herkWith = l3cached.herkWith;
+pub const syr2kWith = l3cached.syr2kWith;
+pub const her2kWith = l3cached.her2kWith;
+pub const trmmWith = l3cached.trmmWith;
+pub const trsmWith = l3cached.trsmWith;
+pub const gemmBatchWith = l3cached.gemmBatchWith;
+pub const gemmHalfBatchWith = l3cached.gemmHalfBatchWith;
+pub const gemmBatchStridedWith = l3cached.gemmBatchStridedWith;
+pub const gemmHalfBatchStridedWith = l3cached.gemmHalfBatchStridedWith;
 
 // ---- selection and the vtable (`select.zig`) --------------------------------------
 

@@ -38,6 +38,7 @@ The bench takes `--name=value` options, then section names; with none named ever
 - `--only=<routine>[,<routine>...]`: the table sections (`lib2`'s and `lib3`'s routines beyond `gemv` and `gemm`, `lapack`) race those routines only, by their names in the tables (`--only=potrf,potri`).
 - `--ob-core=<core>`: `OPENBLAS_CORETYPE`, which rstd reads too.
 - `--openblas-prefix=<prefix>`: the prefix on each OpenBLAS symbol, as SciPy's `scipy-openblas32` wheels have (`scipy_`).
+- `--rstd-scratch=plain`: rstd's calls take their scratch from `malloc` per call, not from one `ScratchCache` over it (`cache`, the default), which keeps it between calls as level 3's `*With` forms do and as OpenBLAS's buffer pool does ([#1481](https://github.com/randyos-org/rstd/issues/1481)); every section's rstd calls, LAPACK's too. The header's `rstd scratch:` line says which.
 - `--rstd-accelerate=0`: rstd's own kernels on macOS, not Accelerate, in every section from the start (the header's `rstd accelerate:` line says which); `potrf` and `l2thread` turn the routing off and `accroute` races both, whatever it says.
 - `-Drelapack` (a build option): rstd's `potrf`, `trtri` and `lauum` are ReLAPACK's recursive ones too, as its `getrf` is by default ([#1297](https://github.com/randyos-org/rstd/issues/1297)), so `lapack` races them (`potri` keeps OpenBLAS's algorithms); the header's `rstd relapack:` line says which.
 - `--routines=<name>[,<name>...]`: only those level-1 routines in `l1` and `lib1` (`sum,asum`), for a short run.

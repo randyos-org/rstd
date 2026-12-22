@@ -14,7 +14,7 @@ const Vtable = @import("../blas/Vtable.zig");
 const ops = @import("ops.zig");
 const threading = @import("../blas/threading.zig");
 const interface = @import("interface.zig");
-const Kept = @import("Kept.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 const tri = @import("triangular.zig");
 
 const Allocator = std.mem.Allocator;
@@ -106,7 +106,7 @@ pub fn potrfChecked(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, 
     const upper = uplo == .u;
     const w = interface.threads(.potrf, T, n) orelse return factor(allocator, T, vt, upper, interface.dtbOf(vt), blk.q, n, a.ptr, lda);
     // one packing space for every team, as upstream's one buffer per call
-    var kept: Kept = .init(allocator);
+    var kept: ScratchCache = .init(allocator);
     defer kept.deinit();
     return factorParallel(kept.allocator(), io, T, vt, upper, blk, n, a.ptr, lda, w, threading.team_grain, interface.block_grain);
 }
