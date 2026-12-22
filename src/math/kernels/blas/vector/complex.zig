@@ -164,7 +164,11 @@ pub fn Complex(comptime F: type, comptime U: comptime_int) type {
         pub fn copy(n: BlasLong, x: [*]F, incx: BlasLong, y: [*]F, incy: BlasLong) callconv(.c) i32 {
             if (n <= 0) return 0;
             if (incx == 1 and incy == 1) return R.copy(2 * n, x, 1, y, 1);
+            // four a step, as `R.copy` (#1471)
             var i: BlasLong = 0;
+            while (i + 4 <= n) : (i += 4) {
+                inline for (0..4) |c| st2(y, (i + c) * incy, ld2(x, (i + c) * incx));
+            }
             while (i < n) : (i += 1) st2(y, i * incy, ld2(x, i * incx));
             return 0;
         }
