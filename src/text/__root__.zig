@@ -10,12 +10,14 @@ pub const History = @import("History.zig");
 pub const Range = @import("Range.zig");
 pub const Selection = @import("Selection.zig");
 pub const Snapshot = @import("Snapshot.zig");
+pub const columns = @import("columns.zig");
 pub const find = @import("find.zig");
 pub const format = @import("format.zig");
 pub const lines = @import("lines.zig");
 pub const pattern = @import("pattern.zig");
 pub const unusual = @import("unusual.zig");
 pub const whitespace = @import("whitespace.zig");
+pub const wrap = @import("wrap.zig");
 
 pub const Point = Buffer.Point;
 pub const Change = Buffer.Change;
@@ -31,4 +33,5 @@ test {
     _ = @import("_test/snapshot.zig");
     _ = @import("_test/unusual.zig");
     _ = @import("_test/whitespace.zig");
+    _ = @import("_test/wrap.zig");
 }
