@@ -206,20 +206,28 @@ pub fn call(
     }
 }
 
+/// Whether one worker at unit stride writes `x` in place (`Split.inPlace`,
+/// #1571): with a transpose, or upper `tbmv` without one.
+fn inPlaceOk(comptime kind: Kind, lower: bool, tr: bool) bool {
+    return kind != .trmv and (tr or (!lower and kind == .tbmv));
+}
+
 /// The products over more than one chunk of columns: each chunk's part of
 /// `op(A) * x` into a partial vector of its own, the partials then folded into
 /// `x` in chunk order (`threading.Partials`); on one worker each added to `x`
-/// as it is done, from a copy of `x` where later chunks read what it writes.
-/// With a transpose a chunk's part is its own rows, so nothing overlaps.
+/// as it is done, from a copy of `x` where later chunks read what it writes,
+/// or in place where the bits allow. With a transpose a chunk's part is its
+/// own rows, so nothing overlaps.
 fn split(allocator: Allocator, io: Io, comptime T: type, comptime kind: Kind, o: Ops(T), p: *const threading.Plan, uplo: Uplo, trans: Trans, diag: Diag, n: BlasLong, k: BlasLong, a: [*]T, lda: BlasLong, x: [*]T, incx: BlasLong) (Allocator.Error || Io.Cancelable)!void {
     const F = Float(T);
     const un: usize = @intCast(n);
     const comp: usize = if (isComplex(T)) 2 else 1;
+    const serial = p.workers <= 1;
+    const in_place = serial and incx == 1 and inPlaceOk(kind, uplo == .l, trans.transposed());
     // `Partials.serial` writes `x` while later chunks still read it (#1551),
     // but for upper without a transpose or lower with one: there no chunk
     // reads a row an earlier chunk writes (#1556)
-    const serial = p.workers <= 1;
-    const copied = incx != 1 or (serial and (uplo == .l) != trans.transposed());
+    const copied = incx != 1 or (serial and !in_place and (uplo == .l) != trans.transposed());
     // `x`'s copy, then each chunk's `gemv` buffer (one, on one worker), as
     // `run` lays them out
     const xe: usize = if (copied) copyElems(T, un) else 0;
@@ -238,8 +246,10 @@ fn split(allocator: Allocator, io: Io, comptime T: type, comptime kind: Kind, o:
                     var s: S = .{ .o = o, .n = n, .k = k, .a = a, .lda = lda, .x = xs, .g = buf.ptr + xe, .ge = if (serial) 0 else ge, .parts = undefined };
                     // `x` is the output: zeroed, then the partials added; on
                     // one worker each row's first part is stored instead
+                    if (comptime inPlaceOk(kind, lower, t.transposed())) if (in_place) return s.inPlace(allocator, p);
                     if (serial) return threading.Partials(T).serialFresh(allocator, p, @as(*const S, &s), S.rows, S.chunkPart, x, incx);
-                    const parts: threading.Partials(T) = try .init(allocator, p, @as(*const S, &s), S.rows);
+                    // laid out as `inPlace` writes `x`
+                    const parts: threading.Partials(T) = if (S.headed and incx == 1) try .initLike(allocator, p, @as(*const S, &s), S.rows, x) else try .init(allocator, p, @as(*const S, &s), S.rows);
                     defer parts.deinit(allocator);
                     s.parts = &parts;
                     try threading.forEach(io, p, @as(*const S, &s), S.one);
@@ -279,6 +289,10 @@ fn Split(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime o
         ge: usize,
         parts: *const threading.Partials(T),
 
+        /// Upper `tbmv` without a transpose: in place, a chunk's first `k`
+        /// columns reach the rows below it.
+        const headed = kind == .tbmv and !lower and !tr;
+
         /// The rows of `op(A) * x` columns `c.start..c.end` reach.
         fn rows(s: *const Self, c: threading.Chunk) threading.Rows {
             if (tr) return .{ .lo = c.start, .hi = c.end };
@@ -297,7 +311,55 @@ fn Split(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime o
             const yb: BlasLong = @intCast(r.lo);
             const c0: BlasLong = @intCast(c.start);
             const c1: BlasLong = @intCast(c.end);
-            if (kind == .trmv) s.full(y, yb, c0, c1, s.g + c.index * s.ge) else s.columns(y, yb, c0, c1);
+            if (kind == .trmv) s.full(y, yb, c0, c1, s.g + c.index * s.ge) else s.columns(false, false, y, yb, c0, c1);
+        }
+
+        /// Columns `c.start..hi` of a `headed` chunk, whose `axpy` calls
+        /// reach rows `lo..` below it.
+        fn head(s: *const Self, c: threading.Chunk) threading.Rows {
+            const k: usize = @intCast(s.k);
+            return .{ .lo = c.start -| k, .hi = @min(c.end, c.start + k) };
+        }
+
+        /// Every chunk straight into `x` (unit stride, one worker), with the
+        /// bits of its partial folded in: `x` is the output, so no row's sum
+        /// is -0 and the fold's `0 + v` is the identity. With a transpose the
+        /// rows are their own, walked so none is read once written; `headed`
+        /// runs a chunk's `head` into a vector laid out as `x` is (as the
+        /// threaded partials, so each `axpy` sees the same lengths and
+        /// alignment), folds it in, and the rest in `x` itself (#1571).
+        fn inPlace(s: *const Self, allocator: Allocator, p: *const threading.Plan) Allocator.Error!void {
+            const P = threading.Partials(T);
+            const nc = p.chunks.count;
+            if (comptime tr) {
+                // upper reads the rows below: chunks and rows downward
+                for (0..nc) |j| {
+                    const c = p.chunks.get(if (lower) j else nc - 1 - j);
+                    s.columns(true, !lower, s.x, 0, @intCast(c.start), @intCast(c.end));
+                }
+                return;
+            }
+            comptime std.debug.assert(headed);
+            var widest: usize = 0;
+            for (0..nc) |j| {
+                const r = s.head(p.chunks.get(j));
+                widest = @max(widest, r.hi - r.lo);
+            }
+            var stack: [stack_bytes]u8 align(64) = undefined;
+            const sc = try util.Scratch(u8, 64, 64).init(allocator, &stack, widest * @sizeOf(T) + 64);
+            defer sc.deinit(allocator);
+            const x = s.x;
+            for (0..nc) |j| {
+                const c = p.chunks.get(j);
+                const r = s.head(c);
+                const v = P.placed(sc.slice()[P.skew(@intFromPtr(x), r.lo)..], r.hi - r.lo);
+                @memset(v, std.mem.zeroes(T));
+                s.columns(false, false, v.ptr, @intCast(r.lo), @intCast(c.start), @intCast(r.hi));
+                // the rows below are earlier chunks': added, as the fold does
+                P.rowsAs(.add, x, 1, r.lo, c.start, v[0 .. c.start - r.lo]);
+                P.rowsAs(.store, x, 1, c.start, r.hi, v[c.start - r.lo ..]);
+                s.columns(true, false, x, 0, @intCast(r.hi), @intCast(c.end));
+            }
         }
 
         /// `trmv_thread.c`: blocks of `dtb` columns from `c0`, each a `gemv`
@@ -338,17 +400,21 @@ fn Split(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime o
 
         /// `tbmv_thread.c`, `tpmv_thread.c`: one column at a time, the
         /// off-diagonal part before the diagonal above it, after it below.
-        fn columns(s: *const Self, y: [*]T, yb: BlasLong, c0: BlasLong, c1: BlasLong) void {
+        /// With `fresh` row `i` of `y` starts at zero (in place, `y` is `x`);
+        /// `down` walks the columns from the last.
+        fn columns(s: *const Self, comptime fresh: bool, comptime down: bool, y: [*]T, yb: BlasLong, c0: BlasLong, c1: BlasLong) void {
             const n = s.n;
             const x = s.x;
-            var i = c0;
-            while (i < c1) : (i += 1) {
+            var j = c0;
+            while (j < c1) : (j += 1) {
+                const i = if (down) c1 - 1 - (j - c0) else j;
                 const room = if (lower) n - 1 - i else i;
                 const len = if (kind == .tbmv) @min(room, s.k) else room;
                 const col: BlasLong = if (kind == .tbmv) i * s.lda else if (lower) i * n - @divExact(i * (i - 1), 2) else @divExact(i * (i + 1), 2);
                 const dp = off(T, s.a, col + (if (lower) 0 else if (kind == .tbmv) s.k else i));
                 const yi = at(T, y, i - yb);
                 const xi = at(T, x, i).*;
+                if (fresh) yi.* = std.mem.zeroes(T);
                 if (!lower and len > 0) s.part(y, yb, yi, xi, len, off(T, dp, -len), i - len);
                 yi.* = N.add(yi.*, if (unit) xi else N.mul(dp[0], xi, cj));
                 if (lower and len > 0) s.part(y, yb, yi, xi, len, off(T, dp, 1), i + 1);
