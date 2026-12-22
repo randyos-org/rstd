@@ -25,7 +25,8 @@ const bins = [_]Bin{
 
 var cached: ?*Module = null;
 
-/// `rstd_test_bins`: for each program, `<name>_image`, `<name>_pdb` and
+/// `rstd_test_bins`, of `b` (rstd's builder, or its dependency's in a
+/// dependent): for each program, `<name>_image`, `<name>_pdb` and
 /// `<name>_src`, its bytes.
 pub fn module(b: *Build) !*Module {
     if (cached) |m| if (m.owner == b) return m;

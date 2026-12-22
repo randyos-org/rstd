@@ -9,7 +9,9 @@ const qemutest = @import("qemu/__root__.zig");
 const wasmtest = @import("wasmtest.zig");
 const sshtest = @import("sshtest.zig");
 const testfonts = @import("testfonts.zig");
-const testbins = @import("testbins.zig");
+/// The debug-format tests' programs, for dependents' tests too:
+/// `testbins.module(dep.builder)`.
+pub const testbins = @import("testbins.zig");
 const hintrefs = @import("hintrefs.zig");
 const bench = @import("bench.zig");
 const shader_probe = @import("../src/rgl/shaders/probe.zig");
