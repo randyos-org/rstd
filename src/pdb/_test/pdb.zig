@@ -84,15 +84,6 @@ test "pdb: DBI's units, contributions and sections" {
     try testing.expectEqual(@as(?*const pdb.dbi.Contribution, null), pdb.dbi.contributionFromVoff(contribs, 0));
 }
 
-/// The names of the two record kinds the indices hold here: S_PUB32 and
-/// S_PROCREF (and S_LPROCREF), CodeView's own reader standing in.
-fn testName(kind: u16, raw: []const u8) []const u8 {
-    return switch (kind) {
-        0x110e, 0x1125, 0x1127, 0x110c, 0x110d => bytes.cstrAt(raw, 10),
-        else => "",
-    };
-}
-
 test "pdb: the symbol indices find main by name" {
     inline for (.{ .{ bins.prog_c_pdb, "main", "prog_add" }, .{ bins.lib_c_pdb, "lib_add", "lib_hidden" } }) |c| {
         var m: pdb.msf.Parsed = try .init(gpa, c[0]);
@@ -104,12 +95,12 @@ test "pdb: the symbol indices find main by name" {
         var p: pdb.Gsi = try .init(gpa, bytes.clampedSlice(m.stream(d.psi_sn), @sizeOf(pdb.format.PsiHeader), std.math.maxInt(u64)));
         defer p.deinit(gpa);
         inline for (.{ c[1], c[2] }) |name| {
-            const off = p.symbolFromName(symbols, name, testName) orelse return error.NoPublic;
+            const off = p.symbolFromName(symbols, name, pdb.symbolName) orelse return error.NoPublic;
             try testing.expectEqual(@as(?u16, 0x110e), bytes.readAt(u16, symbols, off + 2));
-            const goff = g.symbolFromName(symbols, name, testName) orelse return error.NoGlobal;
-            try testing.expectEqualStrings(name, testName(bytes.readAt(u16, symbols, goff + 2).?, symbols[goff + 4 ..]));
+            const goff = g.symbolFromName(symbols, name, pdb.symbolName) orelse return error.NoGlobal;
+            try testing.expectEqualStrings(name, pdb.symbolName(bytes.readAt(u16, symbols, goff + 2).?, symbols[goff + 4 ..]));
         }
-        try testing.expectEqual(@as(?u32, null), p.symbolFromName(symbols, "no_such_symbol", testName));
+        try testing.expectEqual(@as(?u32, null), p.symbolFromName(symbols, "no_such_symbol", pdb.symbolName));
         // every record of every bucket is a symbol in the stream
         var total: usize = 0;
         for (0..pdb.gsi.bucket_count) |b| {

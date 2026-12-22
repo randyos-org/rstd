@@ -26,6 +26,7 @@ pub const buildutils = @import("buildutils/__root__.zig");
 pub const arch = @import("arch/__root__.zig");
 pub const artifact = @import("artifact/__root__.zig");
 pub const bytes = @import("bytes.zig");
+pub const codeview = @import("codeview/__root__.zig");
 pub const crypto = @import("crypto/__root__.zig");
 pub const debug = @import("debug.zig");
 pub const demon = @import("demon/__root__.zig");
