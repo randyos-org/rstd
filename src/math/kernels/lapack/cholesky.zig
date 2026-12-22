@@ -67,6 +67,11 @@ pub fn potrf(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     if (try potrfChecked(allocator, io, T, uplo, n, a, lda) != null) return error.NotPositiveDefinite;
 }
 
+/// `potrf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn potrfWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) PotrfError!void {
+    return potrf(cache.allocator(), io, T, uplo, n, a, lda);
+}
+
 /// `accel.potrf`, or null where rstd runs it. A real upper one keeps the
 /// strictly lower triangle across the call: Accelerate uses it as scratch on
 /// Apple Silicon (issue #537).
@@ -329,6 +334,11 @@ pub fn potrs(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     try driver.trsm(allocator, io, T, vt, true, upper, !upper, !upper and complex, false, n, nrhs, one, a.ptr, lda, b.ptr, ldb, 1);
 }
 
+/// `potrs`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn potrsWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, nrhs: usize, a: []const T, lda: usize, b: []T, ldb: usize) PotrsError!void {
+    return potrs(cache.allocator(), io, T, uplo, n, nrhs, a, lda, b, ldb);
+}
+
 /// `potf2_U.c`, `potf2_L.c` and their `z` forms: the unblocked factor, with
 /// upstream's `dot`, `gemv` and `scal` as loops. A pivot that is not
 /// positive is stored, and its index (0-based) returned; else null.
@@ -392,4 +402,9 @@ pub fn potri(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     const w = interface.threads(.potri, T, n);
     try tri.inverse(allocator, io, T, uplo == .u, false, n, a.ptr, lda, w);
     try tri.product(allocator, io, T, uplo == .u, n, a.ptr, lda, w);
+}
+
+/// `potri`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn potriWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) PotriError!void {
+    return potri(cache.allocator(), io, T, uplo, n, a, lda);
 }

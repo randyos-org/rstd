@@ -15,6 +15,7 @@ const qr = @import("qr.zig");
 const rq = @import("rq.zig");
 const gqr = @import("gqr.zig");
 const triangular = @import("triangular.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -107,6 +108,11 @@ pub fn gglse(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     if (m + p > n) scaleVec(T, cv[n - p ..], -(ka + kt));
 }
 
+/// `gglse`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gglseWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, p: usize, a: []T, lda: usize, b: []T, ldb: usize, c: []T, d: []T, x: []T) GglseError!void {
+    return gglse(cache.allocator(), io, T, m, n, p, a, lda, b, ldb, c, d, x);
+}
+
 /// `?GGGLM`: `x` (`m`) and `y` (`p`) minimizing `‖y‖` subject to `d = A x
 /// + B y`, for the `n x m` `A` and `n x p` `B`, `m <= n <= m + p`, by
 /// `ggqrf`. `A`, `B` and `d` are destroyed.
@@ -161,6 +167,11 @@ pub fn ggglm(allocator: Allocator, io: Io, comptime T: type, n: usize, m: usize,
     if (np > 0) rq.ormrq(allocator, io, T, .l, .c, p, 1, np, b[n - np ..], ldb, taub, yv, p) catch |e| return ops.narrow(GgglmError, e);
     scaleVec(T, xv, ka - kd);
     scaleVec(T, yv, kb - kd);
+}
+
+/// `ggglm`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ggglmWith(cache: *ScratchCache, io: Io, comptime T: type, n: usize, m: usize, p: usize, a: []T, lda: usize, b: []T, ldb: usize, d: []T, x: []T, y: []T) GgglmError!void {
+    return ggglm(cache.allocator(), io, T, n, m, p, a, lda, b, ldb, d, x, y);
 }
 
 /// The drivers' range `[smlnum, bignum)`, `smlnum = DLAMCH('S') /

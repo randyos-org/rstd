@@ -13,6 +13,7 @@ const qr = @import("qr.zig");
 const gghrd_blocked = @import("gghrd_blocked.zig");
 const qz_complex = @import("qz_complex.zig");
 const qz_complex_blocked = @import("qz_complex_blocked.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -50,6 +51,11 @@ pub fn ggevComplex(allocator: Allocator, io: Io, comptime T: type, jobvl: Vector
     const job: qz_complex.SchurJob = if (left or right) .schur_form else .eigenvalues;
     qz_complex_blocked.hgeqzRouted(allocator, io, T, job, if (left) .accumulate else .none, if (right) .accumulate else .none, n, 0, n, a, lda, b, ldb, alpha, beta, vl, ldvl, vr, ldvr) catch |e| return ops.narrow(GgevError, e);
     if (left or right) try eigenvectors(allocator, T, n, a, lda, b, ldb, if (left) vl else null, ldvl, if (right) vr else null, ldvr);
+}
+
+/// `ggevComplex`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ggevComplexWith(cache: *ScratchCache, io: Io, comptime T: type, jobvl: VectorJob, jobvr: VectorJob, n: usize, a: []T, lda: usize, b: []T, ldb: usize, alpha: []T, beta: []T, vl: []T, ldvl: usize, vr: []T, ldvr: usize) GgevError!void {
+    return ggevComplex(cache.allocator(), io, T, jobvl, jobvr, n, a, lda, b, ldb, alpha, beta, vl, ldvl, vr, ldvr);
 }
 
 /// The steps before the QZ, real or complex (shapes checked, `n > 0`):

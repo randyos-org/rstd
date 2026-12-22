@@ -39,6 +39,11 @@ pub fn ggesComplex(allocator: Allocator, io: Io, comptime T: type, jobvsl: Vecto
     qz_complex_blocked.hgeqzRouted(allocator, io, T, .schur_form, if (left) .accumulate else .none, if (right) .accumulate else .none, n, 0, n, a, lda, b, ldb, alpha, beta, vsl, ldvsl, vsr, ldvsr) catch |e| return ops.narrow(GgevError, e);
 }
 
+/// `ggesComplex`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ggesComplexWith(cache: *ScratchCache, io: Io, comptime T: type, jobvsl: VectorJob, jobvsr: VectorJob, n: usize, a: []T, lda: usize, b: []T, ldb: usize, alpha: []T, beta: []T, vsl: []T, ldvsl: usize, vsr: []T, ldvsr: usize) GgevError!void {
+    return ggesComplex(cache.allocator(), io, T, jobvsl, jobvsr, n, a, lda, b, ldb, alpha, beta, vsl, ldvsl, vsr, ldvsr);
+}
+
 /// `?GGES`, real: as `ggesComplex` with the real generalized Schur form, `S`
 /// quasi-triangular (a 2 x 2 block per complex pair, `T`'s block diagonal)
 /// and the eigenvalues `(alphar[j] + i alphai[j]) / beta[j]`.
@@ -51,6 +56,11 @@ pub fn ggesReal(allocator: Allocator, io: Io, comptime T: type, jobvsl: VectorJo
     if (n == 0) return;
     try ggev_complex.reduce(allocator, io, T, left, right, n, a, lda, b, ldb, vsl, ldvsl, vsr, ldvsr);
     qz_real_blocked.hgeqzRouted(allocator, io, T, .schur_form, if (left) .accumulate else .none, if (right) .accumulate else .none, n, 0, n, a, lda, b, ldb, alphar, alphai, beta, vsl, ldvsl, vsr, ldvsr) catch |e| return ops.narrow(GgevError, e);
+}
+
+/// `ggesReal`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ggesRealWith(cache: *ScratchCache, io: Io, comptime T: type, jobvsl: VectorJob, jobvsr: VectorJob, n: usize, a: []T, lda: usize, b: []T, ldb: usize, alphar: []T, alphai: []T, beta: []T, vsl: []T, ldvsl: usize, vsr: []T, ldvsr: usize) GgevError!void {
+    return ggesReal(cache.allocator(), io, T, jobvsl, jobvsr, n, a, lda, b, ldb, alphar, alphai, beta, vsl, ldvsl, vsr, ldvsr);
 }
 
 fn check(comptime T: type, n: usize, a: []T, lda: usize, b: []T, ldb: usize, left: bool, vsl: []T, ldvsl: usize, right: bool, vsr: []T, ldvsr: usize) GgevError!void {
@@ -97,6 +107,11 @@ pub fn gges(allocator: Allocator, io: Io, comptime T: type, jobvsl: VectorJob, j
         else => unreachable,
     };
     return recount(T, pick, n, alpha, beta);
+}
+
+/// `gges`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ggesWith(cache: *ScratchCache, io: Io, comptime T: type, jobvsl: VectorJob, jobvsr: VectorJob, select: ?PairSelector(T), n: usize, a: []T, lda: usize, b: []T, ldb: usize, alpha: Eigenvalues(T), beta: []T, vsl: []T, ldvsl: usize, vsr: []T, ldvsr: usize) GgesError!usize {
+    return gges(cache.allocator(), io, T, jobvsl, jobvsr, select, n, a, lda, b, ldb, alpha, beta, vsl, ldvsl, vsr, ldvsr);
 }
 
 /// Whether `select` picks eigenvalue `i`.
@@ -147,6 +162,7 @@ fn recount(comptime T: type, pick: PairSelector(T), n: usize, alpha: Eigenvalues
 const testing = std.testing;
 const blas_check = @import("../blas/_test/check.zig");
 const pencil = @import("_test/pencil.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 fn ggesCase(comptime T: type, n: usize, seed: u64) !void {
     const al = testing.allocator;

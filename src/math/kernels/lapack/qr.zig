@@ -13,6 +13,7 @@ const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const scratch_block = @import("scratch.zig");
 const types = @import("../blas/types.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -175,6 +176,11 @@ pub fn geqrf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     try factorLapack(allocator, io, T, am, tau.ptr);
 }
 
+/// `geqrf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn geqrfWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, a: []T, lda: usize, tau: []T) GeqrfError!void {
+    return geqrf(cache.allocator(), io, T, m, n, a, lda, tau);
+}
+
 /// `ILAENV(3, 'DGEQRF')`, `?GEQRF`'s crossover: up to `k` reflections this
 /// many, `dgeqrf.f` takes the unblocked `dgeqr2`. `ilaenv.f` says 128; 32
 /// took 0.37 to 0.74 of its time at n = 128 on Zen 5 and the M6, every
@@ -232,6 +238,11 @@ pub fn orgqr(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     try generate(allocator, io, T, am, k, tau.ptr);
 }
 
+/// `orgqr`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn orgqrWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, k: usize, a: []T, lda: usize, tau: []const T) OrgqrError!void {
+    return orgqr(cache.allocator(), io, T, m, n, k, a, lda, tau);
+}
+
 /// `orgqr` after its checks: `a`'s first `k` columns hold the reflections.
 pub fn generate(al: Allocator, io: Io, comptime T: type, a: Mat(T), k: usize, tau: [*]const T) Error!void {
     if (k == 0) return a.identity();
@@ -260,6 +271,11 @@ pub fn ormqr(allocator: Allocator, io: Io, comptime T: type, side: Side, trans: 
     const v: Mat(T) = .{ .ptr = @constCast(a.ptr), .rows = nq, .cols = k, .ld = lda };
     const cm: Mat(T) = .{ .ptr = c.ptr, .rows = m, .cols = n, .ld = ldc };
     try scratch_block.call(allocator, multiplyBytes(T, side, nq, k, m, n), Error!void, multiply, .{ io, T, side, trans != .n, v, tau.ptr, cm });
+}
+
+/// `ormqr`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ormqrWith(cache: *ScratchCache, io: Io, comptime T: type, side: Side, trans: Trans, m: usize, n: usize, k: usize, a: []const T, lda: usize, tau: []const T, c: []T, ldc: usize) OrmqrError!void {
+    return ormqr(cache.allocator(), io, T, side, trans, m, n, k, a, lda, tau, c, ldc);
 }
 
 /// `ormqr`'s and `ormlq`'s scratch for `k` reflections of length `nq` on

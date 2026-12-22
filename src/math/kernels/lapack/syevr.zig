@@ -18,6 +18,7 @@ const bisect = @import("stebz.zig");
 const inverse_iteration = @import("stein.zig");
 const syevx_mod = @import("syevx.zig");
 const stevx_mod = @import("stevx.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -170,4 +171,9 @@ pub fn syevr(allocator: Allocator, io: Io, comptime T: type, jobz: VectorJob, ra
         x.* /= sigma;
     };
     return out;
+}
+
+/// `syevr`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn syevrWith(cache: *ScratchCache, io: Io, comptime T: type, jobz: VectorJob, range: SpectrumRange(Float(T)), uplo: Uplo, n: usize, a: []T, lda: usize, abstol: Float(T), w: []Float(T), z: []T, ldz: usize, isuppz: [][2]usize) SyevrError!SelectedEigenpairs {
+    return syevr(cache.allocator(), io, T, jobz, range, uplo, n, a, lda, abstol, w, z, ldz, isuppz);
 }

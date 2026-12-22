@@ -48,6 +48,11 @@ pub fn sytrf(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     return indefiniteImpl(allocator, io, T, false, false, uplo, n, a, lda, ipiv);
 }
 
+/// `sytrf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn sytrfWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize, ipiv: []Pivot) SytrfError!?usize {
+    return sytrf(cache.allocator(), io, T, uplo, n, a, lda, ipiv);
+}
+
 /// `?HETRF` (`zhetrf.f`, `chetrf.f`; ReLAPACK's `zhetrf_rec2.c` panels):
 /// `sytrf` for the Hermitian `A`, `A = U D Uᴴ` or `L D Lᴴ`; the diagonal's
 /// imaginary parts are never read and `D`'s diagonal comes out real.
@@ -55,6 +60,11 @@ pub fn sytrf(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
 pub fn hetrf(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize, ipiv: []Pivot) SytrfError!?usize {
     comptime ops.requireComplex(T, "hetrf");
     return indefiniteImpl(allocator, io, T, true, false, uplo, n, a, lda, ipiv);
+}
+
+/// `hetrf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn hetrfWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize, ipiv: []Pivot) SytrfError!?usize {
+    return hetrf(cache.allocator(), io, T, uplo, n, a, lda, ipiv);
 }
 
 /// `?SYTRF_ROOK` (`dsytrf_rook.f` and the rest; ReLAPACK's
@@ -67,12 +77,22 @@ pub fn sytrfRook(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: 
     return indefiniteImpl(allocator, io, T, false, true, uplo, n, a, lda, ipiv);
 }
 
+/// `sytrfRook`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn sytrfRookWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize, ipiv: []Pivot) SytrfError!?usize {
+    return sytrfRook(cache.allocator(), io, T, uplo, n, a, lda, ipiv);
+}
+
 /// `?HETRF_ROOK` (`zhetrf_rook.f`, `chetrf_rook.f`; ReLAPACK's
 /// `zhetrf_rook_rec2.c` panels): `sytrfRook` for the Hermitian `A`.
 /// Complex only.
 pub fn hetrfRook(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize, ipiv: []Pivot) SytrfError!?usize {
     comptime ops.requireComplex(T, "hetrfRook");
     return indefiniteImpl(allocator, io, T, true, true, uplo, n, a, lda, ipiv);
+}
+
+/// `hetrfRook`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn hetrfRookWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize, ipiv: []Pivot) SytrfError!?usize {
+    return hetrfRook(cache.allocator(), io, T, uplo, n, a, lda, ipiv);
 }
 
 /// `ILAENV`'s block for `xSYTRF` and `xHETRF` and their `_ROOK` forms
@@ -171,6 +191,7 @@ const check = @import("../blas/_test/check.zig");
 const reference = @import("../blas/_test/reference.zig");
 const lcheck = @import("_test/check.zig");
 const symmetric = @import("_test/symmetric.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 /// `sytrf`, `hetrf` (`herm`) or a `_rook` form, by its flags.
 pub fn indefiniteRoutine(comptime T: type, comptime herm: bool, comptime rook: bool) fn (Allocator, Io, comptime type, Uplo, usize, []T, usize, []Pivot) SytrfError!?usize {

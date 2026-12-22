@@ -26,6 +26,7 @@ const trevc = @import("trevc.zig");
 const util = @import("../blas/util.zig");
 const types = @import("../blas/types.zig");
 const interface = @import("interface.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -55,6 +56,11 @@ pub fn syevd(allocator: Allocator, io: Io, comptime T: type, jobz: VectorJob, up
     return driver(allocator, io, T, jobz, uplo, n, a, lda, w, dc_threshold);
 }
 
+/// `syevd`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn syevdWith(cache: *ScratchCache, io: Io, comptime T: type, jobz: VectorJob, uplo: Uplo, n: usize, a: []T, lda: usize, w: []Float(T)) SyevError!void {
+    return syevd(cache.allocator(), io, T, jobz, uplo, n, a, lda, w);
+}
+
 /// The order from which the values alone come from `stebr.zig`'s divide and
 /// conquer rather than `sterf` (both drivers, real and complex), by the
 /// tridiagonal's type; f64 never, as `dsyevd.f`. Timed on what the drivers
@@ -70,6 +76,11 @@ pub fn stebrFrom(comptime F: type) usize {
 /// `?SYEV`, `?HEEV`: as `syevd`, the tridiagonal's vectors by QR iteration.
 pub fn syev(allocator: Allocator, io: Io, comptime T: type, jobz: VectorJob, uplo: Uplo, n: usize, a: []T, lda: usize, w: []Float(T)) SyevError!void {
     return driver(allocator, io, T, jobz, uplo, n, a, lda, w, std.math.maxInt(usize));
+}
+
+/// `syev`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn syevWith(cache: *ScratchCache, io: Io, comptime T: type, jobz: VectorJob, uplo: Uplo, n: usize, a: []T, lda: usize, w: []Float(T)) SyevError!void {
+    return syev(cache.allocator(), io, T, jobz, uplo, n, a, lda, w);
 }
 
 fn driver(al: Allocator, io: Io, comptime T: type, jobz: VectorJob, uplo: Uplo, n: usize, a: []T, lda: usize, w: []Float(T), threshold: usize) SyevError!void {
@@ -250,6 +261,11 @@ pub fn geev(allocator: Allocator, io: Io, comptime T: type, jobvl: VectorJob, jo
         try balance.back(io, T, bal, scale, false, x);
         normalizeVectors(io, T, x, if (comptime isComplex(T)) null else w.im.ptr);
     }
+}
+
+/// `geev`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn geevWith(cache: *ScratchCache, io: Io, comptime T: type, jobvl: VectorJob, jobvr: VectorJob, n: usize, a: []T, lda: usize, w: Eigenvalues(T), vl: []T, ldvl: usize, vr: []T, ldvr: usize, unconverged: ?*usize) GeevError!void {
+    return geev(cache.allocator(), io, T, jobvl, jobvr, n, a, lda, w, vl, ldvl, vr, ldvr, unconverged);
 }
 
 /// `evd_imp`: `a` (overwritten) to its eigenvalues (`s`, with `s_im` for

@@ -16,6 +16,7 @@ const strided = @import("../blas/strided.zig");
 const jacobi = @import("jacobi_pair.zig");
 const sweeps0 = @import("gsvj0.zig");
 const sweeps1 = @import("gsvj1.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -245,6 +246,11 @@ pub fn gesvj(allocator: Allocator, io: Io, comptime T: type, shape: MatrixShape,
         skl = 1;
     }
     return .{ .scale = skl, .rank = n4, .safe = n2, .sweeps = out.sweeps, .mxaapq = out.mxaapq, .mxsinj = out.mxsinj, .converged = out.converged };
+}
+
+/// `gesvj`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gesvjWith(cache: *ScratchCache, io: Io, comptime T: type, shape: MatrixShape, jobu: LeftJob(Float(T)), jobv: RotationJob, m: usize, n: usize, a: []T, lda: usize, sva: []Float(T), mv: usize, v: []T, ldv: usize) GesvjError!Jacobi(Float(T)) {
+    return gesvj(cache.allocator(), io, T, shape, jobu, jobv, m, n, a, lda, sva, mv, v, ldv);
 }
 
 /// `DLASCL(JOBA, ...)` by `to`: the shape's part of `A` times `to`, in

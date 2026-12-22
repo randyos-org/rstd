@@ -8,6 +8,7 @@ const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -67,6 +68,11 @@ pub fn gbtrs(allocator: Allocator, io: Io, comptime T: type, trans: Trans, n: us
             if (l != j) try blas_calls.swap(io, T, nrhs, b.ptr + l, ldb, b.ptr + j, ldb);
         }
     }
+}
+
+/// `gbtrs`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gbtrsWith(cache: *ScratchCache, io: Io, comptime T: type, trans: Trans, n: usize, kl: usize, ku: usize, nrhs: usize, ab: []const T, ldab: usize, ipiv: []const usize, b: []T, ldb: usize) GbtrsError!void {
+    return gbtrs(cache.allocator(), io, T, trans, n, kl, ku, nrhs, ab, ldab, ipiv, b, ldb);
 }
 
 /// `B := conj(B)`.

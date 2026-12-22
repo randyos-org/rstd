@@ -14,6 +14,7 @@ const ops = @import("ops.zig");
 const lacn2_estimate = @import("lacn2.zig");
 const latrs_solve = @import("latrs.zig");
 const gecon_estimate = @import("gecon.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -49,6 +50,11 @@ pub fn lange(allocator: Allocator, io: Io, comptime T: type, norm: NormType, m: 
     try util.holds(a.len, m, n, lda);
     if (m == 0 or n == 0) return 0;
     return matNorm(allocator, T, norm, m, n, a.ptr, lda);
+}
+
+/// `lange`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn langeWith(cache: *ScratchCache, io: Io, comptime T: type, norm: NormType, m: usize, n: usize, a: []const T, lda: usize) LangeError!Float(T) {
+    return lange(cache.allocator(), io, T, norm, m, n, a, lda);
 }
 
 /// `lange` after its checks.
