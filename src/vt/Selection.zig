@@ -17,6 +17,9 @@ pub const Point = struct {
     }
 };
 
+/// What a press selects, and a drag from it then grows by.
+pub const Unit = enum { cell, word, line };
+
 /// Where the selection was begun.
 anchor: Point,
 /// Where it reaches now.
@@ -43,8 +46,9 @@ pub fn columnsOf(self: Selection, i: usize, width: usize) ?[2]usize {
     return .{ from, @min(to, width) };
 }
 
-/// The selected text of `screen` as UTF-8, a line feed ending each line
-/// but the last, with the blanks at the ends of the lines left out.
+/// The selected text of `screen` as UTF-8, with the blanks at the ends of
+/// the lines left out and a line feed ending each line but the last; a
+/// line that wrapped at the screen's edge runs on into the next as one.
 pub fn text(self: Selection, gpa: std.mem.Allocator, screen: *const Screen) std.mem.Allocator.Error![]u8 {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(gpa);
@@ -53,10 +57,86 @@ pub fn text(self: Selection, gpa: std.mem.Allocator, screen: *const Screen) std.
     var i = p[0].line;
     while (i <= last) : (i += 1) {
         const cells = screen.line(i);
-        if (self.columnsOf(i, cells.len)) |c| try appendCells(gpa, &out, trimEnd(cells[c[0]..c[1]]));
-        if (i < last) try out.append(gpa, '\n');
+        const runs_on = i < last and screen.wrapped(i);
+        if (self.columnsOf(i, cells.len)) |c| try appendCells(gpa, &out, if (runs_on) cells[c[0]..c[1]] else trimEnd(cells[c[0]..c[1]]));
+        if (i < last and !runs_on) try out.append(gpa, '\n');
     }
     return out.toOwnedSlice(gpa);
+}
+
+/// The first and the last cell of the `unit` at `p` (the nearest cell if
+/// `p` is past the text): a word is a run of letters, digits and `_` (or
+/// of blanks, or of other characters), and a line runs on through the
+/// lines it wrapped into, as both words do.
+pub fn span(screen: *const Screen, p: Point, unit: Unit) [2]Point {
+    const at = clamp(screen, p);
+    switch (unit) {
+        .cell => return .{ at, at },
+        .line => {
+            var first = at.line;
+            while (first > 0 and screen.wrapped(first - 1)) first -= 1;
+            var last = at.line;
+            while (last + 1 < screen.lineCount() and screen.wrapped(last)) last += 1;
+            return .{ .{ .line = first, .column = 0 }, lastOf(screen, last) };
+        },
+        .word => {
+            const kind = classOf(cellAt(screen, at).char);
+            var lo = at;
+            while (prev(screen, lo)) |q| {
+                if (classOf(cellAt(screen, q).char) != kind) break;
+                lo = q;
+            }
+            var hi = at;
+            while (next(screen, hi)) |q| {
+                if (classOf(cellAt(screen, q).char) != kind) break;
+                hi = q;
+            }
+            return .{ lo, hi };
+        },
+    }
+}
+
+/// From the span a selection was begun on to the span it reaches
+/// (`span`), whichever comes first: both are selected, and all between.
+pub fn between(from: [2]Point, to: [2]Point) Selection {
+    if (to[0].before(from[0])) return .{ .anchor = from[1], .head = to[0] };
+    return .{ .anchor = from[0], .head = if (to[1].before(from[1])) from[1] else to[1] };
+}
+
+fn clamp(screen: *const Screen, p: Point) Point {
+    const l = @min(p.line, screen.lineCount() -| 1);
+    const width = screen.line(l).len;
+    return .{ .line = l, .column = @intCast(@min(p.column, width -| 1)) };
+}
+
+fn lastOf(screen: *const Screen, l: usize) Point {
+    return .{ .line = l, .column = @intCast(screen.line(l).len -| 1) };
+}
+
+fn cellAt(screen: *const Screen, p: Point) Cell {
+    const cells = screen.line(p.line);
+    return if (p.column < cells.len) cells[p.column] else .{};
+}
+
+/// The cell before `p`, on the line before if that one wrapped into it.
+fn prev(screen: *const Screen, p: Point) ?Point {
+    if (p.column > 0) return .{ .line = p.line, .column = p.column - 1 };
+    if (p.line == 0 or !screen.wrapped(p.line - 1)) return null;
+    return lastOf(screen, p.line - 1);
+}
+
+/// The cell after `p`, on the next line if this one wrapped into it.
+fn next(screen: *const Screen, p: Point) ?Point {
+    if (@as(usize, p.column) + 1 < screen.line(p.line).len) return .{ .line = p.line, .column = p.column + 1 };
+    if (p.line + 1 >= screen.lineCount() or !screen.wrapped(p.line)) return null;
+    return .{ .line = p.line + 1, .column = 0 };
+}
+
+/// Blanks, word characters, and the rest.
+fn classOf(c: u21) u2 {
+    if (c <= ' ') return 0;
+    if (c >= 0x80 or c == '_' or std.ascii.isAlphanumeric(@intCast(c))) return 1;
+    return 2;
 }
 
 fn trimEnd(cells: []const Cell) []const Cell {

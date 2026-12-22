@@ -45,6 +45,9 @@ columns: u16,
 rows: u16,
 main: []Cell,
 alternate: []Cell,
+/// Per row, of the main screen then of the alternate: it wrapped at the
+/// right edge into the next.
+wraps: []bool,
 on_alternate: bool = false,
 history: History,
 cursor: Cursor = .{},
@@ -74,14 +77,18 @@ pub fn init(gpa: std.mem.Allocator, columns: u16, rows: u16, history_limit: usiz
     errdefer gpa.free(main);
     const alternate = try gpa.alloc(Cell, @as(usize, c) * r);
     errdefer gpa.free(alternate);
+    const wraps = try gpa.alloc(bool, @as(usize, r) * 2);
+    errdefer gpa.free(wraps);
     @memset(main, .{});
     @memset(alternate, .{});
+    @memset(wraps, false);
     return .{
         .gpa = gpa,
         .columns = c,
         .rows = r,
         .main = main,
         .alternate = alternate,
+        .wraps = wraps,
         .history = try History.init(gpa, c, history_limit),
         .bottom = r - 1,
     };
@@ -90,6 +97,7 @@ pub fn init(gpa: std.mem.Allocator, columns: u16, rows: u16, history_limit: usiz
 pub fn deinit(self: *Screen) void {
     self.gpa.free(self.main);
     self.gpa.free(self.alternate);
+    self.gpa.free(self.wraps);
     self.history.deinit(self.gpa);
 }
 
@@ -146,8 +154,20 @@ pub fn line(self: *const Screen, i: usize) []const Cell {
     return self.row(@intCast(i - self.history.count));
 }
 
+/// Whether line `i` of the history and the screen wrapped at the right
+/// edge into the next, so that the two are one line of the program's.
+pub fn wrapped(self: *const Screen, i: usize) bool {
+    if (i < self.history.count) return self.history.wrapped(i);
+    const r = i - self.history.count;
+    return r < self.rows and self.gridWraps()[r];
+}
+
 fn grid(self: *const Screen) []Cell {
     return if (self.on_alternate) self.alternate else self.main;
+}
+
+fn gridWraps(self: *const Screen) []bool {
+    return if (self.on_alternate) self.wraps[self.rows..] else self.wraps[0..self.rows];
 }
 
 fn rowMut(self: *Screen, r: u16) []Cell {
@@ -161,6 +181,7 @@ fn blank(self: *const Screen) Cell {
 
 pub fn print(self: *Screen, char: u21) void {
     if (self.cursor.pending_wrap and self.modes.autowrap) {
+        self.gridWraps()[self.cursor.row] = true;
         self.cursor.column = 0;
         self.lineFeed();
     }
@@ -230,7 +251,7 @@ pub fn scrollUp(self: *Screen, n: u16) void {
     const height = self.bottom - self.top + 1;
     const k = @min(n, height);
     if (self.top == 0 and !self.on_alternate) {
-        for (0..k) |i| self.history.push(self.row(@intCast(i)));
+        for (0..k) |i| self.history.push(self.row(@intCast(i)), self.gridWraps()[i]);
     }
     self.moveLines(self.top, self.top + k, height - k);
     self.blankLines(self.bottom + 1 - k, k);
@@ -272,11 +293,18 @@ fn moveLines(self: *Screen, to: u16, from: u16, count: u16) void {
     const dst = g[to * w ..][0 .. count * w];
     const src = g[from * w ..][0 .. count * w];
     if (to < from) std.mem.copyForwards(Cell, dst, src) else std.mem.copyBackwards(Cell, dst, src);
+    const wraps = self.gridWraps();
+    if (to < from) {
+        std.mem.copyForwards(bool, wraps[to..][0..count], wraps[from..][0..count]);
+    } else {
+        std.mem.copyBackwards(bool, wraps[to..][0..count], wraps[from..][0..count]);
+    }
 }
 
 fn blankLines(self: *Screen, first: u16, count: u16) void {
     const w: usize = self.columns;
     @memset(self.grid()[first * w ..][0 .. count * w], self.blank());
+    @memset(self.gridWraps()[first..][0..count], false);
 }
 
 /// Inserts `n` blanks at the cursor, moving the rest of the line right.
@@ -318,6 +346,8 @@ pub fn eraseInLine(self: *Screen, what: Erase) void {
         .before => @memset(r[0 .. at + 1], b),
         .all => @memset(r, b),
     }
+    // a line cleared to its end no longer runs on
+    if (what != .before) self.gridWraps()[self.cursor.row] = false;
     self.cursor.pending_wrap = false;
 }
 
@@ -330,6 +360,12 @@ pub fn eraseInDisplay(self: *Screen, what: Erase) void {
         .after => @memset(g[at..], b),
         .before => @memset(g[0 .. at + 1], b),
         .all => @memset(g, b),
+    }
+    const wraps = self.gridWraps();
+    switch (what) {
+        .after => @memset(wraps[self.cursor.row..], false),
+        .before => @memset(wraps[0..self.cursor.row], false),
+        .all => @memset(wraps, false),
     }
     self.cursor.pending_wrap = false;
 }
@@ -384,6 +420,7 @@ pub fn useAlternate(self: *Screen, on: bool, save: bool) void {
         if (save) self.saved_main = self.cursor;
         self.on_alternate = true;
         @memset(self.alternate, .{});
+        @memset(self.gridWraps(), false);
     } else {
         self.on_alternate = false;
         if (save) self.cursor = self.saved_main;
@@ -395,6 +432,7 @@ pub fn useAlternate(self: *Screen, on: bool, save: bool) void {
 pub fn reset(self: *Screen) void {
     @memset(self.main, .{});
     @memset(self.alternate, .{});
+    @memset(self.wraps, false);
     self.on_alternate = false;
     self.cursor = .{};
     self.saved = .{};
@@ -415,11 +453,13 @@ pub fn resize(self: *Screen, columns: u16, rows: u16) std.mem.Allocator.Error!vo
     errdefer self.gpa.free(main);
     const alternate = try self.gpa.alloc(Cell, @as(usize, c) * r);
     errdefer self.gpa.free(alternate);
+    const wraps = try self.gpa.alloc(bool, @as(usize, r) * 2);
+    errdefer self.gpa.free(wraps);
     try self.history.resize(self.gpa, c);
     // the cursor's line stays on the screen
     const drop: u16 = if (self.cursor.row >= r) self.cursor.row - r + 1 else 0;
     if (!self.on_alternate) {
-        for (0..drop) |i| self.history.push(self.row(@intCast(i)));
+        for (0..drop) |i| self.history.push(self.row(@intCast(i)), self.wraps[i]);
     }
     for (0..r) |i| {
         const to_main = main[i * c ..][0..c];
@@ -429,15 +469,21 @@ pub fn resize(self: *Screen, columns: u16, rows: u16) std.mem.Allocator.Error!vo
             const at = from * self.columns;
             History.copyLine(to_main, self.main[at..][0..self.columns]);
             History.copyLine(to_alt, self.alternate[at..][0..self.columns]);
+            wraps[i] = self.wraps[from];
+            wraps[r + i] = self.wraps[self.rows + from];
         } else {
             @memset(to_main, .{});
             @memset(to_alt, .{});
+            wraps[i] = false;
+            wraps[r + i] = false;
         }
     }
     self.gpa.free(self.main);
     self.gpa.free(self.alternate);
+    self.gpa.free(self.wraps);
     self.main = main;
     self.alternate = alternate;
+    self.wraps = wraps;
     self.columns = c;
     self.rows = r;
     self.cursor.row -= drop;
@@ -453,4 +499,5 @@ test {
     _ = @import("_test/screen.zig");
     _ = @import("_test/recorded.zig");
     _ = @import("_test/selection.zig");
+    _ = @import("_test/wrap.zig");
 }
