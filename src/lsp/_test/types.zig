@@ -41,6 +41,11 @@ test "lsp types: diagnostics and the sync kind read" {
     try testing.expect(p.diagnostics[1].severity == null);
     const bad = try std.json.parseFromSliceLeaky(std.json.Value, a, "{\"uri\":1,\"diagnostics\":[]}", .{});
     try testing.expectError(error.BadParams, types.publishDiagnostics(a, bad));
+    // written as the protocol's numbers
+    const d: types.Diagnostic = .{ .range = p.diagnostics[0].range, .severity = .warning, .message = "m" };
+    const json = try std.json.Stringify.valueAlloc(a, .{ .d = d, .kind = types.SyncKind.full }, .{ .emit_null_optional_fields = false });
+    try testing.expect(std.mem.find(u8, json, "\"severity\":2") != null);
+    try testing.expect(std.mem.find(u8, json, "\"kind\":1") != null);
 
     for ([_]struct { []const u8, types.SyncKind }{
         .{ "{\"capabilities\":{\"textDocumentSync\":2}}", .incremental },

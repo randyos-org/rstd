@@ -22,9 +22,28 @@ pub const ContentChange = struct {
 };
 
 /// How a server wants a document's changes (`TextDocumentSyncKind`).
-pub const SyncKind = enum(u2) { none = 0, full = 1, incremental = 2 };
+pub const SyncKind = enum(u2) {
+    none = 0,
+    full = 1,
+    incremental = 2,
 
-pub const Severity = enum(u3) { @"error" = 1, warning = 2, information = 3, hint = 4 };
+    /// Written as the protocol's number, not its name.
+    pub fn jsonStringify(self: @This(), jw: anytype) !void {
+        try jw.write(@backingInt(self));
+    }
+};
+
+pub const Severity = enum(u3) {
+    @"error" = 1,
+    warning = 2,
+    information = 3,
+    hint = 4,
+
+    /// Written as the protocol's number, not its name.
+    pub fn jsonStringify(self: @This(), jw: anytype) !void {
+        try jw.write(@backingInt(self));
+    }
+};
 
 pub const Diagnostic = struct {
     range: Range,
