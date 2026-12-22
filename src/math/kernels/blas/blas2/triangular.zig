@@ -208,40 +208,53 @@ pub fn call(
 
 /// The products over more than one chunk of columns: each chunk's part of
 /// `op(A) * x` into a partial vector of its own, the partials then folded into
-/// `x` in chunk order (`threading.Partials`). With a transpose a chunk's part
-/// is its own rows, so nothing overlaps.
+/// `x` in chunk order (`threading.Partials`); on one worker each added to `x`
+/// as it is done, from a copy of `x`. With a transpose a chunk's part is its
+/// own rows, so nothing overlaps.
 fn split(allocator: Allocator, io: Io, comptime T: type, comptime kind: Kind, o: Ops(T), p: *const threading.Plan, uplo: Uplo, trans: Trans, diag: Diag, n: BlasLong, k: BlasLong, a: [*]T, lda: BlasLong, x: [*]T, incx: BlasLong) (Allocator.Error || Io.Cancelable)!void {
     const F = Float(T);
     const un: usize = @intCast(n);
     const comp: usize = if (isComplex(T)) 2 else 1;
-    // a strided `x`'s copy, then each chunk's `gemv` buffer, as `run` lays
-    // them out
-    const xe: usize = if (incx != 1) copyElems(T, un) else 0;
+    // `Partials.serial` writes `x` while later chunks still read it (#1551)
+    const serial = p.workers <= 1;
+    const copied = incx != 1 or serial;
+    // `x`'s copy, then each chunk's `gemv` buffer (one, on one worker), as
+    // `run` lays them out
+    const xe: usize = if (copied) copyElems(T, un) else 0;
     const ge: usize = if (kind == .trmv) copyElems(F, comp * (2 * un + @as(usize, @intCast(o.dtb))) + 40) else 0;
-    const buf = try allocator.alignedAlloc(F, .@"64", xe + p.chunks.count * ge);
+    const buf = try allocator.alignedAlloc(F, .@"64", xe + (if (serial) 1 else p.chunks.count) * ge);
     defer allocator.free(buf);
     // as `call` clears it
     if (comptime isComplex(T) and sysinfo.target.cpu.arch == .x86_64) @memset(buf, 0);
-    const xs: [*]T = if (incx != 1) @ptrCast(buf.ptr) else x;
-    if (incx != 1) o.copy(n, x, incx, xs, 1);
+    const xs: [*]T = if (copied) @ptrCast(buf.ptr) else x;
+    if (copied) o.copy(n, x, incx, xs, 1);
     switch (uplo == .l) {
         inline else => |lower| switch (trans) {
             inline .n, .t, .r, .c => |t| switch (diag) {
                 inline else => |d| {
                     const S = Split(T, kind, lower, canon(T, t), d == .u);
-                    var s: S = .{ .o = o, .n = n, .k = k, .a = a, .lda = lda, .x = xs, .g = buf.ptr + xe, .ge = ge, .parts = undefined };
+                    var s: S = .{ .o = o, .n = n, .k = k, .a = a, .lda = lda, .x = xs, .g = buf.ptr + xe, .ge = if (serial) 0 else ge, .parts = undefined };
+                    // `x` is the output: zeroed, then the partials added
+                    if (serial) {
+                        zero(T, x, un, incx);
+                        return threading.Partials(T).serial(allocator, p, @as(*const S, &s), S.rows, S.chunkPart, x, incx);
+                    }
                     const parts: threading.Partials(T) = try .init(allocator, p, @as(*const S, &s), S.rows);
                     defer parts.deinit(allocator);
                     s.parts = &parts;
                     try threading.forEach(io, p, @as(*const S, &s), S.one);
-                    // `x` is the output: zeroed, then the partials added
-                    for (0..un) |i| at(T, x, @as(BlasLong, @intCast(i)) * incx).* = std.mem.zeroes(T);
+                    zero(T, x, un, incx);
                     try parts.fold(io, x, incx);
                 },
             },
             .o, .u, .s, .d => unreachable,
         },
     }
+}
+
+/// `x`'s `n` elements zeroed.
+fn zero(comptime T: type, x: [*]T, n: usize, incx: BlasLong) void {
+    for (0..n) |i| at(T, x, @as(BlasLong, @intCast(i)) * incx).* = std.mem.zeroes(T);
 }
 
 /// A chunk of columns of `op(A) * x`, out of place: the `trmv_kernel`s of
@@ -261,7 +274,7 @@ fn Split(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime o
         lda: BlasLong,
         /// Unit stride.
         x: [*]T,
-        /// The `gemv` buffers, `ge` elements each.
+        /// The `gemv` buffers, `ge` elements apart (0: one, for chunks in turn).
         g: [*]F,
         ge: usize,
         parts: *const threading.Partials(T),
@@ -275,8 +288,13 @@ fn Split(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime o
         }
 
         fn one(s: *const Self, c: threading.Chunk) void {
-            const y = s.parts.take(c.index).ptr;
-            const yb: BlasLong = @intCast(s.parts.rows[c.index].lo);
+            s.chunkPart(c, s.parts.take(c.index), s.parts.rows[c.index]);
+        }
+
+        /// Chunk `c`'s part into `v`, its partial vector over rows `r`.
+        fn chunkPart(s: *const Self, c: threading.Chunk, v: []T, r: threading.Rows) void {
+            const y = v.ptr;
+            const yb: BlasLong = @intCast(r.lo);
             const c0: BlasLong = @intCast(c.start);
             const c1: BlasLong = @intCast(c.end);
             if (kind == .trmv) s.full(y, yb, c0, c1, s.g + c.index * s.ge) else s.columns(y, yb, c0, c1);

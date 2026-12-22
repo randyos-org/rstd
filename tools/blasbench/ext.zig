@@ -7,6 +7,7 @@ const kernels = @import("kernels.zig");
 const libs = @import("libs.zig");
 const rc = @import("ext/race.zig");
 const e2 = @import("ext/level2.zig");
+const ep = @import("ext/level2_products.zig");
 const e3 = @import("ext/level3.zig");
 const tp = @import("ext/tripanel.zig");
 const sk = @import("ext/skinny.zig");
@@ -34,6 +35,10 @@ const Gbmv = e2.Gbmv;
 const Ger = e2.Ger;
 const Symv = e2.Symv;
 const Trsv = e2.Trsv;
+const Sbmv = ep.Sbmv;
+const Spmv = ep.Spmv;
+const Tbmv = ep.Tbmv;
+const Trmv = ep.Trmv;
 const Gemm3 = e3.Gemm3;
 const Symm = e3.Symm;
 const Syrk = e3.Syrk;
@@ -80,7 +85,8 @@ const Unmqr = eu.Unm(false);
 //   must find fresh again; default none, it accumulates); `out` (the `Buf`
 //   checked, compared and hashed); `cols` (`out`'s columns where it is `b`
 //   or `c` of an `mm` shape, default n); `level` (default its table's);
-//   `band_rows` (a `band` shape's, default `2 band_k + 1`); `rows` (`B`'s
+//   `band_rows` (a `band` shape's, default `2 band_k + 1`); `band_terms`
+//   (terms of one output entry of a band, default `band_rows`); `rows` (`B`'s
 //   and `C`'s of an `mm` shape, default n); `named_only` (races only when
 //   `--only` names it); `complex_only` (races the complex types alone);
 //   `real_only` (the real ones alone); `sizes` (its orders, default its
@@ -163,7 +169,7 @@ pub const ext_cols = lib_cols[0..libs.lib_count].* ++ [_]Col{
     .{ .label = "aocl-libflame", .short = "aocl", .lib = .aoclflame },
 };
 
-pub const ext_l2 = .{ Ger, Symv, Trsv, Gbmv };
+pub const ext_l2 = .{ Ger, Symv, Trsv, Gbmv, Sbmv, Spmv, Tbmv, Trmv };
 /// `trmm` and `trsm` on the panels of a blocked Householder back-transform
 /// (issue #1067), named only: `trmm32n` to `trsm48c`.
 const panels = blk: {

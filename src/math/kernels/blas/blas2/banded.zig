@@ -195,7 +195,7 @@ const Kind = @import("symmetric.zig").Kind;
 /// for `S` in band storage (`k` bands, `lda`) or packed storage. Over more
 /// than one chunk, as `sbmv_thread.c` and `spmv_thread.c` split the columns,
 /// each chunk's columns go into a partial vector of their own, folded into `y`
-/// in chunk order (`threading.Partials`).
+/// in chunk order (`threading.Partials`), on one worker each as it is done.
 fn mvDriver(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime packed_: bool, allocator: Allocator, io: Io, n: BlasLong, k: BlasLong, alpha: T, a: [*]T, lda: BlasLong, x: [*]T, incx: BlasLong, y: [*]T, incy: BlasLong) (Allocator.Error || Io.Cancelable)!void {
     var sx: Scratch(T) = undefined;
     sx.clear();
@@ -212,15 +212,16 @@ fn mvDriver(comptime T: type, comptime kind: Kind, comptime lower: bool, comptim
     else
         threading.plan(.sbmv, T, threading.product(&.{ nu, nu }), nu, .even, 8);
     if (p.chunks.count > 1 and (packed_ or 2 * k >= 15)) {
-        const parts: threading.Partials(T) = try .init(allocator, &p, &g, @TypeOf(g).rows);
+        const G = @TypeOf(g);
+        if (p.workers <= 1) return threading.Partials(T).serial(allocator, &p, &g, G.rows, G.part, y, incy);
+        const parts: threading.Partials(T) = try .init(allocator, &p, &g, G.rows);
         defer parts.deinit(allocator);
         const C = struct {
-            g: *const @TypeOf(g),
+            g: *const G,
             parts: *const threading.Partials(T),
 
             fn one(c: @This(), ch: threading.Chunk) void {
-                const part = c.parts.take(ch.index);
-                c.g.columns(part.ptr, @intCast(c.parts.rows[ch.index].lo), @intCast(ch.start), @intCast(ch.end));
+                c.g.part(ch, c.parts.take(ch.index), c.parts.rows[ch.index]);
             }
         };
         try threading.forEach(io, &p, C{ .g = &g, .parts = &parts }, C.one);
@@ -249,6 +250,11 @@ fn Mv(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime pack
             const nu: usize = @intCast(g.n);
             const k: usize = if (packed_) nu else @intCast(g.k);
             return if (lower) .{ .lo = c.start, .hi = @min(nu, c.end + k) } else .{ .lo = c.start -| k, .hi = c.end };
+        }
+
+        /// Chunk `c`'s columns into `v`, its partial vector over rows `r`.
+        fn part(g: *const @This(), c: threading.Chunk, v: []T, r: threading.Rows) void {
+            g.columns(v.ptr, @intCast(r.lo), @intCast(c.start), @intCast(c.end));
         }
 
         /// Columns `c0..c1` added to `Y`, whose element 0 is row `yb`.
