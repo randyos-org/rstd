@@ -16,6 +16,7 @@ pub const Context = @import("Context.zig");
 pub const Stack = @import("stack.zig").Stack;
 pub const submit = @import("submit.zig").submit;
 pub const RangeU64 = @import("text.zig").RangeU64;
+pub const fuzzy = @import("fuzzy.zig");
 
 pub const BatchList = batch.BatchList;
 pub const batch_cap = batch.default_cap;
@@ -49,4 +50,5 @@ test {
     _ = @import("_test/submit.zig");
     _ = @import("_test/fancy.zig");
     _ = @import("_test/text.zig");
+    _ = @import("_test/fuzzy.zig");
 }
