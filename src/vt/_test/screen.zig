@@ -1,0 +1,159 @@
+const std = @import("std");
+const Screen = @import("../Screen.zig");
+const keys = @import("../keys.zig");
+const paletteRgb = @import("../cell.zig").paletteRgb;
+const util = @import("util.zig");
+
+const testing = std.testing;
+const gpa = testing.allocator;
+const expectText = util.expectText;
+const expectCursor = util.expectCursor;
+
+test "vt screen: text wraps at the last column and scrolls into the history" {
+    var s = try Screen.init(gpa, 4, 2, 10);
+    defer s.deinit();
+    s.feed("abcdefghij");
+    try expectText(&s, "abcd|efgh|ij|");
+    try expectCursor(&s, 1, 2);
+}
+
+test "vt screen: the history keeps its limit, the oldest lines going first" {
+    var s = try Screen.init(gpa, 4, 1, 2);
+    defer s.deinit();
+    s.feed("1\r\n2\r\n3\r\n4");
+    try expectText(&s, "2|3|4|");
+}
+
+test "vt screen: writing the last column waits to wrap until the next character" {
+    var s = try Screen.init(gpa, 3, 2, 0);
+    defer s.deinit();
+    s.feed("abc");
+    try expectCursor(&s, 0, 2);
+    s.feed("\r\nx");
+    try expectText(&s, "abc|x|");
+}
+
+test "vt screen: cursor movement and erasing" {
+    var s = try Screen.init(gpa, 6, 3, 0);
+    defer s.deinit();
+    s.feed("aaaaaa\r\nbbbbbb\r\ncccccc");
+    s.feed("\x1b[2;3H\x1b[K");
+    try expectText(&s, "aaaaaa|bb|cccccc|");
+    s.feed("\x1b[1J");
+    try expectText(&s, "||cccccc|");
+    s.feed("\x1b[3;2H\x1b[2X");
+    try expectText(&s, "||c  ccc|");
+    s.feed("\x1b[2J\x1b[Hx\x1b[3Cy\x1b[2Dz");
+    try expectText(&s, "x  zy|||");
+}
+
+test "vt screen: inserting and deleting characters and lines" {
+    var s = try Screen.init(gpa, 5, 3, 0);
+    defer s.deinit();
+    s.feed("abcde\r\nfghij\r\nklmno");
+    s.feed("\x1b[1;2H\x1b[2@");
+    try expectText(&s, "a  bc|fghij|klmno|");
+    s.feed("\x1b[1P");
+    try expectText(&s, "a bc|fghij|klmno|");
+    s.feed("\x1b[2;1H\x1b[L");
+    try expectText(&s, "a bc||fghij|");
+    s.feed("\x1b[M\x1b[M");
+    try expectText(&s, "a bc|||");
+}
+
+test "vt screen: a scrolling region keeps the lines outside it" {
+    var s = try Screen.init(gpa, 3, 4, 10);
+    defer s.deinit();
+    s.feed("top\r\n1\r\n2\r\nbot");
+    s.feed("\x1b[2;3r\x1b[3;1H\nx");
+    // nothing goes into the history from a region below the top
+    try expectText(&s, "top|2|x|bot|");
+    s.feed("\x1b[2;1H\x1bM");
+    try expectText(&s, "top||2|bot|");
+}
+
+test "vt screen: the alternate screen leaves the main one and its cursor as they were" {
+    var s = try Screen.init(gpa, 4, 2, 10);
+    defer s.deinit();
+    s.feed("main\r\nok");
+    s.feed("\x1b[?1049h\x1b[Hfull\r\nscr\r\nmore");
+    try testing.expect(s.on_alternate);
+    try expectText(&s, "scr|more|");
+    s.feed("\x1b[?1049l");
+    try expectText(&s, "main|ok|");
+    try expectCursor(&s, 1, 2);
+}
+
+test "vt screen: styles from SGR" {
+    var s = try Screen.init(gpa, 6, 1, 0);
+    defer s.deinit();
+    s.feed("\x1b[1;31ma\x1b[38;5;200;48;2;1;2;3mb\x1b[22;39mc\x1b[0md");
+    const r = s.row(0);
+    try testing.expect(r[0].style.bold);
+    try testing.expectEqual(@as(u8, 1), r[0].style.fg.index);
+    try testing.expectEqual(@as(u8, 200), r[1].style.fg.index);
+    try testing.expectEqual([3]u8{ 1, 2, 3 }, r[1].style.bg.rgb);
+    try testing.expect(!r[2].style.bold);
+    try testing.expect(r[2].style.fg == .default);
+    try testing.expect(r[2].style.bg == .rgb);
+    try testing.expect(r[3].style.bg == .default);
+}
+
+test "vt screen: the title, and answers to the program's questions" {
+    var s = try Screen.init(gpa, 10, 3, 0);
+    defer s.deinit();
+    s.feed("\x1b]0;my title\x07\x1b[2;4H\x1b[6n\x1b[c");
+    try testing.expectEqualStrings("my title", s.title());
+    var buf: [64]u8 = undefined;
+    try testing.expectEqualStrings("\x1b[2;4R\x1b[?1;2c", s.takeReplies(&buf));
+    try testing.expectEqualStrings("", s.takeReplies(&buf));
+}
+
+test "vt screen: modes" {
+    var s = try Screen.init(gpa, 4, 2, 0);
+    defer s.deinit();
+    s.feed("\x1b[?25l\x1b[?1h\x1b[?2004h");
+    try testing.expect(!s.modes.cursor_visible);
+    try testing.expect(s.modes.application_cursor);
+    try testing.expect(s.modes.bracketed_paste);
+    s.feed("\x1b[?7labcdef");
+    try expectText(&s, "abcf||");
+}
+
+test "vt screen: a smaller size keeps the cursor's line, the lines above going into the history" {
+    var s = try Screen.init(gpa, 4, 3, 10);
+    defer s.deinit();
+    s.feed("1\r\n2\r\n3");
+    try s.resize(2, 2);
+    try expectText(&s, "1|2|3|");
+    try expectCursor(&s, 1, 1);
+    try s.resize(5, 3);
+    try expectText(&s, "1|2|3||");
+}
+
+test "vt keys: arrows follow the cursor key mode, modifiers go in a parameter" {
+    var buf: [16]u8 = undefined;
+    try testing.expectEqualStrings("\x1b[A", keys.encode(&buf, .up, .{}, .{}));
+    try testing.expectEqualStrings("\x1bOA", keys.encode(&buf, .up, .{}, .{ .application_cursor = true }));
+    try testing.expectEqualStrings("\x1b[1;5C", keys.encode(&buf, .right, .{ .ctrl = true }, .{}));
+    try testing.expectEqualStrings("\x1b[3~", keys.encode(&buf, .delete, .{}, .{}));
+    try testing.expectEqualStrings("\x1b[15;2~", keys.encode(&buf, .f5, .{ .shift = true }, .{}));
+    try testing.expectEqualStrings("\x1bOP", keys.encode(&buf, .f1, .{}, .{}));
+    try testing.expectEqualStrings("\x7f", keys.encode(&buf, .backspace, .{}, .{}));
+    try testing.expectEqualStrings("\x1b[Z", keys.encode(&buf, .tab, .{ .shift = true }, .{}));
+}
+
+test "vt keys: Ctrl and Alt with a character" {
+    var buf: [16]u8 = undefined;
+    try testing.expectEqualStrings("\x03", keys.encodeChar(&buf, 'c', .{ .ctrl = true }));
+    try testing.expectEqualStrings("\x1bx", keys.encodeChar(&buf, 'x', .{ .alt = true }));
+    try testing.expectEqualStrings("\u{e9}", keys.encodeChar(&buf, 0xe9, .{}));
+}
+
+test "vt palette: xterm's 256 colors" {
+    try testing.expectEqual([3]u8{ 205, 0, 0 }, paletteRgb(1));
+    try testing.expectEqual([3]u8{ 0, 0, 0 }, paletteRgb(16));
+    try testing.expectEqual([3]u8{ 255, 255, 255 }, paletteRgb(231));
+    try testing.expectEqual([3]u8{ 95, 135, 175 }, paletteRgb(16 + 36 + 12 + 3));
+    try testing.expectEqual([3]u8{ 238, 238, 238 }, paletteRgb(255));
+}
