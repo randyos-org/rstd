@@ -1,0 +1,92 @@
+//! CodeView's and COFF's enumerations as RDI's. Ported from the RAD
+//! Debugger's `rdi_from_codeview/rdi_from_codeview.c` ("CodeView => RDI
+//! Canonical Conversions") and `rdi_from_coff/rdi_from_coff.c`
+//! (`c2r_rdi_binary_section_flags_from_coff_section_flags`) at d33d0a49
+//! (MIT; Epic Games Tools).
+
+const std = @import("std");
+const codeview = @import("../../../codeview/__root__.zig");
+const format = @import("../../format.zig");
+const types = @import("../../types.zig");
+
+/// `cv2r_rdi_arch_from_cv_arch`: only x64 is converted, as in the
+/// reference.
+pub fn archFromCvArch(arch: codeview.Arch) format.Arch {
+    return switch (arch) {
+        .x64 => .x64,
+        else => .null,
+    };
+}
+
+/// `cv2r_rdi_language_from_cv_language`.
+pub fn languageFromCvLanguage(language: codeview.kinds.Language) format.Language {
+    return switch (language) {
+        .c => .c,
+        .cxx => .cplusplus,
+        else => .null,
+    };
+}
+
+/// `cv2r_rdi_type_kind_from_cv_basic_type`.
+pub fn typeKindFromCvBasicType(basic_type: codeview.BasicType) types.TypeKind {
+    return switch (basic_type) {
+        .void => .void,
+        .hresult => .hresult,
+        .rchar, .char, .char8 => .char8,
+        .uchar => .uchar8,
+        .wchar => .uchar16,
+        .char16 => .char16,
+        .char32 => .char32,
+        .bool8, .int8 => .s8,
+        .bool16, .int16, .short => .s16,
+        .bool32, .int32, .long => .s32,
+        .bool64, .int64, .quad => .s64,
+        .int128, .oct => .s128,
+        .uint8 => .u8,
+        .uint16, .ushort => .u16,
+        .uint32, .ulong => .u32,
+        .uint64, .uquad => .u64,
+        .uint128, .uoct => .u128,
+        .float16 => .f16,
+        .float32 => .f32,
+        .float32pp => .f32pp,
+        .float48 => .f48,
+        .float64 => .f64,
+        .float80 => .f80,
+        .float128 => .f128,
+        .complex32 => .complex_f32,
+        .complex64 => .complex_f64,
+        .complex80 => .complex_f80,
+        .complex128 => .complex_f128,
+        .ptr => .handle,
+        else => .null,
+    };
+}
+
+/// `cv2r_rdi_from_cv_c13_checksum_kind`.
+pub fn checksumKindFromCv(k: codeview.c13.ChecksumKind) format.ChecksumKind {
+    return switch (k) {
+        .md5 => .md5,
+        .sha1 => .sha1,
+        .sha256 => .sha256,
+        else => .null,
+    };
+}
+
+/// `c2r_rdi_binary_section_flags_from_coff_section_flags`.
+pub fn binarySectionFlagsFromCoff(flags: std.coff.SectionHeader.Flags) u32 {
+    var result: u32 = 0;
+    if (flags.MEM_READ) result |= format.BinarySectionFlags.read;
+    if (flags.MEM_WRITE) result |= format.BinarySectionFlags.write;
+    if (flags.MEM_EXECUTE) result |= format.BinarySectionFlags.execute;
+    return result;
+}
+
+test "rdi frompdb: canonical conversions" {
+    try std.testing.expectEqual(format.Arch.x64, archFromCvArch(.x64));
+    try std.testing.expectEqual(format.Arch.null, archFromCvArch(.@"8086"));
+    try std.testing.expectEqual(format.Language.cplusplus, languageFromCvLanguage(.cxx));
+    try std.testing.expectEqual(types.TypeKind.s32, typeKindFromCvBasicType(.bool32));
+    try std.testing.expectEqual(types.TypeKind.handle, typeKindFromCvBasicType(.ptr));
+    try std.testing.expectEqual(format.ChecksumKind.sha256, checksumKindFromCv(.sha256));
+}

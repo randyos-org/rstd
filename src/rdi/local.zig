@@ -34,9 +34,9 @@ pub fn archFromCpuArch(arch: std.Target.Cpu.Arch) format.Arch {
 }
 
 /// `path_style_from_str8` (`base/base_strings.c`).
-const PathStyle = enum { relative, windows_absolute, unix_absolute };
+pub const PathStyle = enum { relative, windows_absolute, unix_absolute };
 
-fn pathStyle(s: []const u8) PathStyle {
+pub fn pathStyle(s: []const u8) PathStyle {
     if (s.len >= 1 and s[0] == '/') return .unix_absolute;
     if (s.len >= 2 and std.ascii.isAlphabetic(s[0]) and s[1] == ':' and (s.len == 2 or s[2] == '/' or s[2] == '\\')) return .windows_absolute;
     return .relative;
