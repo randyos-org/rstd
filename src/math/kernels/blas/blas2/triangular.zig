@@ -209,15 +209,17 @@ pub fn call(
 /// The products over more than one chunk of columns: each chunk's part of
 /// `op(A) * x` into a partial vector of its own, the partials then folded into
 /// `x` in chunk order (`threading.Partials`); on one worker each added to `x`
-/// as it is done, from a copy of `x`. With a transpose a chunk's part is its
-/// own rows, so nothing overlaps.
+/// as it is done, from a copy of `x` where later chunks read what it writes.
+/// With a transpose a chunk's part is its own rows, so nothing overlaps.
 fn split(allocator: Allocator, io: Io, comptime T: type, comptime kind: Kind, o: Ops(T), p: *const threading.Plan, uplo: Uplo, trans: Trans, diag: Diag, n: BlasLong, k: BlasLong, a: [*]T, lda: BlasLong, x: [*]T, incx: BlasLong) (Allocator.Error || Io.Cancelable)!void {
     const F = Float(T);
     const un: usize = @intCast(n);
     const comp: usize = if (isComplex(T)) 2 else 1;
-    // `Partials.serial` writes `x` while later chunks still read it (#1551)
+    // `Partials.serial` writes `x` while later chunks still read it (#1551),
+    // but for upper without a transpose or lower with one: there no chunk
+    // reads a row an earlier chunk writes (#1556)
     const serial = p.workers <= 1;
-    const copied = incx != 1 or serial;
+    const copied = incx != 1 or (serial and (uplo == .l) != trans.transposed());
     // `x`'s copy, then each chunk's `gemv` buffer (one, on one worker), as
     // `run` lays them out
     const xe: usize = if (copied) copyElems(T, un) else 0;
@@ -234,11 +236,9 @@ fn split(allocator: Allocator, io: Io, comptime T: type, comptime kind: Kind, o:
                 inline else => |d| {
                     const S = Split(T, kind, lower, canon(T, t), d == .u);
                     var s: S = .{ .o = o, .n = n, .k = k, .a = a, .lda = lda, .x = xs, .g = buf.ptr + xe, .ge = if (serial) 0 else ge, .parts = undefined };
-                    // `x` is the output: zeroed, then the partials added
-                    if (serial) {
-                        zero(T, x, un, incx);
-                        return threading.Partials(T).serial(allocator, p, @as(*const S, &s), S.rows, S.chunkPart, x, incx);
-                    }
+                    // `x` is the output: zeroed, then the partials added; on
+                    // one worker each row's first part is stored instead
+                    if (serial) return threading.Partials(T).serialFresh(allocator, p, @as(*const S, &s), S.rows, S.chunkPart, x, incx);
                     const parts: threading.Partials(T) = try .init(allocator, p, @as(*const S, &s), S.rows);
                     defer parts.deinit(allocator);
                     s.parts = &parts;

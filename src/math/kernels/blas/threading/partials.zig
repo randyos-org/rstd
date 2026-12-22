@@ -94,6 +94,18 @@ pub fn Partials(comptime T: type) type {
         /// still sums in chunk order, the same bits from a vector the widest
         /// chunk's rows long, on the stack when it fits (#1470).
         pub fn serial(allocator: Allocator, p: *const Plan, ctx: anytype, comptime rows: fn (@TypeOf(ctx), Chunk) Rows, comptime one: fn (@TypeOf(ctx), Chunk, []T, Rows) void, y: [*]T, incy: isize) Allocator.Error!void {
+            return serialAs(false, allocator, p, ctx, rows, one, y, incy);
+        }
+
+        /// `serial` into a `y` taken as zero, as `fold` after zeroing `y`:
+        /// each row's first part is stored as `0 + v`, unread. The rows a
+        /// chunk reaches below the highest an earlier chunk reached must all
+        /// have been reached before, and every row of `y` by some chunk.
+        pub fn serialFresh(allocator: Allocator, p: *const Plan, ctx: anytype, comptime rows: fn (@TypeOf(ctx), Chunk) Rows, comptime one: fn (@TypeOf(ctx), Chunk, []T, Rows) void, y: [*]T, incy: isize) Allocator.Error!void {
+            return serialAs(true, allocator, p, ctx, rows, one, y, incy);
+        }
+
+        fn serialAs(comptime fresh: bool, allocator: Allocator, p: *const Plan, ctx: anytype, comptime rows: fn (@TypeOf(ctx), Chunk) Rows, comptime one: fn (@TypeOf(ctx), Chunk, []T, Rows) void, y: [*]T, incy: isize) Allocator.Error!void {
             var widest: usize = 0;
             for (0..p.chunks.count) |i| {
                 const r = rows(ctx, p.chunks.get(i));
@@ -103,27 +115,42 @@ pub fn Partials(comptime T: type) type {
             var fixed: std.heap.FixedBufferAllocator = .init(&stack);
             const buf = fixed.allocator().alignedAlloc(T, .@"64", widest) catch try allocator.alignedAlloc(T, .@"64", widest);
             defer if (!fixed.ownsSlice(std.mem.sliceAsBytes(buf))) allocator.free(buf);
+            // the rows reached so far: `0..reached` when `fresh`
+            var reached: usize = 0;
             for (0..p.chunks.count) |i| {
                 const c = p.chunks.get(i);
                 const r = rows(ctx, c);
                 const v = buf[0 .. r.hi - r.lo];
                 @memset(v, std.mem.zeroes(T));
                 one(ctx, c, v, r);
-                addRows(y, incy, r.lo, r.hi, v);
+                if (!fresh) {
+                    addRows(y, incy, r.lo, r.hi, v);
+                    continue;
+                }
+                const mid = std.math.clamp(reached, r.lo, r.hi);
+                addRows(y, incy, r.lo, mid, v[0 .. mid - r.lo]);
+                rowsAs(.store, y, incy, mid, r.hi, v[mid - r.lo ..]);
+                reached = @max(reached, r.hi);
             }
         }
 
         /// `y[r * incy] += v[r - lo]` for rows `lo..hi`.
         fn addRows(y: [*]T, incy: isize, lo: usize, hi: usize, v: []const T) void {
+            rowsAs(.add, y, incy, lo, hi, v);
+        }
+
+        /// `addRows`, or with `.store` `y[r * incy] = 0 + v[r - lo]`.
+        fn rowsAs(comptime how: enum { add, store }, y: [*]T, incy: isize, lo: usize, hi: usize, v: []const T) void {
+            const z = std.mem.zeroes(T);
             // unit stride as slices, which vectorize: 7% of M6 sgbmv at
             // n = 16131 by rows (#1457)
             if (incy == 1) {
-                for (y[lo..hi], v) |*d, x| d.* = add(d.*, x);
+                for (y[lo..hi], v) |*d, x| d.* = add(if (how == .add) d.* else z, x);
                 return;
             }
             for (lo..hi, v) |row, x| {
                 const d = util.at(T, y, @as(i64, @intCast(row)) * incy);
-                d.* = add(d.*, x);
+                d.* = add(if (how == .add) d.* else z, x);
             }
         }
 
