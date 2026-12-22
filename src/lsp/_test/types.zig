@@ -20,6 +20,10 @@ test "lsp types: UTF-16 lengths, columns and positions" {
     const text = "one\nt\u{e9}o\nthree";
     try testing.expectEqual(types.Position{ .line = 1, .character = 2 }, types.positionOf(text, 7));
     try testing.expectEqual(types.Position{ .line = 2, .character = 5 }, types.positionOf(text, text.len));
+    // and back, past a line's end and the text's at most to their ends
+    try testing.expectEqual(@as(usize, 7), types.offsetOf(text, .{ .line = 1, .character = 2 }));
+    try testing.expectEqual(@as(usize, 8), types.offsetOf(text, .{ .line = 1, .character = 9 }));
+    try testing.expectEqual(text.len, types.offsetOf(text, .{ .line = 7, .character = 0 }));
 }
 
 test "lsp types: diagnostics and the sync kind read" {

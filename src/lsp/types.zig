@@ -115,33 +115,38 @@ pub fn syncKind(result: Value) SyncKind {
     return std.enums.fromInt(SyncKind, kind) orelse .none;
 }
 
-fn object(v: Value) ReadError!std.json.ObjectMap {
+/// The object `v` is.
+pub fn object(v: Value) ReadError!std.json.ObjectMap {
     return switch (v) {
         .object => |o| o,
         else => error.BadParams,
     };
 }
 
-fn string(v: Value) ReadError![]const u8 {
+/// The string `v` is.
+pub fn string(v: Value) ReadError![]const u8 {
     return switch (v) {
         .string => |s| s,
         else => error.BadParams,
     };
 }
 
-fn number(v: Value) ReadError!u32 {
+/// The `u32` `v` is.
+pub fn number(v: Value) ReadError!u32 {
     return switch (v) {
         .integer => |n| std.math.cast(u32, n) orelse error.BadParams,
         else => error.BadParams,
     };
 }
 
-fn position(v: Value) ReadError!Position {
+/// The `Position` `v` holds.
+pub fn position(v: Value) ReadError!Position {
     const o = try object(v);
     return .{ .line = try number(o.get("line") orelse return error.BadParams), .character = try number(o.get("character") orelse return error.BadParams) };
 }
 
-fn range(v: Value) ReadError!Range {
+/// The `Range` `v` holds.
+pub fn range(v: Value) ReadError!Range {
     const o = try object(v);
     return .{ .start = try position(o.get("start") orelse return error.BadParams), .end = try position(o.get("end") orelse return error.BadParams) };
 }
@@ -180,6 +185,15 @@ pub fn positionOf(text: []const u8, offset: usize) Position {
         .line = @intCast(std.mem.countScalar(u8, before, '\n')),
         .character = utf16Length(before[line_start..]),
     };
+}
+
+/// The byte offset of `p` in `text`, at most its end: `positionOf` undone.
+pub fn offsetOf(text: []const u8, p: Position) usize {
+    var line: u32 = 0;
+    var start: usize = 0;
+    while (line < p.line) : (line += 1) start = (std.mem.findScalarPos(u8, text, start, '\n') orelse return text.len) + 1;
+    const end = std.mem.findScalarPos(u8, text, start, '\n') orelse text.len;
+    return start + byteColumn(text[start..end], p.character);
 }
 
 /// The `file:` URI of the absolute path `path`, in `gpa`: separators as
