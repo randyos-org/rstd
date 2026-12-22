@@ -9,6 +9,12 @@
 const std = @import("std");
 
 pub const x64 = @import("x64/__root__.zig");
+const rdi_ = @import("rdi.zig");
+
+pub const fromRdiArch = rdi_.fromRdiArch;
+pub const rdi_reg_code_from_x64 = rdi_.rdi_reg_code_from_x64;
+pub const rdiFromRegCodeTable = rdi_.rdiFromRegCodeTable;
+pub const regCodeFromRdi = rdi_.regCodeFromRdi;
 
 /// The reference's `Arch`.
 pub const Arch = enum(u8) {

@@ -66,3 +66,21 @@ test "arch: address sizes" {
     try testing.expectEqual(.arm64, arch.Arch.fromCoffMachine(.ARM64));
     try testing.expectEqual(.null, arch.Arch.fromCoffMachine(.RISCV64));
 }
+
+test "arch: RDI's register codes give the x64 codes of the same names" {
+    const rdi_regs = @import("../../rdi/regs.zig");
+    const info = arch.infoFromArch(.x64);
+    for (arch.rdi_reg_code_from_x64, 0..) |rdi_code, code| {
+        if (rdi_code != .nil) try testing.expectEqualStrings(info.names[code], rdi_code.name());
+    }
+    try testing.expectEqual(@backingInt(x64.RegCode.rax), arch.regCodeFromRdi(.x64, @backingInt(rdi_regs.RegCodeX64.rax)));
+    try testing.expectEqual(@backingInt(x64.RegCode.rsp), arch.regCodeFromRdi(.x64, @backingInt(rdi_regs.RegCodeX64.rsp)));
+    try testing.expectEqual(@backingInt(x64.RegCode.ss), arch.regCodeFromRdi(.x64, @backingInt(rdi_regs.RegCodeX64.ss)));
+    try testing.expectEqual(@backingInt(x64.RegCode.zmm31), arch.regCodeFromRdi(.x64, @backingInt(rdi_regs.RegCodeX64.zmm31)));
+    try testing.expectEqual(@backingInt(x64.RegCode.cetssp), arch.regCodeFromRdi(.x64, @backingInt(rdi_regs.RegCodeX64.cetssp)));
+    // no code for one RDI does not have, nor on an architecture without a table
+    try testing.expectEqual(0, arch.regCodeFromRdi(.x64, 200));
+    try testing.expectEqual(0, arch.regCodeFromRdi(.arm64, @backingInt(rdi_regs.RegCodeX64.rax)));
+    try testing.expectEqual(arch.Arch.x64, arch.fromRdiArch(.x64));
+    try testing.expectEqual(arch.Arch.null, arch.fromRdiArch(.null));
+}
