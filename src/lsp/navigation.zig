@@ -132,22 +132,14 @@ pub fn workspaceEdit(arena: Allocator, result: Value) ReadError![]const FileEdit
         for (try types.array(changes)) |c| {
             const co = try types.object(c);
             const doc = types.object(co.get("textDocument") orelse continue) catch continue;
-            try out.append(arena, .{ .uri = try types.string(doc.get("uri") orelse return error.BadParams), .edits = try edits(arena, co.get("edits") orelse return error.BadParams) });
+            try out.append(arena, .{ .uri = try types.string(doc.get("uri") orelse return error.BadParams), .edits = try features.textEdits(arena, co.get("edits") orelse return error.BadParams) });
         }
     } else if (o.get("changes")) |changes| {
         var it = (try types.object(changes)).iterator();
-        while (it.next()) |e| try out.append(arena, .{ .uri = e.key_ptr.*, .edits = try edits(arena, e.value_ptr.*) });
+        while (it.next()) |e| try out.append(arena, .{ .uri = e.key_ptr.*, .edits = try features.textEdits(arena, e.value_ptr.*) });
     }
     return out.items;
 }
-
-fn edits(arena: Allocator, v: Value) ReadError![]const TextEdit {
-    const list = try types.array(v);
-    const out = try arena.alloc(TextEdit, list.len);
-    for (list, out) |e, *o| o.* = try features.textEdit(e);
-    return out;
-}
-
 test {
     _ = @import("_test/navigation.zig");
 }

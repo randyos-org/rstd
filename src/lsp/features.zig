@@ -114,6 +114,16 @@ fn completionItem(arena: Allocator, v: Value) ReadError!CompletionItem {
     return item;
 }
 
+/// The edits of a `TextEdit[]`, as `textDocument/formatting` answers; none
+/// for null.
+pub fn textEdits(arena: Allocator, v: Value) ReadError![]const TextEdit {
+    if (v == .null) return &.{};
+    const list = try array(v);
+    const out = try arena.alloc(TextEdit, list.len);
+    for (list, out) |e, *o| o.* = try textEdit(e);
+    return out;
+}
+
 /// A `TextEdit`, or the insert of an `InsertReplaceEdit`.
 pub fn textEdit(v: Value) ReadError!TextEdit {
     const o = try types.object(v);
