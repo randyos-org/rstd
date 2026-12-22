@@ -78,6 +78,7 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `Side` | `enum { l, r }`: left, right | same | `kernels.blas` | yes |
 | `Extreme` | `enum { largest_magnitude, smallest_magnitude, largest, smallest }`: by magnitude (`\|re\| + \|im\|`) or by value | same | `kernels.blas` | yes |
 | `Summation` | `enum { plain, compensated, fast, reproducible }`: `f32` in `f64`; Neumaier's; `f32` in `f32` lanes; binned (Demmel and Nguyen), the same bits on any machine | same | `kernels.blas` | yes (#574) |
+| `ScratchCache` | `struct { child: Allocator, ... }`: level 3's scratch blocks, kept from one call to the next and freed by `deinit`; one per thread of the caller, its workers drawing on it within a call | new | `kernels.blas` | v0.2.0 (#1481) |
 | `Accuracy` | `enum { high, low }`: the plain function's path; a vector polynomial, faster within a stated bound (MKL's `VML_HA`, `VML_LA`) | same | `kernels.elementwise` | v0.2.0 (#1256) |
 | `HalfPrecision` | `enum { bf16_to_f32, bf16, f16_to_f32 }`: bfloat16 in, `f32` out; bfloat16 in and out; `f16` in, `f32` out | same | `kernels.blas` | yes |
 | `GemmGroup(In, Out)` | `struct { transa: Trans = .n, transb: Trans = .n, m: usize, n: usize, k: usize, alpha: Out, a: []const []const In, lda: usize, b: []const []const In, ldb: usize, beta: Out, c: []const []Out, ldc: usize }`: products of one shape for `gemmBatch` | same | `kernels.blas` | yes |
@@ -218,6 +219,8 @@ The BLAS levels 1 to 3 and rstd's extensions, as `src/math/kernels/blas/` has th
 
 #### Level 3
 
+Each routine that allocates takes its packing space from `allocator` per call; on an allocator that hands such blocks back to the OS (`smp_allocator`, the Windows heap from 1 MiB, glibc past its mmap threshold) every call faults in fresh pages, 2 to 3 times f32 `trsm`'s time at n = 80 to 256 on Zen 3 ([#1032](https://github.com/randyos-org/rstd/issues/1032)). Give the plain calls a caching allocator, or repeated calls a `ScratchCache` through the `*With` forms ([#1481](https://github.com/randyos-org/rstd/issues/1481)), as OpenBLAS keeps a buffer pool.
+
 | Signature | Computes | Accelerate | MKL |
 | --- | --- | --- | --- |
 | `gemm(allocator, io, T, transa: Trans, transb: Trans, m: usize, n: usize, k: usize, alpha: T, a: []const T, lda: usize, b: []const T, ldb: usize, beta: T, c: []T, ldc: usize) Error!void` | `C ← α·op(A)op(B) + βC` | `cblas_?gemm` (routed) | `cblas_?gemm` |
@@ -239,6 +242,7 @@ The BLAS levels 1 to 3 and rstd's extensions, as `src/math/kernels/blas/` has th
 | `gemmHalfBatch(allocator, io, comptime kind: HalfPrecision, groups: []const GemmGroup(kind.In(), kind.Out())) BatchError!void` | `gemmBatch` with `f16` or bfloat16 inputs | none | none |
 | `gemmBatchStrided(allocator, io, T, transa: Trans, transb: Trans, m: usize, n: usize, k: usize, alpha: T, a: []const T, lda: usize, stride_a: usize, b: []const T, ldb: usize, stride_b: usize, beta: T, c: []T, ldc: usize, stride_c: usize, count: usize) Error!void` | `gemm` over `count` products at fixed strides | none | `cblas_?gemm_batch_strided` |
 | `gemmHalfBatchStrided(allocator, io, comptime kind: HalfPrecision, transa: Trans, transb: Trans, m: usize, n: usize, k: usize, alpha: kind.Out(), a: []const kind.In(), lda: usize, stride_a: usize, b: []const kind.In(), ldb: usize, stride_b: usize, beta: kind.Out(), c: []kind.Out(), ldc: usize, stride_c: usize, count: usize) Error!void` | `gemmBatchStrided` with `f16` or bfloat16 inputs | none | none |
+| `gemmWith(cache: *ScratchCache, io, T, ...)` and the like: a `*With` form of each routine above that takes `allocator` | that routine, its scratch from `cache` | as the routine | as the routine |
 
 #### Extensions
 
