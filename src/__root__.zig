@@ -41,6 +41,7 @@ pub const mem = @import("mem.zig");
 pub const msoffice = @import("msoffice/__root__.zig");
 pub const pdb = @import("pdb/__root__.zig");
 pub const pe = @import("pe/__root__.zig");
+pub const rdi = @import("rdi/__root__.zig");
 pub const sort = @import("sort.zig");
 pub const text = @import("text/__root__.zig");
 pub const rgl = @import("rgl/__root__.zig");

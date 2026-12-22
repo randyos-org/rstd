@@ -706,7 +706,7 @@ src/_os/windows/demon/; src/artifact_cache, src/content's keys and
 src/base/base_thread_context.c's access scopes, ported in src/artifact/;
 the readers of src/pe and src/coff, ported in src/pe/; the readers of
 src/msf and src/pdb, ported in src/pdb/; the readers of src/codeview,
-ported in src/codeview/)
+ported in src/codeview/; src/lib_rdi and src/rdi, ported in src/rdi/)
 
 MIT License
 

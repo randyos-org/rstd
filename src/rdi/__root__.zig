@@ -1,0 +1,44 @@
+//! RDI, the RAD Debugger's debug information format: its layout, reading
+//! a file in place, unpacking its compressed sections, the lookups a
+//! debugger makes (address to unit, procedure, scope and line; name to
+//! symbol; line to address), and a text dump. Ported from the RAD
+//! Debugger's `lib_rdi` and `rdi` layers at d33d0a49 (MIT; Epic Games
+//! Tools); the format is encoding version 27.
+
+pub const format = @import("format.zig");
+pub const types = @import("types.zig");
+pub const location = @import("location.zig");
+pub const regs = @import("regs.zig");
+pub const eval = @import("eval.zig");
+pub const reader = @import("parse.zig");
+pub const decompress = @import("decompress.zig");
+pub const lzb = @import("lzb.zig");
+pub const lines = @import("lines.zig");
+pub const lookup = @import("lookup.zig");
+pub const local = @import("local.zig");
+pub const text_dump = @import("dump.zig");
+
+pub const Parsed = reader.Parsed;
+pub const ParseError = reader.ParseError;
+pub const View = reader.View;
+pub const parse = reader.parse;
+pub const SectionKind = format.SectionKind;
+pub const DumpSubset = text_dump.Subset;
+pub const dump = text_dump.dump;
+
+test {
+    _ = format;
+    _ = types;
+    _ = location;
+    _ = regs;
+    _ = eval;
+    _ = reader;
+    _ = decompress;
+    _ = lzb;
+    _ = lines;
+    _ = lookup;
+    _ = local;
+    _ = text_dump;
+    _ = @import("dump_records.zig");
+    _ = @import("_test/rdi.zig");
+}
