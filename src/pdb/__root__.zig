@@ -1,0 +1,34 @@
+//! Reading PDB files: the MSF container, the info stream with its named
+//! streams and features, the string table, DBI with its compilation units,
+//! section contributions and section headers, TPI and IPI with their hash
+//! chains, and the global and public symbol indices. Ported from the
+//! reading parts of the RAD Debugger's `msf` and `pdb` layers at d33d0a49
+//! (MIT; Epic Games Tools), on `std.pdb`'s structures.
+
+pub const msf = @import("msf.zig");
+pub const format = @import("format.zig");
+pub const hash = @import("hash.zig");
+pub const info = @import("info.zig");
+pub const dbi = @import("dbi.zig");
+pub const tpi = @import("tpi.zig");
+pub const gsi = @import("gsi.zig");
+
+pub const FixedStream = format.FixedStream;
+pub const Info = info.Info;
+pub const Strtbl = info.Strtbl;
+pub const Dbi = dbi.Dbi;
+pub const CompUnit = dbi.CompUnit;
+pub const Tpi = tpi.Tpi;
+pub const TpiHash = tpi.TpiHash;
+pub const Gsi = gsi.Gsi;
+
+test {
+    _ = msf;
+    _ = format;
+    _ = hash;
+    _ = info;
+    _ = dbi;
+    _ = tpi;
+    _ = gsi;
+    _ = @import("_test/pdb.zig");
+}

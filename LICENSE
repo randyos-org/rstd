@@ -704,7 +704,8 @@ src/rgl/drawlist/ and src/rgl/rect.zig; src/x64 and src/arch, ported in
 src/arch/; src/demon and src/win32/demon, ported in src/demon/ and
 src/_os/windows/demon/; src/artifact_cache, src/content's keys and
 src/base/base_thread_context.c's access scopes, ported in src/artifact/;
-the readers of src/pe and src/coff, ported in src/pe/)
+the readers of src/pe and src/coff, ported in src/pe/; the readers of
+src/msf and src/pdb, ported in src/pdb/)
 
 MIT License
 
