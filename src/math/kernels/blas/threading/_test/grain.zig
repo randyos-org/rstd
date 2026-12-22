@@ -22,15 +22,15 @@ test "crew: one worker per grain, a complex product four, never more than asked"
     try testing.expectEqual(@as(u32, 5), crew(types.Complex64, 5, grain, std.math.maxInt(u64)));
 }
 
-test "teamCrew: up to four workers at a quarter of the grain, then one per grain" {
+test "teamCrew: up to four workers at `small_grain`, then one per grain" {
     const teamCrew = threading.teamCrew;
-    // Windows keeps one grain
-    if (sysinfo.target.os.tag == .windows) return error.SkipZigTest;
     try testing.expectEqual(@as(u32, 1), teamCrew(f64, 12, product(&.{ 32, 32, 32 })));
     try testing.expectEqual(@as(u32, 4), teamCrew(f64, 12, product(&.{ 64, 64, 64 })));
     try testing.expectEqual(@as(u32, 2), teamCrew(f64, 2, product(&.{ 64, 64, 64 })));
     try testing.expectEqual(@as(u32, 4), teamCrew(types.Complex64, 12, product(&.{ 64, 64, 64 })));
-    try testing.expectEqual(@as(u32, 8), teamCrew(f32, 12, product(&.{ 128, 128, 128 })));
+    // Windows' larger `team_grain` adds none past the four
+    const at128: u32 = if (sysinfo.target.os.tag == .windows) 4 else 8;
+    try testing.expectEqual(at128, teamCrew(f32, 12, product(&.{ 128, 128, 128 })));
     try testing.expectEqual(@as(u32, 1), teamCrew(f32, 1, product(&.{ 512, 512, 512 })));
 }
 

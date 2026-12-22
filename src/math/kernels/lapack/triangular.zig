@@ -131,11 +131,11 @@ fn inverseSingle(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtab
 }
 
 /// `inverseParallel`'s workers for an `m x n x k` call: `want`, at most one per
-/// `small_grain`. All `want` ran order 128 complex at 0.81 to 0.84 of OpenBLAS
+/// `trtri_grain`. All `want` ran order 128 complex at 0.81 to 0.84 of OpenBLAS
 /// on the M6's 12, its efficiency cores among them; `teamCrew`'s four lost a
 /// fifth on its Linux VM's 6 (#1486).
 fn inner(comptime T: type, want: u32, mnk: []const u64) u32 {
-    return threading.crew(T, want, threading.small_grain, threading.product(mnk));
+    return threading.crew(T, want, threading.trtri_grain, threading.product(mnk));
 }
 
 /// `trtri_U_parallel.c` and `trtri_L_parallel.c`: `trti2` up to
