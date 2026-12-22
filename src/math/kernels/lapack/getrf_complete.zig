@@ -12,6 +12,7 @@ const laswp = @import("../blas/ext/laswp/kernel.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const lu = @import("lu.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -147,4 +148,9 @@ pub fn getrsComplete(allocator: Allocator, io: Io, comptime T: type, trans: Tran
     if (t) laswp.swapRows(T, nrhs, b.ptr, ldb, 0, n, jpiv.ptr, false);
     try lu.solve(allocator, io, T, trans, n, nrhs, a.ptr, lda, ipiv.ptr, b.ptr, ldb, want);
     if (!t) laswp.swapRows(T, nrhs, b.ptr, ldb, 0, n, jpiv.ptr, true);
+}
+
+/// `getrsComplete`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn getrsCompleteWith(cache: *ScratchCache, io: Io, comptime T: type, trans: Trans, n: usize, nrhs: usize, a: []const T, lda: usize, ipiv: []const usize, jpiv: []const usize, b: []T, ldb: usize) GetrsCompleteError!void {
+    return getrsComplete(cache.allocator(), io, T, trans, n, nrhs, a, lda, ipiv, jpiv, b, ldb);
 }

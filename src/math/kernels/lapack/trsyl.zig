@@ -58,6 +58,11 @@ pub fn trsyl(allocator: Allocator, io: Io, comptime T: type, trana: Trans, tranb
     return trsylRec(allocator, io, T, ta, tb, isgn, m, n, a.ptr, lda, b.ptr, ldb, c.ptr, ldc);
 }
 
+/// `trsyl`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn trsylWith(cache: *ScratchCache, io: Io, comptime T: type, trana: Trans, tranb: Trans, isgn: isize, m: usize, n: usize, a: []const T, lda: usize, b: []const T, ldb: usize, c: []T, ldc: usize) TrsylError!SylvesterSolution(Float(T)) {
+    return trsyl(cache.allocator(), io, T, trana, tranb, isgn, m, n, a, lda, b, ldb, c, ldc);
+}
+
 /// Whether `t` transposes `A` or `B` for `trsyl`, or null where the
 /// reference rejects it (complex `t`).
 fn sylTrans(comptime T: type, t: Trans) ?bool {
@@ -134,6 +139,7 @@ const check = @import("../blas/_test/check.zig");
 const reference = @import("../blas/_test/reference.zig");
 const lcheck = @import("_test/check.zig");
 const fixtures = @import("_test/fixtures.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const schur = fixtures.schur;
 

@@ -13,6 +13,7 @@ const blas_calls = @import("blas_calls.zig");
 const auxiliary = @import("auxiliary.zig");
 const svd = @import("svd.zig");
 const lsq_scale = @import("lsq_scale.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -38,12 +39,22 @@ pub fn gelss(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     return solve(allocator, io, T, .gelss, m, n, nrhs, a, lda, b, ldb, s, rcond);
 }
 
+/// `gelss`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gelssWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, nrhs: usize, a: []T, lda: usize, b: []T, ldb: usize, s: []Float(T), rcond: Float(T)) GelssError!usize {
+    return gelss(cache.allocator(), io, T, m, n, nrhs, a, lda, b, ldb, s, rcond);
+}
+
 /// `?GELSD` (`dgelsd.f`, `zgelsd.f`): `gelss` with the bidiagonal by divide
 /// and conquer. Values at or below `rcond s[0]` count as zero (`rcond`
 /// outside `(0, 1)`: `eps`), as `dlalsd.f` has it.
 pub fn gelsd(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize, nrhs: usize, a: []T, lda: usize, b: []T, ldb: usize, s: []Float(T), rcond: Float(T)) GelsdError!usize {
     comptime ops.requireFloat(T, "gelsd");
     return solve(allocator, io, T, .gelsd, m, n, nrhs, a, lda, b, ldb, s, rcond);
+}
+
+/// `gelsd`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gelsdWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, nrhs: usize, a: []T, lda: usize, b: []T, ldb: usize, s: []Float(T), rcond: Float(T)) GelsdError!usize {
+    return gelsd(cache.allocator(), io, T, m, n, nrhs, a, lda, b, ldb, s, rcond);
 }
 
 const Driver = enum { gelss, gelsd };

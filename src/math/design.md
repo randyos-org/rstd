@@ -257,6 +257,8 @@ Each routine that allocates takes its packing space from `allocator` per call; o
 
 As `src/math/kernels/lapack/` has it today. Accelerate (macOS 13.3's `$NEWLAPACK$ILP64`) and MKL have every routine under its LAPACK name; rstd routes only `potrf` to Accelerate so far.
 
+Each routine below that takes `allocator` and `io` also has a `*With` form, `getrfWith(cache: *ScratchCache, io, T, ...)` and so on, which takes its scratch from a caller-owned `ScratchCache` and passes it to its level-3 calls, as level 3's forms do ([#1482](https://github.com/randyos-org/rstd/issues/1482)).
+
 #### Cholesky
 
 | Signature | Computes | LAPACK name (Accelerate, MKL) | rstd's source |

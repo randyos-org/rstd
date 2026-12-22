@@ -9,6 +9,7 @@ const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const schur = @import("schur.zig");
 const tgex2 = @import("tgex2.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -78,6 +79,11 @@ pub fn tgexc(allocator: Allocator, io: Io, comptime T: type, compq: ReorderVecto
         ilst.* = l - 1;
     }
     if (!try moveReal(allocator, io, T, p, &f, &l)) return error.SwapRejected;
+}
+
+/// `tgexc`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn tgexcWith(cache: *ScratchCache, io: Io, comptime T: type, compq: ReorderVectors, compz: ReorderVectors, n: usize, a: []T, lda: usize, b: []T, ldb: usize, q: []T, ldq: usize, z: []T, ldz: usize, ifst: *usize, ilst: *usize) TgexcError!void {
+    return tgexc(cache.allocator(), io, T, compq, compz, n, a, lda, b, ldb, q, ldq, z, ldz, ifst, ilst);
 }
 
 /// `ztgexc.f` after its checks (0-based rows): null, or the moving block's

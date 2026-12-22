@@ -19,6 +19,7 @@ const strided = @import("../blas/strided.zig");
 const laexc_swap = @import("laexc.zig");
 const trexc_move = @import("trexc.zig");
 const trsen_reorder = @import("trsen.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -221,6 +222,11 @@ pub fn gees(allocator: Allocator, io: Io, comptime T: type, jobvs: VectorJob, se
         for (ws) |x| auxiliary.lascl(T, false, t, anrm, .{ .ptr = x, .rows = un, .cols = 1, .ld = un });
     }
     return sdim;
+}
+
+/// `gees`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn geesWith(cache: *ScratchCache, io: Io, comptime T: type, jobvs: VectorJob, select: ?EigenvalueSelector(T), n: usize, a: []T, lda: usize, w: Eigenvalues(T), vs: []T, ldvs: usize, unconverged: ?*usize) GeesError!usize {
+    return gees(cache.allocator(), io, T, jobvs, select, n, a, lda, w, vs, ldvs, unconverged);
 }
 
 /// Whether `select` picks eigenvalue `i`, by its own `(re, im)` for real,

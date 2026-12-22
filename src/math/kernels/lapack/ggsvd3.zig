@@ -10,6 +10,7 @@ const ops = @import("ops.zig");
 const preprocess = @import("ggsvp3.zig");
 const jacobi = @import("tgsja.zig");
 const schur = @import("schur.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -85,6 +86,11 @@ pub fn ggsvd3(allocator: Allocator, io: Io, comptime T: type, jobu: VectorJob, j
         order[k + i] = k + isub;
     }
     return r;
+}
+
+/// `ggsvd3`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ggsvd3With(cache: *ScratchCache, io: Io, comptime T: type, jobu: VectorJob, jobv: VectorJob, jobq: VectorJob, m: usize, n: usize, p: usize, a: []T, lda: usize, b: []T, ldb: usize, alpha: []Float(T), beta: []Float(T), u: []T, ldu: usize, v: []T, ldv: usize, q: []T, ldq: usize, order: []usize) Ggsvd3Error!Ranks {
+    return ggsvd3(cache.allocator(), io, T, jobu, jobv, jobq, m, n, p, a, lda, b, ldb, alpha, beta, u, ldu, v, ldv, q, ldq, order);
 }
 
 fn oneNorm(comptime T: type, m: usize, n: usize, x: []const T, ld: usize) Float(T) {

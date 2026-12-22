@@ -12,6 +12,7 @@ const norm = @import("norm.zig");
 const sylvester = @import("sylvester.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -468,6 +469,11 @@ pub fn trevc3(allocator: Allocator, io: Io, comptime T: type, side: EigenvectorS
         }
     }
     return count;
+}
+
+/// `trevc3`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn trevc3With(cache: *ScratchCache, io: Io, comptime T: type, side: EigenvectorSide, howmny: EigenvectorSelection, select: ?[]bool, n: usize, t: []T, ldt: usize, vl: []T, ldvl: usize, vr: []T, ldvr: usize, mm: usize) Trevc3Error!usize {
+    return trevc3(cache.allocator(), io, T, side, howmny, select, n, t, ldt, vl, ldvl, vr, ldvr, mm);
 }
 
 /// A real 2 x 2 block (a complex pair) starts at `j`.

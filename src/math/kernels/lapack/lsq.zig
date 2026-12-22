@@ -16,6 +16,7 @@ const qr_pivot = @import("qr_pivot.zig");
 const norm = @import("norm.zig");
 const qr = @import("qr.zig");
 const lsq_scale = @import("lsq_scale.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -326,4 +327,9 @@ pub fn gelsy(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     lsq_scale.unscale(T, sc, bm.sub(0, 0, un, bm.cols));
     if (sc.iascl != 0) auxiliary.lascl(T, true, sc.iascl, sc.anrm, am.sub(0, 0, r, r));
     return r;
+}
+
+/// `gelsy`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gelsyWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, nrhs: usize, a: []T, lda: usize, b: []T, ldb: usize, jpvt: []usize, rcond: Float(T)) GelsyError!usize {
+    return gelsy(cache.allocator(), io, T, m, n, nrhs, a, lda, b, ldb, jpvt, rcond);
 }

@@ -13,6 +13,7 @@ const norms = @import("norm.zig");
 const structured = @import("norm_structured.zig");
 const lacn2_estimate = @import("lacn2.zig");
 const latrs_solve = @import("latrs.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -64,6 +65,11 @@ pub fn trcon(allocator: Allocator, io: Io, comptime T: type, norm: NormType, upl
     return (1 / anorm) / ainvnm;
 }
 
+/// `trcon`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn trconWith(cache: *ScratchCache, io: Io, comptime T: type, norm: NormType, uplo: Uplo, diag: Diag, n: usize, a: []const T, lda: usize) TrconError!Float(T) {
+    return trcon(cache.allocator(), io, T, norm, uplo, diag, n, a, lda);
+}
+
 /// `?POCON` (`dpocon.f`, `zpocon.f`): an estimate of `1 / (‖A‖₁ ‖A⁻¹‖₁)`
 /// for the positive definite `n x n` `A` from `potrf`'s factor in `a`'s
 /// `uplo` triangle and `anorm`, `‖A‖₁` before factoring. 1 for `n = 0`; 0
@@ -78,6 +84,11 @@ pub fn pocon(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     const ainvnm = try estimate(allocator, T, &ctx);
     if (ainvnm == 0) return 0;
     return (1 / ainvnm) / anorm;
+}
+
+/// `pocon`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn poconWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []const T, lda: usize, anorm: Float(T)) PoconError!Float(T) {
+    return pocon(cache.allocator(), io, T, uplo, n, a, lda, anorm);
 }
 
 /// `lacn2`'s estimate of `‖A⁻¹‖`, 0 where the reference's `GO TO 20` gives

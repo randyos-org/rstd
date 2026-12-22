@@ -39,6 +39,11 @@ pub fn posv(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize
     try cholesky.potrs(allocator, io, T, uplo, n, nrhs, a, lda, b, ldb);
 }
 
+/// `posv`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn posvWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, nrhs: usize, a: []T, lda: usize, b: []T, ldb: usize) PosvError!void {
+    return posv(cache.allocator(), io, T, uplo, n, nrhs, a, lda, b, ldb);
+}
+
 /// What `sysv` and `hesv` return: `sytrf`'s and `sytrs`'s shapes, and
 /// `Singular` for an exactly zero block of `D` (the reference's `INFO >
 /// 0`), the factor written and `B` untouched.
@@ -54,11 +59,21 @@ pub fn sysv(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize
     return indefinite(allocator, io, T, false, uplo, n, nrhs, a, lda, ipiv, b, ldb);
 }
 
+/// `sysv`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn sysvWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, nrhs: usize, a: []T, lda: usize, ipiv: []Pivot, b: []T, ldb: usize) SysvError!void {
+    return sysv(cache.allocator(), io, T, uplo, n, nrhs, a, lda, ipiv, b, ldb);
+}
+
 /// `?HESV` (`zhesv.f`, `chesv.f`): `sysv` for the Hermitian `A`, by `hetrf`
 /// and `hetrs`. Complex only.
 pub fn hesv(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, nrhs: usize, a: []T, lda: usize, ipiv: []Pivot, b: []T, ldb: usize) SysvError!void {
     comptime ops.requireComplex(T, "hesv");
     return indefinite(allocator, io, T, true, uplo, n, nrhs, a, lda, ipiv, b, ldb);
+}
+
+/// `hesv`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn hesvWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, nrhs: usize, a: []T, lda: usize, ipiv: []Pivot, b: []T, ldb: usize) SysvError!void {
+    return hesv(cache.allocator(), io, T, uplo, n, nrhs, a, lda, ipiv, b, ldb);
 }
 
 fn indefinite(allocator: Allocator, io: Io, comptime T: type, comptime hermitian: bool, uplo: Uplo, n: usize, nrhs: usize, a: []T, lda: usize, ipiv: []Pivot, b: []T, ldb: usize) SysvError!void {
@@ -90,10 +105,16 @@ pub fn gbsv(allocator: Allocator, io: Io, comptime T: type, n: usize, kl: usize,
     try gbtrs_solve.gbtrs(allocator, io, T, .n, n, kl, ku, nrhs, ab, ldab, ipiv, b, ldb);
 }
 
+/// `gbsv`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gbsvWith(cache: *ScratchCache, io: Io, comptime T: type, n: usize, kl: usize, ku: usize, nrhs: usize, ab: []T, ldab: usize, ipiv: []usize, b: []T, ldb: usize) GbsvError!void {
+    return gbsv(cache.allocator(), io, T, n, kl, ku, nrhs, ab, ldab, ipiv, b, ldb);
+}
+
 // ---- tests ---------------------------------------------------------------------
 
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 /// `‖A X - B‖` over the entries, `A` Hermitian from its full storage.
 fn residual(comptime T: type, n: usize, nrhs: usize, a: []const T, x: []const T, b: []const T) types.Float(T) {

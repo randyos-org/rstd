@@ -10,6 +10,7 @@ const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const qr = @import("qr.zig");
 const ql = @import("ql.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -46,4 +47,9 @@ pub fn ormtr(allocator: Allocator, io: Io, comptime T: type, side: Side, uplo: U
         .l => try qr.ormqr(allocator, io, T, side, trans, mi, ni, nq - 1, a[1..], lda, tau, c[if (side == .l) 1 else ldc..], ldc),
         .v, .m => unreachable,
     }
+}
+
+/// `ormtr`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ormtrWith(cache: *ScratchCache, io: Io, comptime T: type, side: Side, uplo: Uplo, trans: Trans, m: usize, n: usize, a: []const T, lda: usize, tau: []const T, c: []T, ldc: usize) OrmtrError!void {
+    return ormtr(cache.allocator(), io, T, side, uplo, trans, m, n, a, lda, tau, c, ldc);
 }

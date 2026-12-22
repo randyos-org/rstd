@@ -11,6 +11,7 @@ const schur = @import("schur.zig");
 const tgexc_mod = @import("tgexc.zig");
 const qz_2x2 = @import("qz_2x2.zig");
 const condition = @import("tgsen_condition.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -75,6 +76,11 @@ pub fn tgsen(allocator: Allocator, io: Io, comptime T: type, job: TgsenJob, comp
     } else eigenvaluesReal(T, p, alpha, beta);
     if (rejected) return error.SwapRejected;
     return r;
+}
+
+/// `tgsen`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn tgsenWith(cache: *ScratchCache, io: Io, comptime T: type, job: TgsenJob, compq: ReorderVectors, compz: ReorderVectors, select: []const bool, n: usize, a: []T, lda: usize, b: []T, ldb: usize, alpha: Eigenvalues(T), beta: []T, q: []T, ldq: usize, z: []T, ldz: usize) TgsenError!ReorderedPencil(Float(T)) {
+    return tgsen(cache.allocator(), io, T, job, compq, compz, select, n, a, lda, b, ldb, alpha, beta, q, ldq, z, ldz);
 }
 
 /// A real `A`'s row `k` opens a 2 x 2 block.

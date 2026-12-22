@@ -12,6 +12,7 @@ const norm_structured = @import("norm_structured.zig");
 const equilibrate = @import("equilibrate.zig");
 const refine = @import("gerfs.zig");
 const lu = @import("lu.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -120,6 +121,11 @@ pub fn gesvx(allocator: Allocator, io: Io, comptime T: type, fact: Factorization
     }
     // `DLAMCH('Epsilon')`, half of `eps`
     return .{ .rcond = rcond, .pivot_growth = pivot_growth, .ill_conditioned = rcond < std.math.floatEps(F) / 2 };
+}
+
+/// `gesvx`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gesvxWith(cache: *ScratchCache, io: Io, comptime T: type, fact: FactorizationInput, trans: Trans, n: usize, nrhs: usize, a: []T, lda: usize, af: []T, ldaf: usize, ipiv: []usize, equed: *Equilibration, r: []Float(T), c: []Float(T), b: []T, ldb: usize, x: []T, ldx: usize, ferr: []Float(T), berr: []Float(T)) GesvxError!LuSolveReport(Float(T)) {
+    return gesvx(cache.allocator(), io, T, fact, trans, n, nrhs, a, lda, af, ldaf, ipiv, equed, r, c, b, ldb, x, ldx, ferr, berr);
 }
 
 fn scalesRows(e: Equilibration) bool {

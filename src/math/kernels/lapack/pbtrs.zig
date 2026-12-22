@@ -40,11 +40,17 @@ pub fn pbtrs(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     }
 }
 
+/// `pbtrs`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn pbtrsWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, kd: usize, nrhs: usize, ab: []const T, ldab: usize, b: []T, ldb: usize) PbtrsError!void {
+    return pbtrs(cache.allocator(), io, T, uplo, n, kd, nrhs, ab, ldab, b, ldb);
+}
+
 // ---- tests ---------------------------------------------------------------------
 
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
 const relapack_pbtrf = @import("relapack_pbtrf.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 test "pbtrs: A X = B from pbtrf's band factor, both triangles, every type" {
     const al = testing.allocator;

@@ -58,6 +58,11 @@ pub fn sytrd(allocator: Allocator, io: Io, comptime T: type, uplo: types.Uplo, n
     try tridiagonalize(allocator, io, T, uplo == .u, m, d, e, tau);
 }
 
+/// `sytrd`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn sytrdWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: types.Uplo, n: usize, a: []T, lda: usize, d: []Float(T), e: []Float(T), tau: []T) SytrdError!void {
+    return sytrd(cache.allocator(), io, T, uplo, n, a, lda, d, e, tau);
+}
+
 /// `sytrd` after its checks, on `a`'s upper or lower triangle.
 pub fn tridiagonalize(child: Allocator, io: Io, comptime T: type, upper: bool, a: Mat(T), d: []Float(T), e: []Float(T), tau: []T) Error!void {
     const n = a.rows;

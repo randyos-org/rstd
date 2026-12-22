@@ -39,10 +39,20 @@ pub fn sygv(allocator: Allocator, io: Io, comptime T: type, problem: Generalized
     return solve(allocator, io, T, false, problem, jobz, uplo, n, a, lda, b, ldb, w);
 }
 
+/// `sygv`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn sygvWith(cache: *ScratchCache, io: Io, comptime T: type, problem: GeneralizedProblem, jobz: VectorJob, uplo: Uplo, n: usize, a: []T, lda: usize, b: []T, ldb: usize, w: []Float(T)) SygvError!void {
+    return sygv(cache.allocator(), io, T, problem, jobz, uplo, n, a, lda, b, ldb, w);
+}
+
 /// `?SYGVD`: `sygv` by divide and conquer (`syevd`).
 pub fn sygvd(allocator: Allocator, io: Io, comptime T: type, problem: GeneralizedProblem, jobz: VectorJob, uplo: Uplo, n: usize, a: []T, lda: usize, b: []T, ldb: usize, w: []Float(T)) SygvError!void {
     comptime ops.requireReal(T, "sygvd");
     return solve(allocator, io, T, true, problem, jobz, uplo, n, a, lda, b, ldb, w);
+}
+
+/// `sygvd`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn sygvdWith(cache: *ScratchCache, io: Io, comptime T: type, problem: GeneralizedProblem, jobz: VectorJob, uplo: Uplo, n: usize, a: []T, lda: usize, b: []T, ldb: usize, w: []Float(T)) SygvError!void {
+    return sygvd(cache.allocator(), io, T, problem, jobz, uplo, n, a, lda, b, ldb, w);
 }
 
 /// `?HEGV`: `sygv` for Hermitian `A` and Hermitian positive definite `B`
@@ -52,10 +62,20 @@ pub fn hegv(allocator: Allocator, io: Io, comptime T: type, problem: Generalized
     return solve(allocator, io, T, false, problem, jobz, uplo, n, a, lda, b, ldb, w);
 }
 
+/// `hegv`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn hegvWith(cache: *ScratchCache, io: Io, comptime T: type, problem: GeneralizedProblem, jobz: VectorJob, uplo: Uplo, n: usize, a: []T, lda: usize, b: []T, ldb: usize, w: []Float(T)) SygvError!void {
+    return hegv(cache.allocator(), io, T, problem, jobz, uplo, n, a, lda, b, ldb, w);
+}
+
 /// `?HEGVD`: `hegv` by divide and conquer (`heevd`).
 pub fn hegvd(allocator: Allocator, io: Io, comptime T: type, problem: GeneralizedProblem, jobz: VectorJob, uplo: Uplo, n: usize, a: []T, lda: usize, b: []T, ldb: usize, w: []Float(T)) SygvError!void {
     comptime ops.requireComplex(T, "hegvd");
     return solve(allocator, io, T, true, problem, jobz, uplo, n, a, lda, b, ldb, w);
+}
+
+/// `hegvd`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn hegvdWith(cache: *ScratchCache, io: Io, comptime T: type, problem: GeneralizedProblem, jobz: VectorJob, uplo: Uplo, n: usize, a: []T, lda: usize, b: []T, ldb: usize, w: []Float(T)) SygvError!void {
+    return hegvd(cache.allocator(), io, T, problem, jobz, uplo, n, a, lda, b, ldb, w);
 }
 
 fn solve(allocator: Allocator, io: Io, comptime T: type, comptime divide: bool, problem: GeneralizedProblem, jobz: VectorJob, uplo: Uplo, n: usize, a: []T, lda: usize, b: []T, ldb: usize, w: []Float(T)) SygvError!void {
@@ -83,6 +103,7 @@ fn solve(allocator: Allocator, io: Io, comptime T: type, comptime divide: bool, 
 
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 /// `y = M x` for the `n x n` `m`.
 fn matVec(comptime T: type, n: usize, m: []const T, x: []const T, y: []T) void {

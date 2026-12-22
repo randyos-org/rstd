@@ -14,6 +14,7 @@ const trexc_move = @import("trexc.zig");
 const lacn2_estimate = @import("lacn2.zig");
 const quasi = @import("laqtr.zig");
 const latrs_solve = @import("latrs.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -65,6 +66,11 @@ pub fn trsna(allocator: Allocator, io: Io, comptime T: type, job: TrsnaJob, sele
         try complexLoop(allocator, io, T, wants, wantsp, select, n, t, ldt, vl, ldvl, vr, ldvr, s, sep, smlnum);
     } else try realLoop(allocator, io, T, wants, wantsp, select, n, t, ldt, vl, ldvl, vr, ldvr, s, sep, smlnum);
     return m;
+}
+
+/// `trsna`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn trsnaWith(cache: *ScratchCache, io: Io, comptime T: type, job: TrsnaJob, select: ?[]const bool, n: usize, t: []const T, ldt: usize, vl: []const T, ldvl: usize, vr: []const T, ldvr: usize, s: []Float(T), sep: []Float(T)) TrsnaError!usize {
+    return trsna(cache.allocator(), io, T, job, select, n, t, ldt, vl, ldvl, vr, ldvr, s, sep);
 }
 
 /// The reference's `M`: the selected eigenvalues, a real pair counted 2.

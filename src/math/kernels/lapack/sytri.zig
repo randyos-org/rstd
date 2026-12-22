@@ -10,6 +10,7 @@ const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const indefinite = @import("indefinite.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -32,11 +33,21 @@ pub fn sytri(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     return invert(allocator, io, T, false, uplo, n, a, lda, ipiv);
 }
 
+/// `sytri`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn sytriWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize, ipiv: []const Pivot) SytriError!void {
+    return sytri(cache.allocator(), io, T, uplo, n, a, lda, ipiv);
+}
+
 /// `?HETRI` (`zhetri.f`): `sytri` for the Hermitian `A` from `hetrf`'s
 /// factor; the diagonal comes out real. Complex only.
 pub fn hetri(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize, ipiv: []const Pivot) SytriError!void {
     comptime ops.requireComplex(T, "hetri");
     return invert(allocator, io, T, true, uplo, n, a, lda, ipiv);
+}
+
+/// `hetri`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn hetriWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize, ipiv: []const Pivot) SytriError!void {
+    return hetri(cache.allocator(), io, T, uplo, n, a, lda, ipiv);
 }
 
 fn invert(allocator: Allocator, io: Io, comptime T: type, comptime herm_: bool, uplo: Uplo, n: usize, a: []T, lda: usize, ipiv: []const Pivot) SytriError!void {

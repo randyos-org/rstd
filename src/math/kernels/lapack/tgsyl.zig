@@ -9,6 +9,7 @@ const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const relapack = @import("relapack.zig");
 const sylvester = @import("sylvester.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -100,6 +101,11 @@ pub fn tgsyl(allocator: Allocator, io: Io, comptime T: type, trans: Trans, ijob:
         }
     }
     return .{ .scale = scale, .separation = dif, .perturbed = perturbed };
+}
+
+/// `tgsyl`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn tgsylWith(cache: *ScratchCache, io: Io, comptime T: type, trans: Trans, ijob: usize, m: usize, n: usize, a: []const T, lda: usize, b: []const T, ldb: usize, c: []T, ldc: usize, d: []const T, ldd: usize, e: []const T, lde: usize, f: []T, ldf: usize) TgsylError!GeneralizedSylvesterSolution(Float(T)) {
+    return tgsyl(cache.allocator(), io, T, trans, ijob, m, n, a, lda, b, ldb, c, ldc, d, ldd, e, lde, f, ldf);
 }
 
 /// `tgsyl`'s six matrices, as one recursion level sees them.

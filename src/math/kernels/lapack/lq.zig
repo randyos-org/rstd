@@ -52,6 +52,11 @@ pub fn gelqf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     adjoint(T, b, am);
 }
 
+/// `gelqf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gelqfWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, a: []T, lda: usize, tau: []T) GelqfError!void {
+    return gelqf(cache.allocator(), io, T, m, n, a, lda, tau);
+}
+
 /// `dst := srcᴴ`; real on the core's `omatcopy_k_ct` (`alpha` 1 is exact),
 /// complex as loops, where its `alpha` would touch signed zeros (issue #1447),
 /// in tiles: a row of `dst` a column of `src` was 8% of `cunmlq` at n = 256
@@ -151,6 +156,11 @@ pub fn orglq(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     adjoint(T, g, am);
 }
 
+/// `orglq`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn orglqWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, k: usize, a: []T, lda: usize, tau: []const T) OrglqError!void {
+    return orglq(cache.allocator(), io, T, m, n, k, a, lda, tau);
+}
+
 /// `?ORMLQ`, `?UNMLQ`: `C := op(Q) C` (side `l`) or `C op(Q)` (side `r`),
 /// `op` by `trans` (`t` and `c` both `Qᴴ`), for the `m x n` `C` and the
 /// `Q` of `k` reflections in `A`'s first `k` rows (`m` columns for `l`, `n`
@@ -167,6 +177,11 @@ pub fn ormlq(allocator: Allocator, io: Io, comptime T: type, side: Side, trans: 
     const am: Mat(T) = .{ .ptr = @constCast(a.ptr), .rows = k, .cols = nq, .ld = lda };
     const cm: Mat(T) = .{ .ptr = c.ptr, .rows = m, .cols = n, .ld = ldc };
     try scratch_block.call(allocator, qr.multiplyBytes(T, side, nq, k, m, n), Error!void, multiply, .{ io, T, side, trans != .n, am, tau.ptr, cm });
+}
+
+/// `ormlq`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ormlqWith(cache: *ScratchCache, io: Io, comptime T: type, side: Side, trans: Trans, m: usize, n: usize, k: usize, a: []const T, lda: usize, tau: []const T, c: []T, ldc: usize) OrmlqError!void {
+    return ormlq(cache.allocator(), io, T, side, trans, m, n, k, a, lda, tau, c, ldc);
 }
 
 /// `ormlq` after its checks: `adjoint` takes `Qᴴ`.
@@ -189,6 +204,7 @@ const check = @import("../blas/_test/check.zig");
 const lcheck = @import("_test/check.zig");
 const test_io = @import("../blas/_test/io.zig");
 const blas = @import("../blas/__root__.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const test_types = lcheck.test_types;
 

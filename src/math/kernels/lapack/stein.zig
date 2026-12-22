@@ -11,6 +11,7 @@ const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const tridiagonal = @import("lagtf.zig");
 const random = @import("laruv.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -153,6 +154,11 @@ pub fn stein(allocator: Allocator, io: Io, comptime T: type, d: []const Float(T)
         j1 = j;
     }
     return failed;
+}
+
+/// `stein`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn steinWith(cache: *ScratchCache, io: Io, comptime T: type, d: []const Float(T), e: []const Float(T), w: []const Float(T), iblock: []const usize, isplit: []const usize, z: []T, ldz: usize, ifail: []usize) SteinError!usize {
+    return stein(cache.allocator(), io, T, d, e, w, iblock, isplit, z, ldz, ifail);
 }
 
 /// `IDAMAX`: the first entry of largest magnitude.

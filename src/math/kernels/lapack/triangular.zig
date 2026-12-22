@@ -18,6 +18,7 @@ const accel = @import("../blas/apple_accel.zig");
 const Vtable = @import("../blas/Vtable.zig");
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -59,6 +60,11 @@ pub fn trtri(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, diag: D
     // its `INFO` is 0: the arguments and the diagonal are checked
     if (accel.trtri(T, uplo, diag, @intCast(n), a.ptr, @intCast(lda)) != null) return;
     return inverse(allocator, io, T, uplo == .u, diag == .u, n, a.ptr, lda, interface.threads(.trtri, T, n));
+}
+
+/// `trtri`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn trtriWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, diag: Diag, n: usize, a: []T, lda: usize) TrtriError!void {
+    return trtri(cache.allocator(), io, T, uplo, diag, n, a, lda);
 }
 
 /// `?TRTI2`: `trtri` unblocked (`trti2_U.c` and the rest, as loops). No
@@ -253,6 +259,11 @@ pub fn lauum(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     return product(allocator, io, T, uplo == .u, n, a.ptr, lda, interface.threads(.lauum, T, n));
 }
 
+/// `lauum`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn lauumWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) LauumError!void {
+    return lauum(cache.allocator(), io, T, uplo, n, a, lda);
+}
+
 /// `?LAUU2`: `lauum` unblocked (`lauu2_U.c` and the rest, as loops).
 pub fn lauu2(comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) ArgError!void {
     comptime ops.requireFloat(T, "lauu2");
@@ -443,6 +454,11 @@ pub fn trtrs(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, trans: 
     if (nrhs == 1) return triangular.trsvTable(allocator, io, T, vt, uplo, trans, diag, n, a.ptr, lda, b.ptr);
     const want = interface.threads(.trtrs, T, n) orelse 1;
     try driver.trsm(allocator, io, T, vt, true, uplo == .u, trans.transposed(), trans.conjA(), diag == .u, n, nrhs, scalar(T, 1), a.ptr, lda, b.ptr, ldb, want);
+}
+
+/// `trtrs`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn trtrsWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, trans: Trans, diag: Diag, n: usize, nrhs: usize, a: []const T, lda: usize, b: []T, ldb: usize) TrtrsError!void {
+    return trtrs(cache.allocator(), io, T, uplo, trans, diag, n, nrhs, a, lda, b, ldb);
 }
 
 test "unblockedProduct upper: the vector update gives the scalar loop's bits" {

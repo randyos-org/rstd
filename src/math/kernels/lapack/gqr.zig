@@ -10,6 +10,7 @@ const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const qr = @import("qr.zig");
 const rq = @import("rq.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -33,6 +34,11 @@ pub fn ggqrf(allocator: Allocator, io: Io, comptime T: type, n: usize, m: usize,
     try rq.gerqf(allocator, io, T, n, p, b, ldb, taub);
 }
 
+/// `ggqrf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ggqrfWith(cache: *ScratchCache, io: Io, comptime T: type, n: usize, m: usize, p: usize, a: []T, lda: usize, taua: []T, b: []T, ldb: usize, taub: []T) GgqrfError!void {
+    return ggqrf(cache.allocator(), io, T, n, m, p, a, lda, taua, b, ldb, taub);
+}
+
 /// `?GGRQF`: for the `m x n` `A` and `p x n` `B`, `A = R Q` and `B = Z T
 /// Q`: `A` gets `gerqf`'s factor (`taua`, `min(m, n)`), then `B := B Qᴴ`
 /// gets `geqrf`'s (`taub`, `min(p, n)`).
@@ -46,4 +52,9 @@ pub fn ggrqf(allocator: Allocator, io: Io, comptime T: type, m: usize, p: usize,
     // the reflections are `A`'s last `k` rows
     if (k > 0 and p > 0) rq.ormrq(allocator, io, T, .r, .c, p, n, k, a[m - k ..], lda, taua, b, ldb) catch |e| return ops.narrow(GgrqfError, e);
     try qr.geqrf(allocator, io, T, p, n, b, ldb, taub);
+}
+
+/// `ggrqf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ggrqfWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, p: usize, n: usize, a: []T, lda: usize, taua: []T, b: []T, ldb: usize, taub: []T) GgrqfError!void {
+    return ggrqf(cache.allocator(), io, T, m, p, n, a, lda, taua, b, ldb, taub);
 }

@@ -17,6 +17,7 @@ const lu = @import("lu.zig");
 const tri = @import("triangular.zig");
 const relapack_sygst = @import("relapack_sygst.zig");
 const relapack_pbtrf = @import("relapack_pbtrf.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -96,6 +97,11 @@ pub fn potrf(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     try interface.holdsTriangle(uplo, n, a.len, lda);
     if (n == 0) return;
     if (try potrfRec(allocator, io, T, uplo, n, a.ptr, lda) != null) return error.NotPositiveDefinite;
+}
+
+/// `potrf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn potrfWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) chol.PotrfError!void {
+    return potrf(cache.allocator(), io, T, uplo, n, a, lda);
 }
 
 /// `RELAPACK_?potrf_rec`: the first pivot that is not positive (0-based),
@@ -180,6 +186,11 @@ pub fn trtri(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, diag: D
     try trtriRec(allocator, io, T, uplo, diag, n, a.ptr, lda);
 }
 
+/// `trtri`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn trtriWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, diag: Diag, n: usize, a: []T, lda: usize) tri.TrtriError!void {
+    return trtri(cache.allocator(), io, T, uplo, diag, n, a, lda);
+}
+
 fn trtriRec(al: Allocator, io: Io, comptime T: type, uplo: Uplo, diag: Diag, n: usize, a: [*]T, lda: usize) Error!void {
     if (n <= crossover) return tri.unblockedInverse(T, uplo == .u, diag == .u, n, a, lda);
     const one = scalar(T, 1);
@@ -208,6 +219,11 @@ pub fn lauum(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     try interface.holdsTriangle(uplo, n, a.len, lda);
     if (n == 0) return;
     try lauumRec(allocator, io, T, uplo, n, a.ptr, lda);
+}
+
+/// `lauum`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn lauumWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) tri.LauumError!void {
+    return lauum(cache.allocator(), io, T, uplo, n, a, lda);
 }
 
 fn lauumRec(al: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, a: [*]T, lda: usize) Error!void {
