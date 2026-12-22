@@ -16,6 +16,9 @@ const forEach = threading.forEach;
 /// Rows `lo..hi` of a vector.
 pub const Rows = struct { lo: usize, hi: usize };
 
+/// Stack for `Partials.serial`'s vector, as `symv`'s partials on one worker.
+const serial_stack_bytes = 8192;
+
 /// Per-chunk partial vectors, for a level-2 product whose elements of `y` sum
 /// over several chunks' columns: chunk `i` adds its part into a zeroed vector
 /// of its own over the rows it reaches, and `fold` adds those to `y` in chunk
@@ -81,19 +84,48 @@ pub fn Partials(comptime T: type) type {
                     const lo = @max(r.lo, c.start);
                     const hi = @min(r.hi, c.end);
                     if (lo >= hi) continue;
-                    // unit stride as slices, which vectorize: 7% of M6 sgbmv at
-                    // n = 16131 by rows (#1457)
-                    if (f.incy == 1) {
-                        for (f.y[lo..hi], f.s.buf[at + lo - r.lo ..][0 .. hi - lo]) |*d, v| d.* = add(d.*, v);
-                        continue;
-                    }
-                    for (lo..hi) |row| {
-                        const d = util.at(T, f.y, @as(i64, @intCast(row)) * f.incy);
-                        d.* = add(d.*, f.s.buf[at + row - r.lo]);
-                    }
+                    addRows(f.y, f.incy, lo, hi, f.s.buf[at + lo - r.lo ..][0 .. hi - lo]);
                 }
             }
         };
+
+        /// `Partials` on one worker: each chunk adds its part into one zeroed
+        /// vector, added to `y` before the next chunk takes it, so every row
+        /// still sums in chunk order, the same bits from a vector the widest
+        /// chunk's rows long, on the stack when it fits (#1470).
+        pub fn serial(allocator: Allocator, p: *const Plan, ctx: anytype, comptime rows: fn (@TypeOf(ctx), Chunk) Rows, comptime one: fn (@TypeOf(ctx), Chunk, []T, Rows) void, y: [*]T, incy: isize) Allocator.Error!void {
+            var widest: usize = 0;
+            for (0..p.chunks.count) |i| {
+                const r = rows(ctx, p.chunks.get(i));
+                widest = @max(widest, r.hi - r.lo);
+            }
+            var stack: [serial_stack_bytes]u8 align(64) = undefined;
+            var fixed: std.heap.FixedBufferAllocator = .init(&stack);
+            const buf = fixed.allocator().alignedAlloc(T, .@"64", widest) catch try allocator.alignedAlloc(T, .@"64", widest);
+            defer if (!fixed.ownsSlice(std.mem.sliceAsBytes(buf))) allocator.free(buf);
+            for (0..p.chunks.count) |i| {
+                const c = p.chunks.get(i);
+                const r = rows(ctx, c);
+                const v = buf[0 .. r.hi - r.lo];
+                @memset(v, std.mem.zeroes(T));
+                one(ctx, c, v, r);
+                addRows(y, incy, r.lo, r.hi, v);
+            }
+        }
+
+        /// `y[r * incy] += v[r - lo]` for rows `lo..hi`.
+        fn addRows(y: [*]T, incy: isize, lo: usize, hi: usize, v: []const T) void {
+            // unit stride as slices, which vectorize: 7% of M6 sgbmv at
+            // n = 16131 by rows (#1457)
+            if (incy == 1) {
+                for (y[lo..hi], v) |*d, x| d.* = add(d.*, x);
+                return;
+            }
+            for (lo..hi, v) |row, x| {
+                const d = util.at(T, y, @as(i64, @intCast(row)) * incy);
+                d.* = add(d.*, x);
+            }
+        }
 
         fn add(a: T, b: T) T {
             if (comptime types.isComplex(T)) {
