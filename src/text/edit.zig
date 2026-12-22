@@ -54,10 +54,27 @@ pub fn edit(buf: *Buffer, reps: []const Replacement, after: ?[]const Selection, 
     if (buf.track_changes) try buf.changes.ensureUnusedCapacity(gpa, reps.len);
     const before: []Selection = try gpa.dupe(Selection, if (join) &.{} else buf.selections.items);
     errdefer gpa.free(before);
+    // the selections after, kept to the new text and merged
     var new_sels: std.ArrayList(Selection) = .empty;
     defer new_sels.deinit(gpa);
     try new_sels.appendSlice(gpa, after orelse buf.selections.items);
-    const after_copy = try gpa.alloc(Selection, new_sels.items.len);
+    var new_len = buf.len();
+    var i = reps.len;
+    while (i > 0) {
+        i -= 1;
+        const r = reps[i];
+        new_len = new_len - r.range.len() + r.text.len;
+        if (after == null) for (new_sels.items) |*s| {
+            s.cursor = Selection.mapOffset(s.cursor, r.range.min, r.range.max, r.text.len);
+            s.mark = Selection.mapOffset(s.mark, r.range.min, r.range.max, r.text.len);
+        };
+    }
+    for (new_sels.items) |*s| {
+        s.cursor = @min(s.cursor, new_len);
+        s.mark = @min(s.mark, new_len);
+    }
+    const new_primary = Selection.normalize(&new_sels, if (after != null) primary else buf.primary);
+    const after_copy = try gpa.dupe(Selection, new_sels.items);
     errdefer gpa.free(after_copy);
     try buf.selections.ensureTotalCapacity(gpa, new_sels.items.len);
 
@@ -65,28 +82,20 @@ pub fn edit(buf: *Buffer, reps: []const Replacement, after: ?[]const Selection, 
     h.dropUndone(gpa, &buf.spares);
     if (!join) h.groups.appendAssumeCapacity(.{ .id = h.next_id, .kind = kind, .end = h.records.items.len, .before = before, .primary_before = buf.primary });
     if (!join) h.next_id += 1;
-    var i = reps.len;
+    i = reps.len;
     while (i > 0) {
         i -= 1;
         const r = reps[i];
-        if (after == null) for (new_sels.items) |*s| {
-            s.cursor = Selection.mapOffset(s.cursor, r.range.min, r.range.max, r.text.len);
-            s.mark = Selection.mapOffset(s.mark, r.range.min, r.range.max, r.text.len);
-        };
         const in = addText(buf, r.text);
         const out = swap(buf, r.range.min, r.range.len(), in);
         h.records.appendAssumeCapacity(.{ .at = r.range.min, .out = out, .out_len = r.range.len(), .in_len = r.text.len });
     }
     const g = &h.groups.items[h.groups.items.len - 1];
     g.end = h.records.items.len;
-    buf.selections.clearRetainingCapacity();
-    const n = buf.len();
-    for (new_sels.items) |s| buf.selections.appendAssumeCapacity(.{ .cursor = @min(s.cursor, n), .mark = @min(s.mark, n), .goal = s.goal });
-    buf.primary = Selection.normalize(&buf.selections, if (after != null) primary else buf.primary);
+    setSelectionsAssumeCapacity(buf, new_sels.items, new_primary);
     gpa.free(g.after);
-    @memcpy(after_copy[0..buf.selections.items.len], buf.selections.items);
-    g.after = after_copy[0..buf.selections.items.len];
-    g.primary_after = buf.primary;
+    g.after = after_copy;
+    g.primary_after = new_primary;
     h.open = kind != .other;
     buf.version += 1;
 }

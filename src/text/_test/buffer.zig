@@ -87,6 +87,18 @@ test "text: overlapping selections merge" {
     try testing.expectEqual(@as(usize, 1), b.primary);
 }
 
+test "text: selections an edit brings together merge, and come back on undo" {
+    var b = try Buffer.initText(testing.allocator, "abcd");
+    defer b.deinit();
+    try b.setSelections(&.{ .at(1), .at(3) }, 1);
+    try b.edit(&.{.{ .range = .{ .min = 1, .max = 3 }, .text = "" }}, null, 0, .other);
+    try testing.expectEqualSlices(Selection, &.{.at(1)}, b.selections.items);
+    try testing.expect(try b.undo());
+    try testing.expectEqualSlices(Selection, &.{ .at(1), .at(3) }, b.selections.items);
+    try testing.expect(try b.redo());
+    try testing.expectEqualSlices(Selection, &.{.at(1)}, b.selections.items);
+}
+
 test "text: changes for a parser" {
     var b = try Buffer.initText(testing.allocator, "ab\ncd\nef");
     defer b.deinit();
