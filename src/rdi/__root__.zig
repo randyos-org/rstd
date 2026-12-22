@@ -1,8 +1,9 @@
 //! RDI, the RAD Debugger's debug information format: its layout, reading
 //! a file in place, unpacking its compressed sections, the lookups a
 //! debugger makes (address to unit, procedure, scope and line; name to
-//! symbol; line to address), and a text dump. Ported from the RAD
-//! Debugger's `lib_rdi` and `rdi` layers at d33d0a49 (MIT; Epic Games
+//! symbol; line to address), a text dump, and the maker that writes one
+//! (`make`). Ported from the RAD Debugger's `lib_rdi`, `rdi`,
+//! `lib_rdi_make` and `rdi_make` layers at d33d0a49 (MIT; Epic Games
 //! Tools); the format is encoding version 27.
 
 pub const format = @import("format.zig");
@@ -17,6 +18,7 @@ pub const lines = @import("lines.zig");
 pub const lookup = @import("lookup.zig");
 pub const local = @import("local.zig");
 pub const text_dump = @import("dump.zig");
+pub const make = @import("make/__root__.zig");
 
 pub const Parsed = reader.Parsed;
 pub const ParseError = reader.ParseError;
@@ -39,6 +41,7 @@ test {
     _ = lookup;
     _ = local;
     _ = text_dump;
+    _ = make;
     _ = @import("dump_records.zig");
     _ = @import("_test/rdi.zig");
 }
