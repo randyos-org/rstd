@@ -21,6 +21,14 @@ const units = @import("units.zig");
 const inline_lines = @import("inline_lines.zig");
 const walker = @import("symbols/walker.zig");
 const pubs = @import("symbols/pubs.zig");
+const fwd_map = @import("types/fwd_map.zig");
+const chains = @import("types/chains.zig");
+const type_build = @import("types/build.zig");
+const ns_from_types = @import("namespaces/from_types.zig");
+const ns_from_symbols = @import("namespaces/from_symbols.zig");
+const ns_build = @import("namespaces/build.zig");
+const ns_map = @import("namespaces/map.zig");
+const udt_build = @import("udts/build.zig");
 
 const Allocator = std.mem.Allocator;
 const Context = context.Context;
@@ -106,18 +114,45 @@ pub fn convert(arena: Allocator, p: *const params.ConvertParams) Error!model.Bak
         }
     }
 
-    // symbols
-    if (c.hasAny(&.{
-        .procedures,               .global_variables,         .thread_variables,   .scopes,            .locals,
-        .global_variable_name_map, .thread_variable_name_map, .procedure_name_map, .constant_name_map, .link_name_procedure_name_map,
-        .types,
-    })) {
-        try parallel.run(p.thread_count, p.comp_units.len, &c, symbolStage);
+    // types, and the namespaces their names imply
+    const tpi = &c.p.tpi_leaf;
+    c.types = try .init(arena, tpi.itype_first, tpi.itype_opl);
+    if (c.has(.types)) {
+        try fwd_map.fill(&c);
+        try chains.fill(&c);
     }
+    c.namespaces = try ns_from_types.gather(&c);
+    var all_types: model.TypeChunkList = if (c.has(.types)) try type_build.build(&c) else .{};
+
+    // the namespaces the symbols imply, then the symbols
+    const makes_symbols = c.hasAny(&symbol_subsets);
+    if (makes_symbols) {
+        try ns_from_symbols.markScopes(&c);
+        try ns_from_symbols.gatherOnlyInSymbols(&c);
+    }
+    var all_namespaces = try ns_build.build(&c);
+    c.unit_typedefs = try arena.alloc(model.TypeChunkList, p.comp_units.len);
+    @memset(c.unit_typedefs, .{});
+    c.unit_scope_namespaces = try arena.alloc(std.ArrayList(ns_map.ScopeNamespace), p.comp_units.len);
+    @memset(c.unit_scope_namespaces, .empty);
+    if (makes_symbols) try parallel.run(p.thread_count, p.comp_units.len, &c, symbolStage);
     if (p.comp_units.len != 0 and c.units.len != 0) try pubs.produceStubs(&c, arena, &c.units[0]);
 
-    return bundle(&c, all_units, all_line_tables);
+    // what the symbols tell of the namespaces, the typedefs, the UDTs
+    ns_build.upgradeWithScopes(&c);
+    ns_build.upgradeWithContainers(&c, &all_namespaces);
+    for (c.unit_typedefs) |*list| all_types.concatInPlace(list);
+    const all_udts = try udt_build.build(&c);
+
+    return bundle(&c, .{ .units = all_units, .line_tables = all_line_tables, .namespaces = all_namespaces, .types = all_types, .udts = all_udts });
 }
+
+/// The subsets that need the symbols converted.
+const symbol_subsets = [_]model.Subset{
+    .procedures,               .global_variables,         .thread_variables,   .scopes,            .locals,
+    .global_variable_name_map, .thread_variable_name_map, .procedure_name_map, .constant_name_map, .link_name_procedure_name_map,
+    .types,
+};
 
 fn hasAny(p: *const params.ConvertParams, subsets: []const model.Subset) bool {
     for (subsets) |s| if (p.subset_flags & s.flag() != 0) return true;
@@ -156,8 +191,17 @@ fn symbolStage(c: *Context, i: usize) Allocator.Error!void {
     try walker.convertUnit(c, c.arena, i, &empty);
 }
 
+/// The lists the stages made.
+const Made = struct {
+    units: model.UnitChunkList,
+    line_tables: model.LineTableChunkList,
+    namespaces: model.NamespaceChunkList,
+    types: model.TypeChunkList,
+    udts: model.UdtChunkList,
+};
+
 /// "bundle all outputs".
-fn bundle(c: *const Context, all_units: model.UnitChunkList, all_line_tables: model.LineTableChunkList) Allocator.Error!model.BakeParams {
+fn bundle(c: *const Context, made: Made) Allocator.Error!model.BakeParams {
     const p = c.p;
     var voff_max: u64 = 0;
     for (p.sections) |s| voff_max = @max(voff_max, s.voff + s.vsize);
@@ -189,8 +233,11 @@ fn bundle(c: *const Context, all_units: model.UnitChunkList, all_line_tables: mo
         .subset_flags = p.subset_flags,
         .top_level_info = info,
         .binary_sections = binary_sections,
-        .units = all_units,
+        .units = made.units,
+        .namespaces = made.namespaces,
+        .types = made.types,
+        .udts = made.udts,
         .src_files = c.src_files,
-        .line_tables = all_line_tables,
+        .line_tables = made.line_tables,
     };
 }

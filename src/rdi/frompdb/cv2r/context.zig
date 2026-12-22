@@ -1,6 +1,6 @@
 //! What the stages of the CodeView conversion share once the parameters
 //! are unpacked: the subsets to make, the architecture, the link names,
-//! each unit's C13 info, the source files, and the types made so far.
+//! each unit's C13 info, the source files, the types and the namespaces.
 //! Ported from the locals of the RAD Debugger's `cv2r_convert`
 //! (`rdi_from_codeview/rdi_from_codeview.c`) at d33d0a49 (MIT; Epic Games
 //! Tools).
@@ -12,6 +12,8 @@ const params = @import("params.zig");
 const link_names = @import("link_names.zig");
 const c13_info = @import("c13_info.zig");
 const src_files = @import("src_files.zig");
+const table = @import("types/table.zig");
+const ns_map = @import("namespaces/map.zig");
 
 const Allocator = std.mem.Allocator;
 const Subset = model.Subset;
@@ -36,6 +38,12 @@ pub const Context = struct {
     unit_line_tables: []model.LineTableChunkList = &.{},
     /// Each unit's first inline site line table.
     unit_first_inline_line_tables: []?*model.LineTable = &.{},
+    types: table.Table = .{},
+    namespaces: ns_map.Map = .{},
+    /// Each unit's typedefs; only the first unit's has any.
+    unit_typedefs: []model.TypeChunkList = &.{},
+    /// Each unit's procedures whose names are namespaces'.
+    unit_scope_namespaces: []std.ArrayList(ns_map.ScopeNamespace) = &.{},
 
     pub fn has(c: *const Context, s: Subset) bool {
         return c.p.subset_flags & s.flag() != 0;
@@ -50,11 +58,8 @@ pub const Context = struct {
         return c.p.sections;
     }
 
-    /// `p2r_type_ptr_from_itype`: the type made for `itype`; types are not
-    /// made yet, so the nil type.
+    /// `p2r_type_ptr_from_itype`: the type made for `itype`, null for none.
     pub fn typeFromItype(c: *const Context, itype: u32) ?*model.Type {
-        _ = c;
-        _ = itype;
-        return null;
+        return c.types.fromItype(itype);
     }
 };

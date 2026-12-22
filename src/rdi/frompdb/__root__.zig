@@ -1,12 +1,13 @@
-//! PDB to RDI: a PDB's units, source files, line tables, procedures,
-//! global variables and link names made into the maker's bake parameters,
-//! and those baked into an RDI file. A port of the RAD Debugger's
-//! converter, `rdi_from_pdb/rdi_from_pdb.{h,c}` (the driver, `driver.zig`)
-//! and `rdi_from_codeview/rdi_from_codeview.{h,c}` (`cv2r_convert`, the
-//! files of `cv2r/`), at d33d0a49 (MIT; Epic Games Tools). The reference
-//! runs its stages on its lanes; here the stages that work unit by unit
-//! run on `Params.thread_count` threads, and the bytes are the same for
-//! any count.
+//! PDB to RDI: a PDB's units, source files, line tables, types, UDTs,
+//! namespaces, procedures with their scopes, locals and inline sites,
+//! global and thread variables, constants and link names made into the
+//! maker's bake parameters, and those baked into an RDI file. A port of
+//! the RAD Debugger's converter, `rdi_from_pdb/rdi_from_pdb.{h,c}` (the
+//! driver, `driver.zig`) and `rdi_from_codeview/rdi_from_codeview.{h,c}`
+//! (`cv2r_convert`, the files of `cv2r/`), at d33d0a49 (MIT; Epic Games
+//! Tools). The reference runs its stages on its lanes; here the stages
+//! that work unit by unit or type by type run on `Params.thread_count`
+//! threads, and the bytes are the same for any count.
 
 const std = @import("std");
 const make = @import("../make/__root__.zig");
@@ -56,4 +57,5 @@ test {
     _ = cv2r.convert;
     _ = @import("cv2r/units.zig");
     _ = @import("_test/frompdb.zig");
+    _ = @import("_test/types_scopes.zig");
 }

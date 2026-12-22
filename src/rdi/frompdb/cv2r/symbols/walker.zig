@@ -1,8 +1,9 @@
 //! The symbols of one unit: the walk over its records that makes its
-//! procedures, variables and scopes, keeping the stack of open scopes.
-//! Ported from the RAD Debugger's `rdi_from_codeview/rdi_from_codeview.c`
-//! (`cv2r_convert`, "convert symbols from all units": symbols passes 0 and
-//! 2, and the END, SEPCODE, BLOCK32 and INLINESITE_END cases) at d33d0a49
+//! procedures, variables, constants, scopes and locals, keeping the stack
+//! of open scopes. Ported from the RAD Debugger's
+//! `rdi_from_codeview/rdi_from_codeview.c` (`cv2r_convert`, "produce
+//! symbols from all streams": symbols passes 0 and 2, and the END,
+//! SEPCODE, BLOCK32 and INLINESITE_END cases) at d33d0a49
 //! (MIT; Epic Games Tools).
 
 const std = @import("std");
@@ -15,6 +16,12 @@ const sepcode = @import("../sepcode.zig");
 const context = @import("../context.zig");
 const procs = @import("procs.zig");
 const globals = @import("globals.zig");
+const locals = @import("locals.zig");
+const defranges = @import("defranges.zig");
+const constant_syms = @import("constants.zig");
+const typedefs = @import("typedefs.zig");
+const inline_site_syms = @import("inline_sites.zig");
+const frameproc_map = @import("frameprocs.zig");
 
 const Allocator = std.mem.Allocator;
 const Context = context.Context;
@@ -73,9 +80,13 @@ pub const Caps = struct {
 pub const Walker = struct {
     c: *const Context,
     arena: Allocator,
+    unit_idx: usize,
     unit: *model.Unit,
     caps: Caps,
     sep_map: sepcode.Map,
+    frameprocs: frameproc_map.Frameprocs,
+    /// The line table of the next inline site.
+    inline_line_table: ?*model.LineTable,
     /// The open scopes, innermost last; an entry may be null where the
     /// scope was not made.
     stack: std.ArrayList(?*model.Scope) = .empty,
@@ -96,6 +107,13 @@ pub const Walker = struct {
     pub fn top(w: *const Walker) ?*?*model.Scope {
         if (w.stack.items.len == 0) return null;
         return &w.stack.items[w.stack.items.len - 1];
+    }
+
+    /// The innermost open scope, null where none is open or it was not
+    /// made.
+    pub fn openScope(w: *const Walker) ?*model.Scope {
+        const t = w.top() orelse return null;
+        return t.*;
     }
 
     pub fn push(w: *Walker, scope: ?*model.Scope) Allocator.Error!void {
@@ -124,8 +142,7 @@ pub const Walker = struct {
             // without scopes only procedures' root scopes are made, but
             // the stack stays balanced
             if (!scoped and (kind == .block32 or kind == .inlinesite or kind == .inlinesite2)) {
-                const parent: ?*model.Scope = if (w.top()) |t| t.* else null;
-                try w.push(parent);
+                try w.push(w.openScope());
                 w.defrange_target = null;
                 continue;
             }
@@ -136,11 +153,15 @@ pub const Walker = struct {
                 .ldata32, .gdata32 => if (w.c.make_global_vars) try globals.data32(w, record),
                 .lproc32, .gproc32 => try procs.proc32(w, record),
                 .thunk32 => if (w.c.make_procedures) try procs.thunk32(w, record),
-                .inlinesite, .inlinesite2 => {
-                    const parent: ?*model.Scope = if (w.top()) |t| t.* else null;
-                    try w.push(parent);
-                    w.defrange_target = null;
-                },
+                .udt => try typedefs.typedef(w, record),
+                .regrel32 => try locals.regrel32(w, record),
+                .lthread32, .gthread32 => if (w.c.make_thread_vars) try globals.thread32(w, record),
+                .local => try locals.localRecord(w, record),
+                .defrange_register, .defrange_framepointer_rel, .defrange_subfield_register, .defrange_framepointer_rel_full_scope, .defrange_register_rel => try defranges.defrange(w, record),
+                // a global modification is not made, here as in the reference
+                .filestatic => w.defrange_target = null,
+                .inlinesite, .inlinesite2 => try inline_site_syms.inlineSite(w, record),
+                .constant => try constant_syms.constant(w, record),
                 else => {},
             }
         }
@@ -205,9 +226,12 @@ pub fn convertUnit(c: *const Context, arena: Allocator, unit_idx: usize, unit: *
     var w: Walker = .{
         .c = c,
         .arena = arena,
+        .unit_idx = unit_idx,
         .unit = unit,
         .caps = .predict(c, sym),
         .sep_map = try .init(arena, sym, c.sections()),
+        .frameprocs = try frameproc_map.gather(arena, sym),
+        .inline_line_table = c.unit_first_inline_line_tables[unit_idx],
     };
     try w.run(sym);
 }

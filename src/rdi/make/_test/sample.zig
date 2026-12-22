@@ -68,7 +68,7 @@ pub fn build(arena: Allocator) !Sample {
     int_type.* = .{ .chunk = int_type.chunk, .kind = .s32, .byte_size = 4, .name = "int" };
     const ptr_type = try p.types.push(arena, 4);
     ptr_type.* = .{ .chunk = ptr_type.chunk, .kind = .ptr, .byte_size = 8, .direct_type = int_type };
-    const params = try arena.alloc(*model.Type, 2);
+    const params = try arena.alloc(?*model.Type, 2);
     params[0] = int_type;
     params[1] = ptr_type;
     const fn_type = try p.types.push(arena, 4);

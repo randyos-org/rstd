@@ -1,0 +1,72 @@
+//! Where a local is: at a register plus an offset, directly or through a
+//! bytecode stream where the offset is too large, and over an address
+//! range less its gaps. Ported from the RAD Debugger's
+//! `rdi_from_codeview/rdi_from_codeview.c` ("Location Info Building
+//! Helpers") at d33d0a49 (MIT; Epic Games Tools).
+
+const std = @import("std");
+const codeview = @import("../../../codeview/__root__.zig");
+const format = @import("../../format.zig");
+const eval = @import("../../eval.zig");
+const regs = @import("../../regs.zig");
+const model = @import("../../make/model.zig");
+const building = @import("../../make/building.zig");
+const bytecode = @import("../../make/bytecode.zig");
+
+const Allocator = std.mem.Allocator;
+const EncodedFramePtrReg = codeview.sym.EncodedFramePtrReg;
+
+/// `cv2r_reg_code_from_arch_encoded_fp_reg`: the register an encoded
+/// frame pointer names, 0 for none or another architecture than x64.
+pub fn regCodeFromEncodedFpReg(arch: format.Arch, encoded: EncodedFramePtrReg) u8 {
+    if (arch != .x64) return 0;
+    const code: regs.RegCodeX64 = switch (encoded) {
+        .stack_ptr => .rsp,
+        .frame_ptr => .rbp,
+        .base_ptr => .r13,
+        else => .nil,
+    };
+    return @backingInt(code);
+}
+
+/// `cv2r_location_from_addr_reg_off`: the address at register `reg_code`
+/// plus `offset`, read once more where `extra_indirection`. An offset
+/// outside 16 bits is computed by bytecode.
+pub fn fromAddrRegOff(arena: Allocator, arch: format.Arch, reg_code: u8, reg_byte_size: u8, reg_byte_pos: u8, offset: i64, extra_indirection: bool) Allocator.Error!model.Location {
+    if (std.math.minInt(i16) <= offset and offset <= std.math.maxInt(i16)) {
+        return .{
+            .kind = if (extra_indirection) .addr_addr_reg_plus_off else .addr_reg_plus_off,
+            .reg_code = reg_code,
+            .offset = @bitCast(offset),
+        };
+    }
+    var code: model.EvalBytecode = .{};
+    _ = try bytecode.pushOp(arena, &code, .reg_read, eval.encodeRegReadParam(reg_code, reg_byte_size, reg_byte_pos));
+    try bytecode.pushSconst(arena, &code, offset);
+    _ = try bytecode.pushOp(arena, &code, .add, 0);
+    if (extra_indirection) _ = try bytecode.pushOp(arena, &code, .mem_read, arch.addrSize());
+    return .{ .kind = .addr_bytecode_stream, .bytecode = code };
+}
+
+/// `cv2r_location_case_list_push_over_lvar_addr_range`: `loc` over
+/// `voff_range` but for its gaps, which are the `LvarAddrGap`s that fill
+/// `gaps`.
+pub fn pushOverRange(arena: Allocator, cases: *model.LocationCaseList, loc: model.Location, voff_range: model.Rng1U64, gaps: []const u8) Allocator.Error!void {
+    var cursor = voff_range.min;
+    const gap_size = @sizeOf(codeview.sym.LvarAddrGap);
+    var i: usize = 0;
+    while (i + gap_size <= gaps.len) : (i += gap_size) {
+        const off = std.mem.readInt(u16, gaps[i..][0..2], .little);
+        const len = std.mem.readInt(u16, gaps[i + 2 ..][0..2], .little);
+        const gap_first = voff_range.min +% off;
+        const gap_opl = gap_first +% len;
+        if (cursor < gap_first) try building.locationCaseListPush(arena, cases, loc, .{ .min = cursor, .max = gap_first });
+        cursor = gap_opl;
+    }
+    if (cursor < voff_range.max) try building.locationCaseListPush(arena, cases, loc, .{ .min = cursor, .max = voff_range.max });
+}
+
+/// `loc` at every address.
+pub fn pushEverywhere(arena: Allocator, cases: *model.LocationCaseList, loc: model.Location) Allocator.Error!void {
+    try building.locationCaseListPush(arena, cases, loc, .{ .min = 0, .max = std.math.maxInt(u64) });
+}

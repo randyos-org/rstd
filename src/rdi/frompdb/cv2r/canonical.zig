@@ -8,6 +8,7 @@ const std = @import("std");
 const codeview = @import("../../../codeview/__root__.zig");
 const format = @import("../../format.zig");
 const types = @import("../../types.zig");
+const regs = @import("../../regs.zig");
 
 /// `cv2r_rdi_arch_from_cv_arch`: only x64 is converted, as in the
 /// reference.
@@ -16,6 +17,16 @@ pub fn archFromCvArch(arch: codeview.Arch) format.Arch {
         .x64 => .x64,
         else => .null,
     };
+}
+
+/// `cv2r_rdi_reg_code_from_cv_reg_code`: the full register that holds
+/// CodeView register `reg`, as `CV_Reg_X64_XList` names it; 0 for an
+/// unknown register or another architecture than x64.
+pub fn regCodeFromCvReg(arch: format.Arch, reg: codeview.kinds.Reg) u8 {
+    if (arch != .x64) return 0;
+    const info = codeview.x64RegInfo(reg) orelse return 0;
+    const code = std.meta.stringToEnum(regs.RegCodeX64, info.base) orelse return 0;
+    return @backingInt(code);
 }
 
 /// `cv2r_rdi_language_from_cv_language`.
@@ -89,4 +100,7 @@ test "rdi frompdb: canonical conversions" {
     try std.testing.expectEqual(types.TypeKind.s32, typeKindFromCvBasicType(.bool32));
     try std.testing.expectEqual(types.TypeKind.handle, typeKindFromCvBasicType(.ptr));
     try std.testing.expectEqual(format.ChecksumKind.sha256, checksumKindFromCv(.sha256));
+    try std.testing.expectEqual(@backingInt(regs.RegCodeX64.rax), regCodeFromCvReg(.x64, @backingInt(codeview.X64Reg.eax)));
+    try std.testing.expectEqual(@backingInt(regs.RegCodeX64.rsp), regCodeFromCvReg(.x64, @backingInt(codeview.X64Reg.rsp)));
+    try std.testing.expectEqual(@as(u8, 0), regCodeFromCvReg(.x86, @backingInt(codeview.X64Reg.rsp)));
 }

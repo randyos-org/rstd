@@ -197,7 +197,8 @@ pub const DataModel = enum {
     silp64,
 };
 
-/// `RDIM_Type`. Functions and methods have `count` parameter types.
+/// `RDIM_Type`. Functions and methods have `count` parameter types; a
+/// null one is the nil type.
 pub const Type = struct {
     chunk: ?*TypeChunkList.Node = null,
     kind: types.TypeKind = .null,
@@ -207,7 +208,7 @@ pub const Type = struct {
     count: u32 = 0,
     name: []const u8 = "",
     direct_type: ?*Type = null,
-    param_types: []const *Type = &.{},
+    param_types: []const ?*Type = &.{},
     udt: ?*Udt = null,
 };
 

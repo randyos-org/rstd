@@ -27,21 +27,9 @@ pub fn proc32(w: *Walker, record: Record) Allocator.Error!void {
     const chunks = w.sep_map.fromParent(proc.sec, proc.off);
     w.separated_code_voffs = if (chunks) |ch| ch.voffs else &.{};
 
-    // the container: a type of the name's prefix, else the open scope
-    const container_name: helpers.ContainerName = .of(name);
-    var got_container = false;
-    var container_type: ?*model.Type = null;
-    if (container_name.name.len != 0) {
-        container_type = try containers.typeFromName(c, w.arena, container_name.name);
-        got_container = container_type != null;
-    }
-    var container_scope: ?*model.Scope = null;
-    if (!got_container) {
-        if (w.top()) |t| if (t.*) |s| {
-            container_scope = s;
-            got_container = true;
-        };
-    }
+    // the container: a type of the name's prefix, else the open scope; the
+    // reference finds a namespace too but does not keep it
+    const container = try containers.resolve(c, w.arena, name, w.openScope());
 
     // a procedure's root scope covers its code and has no parent: scopes
     // are ranges of code, not namespaces
@@ -63,20 +51,25 @@ pub fn proc32(w: *Walker, record: Record) Allocator.Error!void {
     var link_name: []const u8 = "";
     if (root_scope != null and w.procedure_base_voff != 0) link_name = c.link_names.take(w.procedure_base_voff);
 
-    const leaf_name = if (got_container) name[container_name.opl..] else name;
+    const leaf_name = container.name;
     if (c.make_procedures) {
         const symbol = try w.unit.procedures.push(w.arena, w.caps.procedures);
         symbol.is_extern = kind == .gproc32;
         symbol.name = leaf_name;
         symbol.link_name = if (c.p.single_symbol_name and leaf_name.len != 0) "" else link_name;
         symbol.type = ty;
-        symbol.container_scope = container_scope;
-        symbol.container_type = container_type;
+        symbol.container_scope = container.scope;
+        symbol.container_type = container.type;
         symbol.root_scope = root_scope;
         if (root_scope) |rs| rs.symbol = symbol;
         w.curr_proc_symbol = symbol;
     }
-    if (root_scope) |rs| try w.push(rs);
+    if (root_scope) |rs| {
+        try w.push(rs);
+        // a procedure whose name is a namespace's may be the container of
+        // types
+        if (c.namespaces.find(name) != null) try c.unit_scope_namespaces[w.unit_idx].append(w.arena, .{ .string = name, .scope = rs });
+    }
 
     w.next_procedure_num += 1;
     w.procedure_num = w.next_procedure_num;
