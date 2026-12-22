@@ -1,0 +1,74 @@
+//! Tests: UTF-16 columns, positions, diagnostics and sync kinds read from
+//! JSON, and file URIs both ways.
+
+const std = @import("std");
+const sysinfo = @import("builtin");
+const types = @import("../types.zig");
+
+const testing = std.testing;
+
+test "lsp types: UTF-16 lengths, columns and positions" {
+    // e with an accent is one unit in two bytes; the emoji two units in four bytes
+    const line = "a\u{e9}\u{1F600}b";
+    try testing.expectEqual(@as(u32, 5), types.utf16Length(line));
+    try testing.expectEqual(@as(usize, 0), types.byteColumn(line, 0));
+    try testing.expectEqual(@as(usize, 3), types.byteColumn(line, 2));
+    try testing.expectEqual(@as(usize, 7), types.byteColumn(line, 4));
+    try testing.expectEqual(@as(usize, 8), types.byteColumn(line, 99));
+    // a stray continuation byte counts as one
+    try testing.expectEqual(@as(u32, 2), types.utf16Length("\x80a"));
+    const text = "one\nt\u{e9}o\nthree";
+    try testing.expectEqual(types.Position{ .line = 1, .character = 2 }, types.positionOf(text, 7));
+    try testing.expectEqual(types.Position{ .line = 2, .character = 5 }, types.positionOf(text, text.len));
+}
+
+test "lsp types: diagnostics and the sync kind read" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const params = try std.json.parseFromSliceLeaky(std.json.Value, a,
+        \\{"uri":"file:///C:/p/a.zig","version":3,"diagnostics":[
+        \\ {"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":9}},"severity":1,"message":"bad","source":"zls"},
+        \\ {"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"message":"no severity"}]}
+    , .{});
+    const p = try types.publishDiagnostics(a, params);
+    try testing.expectEqualStrings("file:///C:/p/a.zig", p.uri);
+    try testing.expectEqual(@as(?i64, 3), p.version);
+    try testing.expectEqual(@as(usize, 2), p.diagnostics.len);
+    try testing.expectEqual(@as(?types.Severity, .@"error"), p.diagnostics[0].severity);
+    try testing.expectEqual(@as(u32, 4), p.diagnostics[0].range.start.character);
+    try testing.expectEqualStrings("zls", p.diagnostics[0].source orelse "");
+    try testing.expect(p.diagnostics[1].severity == null);
+    const bad = try std.json.parseFromSliceLeaky(std.json.Value, a, "{\"uri\":1,\"diagnostics\":[]}", .{});
+    try testing.expectError(error.BadParams, types.publishDiagnostics(a, bad));
+
+    for ([_]struct { []const u8, types.SyncKind }{
+        .{ "{\"capabilities\":{\"textDocumentSync\":2}}", .incremental },
+        .{ "{\"capabilities\":{\"textDocumentSync\":{\"openClose\":true,\"change\":1}}}", .full },
+        .{ "{\"capabilities\":{}}", .none },
+        .{ "null", .none },
+    }) |c| {
+        const v = try std.json.parseFromSliceLeaky(std.json.Value, a, c[0], .{});
+        try testing.expectEqual(c[1], types.syncKind(v));
+    }
+}
+
+test "lsp types: file URIs both ways" {
+    const gpa = testing.allocator;
+    const uri = try types.fileUri(gpa, "C:\\My Files\\a+b.zig");
+    defer gpa.free(uri);
+    try testing.expectEqualStrings("file:///C:/My%20Files/a%2Bb.zig", uri);
+    const back = (try types.pathFromUri(gpa, uri)) orelse return error.TestExpectedPath;
+    defer gpa.free(back);
+    const want = if (sysinfo.os.tag == .windows) "C:\\My Files\\a+b.zig" else "C:/My Files/a+b.zig";
+    try testing.expectEqualStrings(want, back);
+    const unix = try types.fileUri(gpa, "/home/x/y.c");
+    defer gpa.free(unix);
+    try testing.expectEqualStrings("file:///home/x/y.c", unix);
+    // VS Code's form, the colon encoded
+    const vscode = (try types.pathFromUri(gpa, "file:///c%3A/p/q.zig")) orelse return error.TestExpectedPath;
+    defer gpa.free(vscode);
+    try testing.expectEqualStrings(if (sysinfo.os.tag == .windows) "c:\\p\\q.zig" else "c:/p/q.zig", vscode);
+    try testing.expect(try types.pathFromUri(gpa, "untitled:1") == null);
+    try testing.expect(try types.pathFromUri(gpa, "file:///a%2") == null);
+}
