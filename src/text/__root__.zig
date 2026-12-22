@@ -11,6 +11,7 @@ pub const Range = @import("Range.zig");
 pub const Selection = @import("Selection.zig");
 pub const Snapshot = @import("Snapshot.zig");
 pub const columns = @import("columns.zig");
+pub const cursors = @import("cursors.zig");
 pub const find = @import("find.zig");
 pub const format = @import("format.zig");
 pub const lines = @import("lines.zig");
@@ -26,6 +27,7 @@ pub const EditError = edit_mod.EditError;
 
 test {
     _ = @import("_test/buffer.zig");
+    _ = @import("_test/cursors.zig");
     _ = @import("_test/file.zig");
     _ = @import("_test/find.zig");
     _ = @import("_test/lines.zig");
