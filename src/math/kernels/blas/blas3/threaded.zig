@@ -69,6 +69,14 @@ pub fn run(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, d:
     return Team(T).run(allocator, io, vt, d, m, n, k, alpha, x, y, twice, beta, c, ldc, @min(want, threading.chunks_max));
 }
 
+/// The columns a worker of a triangle needs to take its own: on the M6
+/// order 1024 to 2048 `syrk` ran up to 1.4 times as fast on columns alone,
+/// while real order 1024 on 12 workers (85 columns each) and order 256 lost
+/// up to a third (#1489).
+fn triCols(comptime T: type) usize {
+    return if (types.isComplex(T)) 64 else 128;
+}
+
 fn ceilDiv(a: usize, b: usize) usize {
     return (a + b - 1) / b;
 }
@@ -84,10 +92,13 @@ fn part(c: *const Chunks, i: usize, len: usize) threading.Chunk {
 /// and each group packs all of `A`'s rows, so a `full` region costs
 /// `m * jc`: rows first, measured ahead of the `n * ic + m * jc` balance
 /// that `level3_thread.c` and BLIS's `bli_thread_partition_2x2` use (#721).
-/// A triangle keeps that balance, whose column groups even out the triangle.
-fn ways(m: usize, n: usize, w: usize, um: usize, un: usize, full: bool) [2]usize {
+/// A triangle keeps that balance, whose column groups even out the triangle,
+/// below `tri_cols` columns a worker; from there each takes its own columns
+/// (`ic` 1, as `level3_syrk_threaded.c`).
+fn ways(m: usize, n: usize, w: usize, um: usize, un: usize, full: bool, tri_cols: usize) [2]usize {
     const max_ic = ceilDiv(m, um);
     const max_jc = ceilDiv(n, un);
+    if (!full and n >= tri_cols * w) return .{ 1, @min(w, max_jc) };
     var best: [2]usize = .{ 1, 1 };
     var best_cost: usize = std.math.maxInt(usize);
     var ic: usize = 1;
@@ -234,7 +245,7 @@ fn Team(comptime T: type) type {
 
         pub fn plan(j: *Self, started: u32) u32 {
             const blk = j.blk;
-            const w = ways(j.m, j.n, started, blk.um, blk.un, j.d.region == .full);
+            const w = ways(j.m, j.n, started, blk.um, blk.un, j.d.region == .full, triCols(T));
             j.ic = w[0];
             j.jc = w[1];
             j.cols = groups(j.d, blk, j.n, j.jc);
@@ -352,9 +363,11 @@ fn Team(comptime T: type) type {
 const zigstd = @import("../../../../zigstd.zig");
 
 test "ways use what they may and keep a panel per part" {
-    try zigstd.testExpectEqual([2]usize{ 16, 1 }, ways(1000, 1000, 16, 8, 4, true));
-    try zigstd.testExpectEqual([2]usize{ 4, 4 }, ways(1000, 1000, 16, 8, 4, false));
-    try zigstd.testExpectEqual([2]usize{ 1, 7 }, ways(8, 1000, 7, 8, 4, true));
-    try zigstd.testExpectEqual([2]usize{ 7, 1 }, ways(1000, 4, 7, 8, 4, true));
-    try zigstd.testExpectEqual([2]usize{ 1, 1 }, ways(1, 1, 9, 8, 4, false));
+    try zigstd.testExpectEqual([2]usize{ 16, 1 }, ways(1000, 1000, 16, 8, 4, true, 128));
+    try zigstd.testExpectEqual([2]usize{ 4, 4 }, ways(1000, 1000, 16, 8, 4, false, 128));
+    try zigstd.testExpectEqual([2]usize{ 4, 3 }, ways(1024, 1024, 12, 8, 4, false, 128));
+    try zigstd.testExpectEqual([2]usize{ 1, 12 }, ways(1024, 1024, 12, 8, 4, false, 64));
+    try zigstd.testExpectEqual([2]usize{ 1, 7 }, ways(8, 1000, 7, 8, 4, true, 128));
+    try zigstd.testExpectEqual([2]usize{ 7, 1 }, ways(1000, 4, 7, 8, 4, true, 128));
+    try zigstd.testExpectEqual([2]usize{ 1, 1 }, ways(1, 1, 9, 8, 4, false, 128));
 }
