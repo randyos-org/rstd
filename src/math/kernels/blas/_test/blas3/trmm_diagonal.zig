@@ -172,7 +172,7 @@ test "trmm's complex vector diagonal block has the scalar loop's bits" {
 /// as a lane of `contractedTile` steps, then times `alpha`. `C` is not read.
 fn checkComplexFused(comptime F: type, comptime geo: gk.Geometry) !void {
     const K = tk.Kernels(std.math.Complex(F), geo);
-    if (comptime !K.vector_complex_fused) return error.SkipZigTest;
+    if (comptime !K.vector_complex_fused or !geo.contracted) return error.SkipZigTest;
     const mr: usize = K.tile_rows;
     const nr: usize = geo.nr;
     const k: usize = mr + nr + 3;
@@ -241,5 +241,69 @@ test "trmm's fused complex tile steps each element's kept depths as the gemm til
     inline for (.{ f32, f64 }) |F| {
         checkComplexFused(F, gk.geometry(std.math.Complex(F))) catch |e| if (e != error.SkipZigTest) return e;
         try checkComplexFused(F, .{ .vl = 2, .mv = 2, .nr = 3, .contracted = true });
+    }
+}
+
+/// `ComplexFused.fused` on vectors of whole elements against each element's
+/// kept depths summed as a lane of `vectorTile` sums them (A's parts times
+/// B's real part, and times its imaginary part), then signed, times `alpha`.
+fn checkComplexVectorFused(comptime F: type, comptime geo: gk.Geometry) !void {
+    const K = tk.Kernels(std.math.Complex(F), geo);
+    if (comptime !K.vector_complex_fused or geo.contracted) return error.SkipZigTest;
+    const mr: usize = K.tile_rows;
+    const nr: usize = geo.nr;
+    const k: usize = mr + nr + 3;
+    const ld = mr + 3;
+    const U = if (F == f32) u32 else u64;
+    var prng: std.Random.DefaultPrng = .init(0x1450);
+    const rand = prng.random();
+    var pa: [2 * k * mr]F = undefined;
+    var pb: [2 * k * nr]F = undefined;
+    var c: [2 * ld * nr]F = undefined;
+    for (0..5) |_| {
+        fill(F, rand, &pa);
+        fill(F, rand, &pb);
+        const alpha: [2]F = if (rand.boolean()) .{ 1, 0 } else .{ rand.float(F) + 0.5, rand.float(F) - 0.5 };
+        for (1..nr + 1) |wn| for ([_]bool{ true, false }) |left| for ([_]bool{ true, false }) |from| for ([_]bool{ true, false }) |conj| {
+            // the gemm tile's conjugation, and the signs it gives the sums
+            const cj: gk.Conj = if (!conj) .n else if (left) .l else .r;
+            const sr: F = if (cj == .n or cj == .b) -1 else 1;
+            const si: F = if (cj == .r or cj == .b) -1 else 1;
+            const ya: F = if (cj.ofA()) -1 else 1;
+            var o: isize = -@as(isize, @intCast(mr));
+            while (o <= @as(isize, @intCast(k))) : (o += 1) {
+                const width: isize = @intCast(if (left) mr else wn);
+                const d0: usize = @intCast(@max(0, @min(o, @as(isize, @intCast(k)))));
+                const d1: usize = @intCast(@max(0, @min(o + width, @as(isize, @intCast(k)))));
+                fill(F, rand, &c);
+                K.ComplexFused.fused(left, from, conj, wn, k, d0, d1, o, &pa, &pb, &c, ld, &alpha);
+                for (0..wn) |j| for (0..mr) |i| {
+                    const t = o + @as(isize, @intCast(if (left) i else j));
+                    // xu, yu, xv, yv
+                    var s: [4]F = @splat(0);
+                    for (0..k) |d| {
+                        const di: isize = @intCast(d);
+                        if (if (from) di < t else di > t) continue;
+                        const x = pa[2 * (d * mr + i) ..][0..2];
+                        const y = pb[2 * (d * wn + j) ..][0..2];
+                        s = .{ gk.madd(F, 1, x[0], y[0], s[0]), gk.madd(F, 1, x[1], y[0], s[1]), gk.madd(F, 1, x[0], y[1], s[2]), gk.madd(F, 1, x[1], y[1], s[3]) };
+                    }
+                    const re = gk.madd(F, 1, s[3], sr, s[0]);
+                    const im = gk.madd(F, 1, s[2], si, s[1] * ya);
+                    const want = [2]F{ gk.madd(F, 1, re, alpha[0], im * -alpha[1]), gk.madd(F, 1, im, alpha[0], re * alpha[1]) };
+                    for (want, c[2 * (i + j * ld) ..][0..2]) |w, g| {
+                        if (std.math.isNan(w) and std.math.isNan(g)) continue;
+                        try std.testing.expectEqual(@as(U, @bitCast(w)), @as(U, @bitCast(g)));
+                    }
+                };
+            }
+        };
+    }
+}
+
+test "trmm's fused complex tile on whole elements sums each element's kept depths as the gemm tile does" {
+    inline for (.{ f32, f64 }) |F| {
+        checkComplexVectorFused(F, gk.geometry(std.math.Complex(F))) catch |e| if (e != error.SkipZigTest) return e;
+        try checkComplexVectorFused(F, .{ .vl = 2, .mv = 2, .nr = 3 });
     }
 }
