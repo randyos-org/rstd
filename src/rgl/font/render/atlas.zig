@@ -198,7 +198,7 @@ fn rasterText(
 fn rasterHinted(hn: Hinting, gpa: Allocator, pixels: *std.ArrayList(u8), glyph: GlyphIndex, pixel_size: f32) !RasterGlyph {
     const size: u32 = @intFromFloat(@min(@max(64, @round(pixel_size * 64)), 0xFFFF << 6));
     const off = pixels.items.len;
-    const r = try rasterize.glyphBitmapHintedSize(hn.font, gpa, pixels, @backingInt(glyph), size, hn.options);
+    const r = try rasterize.glyphBitmapHintedSize(hn.font, gpa, pixels, @backingInt(glyph), size, hn.options, .{});
     const bmp = r.bitmap;
     return .{
         .glyph = glyph,

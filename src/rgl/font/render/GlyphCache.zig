@@ -132,10 +132,15 @@ pub fn getOrAddHinted(self: *Self, gpa: Allocator, font: *hint.Font, glyph: Glyp
 /// (unhinted at `scale` when the hinter fails on it), and places it; nothing
 /// is looked up or remembered.
 pub fn add(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f32, hinting: ?Hinting) Error!Glyph {
+    return self.addWith(gpa, sfnt, glyph, scale, hinting, .{});
+}
+
+/// As `add`, antialiased and shaded per `cov`.
+pub fn addWith(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f32, hinting: ?Hinting, cov: rasterize.coverage.Options) Error!Glyph {
     self.scratch.clearRetainingCapacity();
     hinted: {
         const hn = hinting orelse break :hinted;
-        const r = rasterize.glyphBitmapHintedSize(hn.font, gpa, &self.scratch, @backingInt(glyph), hn.size, hn.opts) catch |err| switch (err) {
+        const r = rasterize.glyphBitmapHintedSize(hn.font, gpa, &self.scratch, @backingInt(glyph), hn.size, hn.opts, cov) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
                 self.scratch.clearRetainingCapacity();
@@ -145,7 +150,7 @@ pub fn add(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f3
         const advance = r.advanceAt(hn.size);
         return self.store(gpa, .{ .bearing_x = r.bitmap.off_x, .bearing_y = r.bitmap.off_y, .advance = advance }, r.bitmap.width, r.bitmap.height);
     }
-    const bmp = rasterize.glyphBitmap(sfnt, gpa, &self.scratch, glyph, scale, scale) catch |err| switch (err) {
+    const bmp = rasterize.glyphBitmapWith(sfnt, gpa, &self.scratch, glyph, scale, scale, cov) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return error.GlyphInvalid,
     };

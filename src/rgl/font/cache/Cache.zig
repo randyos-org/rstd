@@ -12,6 +12,7 @@ const types = @import("types.zig");
 const run = @import("run.zig");
 const measure = @import("measure.zig");
 const GlyphCache = @import("../render/GlyphCache.zig");
+const coverage = @import("../render/coverage.zig");
 const Face = @import("Face.zig");
 const Style = @import("Style.zig");
 
@@ -165,11 +166,23 @@ pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!
             .size = @intFromFloat(std.math.clamp(@round(style.em_px * 64), 64, 0xFFFF << 6)),
             .opts = .{ .target = if (style.flags.smooth) .light else .normal },
         } else null;
-        g = try self.atlas.add(self.gpa, face.sfnt, gid, scale, hinting);
+        g = try self.atlas.addWith(self.gpa, face.sfnt, gid, scale, hinting, coverageOf(style.flags));
         g.advance = @round(g.advance);
     }
     style.glyphs.putAssumeCapacityNoClobber(key, g);
     return g;
+}
+
+/// What the reference's glyphs get from DirectWrite for `flags`
+/// (`font_provider_dwrite.c` `fp_init` and `fp_raster`): smooth is
+/// `NATURAL_SYMMETRIC`, antialiased both ways, drawn with gamma 1.5; not
+/// smooth is `GDI_NATURAL`, antialiased across only, where DirectWrite
+/// ignores the gamma asked and draws with about 1.2. The enhanced contrast
+/// asked does nothing to the white text the provider draws. Measured on
+/// Windows 11 (issue N260).
+fn coverageOf(flags: types.RasterFlags) coverage.Options {
+    if (flags.smooth) return .{ .antialias = .grayscale, .gamma = 1.5 };
+    return .{ .antialias = .horizontal, .gamma = 1.2 };
 }
 
 fn addFace(self: *Cache, face: *Face) Allocator.Error!Tag {

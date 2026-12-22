@@ -51,4 +51,5 @@ test {
     _ = @import("_test/fancy.zig");
     _ = @import("_test/text.zig");
     _ = @import("_test/fuzzy.zig");
+    _ = @import("_test/font_modes.zig");
 }

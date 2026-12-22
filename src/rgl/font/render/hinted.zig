@@ -132,11 +132,12 @@ fn toVerticesShifted(allocator: Allocator, g: hint.Glyph, shift: u5) Error![]Ver
 /// Glyph `gid` hinted at `ppem` per `opts`, its coverage appended to
 /// `pixels` (left to right, top to bottom, 0 transparent).
 pub fn glyphBitmapHinted(font: *hint.Font, gpa: Allocator, pixels: *std.ArrayList(u8), gid: u16, ppem: u16, opts: hint.Font.Options) Error!HintedBitmap {
-    return glyphBitmapHintedSize(font, gpa, pixels, gid, @as(u32, ppem) << 6, opts);
+    return glyphBitmapHintedSize(font, gpa, pixels, gid, @as(u32, ppem) << 6, opts, .{});
 }
 
-/// As `glyphBitmapHinted`, at `size`, 26.6 pixels per em (`hint.Font.loadSize`).
-pub fn glyphBitmapHintedSize(font: *hint.Font, gpa: Allocator, pixels: *std.ArrayList(u8), gid: u16, size: u32, opts: hint.Font.Options) Error!HintedBitmap {
+/// As `glyphBitmapHinted`, at `size`, 26.6 pixels per em (`hint.Font.loadSize`),
+/// antialiased and shaded per `cov`.
+pub fn glyphBitmapHintedSize(font: *hint.Font, gpa: Allocator, pixels: *std.ArrayList(u8), gid: u16, size: u32, opts: hint.Font.Options, cov: rasterize.coverage.Options) Error!HintedBitmap {
     var g = try font.loadSize(gpa, gid, size, opts);
     defer g.deinit(gpa);
     var r: HintedBitmap = .{ .bitmap = .empty, .advance = g.advance, .lsb_delta = g.lsb_delta, .rsb_delta = g.rsb_delta, .em = g.em };
@@ -178,6 +179,7 @@ pub fn glyphBitmapHintedSize(font: *hint.Font, gpa: Allocator, pixels: *std.Arra
         .off_x = x0,
         .off_y = -y1,
         .invert = true,
+        .coverage = cov,
     });
     r.bitmap = box;
     return r;

@@ -12,7 +12,8 @@ const RgbaImage = @import("../../image.zig").RgbaImage;
 
 /// How glyphs are rasterized (`FNT_RasterFlags`).
 pub const RasterFlags = struct {
-    /// With `hinted`, hinted lightly (vertically only).
+    /// Antialiased both ways, else across only; with `hinted`, hinted
+    /// lightly (vertically only).
     smooth: bool = false,
     /// Fitted to the pixel grid by the font's hints or the autohinter.
     hinted: bool = false,
