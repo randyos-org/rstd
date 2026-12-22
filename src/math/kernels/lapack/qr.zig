@@ -34,6 +34,18 @@ pub fn blockSize(m: usize, n: usize) usize {
     return @max(@min(bs, @min(m, n)), 1);
 }
 
+/// `ILAENV(1, 'DORMQR')`, `?ORMQR`'s and `?ORGQR`'s block (`ilaenv.f`: 32).
+const apply_nb = 32;
+
+/// The block for applying `k` reflections of length `nq`: `blockSize`'s, for
+/// real types at least `dormqr.f`'s and `dorgqr.f`'s `NB` (`apply_nb`, at
+/// most `k`): blocks of 8 ran real `ormqr` at n = 64 to 128 up to 2.3 times
+/// slower on the M6, where complex lost at one thread with 32 (#1553).
+pub fn applySize(comptime T: type, nq: usize, k: usize) usize {
+    if (comptime types.isComplex(T)) return blockSize(nq, k);
+    return @max(blockSize(nq, k), @min(apply_nb, k));
+}
+
 /// `qr_in_place`: factors `a` in place, `h` (`bs x min(m, n)`, `bs > 0`)
 /// taking the block factors; returns the rank faer estimates. Asserts `h`'s
 /// shape (internal callers size it).
@@ -216,7 +228,7 @@ fn factorOf(comptime T: type, tau: T) T {
 /// columns with LAPACK `tau`s.
 pub fn factorsOf(al: Allocator, io: Io, comptime T: type, v: Mat(T), tau: [*]const T) Error!Mat(T) {
     const k = v.cols;
-    const bs = blockSize(v.rows, k);
+    const bs = applySize(T, v.rows, k);
     const h = try ops.alloc(T, al, bs, k);
     errdefer ops.free(T, al, h);
     for (0..k) |j| h.at(j % bs, j).* = factorOf(T, tau[j]);
@@ -284,7 +296,7 @@ pub fn ormqrWith(cache: *ScratchCache, io: Io, comptime T: type, side: Side, tra
 /// the largest level 3 packing of the factors' Gram products and a block's
 /// three products, which on the right side is `m x nq`.
 pub fn multiplyBytes(comptime T: type, side: Side, nq: usize, k: usize, m: usize, n: usize) usize {
-    const bs = blockSize(nq, k);
+    const bs = applySize(T, nq, k);
     const w = if (side == .l) n else m;
     const products: [3][3]usize = if (side == .l)
         .{ .{ bs, w, nq }, .{ bs, w, bs }, .{ nq, w, bs } }
