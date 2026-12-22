@@ -282,15 +282,22 @@ fn Mv(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime pack
                     .symmetric => if (packed_ and lower) {
                         yi.* = N.add(yi.*, N.mul(alpha, o.dot(false, n - i, dp, off(T, X, i)), false));
                         o.axpy(false, noff, ax, off_a, off(T, Y, off_i - yb));
+                    } else if (packed_) {
+                        // `spmv_k.c`: the dot before the axpy
+                        if (noff > 0) yi.* = N.add(yi.*, N.mul(alpha, o.dot(false, noff, off_a, off(T, X, off_i)), false));
+                        o.axpy(false, noff + 1, ax, off_a, off(T, Y, off_i - yb));
                     } else {
                         o.axpy(false, noff + 1, ax, if (lower) dp else off_a, off(T, Y, (if (lower) i else off_i) - yb));
                         if (noff > 0) yi.* = N.add(yi.*, N.mul(alpha, o.dot(false, noff, off_a, off(T, X, off_i)), false));
                     },
                     .hermitian, .hermitian_rev => {
-                        o.axpy(rev, noff, ax, off_a, off(T, Y, off_i - yb));
                         const d = if (comptime isComplex(T)) dp[0].re else dp[0];
+                        // `zhpmv_k.c`: dot, diagonal, axpy; `zhbmv_k.c`: axpy, diagonal, dot
+                        if (packed_ and noff > 0) yi.* = N.add(yi.*, N.mul(alpha, o.dot(!rev, noff, off_a, off(T, X, off_i)), false));
+                        if (!packed_) o.axpy(rev, noff, ax, off_a, off(T, Y, off_i - yb));
                         yi.* = N.add(yi.*, N.mul(alpha, N.scale(xi, d), false));
-                        if (noff > 0) yi.* = N.add(yi.*, N.mul(alpha, o.dot(!rev, noff, off_a, off(T, X, off_i)), false));
+                        if (packed_) o.axpy(rev, noff, ax, off_a, off(T, Y, off_i - yb));
+                        if (!packed_ and noff > 0) yi.* = N.add(yi.*, N.mul(alpha, o.dot(!rev, noff, off_a, off(T, X, off_i)), false));
                     },
                 }
                 cs += if (!packed_) g.lda else if (lower) n - i else i + 1;
