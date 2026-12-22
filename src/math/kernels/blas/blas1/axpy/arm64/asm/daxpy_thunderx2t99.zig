@@ -92,12 +92,39 @@ pub const Body = struct {
             \\ .macro INIT_S
             \\ lsl x4, x4, #3
             \\ lsl x6, x6, #3
+            // four a step at fixed offsets, plain loads and stores (#1471)
+            \\ add x7, x4, x4
+            \\ add x8, x7, x4
+            \\ lsl x9, x4, #2
+            \\ add x10, x6, x6
+            \\ add x11, x10, x6
+            \\ lsl x12, x6, #2
             \\ .endm
             \\ .macro KERNEL_S1
             \\ ld1 {v1.d}[0], [x3], x4
             \\ ldr d2, [x5]
             \\ fmadd d2, d1, d0, d2
             \\ st1 {v2.d}[0], [x5], x6
+            \\ .endm
+            \\ .macro KERNEL_S4
+            \\ ldr d1, [x3]
+            \\ ldr d2, [x3, x4]
+            \\ ldr d3, [x3, x7]
+            \\ ldr d4, [x3, x8]
+            \\ add x3, x3, x9
+            \\ ldr d16, [x5]
+            \\ ldr d17, [x5, x6]
+            \\ ldr d18, [x5, x10]
+            \\ ldr d19, [x5, x11]
+            \\ fmadd d16, d1, d0, d16
+            \\ fmadd d17, d2, d0, d17
+            \\ fmadd d18, d3, d0, d18
+            \\ fmadd d19, d4, d0, d19
+            \\ str d16, [x5]
+            \\ str d17, [x5, x6]
+            \\ str d18, [x5, x10]
+            \\ str d19, [x5, x11]
+            \\ add x5, x5, x12
             \\ .endm
             \\ PROLOGUE
             \\ cmp x0, xzr
@@ -133,14 +160,14 @@ pub const Body = struct {
             \\ b 20009f
             \\ 20005:
             \\ INIT_S
+            // a zero stride takes the one-element loop, whose steps alias
+            \\ mov x1, x0
+            \\ cbz x6, 20008f
             \\ asr x1, x0, #2
             \\ cmp x1, xzr
             \\ ble 20007f
             \\ 20006:
-            \\ KERNEL_S1
-            \\ KERNEL_S1
-            \\ KERNEL_S1
-            \\ KERNEL_S1
+            \\ KERNEL_S4
             \\ subs x1, x1, #1
             \\ bne 20006b
             \\ 20007:
@@ -161,6 +188,7 @@ pub const Body = struct {
             \\ .purgem KERNEL_F32_L1CACHE
             \\ .purgem INIT_S
             \\ .purgem KERNEL_S1
+            \\ .purgem KERNEL_S4
             \\
         );
     }

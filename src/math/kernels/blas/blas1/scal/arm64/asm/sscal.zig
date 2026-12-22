@@ -57,6 +57,10 @@ pub const Body = struct {
             \\ .endm
             \\ .macro INIT_S
             \\ lsl x4, x4, #2
+            // four a step at fixed offsets, not a chain of adds (#1471)
+            \\ add x6, x4, x4
+            \\ add x7, x6, x4
+            \\ lsl x8, x4, #2
             \\ .endm
             \\ .macro KERNEL_S1
             \\ ldr s1, [x3]
@@ -65,25 +69,18 @@ pub const Body = struct {
             \\ .endm
             \\ .macro KERNEL_S4
             \\ ldr s1, [x3]
-            \\ add x3, x3, x4
+            \\ ldr s2, [x3, x4]
+            \\ ldr s3, [x3, x6]
+            \\ ldr s4, [x3, x7]
             \\ fmul s1, s1, s0
-            \\ str s1, [x5]
-            \\ add x5, x5, x4
-            \\ ldr s2, [x3]
-            \\ add x3, x3, x4
             \\ fmul s2, s2, s0
-            \\ str s2, [x5]
-            \\ add x5, x5, x4
-            \\ ldr s3, [x3]
-            \\ add x3, x3, x4
             \\ fmul s3, s3, s0
-            \\ str s3, [x5]
-            \\ add x5, x5, x4
-            \\ ldr s4, [x3]
-            \\ add x3, x3, x4
             \\ fmul s4, s4, s0
-            \\ str s4, [x5]
-            \\ add x5, x5, x4
+            \\ str s1, [x3]
+            \\ str s2, [x3, x4]
+            \\ str s3, [x3, x6]
+            \\ str s4, [x3, x7]
+            \\ add x3, x3, x8
             \\ .endm
             \\ PROLOGUE
             \\ cmp x0, xzr
@@ -117,6 +114,9 @@ pub const Body = struct {
             \\ 20005:
             \\ INIT_S
             \\ mov x5, x3
+            // a zero stride takes the one-element loop, whose steps alias
+            \\ mov x1, x0
+            \\ cbz x4, 20008f
             \\ asr x1, x0, #2
             \\ cmp x1, xzr
             \\ ble 20007f
