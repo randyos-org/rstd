@@ -33,3 +33,12 @@ test "text: patterns' classes, sets and repeats" {
     try testing.expectError(error.BadPattern, matches("(a|b)", "a"));
     try testing.expectError(error.BadPattern, matches("[ab", "a"));
 }
+
+test "text: a pattern's matches found, case folded or not" {
+    const find = text.pattern.find;
+    try testing.expectEqual(@as(?[2]usize, .{ 2, 5 }), try find("b+c", "aabbc", 0, false));
+    try testing.expectEqual(@as(?[2]usize, null), try find("b+c", "aaBBC", 0, false));
+    try testing.expectEqual(@as(?[2]usize, .{ 2, 5 }), try find("b+c", "aaBBC", 0, true));
+    try testing.expectEqual(@as(?[2]usize, .{ 4, 6 }), try find("[a-c]x", "axb bx", 1, false));
+    try testing.expectEqual(@as(?[2]usize, null), try find("^a", "aa", 1, false));
+}

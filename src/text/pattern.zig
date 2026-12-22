@@ -11,10 +11,20 @@ pub const Error = error{BadPattern};
 
 /// Whether `pattern` matches in `s`: anywhere, or at its start after `^`.
 pub fn matches(pattern: []const u8, s: []const u8) Error!bool {
-    if (pattern.len > 0 and pattern[0] == '^') return here(pattern[1..], s, 0);
-    var i: usize = 0;
-    while (i <= s.len) : (i += 1) if (try here(pattern, s, i)) return true;
-    return false;
+    return try find(pattern, s, 0, false) != null;
+}
+
+/// The first match of `pattern` in `s` that starts at `from` or after, as
+/// its start and end, the repeats taking all they can; ASCII letters'
+/// case ignored where `fold`.
+pub fn find(pattern: []const u8, s: []const u8, from: usize, fold: bool) Error!?[2]usize {
+    if (pattern.len > 0 and pattern[0] == '^') {
+        if (from != 0) return null;
+        return if (try here(pattern[1..], s, 0, fold)) |end| .{ 0, end } else null;
+    }
+    var i = from;
+    while (i <= s.len) : (i += 1) if (try here(pattern, s, i, fold)) |end| return .{ i, end };
+    return null;
 }
 
 /// The bytes the atom at the start of `p` takes.
@@ -74,7 +84,8 @@ fn inSet(set: []const u8, c: u8) bool {
     return found != negate;
 }
 
-fn atomMatches(atom: []const u8, c: u8) bool {
+fn atomMatches(atom: []const u8, c: u8, fold: bool) bool {
+    if (fold and std.ascii.isAlphabetic(c)) return atomMatches(atom, std.ascii.toLower(c), false) or atomMatches(atom, std.ascii.toUpper(c), false);
     return switch (atom[0]) {
         '.' => true,
         '\\', '%' => inClass(atom[0], atom[1], c) orelse (c == atom[1]),
@@ -83,10 +94,10 @@ fn atomMatches(atom: []const u8, c: u8) bool {
     };
 }
 
-/// Whether `p` matches `s` from `i`.
-fn here(p: []const u8, s: []const u8, i: usize) Error!bool {
-    if (p.len == 0) return true;
-    if (p.len == 1 and p[0] == '$') return i == s.len;
+/// Where the match of `p` in `s` from `i` ends, if it matches there.
+fn here(p: []const u8, s: []const u8, i: usize, fold: bool) Error!?usize {
+    if (p.len == 0) return i;
+    if (p.len == 1 and p[0] == '$') return if (i == s.len) i else null;
     const n = try atomLen(p);
     const atom = p[0..n];
     const rest = p[n..];
@@ -94,13 +105,13 @@ fn here(p: []const u8, s: []const u8, i: usize) Error!bool {
         const min: usize = @intFromBool(rest[0] == '+');
         const max: usize = if (rest[0] == '?') 1 else s.len;
         var count: usize = 0;
-        while (count < max and i + count < s.len and atomMatches(atom, s[i + count])) count += 1;
+        while (count < max and i + count < s.len and atomMatches(atom, s[i + count], fold)) count += 1;
         while (count >= min) : (count -= 1) {
-            if (try here(rest[1..], s, i + count)) return true;
+            if (try here(rest[1..], s, i + count, fold)) |end| return end;
             if (count == 0) break;
         }
-        return false;
+        return null;
     }
-    if (i < s.len and atomMatches(atom, s[i])) return here(rest, s, i + 1);
-    return false;
+    if (i < s.len and atomMatches(atom, s[i], fold)) return here(rest, s, i + 1, fold);
+    return null;
 }

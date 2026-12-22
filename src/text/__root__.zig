@@ -17,6 +17,7 @@ pub const format = @import("format.zig");
 pub const gitignore = @import("gitignore.zig");
 pub const lines = @import("lines.zig");
 pub const pattern = @import("pattern.zig");
+pub const search = @import("search.zig");
 pub const unusual = @import("unusual.zig");
 pub const whitespace = @import("whitespace.zig");
 pub const wrap = @import("wrap.zig");
@@ -34,6 +35,7 @@ test {
     _ = @import("_test/gitignore.zig");
     _ = @import("_test/lines.zig");
     _ = @import("_test/pattern.zig");
+    _ = @import("_test/search.zig");
     _ = @import("_test/snapshot.zig");
     _ = @import("_test/unusual.zig");
     _ = @import("_test/whitespace.zig");
