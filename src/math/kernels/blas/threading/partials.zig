@@ -27,11 +27,13 @@ const serial_stack_bytes = 8192;
 pub fn Partials(comptime T: type) type {
     return struct {
         const Self = @This();
-        /// Each vector starts on a cache line.
+        /// The fewest elements that fill whole cache lines: `fold`'s split.
         const line = 64 / std.math.gcd(64, @sizeOf(T));
 
-        buf: []align(64) T,
+        /// Each vector starts on a cache line, past `initLike`'s skew.
+        buf: []align(64) u8,
         rows: [chunks_max]Rows,
+        /// Byte offsets into `buf`.
         at: [chunks_max]usize,
         count: usize,
         /// The rows `fold` reaches: the highest `hi`.
@@ -39,16 +41,29 @@ pub fn Partials(comptime T: type) type {
 
         /// Room for `p`'s chunks, chunk `c` over `rows(ctx, c)`.
         pub fn init(allocator: Allocator, p: *const Plan, ctx: anytype, comptime rows: fn (@TypeOf(ctx), Chunk) Rows) Allocator.Error!Self {
+            return initAs(allocator, p, ctx, rows, null);
+        }
+
+        /// `init`, row `r` of each vector at `like + r`'s address modulo 64,
+        /// so a kernel writing it sees the alignment an in-place pass over
+        /// `like` would (#1571).
+        pub fn initLike(allocator: Allocator, p: *const Plan, ctx: anytype, comptime rows: fn (@TypeOf(ctx), Chunk) Rows, like: [*]const T) Allocator.Error!Self {
+            return initAs(allocator, p, ctx, rows, @intFromPtr(like));
+        }
+
+        fn initAs(allocator: Allocator, p: *const Plan, ctx: anytype, comptime rows: fn (@TypeOf(ctx), Chunk) Rows, like: ?usize) Allocator.Error!Self {
             var s: Self = .{ .buf = &.{}, .rows = undefined, .at = undefined, .count = p.chunks.count, .len = 0 };
             var total: usize = 0;
             for (0..s.count) |i| {
                 const r = rows(ctx, p.chunks.get(i));
+                const lead = if (like) |a| skew(a, r.lo) else 0;
                 s.rows[i] = r;
-                s.at[i] = total;
+                s.at[i] = total + lead;
                 s.len = @max(s.len, r.hi);
-                total += std.mem.alignForward(usize, r.hi - r.lo, line);
+                // the next one on a cache line too
+                total += std.mem.alignForward(usize, lead + (r.hi - r.lo) * @sizeOf(T), 64);
             }
-            s.buf = try allocator.alignedAlloc(T, .@"64", total);
+            s.buf = try allocator.alignedAlloc(u8, .@"64", total);
             return s;
         }
 
@@ -56,11 +71,28 @@ pub fn Partials(comptime T: type) type {
             allocator.free(s.buf);
         }
 
-        /// Chunk `i`'s vector, zeroed; element `r - rows[i].lo` is row `r`.
+        /// Chunk `i`'s vector; element `r - rows[i].lo` is row `r`.
+        fn vec(s: *const Self, i: usize) []T {
+            return placed(s.buf[s.at[i]..], s.rows[i].hi - s.rows[i].lo);
+        }
+
+        /// Chunk `i`'s vector, zeroed.
         pub fn take(s: *const Self, i: usize) []T {
-            const v = s.buf[s.at[i]..][0 .. s.rows[i].hi - s.rows[i].lo];
+            const v = s.vec(i);
             @memset(v, std.mem.zeroes(T));
             return v;
+        }
+
+        /// The bytes after a cache line's start where row `r` of a vector
+        /// laid out as one at address `like` sits.
+        pub fn skew(like: usize, r: usize) usize {
+            return (like +% r *% @sizeOf(T)) % 64;
+        }
+
+        /// `n` elements at the start of `bytes`, which keep `T`'s alignment.
+        pub fn placed(bytes: []u8, n: usize) []T {
+            const p: [*]T = @ptrCast(@alignCast(bytes.ptr));
+            return p[0..n];
         }
 
         /// `y[r * incy] += ` each chunk's row `r`, chunks in order, each sum
@@ -80,11 +112,11 @@ pub fn Partials(comptime T: type) type {
             incy: isize,
 
             fn rows(f: Fold, c: Chunk) void {
-                for (f.s.rows[0..f.s.count], f.s.at[0..f.s.count]) |r, at| {
+                for (f.s.rows[0..f.s.count], 0..) |r, i| {
                     const lo = @max(r.lo, c.start);
                     const hi = @min(r.hi, c.end);
                     if (lo >= hi) continue;
-                    addRows(f.y, f.incy, lo, hi, f.s.buf[at + lo - r.lo ..][0 .. hi - lo]);
+                    addRows(f.y, f.incy, lo, hi, f.s.vec(i)[lo - r.lo .. hi - r.lo]);
                 }
             }
         };
@@ -140,7 +172,7 @@ pub fn Partials(comptime T: type) type {
         }
 
         /// `addRows`, or with `.store` `y[r * incy] = 0 + v[r - lo]`.
-        fn rowsAs(comptime how: enum { add, store }, y: [*]T, incy: isize, lo: usize, hi: usize, v: []const T) void {
+        pub fn rowsAs(comptime how: enum { add, store }, y: [*]T, incy: isize, lo: usize, hi: usize, v: []const T) void {
             const z = std.mem.zeroes(T);
             // unit stride as slices, which vectorize: 7% of M6 sgbmv at
             // n = 16131 by rows (#1457)
