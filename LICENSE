@@ -700,7 +700,9 @@ SOFTWARE.
 
 The RAD Debugger (https://github.com/EpicGames/raddebugger, commit d33d0a49:
 src/font_cache, src/draw and src/render, ported in src/rgl/font/cache/,
-src/rgl/drawlist/ and src/rgl/rect.zig)
+src/rgl/drawlist/ and src/rgl/rect.zig; src/x64 and src/arch, ported in
+src/arch/; src/demon and src/win32/demon, ported in src/demon/ and
+src/_os/windows/demon/)
 
 MIT License
 

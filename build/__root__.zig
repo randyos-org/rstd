@@ -72,6 +72,18 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
     test_mod.optimize = optimize;
     if (tsan and target.result.os.tag == .linux and target.result.abi.isGnu()) test_mod.sanitize_thread = true;
     test_mod.addImport("rstd_test_fonts", try testfonts.module(b));
+    // the program `rstd.demon`'s tests debug (src/_os/windows/demon/_test)
+    if (target.result.os.tag == .windows and target.result.cpu.arch == .x86_64) {
+        const debuggee = b.addExecutable(.{ .name = "demon-debuggee", .root_module = b.createModule(.{
+            .root_source_file = b.path("src/_os/windows/demon/_test/debuggee.zig"),
+            .target = target,
+            .optimize = optimize,
+        }) });
+        rstdbuild.addWin32ToModIfWinTgt(b, target, debuggee.root_module);
+        const opts = b.addOptions();
+        opts.addOptionPath("path", debuggee.getEmittedBin());
+        test_mod.addImport("rstd_demon_debuggee", opts.createModule());
+    }
     const t = b.addTest(.{ .root_module = test_mod, .filters = filters });
     // x86_64 ELF defaults to the self-hosted backend, which fails the MRRR
     // tests (issue #1391)
