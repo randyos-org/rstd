@@ -29,6 +29,8 @@ pub const Triangles = @import("Triangles.zig");
 pub const Canvas = @import("Canvas.zig");
 /// `rgl.rect` instances on the GPU (N258).
 pub const Rects = @import("Rects.zig");
+/// The textures of the groups `Rects` draws (N344).
+pub const Textures = @import("Textures.zig");
 /// A `VkSurface`'s ops in order on a canvas (N258).
 pub const Renderer = @import("Renderer.zig");
 

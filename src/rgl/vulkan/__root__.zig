@@ -224,10 +224,9 @@ pub const RectGlobals = layout.RectGlobals([2]f32, [4]f32);
 pub const RectInst = layout.RectInst;
 
 /// `drawRects`' instances in the rect pipeline's form; one group of them
-/// is drawn as one op, consecutive groups alike as one. A textured group
-/// is `TexturesUnsupported` until the device has textures (N344).
-pub fn drawRects(surface: *VkSurface, group: rect_inst.Group, instances: []const rect_inst.Instance) (Allocator.Error || error{TexturesUnsupported})!void {
-    if (group.texture != null) return error.TexturesUnsupported;
+/// is drawn as one op, consecutive groups alike as one. The group's
+/// texture must live until the frame is recorded.
+pub fn drawRects(surface: *VkSurface, group: rect_inst.Group, instances: []const rect_inst.Instance) Allocator.Error!void {
     if (instances.len == 0) return;
     try surface.ops.ensureUnusedCapacity(surface.alloc, 1);
     try surface.rects.ensureUnusedCapacity(surface.alloc, instances.len);

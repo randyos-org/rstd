@@ -100,8 +100,7 @@ pub fn drawTriangles(surface: *Surface, vertices: []const three.Vertex, options:
 /// Rectangle instances (`rect.zig`): rounded, bordered, soft-edged,
 /// textured rectangles with a color at each corner, sharing `group`'s
 /// texture, transform, clip and transparency. On vulkan they are recorded
-/// for `gpu.Renderer` (N258); a textured group fails there with
-/// `error.TexturesUnsupported` until N344.
+/// for `gpu.Renderer` (N258, N344).
 pub fn drawRects(surface: *Surface, group: rect_inst.Group, instances: []const rect_inst.Instance) !void {
     switch (surface.impl) {
         inline else => |*s, tag| return backend(tag).drawRects(s, group, instances),

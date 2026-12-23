@@ -66,8 +66,9 @@ pub fn deinit(t: Texture, dev: vk.DeviceProxy) void {
     dev.freeMemory(t.mem, null);
 }
 
-/// Copies `bytes` in through a staging buffer and one command buffer.
-fn upload(t: Texture, ctx: Context, bytes: []const u8) !void {
+/// Copies `bytes` (its whole size, tightly packed) in through a staging
+/// buffer and one command buffer, and waits; what it held is not kept.
+pub fn upload(t: Texture, ctx: Context, bytes: []const u8) !void {
     const dev = ctx.dev;
     var staging: gpu.InstanceBuffer = .{};
     defer staging.deinit(dev);
@@ -144,9 +145,15 @@ pub fn descriptorPool(dev: vk.DeviceProxy, sets: u32) !vk.DescriptorPool {
 /// A descriptor set from `pool` for `pipeline`'s layout, binding this
 /// texture with `with`.
 pub fn descriptorSet(t: Texture, dev: vk.DeviceProxy, pool: vk.DescriptorPool, pipeline: gpu.Pipeline, with: vk.Sampler) !vk.DescriptorSet {
+    return viewSet(dev, pool, pipeline, t.view, with);
+}
+
+/// `descriptorSet` for any image's `view`, in `shader_read_only_optimal`
+/// when it is read.
+pub fn viewSet(dev: vk.DeviceProxy, pool: vk.DescriptorPool, pipeline: gpu.Pipeline, view: vk.ImageView, with: vk.Sampler) !vk.DescriptorSet {
     var set: [1]vk.DescriptorSet = undefined;
     try dev.allocateDescriptorSets(&.{ .descriptor_pool = pool, .descriptor_set_count = 1, .p_set_layouts = &.{pipeline.descriptor_set_layout} }, &set);
-    const info = [_]vk.DescriptorImageInfo{.{ .sampler = with, .image_view = t.view, .image_layout = .shader_read_only_optimal }};
+    const info = [_]vk.DescriptorImageInfo{.{ .sampler = with, .image_view = view, .image_layout = .shader_read_only_optimal }};
     const write = [_]vk.WriteDescriptorSet{.{
         .dst_set = set[0],
         .dst_binding = 0,

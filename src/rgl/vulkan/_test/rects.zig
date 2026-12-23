@@ -34,14 +34,22 @@ test "drawRects records instances and merges consecutive runs of one group" {
     try zigstd.testExpectEqual(@as(usize, 0), surface.ops.items.len);
 }
 
-test "drawRects: a textured group waits for textures on the device" {
+test "drawRects: groups of other textures are ops of their own" {
     const alloc = zigstd.testAllocator;
     var surface = try rglvk.VkSurface.init(alloc, 10, 10, .{});
     defer surface.deinit(alloc);
-    var img = try RgbaImage.init(alloc, 1, 1, .blank);
-    defer img.deinit(alloc);
+    var a = try RgbaImage.init(alloc, 1, 1, .blank);
+    defer a.deinit(alloc);
+    var b = try RgbaImage.init(alloc, 1, 1, .blank);
+    defer b.deinit(alloc);
     const inst = [_]rect.Instance{.{ .dst = .{ .max = .{ .x = 1, .y = 1 } }, .colors = white }};
-    try zigstd.testExpectError(error.TexturesUnsupported, rglvk.drawRects(&surface, .{ .texture = &img }, &inst));
+    try rglvk.drawRects(&surface, .{ .texture = &a }, &inst);
+    try rglvk.drawRects(&surface, .{ .texture = &a }, &inst);
+    try rglvk.drawRects(&surface, .{ .texture = &b }, &inst);
+    try rglvk.drawRects(&surface, .{ .texture = &b, .filter = .bilinear }, &inst);
+    try zigstd.testExpectEqual(@as(usize, 3), surface.ops.items.len);
+    try zigstd.testExpectEqual(@as(u32, 2), surface.ops.items[0].rects.count);
+    try zigstd.testExpectEqual(@as(u32, 1), rglvk.rectGlobals(surface.ops.items[1].rects.group, 10, 10, .{ 1, 1 }).?.textured);
 }
 
 test "rectGlobals: the transform's rows and scale, nothing for one that cannot be inverted" {

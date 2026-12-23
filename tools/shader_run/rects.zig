@@ -1,4 +1,4 @@
-//! rgl's rectangle instances (`rgl.rect`, N258) on the device, checked
+//! rgl's rectangle instances (`rgl.rect`, N258, textures N344) on the device, checked
 //! against the software surface, which is their reference: each case drawn
 //! by `rect.drawPixels` and by `gpu.Renderer` on a canvas, then compared
 //! pixel by pixel. A channel may differ by `tolerance`: the GPU encodes
@@ -42,12 +42,15 @@ fn solid(c: RGBAf32) [4]RGBAf32 {
 const red = rgba(0.9, 0.1, 0.05, 1);
 const blue = rgba(0.05, 0.2, 0.8, 1);
 const glass = rgba(0.2, 0.9, 0.4, 0.45);
+const white = rgba(1, 1, 1, 1);
 
 /// One draw on a background: a group and its instances.
 pub const Case = struct {
     name: []const u8,
     background: RGBA = .{ .r = 16, .g = 32, .b = 48, .a = 255 },
     group: rect.Group = .{},
+    /// Draws with `pattern`, so filtered.
+    texture: ?rgl.three.Filter = null,
     instances: []const rect.Instance,
 };
 
@@ -100,7 +103,38 @@ pub const cases = [_]Case{
         .{ .dst = box(4, 4, 80, 60), .colors = solid(glass) },
         .{ .dst = box(40, 30, 124, 92), .colors = solid(rgba(0.5, 0.2, 0.9, 0.7)), .corner_radii = @splat(9), .edge_softness = 1 },
     } },
+    .{ .name = "texture nearest", .texture = .nearest, .instances = &.{
+        .{ .dst = box(4, 4, 36, 36), .src = box(0, 0, 16, 16), .colors = solid(white) },
+        .{ .dst = box(40.5, 4.25, 72.5, 36.25), .src = box(0, 0, 16, 16), .colors = solid(white) },
+        .{ .dst = box(80, 4, 124, 36), .src = box(4, 4, 12, 12), .colors = .{ red, blue, white, glass } },
+        .{ .dst = box(4.3, 44.2, 61.7, 91.9), .src = box(-8, -8, 24, 24), .colors = solid(white), .corner_radii = @splat(8) },
+        .{ .dst = box(66, 44, 124, 92), .src = box(0, 0, 16, 16), .colors = solid(white), .omit_texture = true },
+    } },
+    .{ .name = "texture linear", .texture = .bilinear, .instances = &.{
+        .{ .dst = box(4, 4, 60, 44), .src = box(0, 0, 16, 16), .colors = solid(white) },
+        .{ .dst = box(66, 4, 124, 44), .src = box(2.5, 3.5, 9.5, 12.5), .colors = solid(glass), .border_thickness = 3 },
+        .{ .dst = box(4, 50, 124, 92), .src = box(0, 0, 32, 8), .colors = solid(white), .edge_softness = 1, .corner_radii = @splat(6) },
+    } },
+    .{ .name = "glyphs", .texture = .nearest, .instances = &.{
+        .{ .dst = box(10, 10, 18, 26), .src = box(0, 0, 8, 16), .colors = solid(white) },
+        .{ .dst = box(18, 10, 26, 26), .src = box(8, 0, 16, 16), .colors = solid(red) },
+        .{ .dst = box(26, 10, 34, 26), .src = box(0, 0, 8, 16), .colors = solid(glass) },
+    } },
+    .{ .name = "texture transformed", .texture = .bilinear, .group = .{ .xform = .{ .{ 1.5 * c30, -1.5 * s30, 60 }, .{ 1.5 * s30, 1.5 * c30, 10 }, .{ 0, 0, 1 } }, .transparency = 0.2 }, .instances = &.{
+        .{ .dst = box(0, 0, 40, 30), .src = box(0, 0, 16, 16), .colors = solid(white), .corner_radii = @splat(4) },
+    } },
 };
+
+/// A 16 by 16 texture whose colors and coverage vary from texel to texel.
+fn pattern(gpa: Allocator) !RgbaImage {
+    var img = try RgbaImage.init(gpa, 16, 16, .blank);
+    for (0..16) |y| for (0..16) |x| {
+        const v: u8 = @intCast(x * 16 + y);
+        const a: u8 = if ((x + y) % 5 == 0) 0 else @intCast(64 + (x * y * 3) % 192);
+        img.data[y * 16 + x] = .{ .r = v, .g = @intCast((x * 37 + y * 11) % 256), .b = 255 - v, .a = a };
+    };
+    return img;
+}
 
 /// What one comparison found.
 pub const Result = struct {
@@ -132,53 +166,92 @@ fn absDiff(a: u8, b: u8) u8 {
     return if (a > b) a - b else b - a;
 }
 
-/// Draws `surface` on a canvas of the device and reads it back into `out`.
-pub fn drawOnDevice(h: *const Headless, gpa: Allocator, surface: *const rgl.vulkan.VkSurface, w: u32, ht: u32, out: []u8) !void {
-    const canvas = try gpu.Canvas.init(h.dev, h.mem_props, .r8g8b8a8_srgb, w, ht);
-    defer canvas.deinit(h.dev);
-    const ctx: gpu.Texture.Context = .{ .dev = h.dev, .mem_props = h.mem_props, .queue = h.queue, .pool = h.pool };
-    var renderer = try gpu.Renderer.init(gpa, ctx, canvas);
-    defer renderer.deinit(gpa, h.dev);
-    const buf = try h.buffer(@as(usize, w) * ht * 4, .{ .transfer_dst = true });
-    defer buf.deinit(h);
-    try renderer.prepare(gpa, ctx, surface);
-    try h.submit(Frame{ .h = h, .renderer = &renderer, .canvas = canvas, .surface = surface, .out = buf }, Frame.record);
-    @memcpy(out, try buf.map(h));
-    buf.unmap(h);
+fn context(h: *const Headless) gpu.Texture.Context {
+    return .{ .dev = h.dev, .mem_props = h.mem_props, .queue = h.queue, .pool = h.pool };
 }
 
-const Frame = struct {
+/// A canvas of the device with a renderer, kept from one draw to the next
+/// as a window keeps them, and a buffer to read the canvas back.
+pub const Device = struct {
     h: *const Headless,
-    renderer: *const gpu.Renderer,
     canvas: gpu.Canvas,
-    surface: *const rgl.vulkan.VkSurface,
-    out: Headless.Buffer,
+    renderer: gpu.Renderer,
+    buf: Headless.Buffer,
 
-    fn record(f: Frame, cmd: vk.CommandBuffer) !void {
-        try f.renderer.record(f.h.dev, cmd, f.canvas, f.surface);
-        f.canvas.copyToBuffer(f.h.dev, cmd, f.out.buf);
+    pub fn init(h: *const Headless, gpa: Allocator, w: u32, ht: u32) !Device {
+        const canvas = try gpu.Canvas.init(h.dev, h.mem_props, .r8g8b8a8_srgb, w, ht);
+        errdefer canvas.deinit(h.dev);
+        var renderer = try gpu.Renderer.init(gpa, context(h), canvas);
+        errdefer renderer.deinit(gpa, h.dev);
+        const buf = try h.buffer(@as(usize, w) * ht * 4, .{ .transfer_dst = true });
+        return .{ .h = h, .canvas = canvas, .renderer = renderer, .buf = buf };
     }
+
+    pub fn deinit(d: *Device, gpa: Allocator) void {
+        d.buf.deinit(d.h);
+        d.renderer.deinit(gpa, d.h.dev);
+        d.canvas.deinit(d.h.dev);
+    }
+
+    /// Draws `surface` on the canvas and reads it back into `out`.
+    pub fn draw(d: *Device, gpa: Allocator, surface: *const rgl.vulkan.VkSurface, out: []u8) !void {
+        try d.renderer.prepare(gpa, context(d.h), surface);
+        try d.h.submit(Frame{ .d = d, .surface = surface }, Frame.record);
+        @memcpy(out, try d.buf.map(d.h));
+        d.buf.unmap(d.h);
+    }
+
+    const Frame = struct {
+        d: *const Device,
+        surface: *const rgl.vulkan.VkSurface,
+
+        fn record(f: Frame, cmd: vk.CommandBuffer) !void {
+            const d = f.d;
+            try d.renderer.record(d.h.dev, cmd, d.canvas, f.surface);
+            d.canvas.copyToBuffer(d.h.dev, cmd, d.buf.buf);
+        }
+    };
 };
 
-/// Each case both ways; the count of cases that failed.
+/// Draws `case` with `tex` both ways and compares; whether it passed.
+fn check(gpa: Allocator, device: *Device, case: Case, tex: *const RgbaImage, got: []u8) !bool {
+    var group = case.group;
+    if (case.texture) |filter| {
+        group.texture = tex;
+        group.filter = filter;
+    }
+    var want = try RgbaImage.init(gpa, width, height, case.background);
+    defer want.deinit(gpa);
+    rect.drawPixels(&want, group, case.instances);
+
+    var surface = try rgl.vulkan.VkSurface.init(gpa, width, height, .{});
+    defer surface.deinit(gpa);
+    rgl.vulkan.beginFrame(&surface, case.background);
+    try rgl.vulkan.drawRects(&surface, group, case.instances);
+    try device.draw(gpa, &surface, got);
+
+    const r = compare(got, want, case.name);
+    std.debug.print("rects {s}: {d} pixels differ, by {d} at most, {d} by more than {d}\n", .{ case.name, r.differing, r.worst, r.failures, tolerance });
+    return r.failures <= ties;
+}
+
+/// Each case both ways on one device, then a textured case again once its
+/// texture's pixels changed (drawn from the new pixels, N344); the count of
+/// cases that failed.
 pub fn run(h: *Headless, gpa: Allocator) !u32 {
     var failed: u32 = 0;
     const got = try gpa.alloc(u8, width * height * 4);
     defer gpa.free(got);
+    var tex = try pattern(gpa);
+    defer tex.deinit(gpa);
+    var device = try Device.init(h, gpa, width, height);
+    defer device.deinit(gpa);
     for (cases) |case| {
-        var want = try RgbaImage.init(gpa, width, height, case.background);
-        defer want.deinit(gpa);
-        rect.drawPixels(&want, case.group, case.instances);
-
-        var surface = try rgl.vulkan.VkSurface.init(gpa, width, height, .{});
-        defer surface.deinit(gpa);
-        rgl.vulkan.beginFrame(&surface, case.background);
-        try rgl.vulkan.drawRects(&surface, case.group, case.instances);
-        try drawOnDevice(h, gpa, &surface, width, height, got);
-
-        const r = compare(got, want, case.name);
-        std.debug.print("rects {s}: {d} pixels differ, by {d} at most, {d} by more than {d}\n", .{ case.name, r.differing, r.worst, r.failures, tolerance });
-        if (r.failures > ties) failed += 1;
+        if (!try check(gpa, &device, case, &tex, got)) failed += 1;
     }
+    for (tex.data) |*p| p.* = .{ .r = p.b, .g = p.r, .b = p.g, .a = 255 -| p.a };
+    var again = cases[cases.len - 4];
+    again.name = "texture changed";
+    if (!try check(gpa, &device, again, &tex, got)) failed += 1;
     return failed;
 }
