@@ -25,8 +25,9 @@ pub const Tag = enum(u32) { _ };
 
 /// One codepoint's glyph in a run (`FNT_Piece`).
 pub const Piece = struct {
-    /// A `GlyphCache` page, sRGB-encoded white with the coverage in alpha;
-    /// null for a glyph that draws nothing (a space).
+    /// A `GlyphCache` page, sRGB-encoded white with the coverage in alpha,
+    /// or the colors of a `colored` glyph; null for a glyph that draws
+    /// nothing (a space).
     texture: ?*const RgbaImage,
     /// The glyph's part of `texture`, in its pixels.
     subrect: Bounds,
@@ -35,6 +36,8 @@ pub const Piece = struct {
     advance: f32,
     /// The bytes of the string the piece stands for.
     decode_size: u16,
+    /// Drawn in its own colors, not the text's (an emoji).
+    colored: bool = false,
 };
 
 /// A string's pieces, its size and its font's ascent and descent at the

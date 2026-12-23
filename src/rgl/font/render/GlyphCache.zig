@@ -9,6 +9,7 @@ const pack = @import("../../pack.zig");
 const RgbaImage = @import("../../image.zig").RgbaImage;
 const RGBA = @import("../../color/__root__.zig").RGBA;
 const rasterize = @import("rasterize.zig");
+const color_glyph = @import("color/__root__.zig");
 const hint = @import("../hint/__root__.zig");
 const test_font = @import("_test/font.zig");
 
@@ -28,6 +29,8 @@ locations: std.AutoHashMapUnmanaged(GlyphIndex, Glyph) = .empty,
 options: Options,
 /// A glyph's coverage between rasterizing and placing it.
 scratch: std.ArrayList(u8) = .empty,
+/// The same for a glyph drawn in colors.
+color_scratch: std.ArrayList(RGBA) = .empty,
 
 pub const Error = Allocator.Error || error{GlyphInvalid};
 
@@ -43,8 +46,9 @@ pub const Options = struct {
     padding: u32 = 0,
 };
 
-/// sRGB-encoded white with the coverage in alpha, so that a filter blending
-/// a glyph's edge with its neighbors does not darken it.
+/// sRGB-encoded with straight alpha: white with the coverage in alpha, so
+/// that a filter blending a glyph's edge with its neighbors does not darken
+/// it, and a glyph drawn in colors (`Glyph.colored`) in its own.
 pub const Page = struct {
     image: RgbaImage,
     packer: pack.Context,
@@ -71,6 +75,8 @@ pub const Glyph = struct {
     /// where the hinter took the whole ppem, as DirectWrite's GDI-compatible
     /// glyph metrics are.
     advance: f32 = 0,
+    /// Its pixels have colors of their own (`COLR`); not to be tinted.
+    colored: bool = false,
 };
 
 /// How `add` hints a glyph.
@@ -80,6 +86,11 @@ pub const Hinting = struct {
     size: u32,
     opts: hint.Font.Options = .{},
 };
+
+/// What a colored glyph's parts in the text's color are drawn with, which
+/// one placement for every text cannot know: a gray both light and dark
+/// backgrounds show.
+const text_gray: RGBA = .{ .r = 128, .g = 128, .b = 128, .a = 255 };
 
 const clear: RGBA = .{ .r = 255, .g = 255, .b = 255, .a = 0 };
 
@@ -92,6 +103,7 @@ pub fn deinit(self: *Self, gpa: Allocator) void {
     self.pages.deinit(gpa);
     self.locations.deinit(gpa);
     self.scratch.deinit(gpa);
+    self.color_scratch.deinit(gpa);
     self.* = undefined;
 }
 
@@ -135,8 +147,10 @@ pub fn add(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f3
     return self.addWith(gpa, sfnt, glyph, scale, hinting, .{});
 }
 
-/// As `add`, antialiased and shaded per `cov`.
+/// As `add`, antialiased and shaded per `cov`; a glyph the font draws in
+/// colors is, unhinted, its edges by exact area.
 pub fn addWith(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f32, hinting: ?Hinting, cov: rasterize.coverage.Options) Error!Glyph {
+    if (try self.addColored(gpa, sfnt, glyph, scale)) |g| return g;
     self.scratch.clearRetainingCapacity();
     hinted: {
         const hn = hinting orelse break :hinted;
@@ -158,13 +172,29 @@ pub fn addWith(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale
     return self.store(gpa, .{ .bearing_x = bmp.off_x, .bearing_y = bmp.off_y, .advance = advance }, bmp.width, bmp.height);
 }
 
-/// Places the coverage in `scratch`, `w` by `h`, when it has any and room.
+/// Null when the font does not draw `glyph` in colors, or gives them wrong.
+fn addColored(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f32) Allocator.Error!?Glyph {
+    if (!color_glyph.has(&sfnt, glyph)) return null;
+    self.color_scratch.clearRetainingCapacity();
+    const drawn = color_glyph.glyphBitmap(gpa, &sfnt, &self.color_scratch, glyph, scale, text_gray) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return null,
+    };
+    const bmp = drawn orelse return null;
+    const advance = @as(f32, @floatFromInt(sfnt.getGlyphMetrics(glyph).advance_width)) * scale;
+    return try self.store(gpa, .{ .bearing_x = bmp.off_x, .bearing_y = bmp.off_y, .advance = advance, .colored = true }, bmp.width, bmp.height);
+}
+
+/// Places the pixels in `color_scratch` when `placed` is colored, else the
+/// coverage in `scratch`, `w` by `h`, when it has any and room.
 fn store(self: *Self, gpa: Allocator, placed: Glyph, w: u32, h: u32) Allocator.Error!Glyph {
     var g = placed;
     if (w == 0 or h == 0) return g;
     g.rect = .{ .x = 0, .y = 0, .w = w, .h = h };
     const at = try self.place(gpa, w + self.options.padding, h + self.options.padding) orelse return g;
-    for (self.scratch.items, 0..) |a, i| {
+    if (g.colored) {
+        at.page.image.blit(at.x, at.y, w, self.color_scratch.items);
+    } else for (self.scratch.items, 0..) |a, i| {
         const px: u32 = @intCast(i % w);
         const py: u32 = @intCast(i / w);
         at.page.image.setPixel(at.x + px, at.y + py, .{ .r = 255, .g = 255, .b = 255, .a = a });

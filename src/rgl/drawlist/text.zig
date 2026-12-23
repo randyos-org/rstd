@@ -1,5 +1,6 @@
 //! Text drawn as rectangles: each piece of a run is its glyph's part of an
-//! atlas, placed from the pen on the baseline and tinted by the color.
+//! atlas, placed from the pen on the baseline and tinted by the color, or in
+//! its own colors where it has them.
 //!
 //! After `dr_truncated_fancy_run_list`,
 //! `dr_truncated_fancy_run_fuzzy_matches`, `dr_text_run` and `dr_text`
@@ -136,12 +137,14 @@ pub fn truncatedFancyRunFuzzyMatches(self: *Bucket, arena: Allocator, p: PointF3
     }
 }
 
-/// One piece at `advance` past `p`; nothing for a piece without a texture.
+/// One piece at `advance` past `p`, one drawn in its own colors with only
+/// `color`'s alpha; nothing for a piece without a texture.
 fn drawPiece(self: *Bucket, arena: Allocator, p: PointF32, advance: f32, piece: font.Piece, color: RGBAf32) Allocator.Error!void {
     const texture = piece.texture orelse return;
     const size = piece.subrect.size();
     if (size.x == 0 or size.y == 0) return;
     const x = p.x + piece.offset.x + advance;
     const y = p.y + piece.offset.y;
-    _ = try self.img(arena, .fromPosSize(.{ .x = x, .y = y }, size), piece.subrect, texture, color, 0, 0, 0);
+    const tint: RGBAf32 = if (piece.colored) .{ .r = 1, .g = 1, .b = 1, .a = color.a } else color;
+    _ = try self.img(arena, .fromPosSize(.{ .x = x, .y = y }, size), piece.subrect, texture, tint, 0, 0, 0);
 }

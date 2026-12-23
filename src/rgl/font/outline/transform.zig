@@ -54,6 +54,17 @@ pub const Affine = struct {
         return .{ self.a * p[0] + self.c * p[1] + self.e, self.b * p[0] + self.d * p[1] + self.f };
     }
 
+    /// Null for one that flattens the plane.
+    pub fn inverse(self: Affine) ?Affine {
+        const det = self.a * self.d - self.b * self.c;
+        if (det == 0 or !std.math.isFinite(det)) return null;
+        const a = self.d / det;
+        const b = -self.b / det;
+        const c = -self.c / det;
+        const d = self.a / det;
+        return .{ .a = a, .b = b, .c = c, .d = d, .e = -(a * self.e + c * self.f), .f = -(b * self.e + d * self.f) };
+    }
+
     /// Whether it flips the plane, which reverses each contour's direction.
     pub fn flips(self: Affine) bool {
         return self.a * self.d - self.b * self.c < 0;

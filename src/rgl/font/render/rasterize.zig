@@ -47,6 +47,12 @@ pub fn rasterize(gpa: Allocator, result: Coverage, vertices: []Vertex, o: Raster
     coverage.apply(result.data, o.coverage);
 }
 
+/// The exact area coverage of `curves`, flattened and in pixels with y
+/// down, in the box of `result` whose top left pixel is (`off_x`, `off_y`).
+pub fn rasterizeCurves(gpa: Allocator, result: Coverage, curves: tessellate.FlattenedCurves, off_x: i32, off_y: i32) Allocator.Error!void {
+    return rasterizeInner(gpa, result, curves.points, curves.contour_lengths, 1, 1, 0, 0, off_x, off_y, false, .grayscale);
+}
+
 /// A glyph hinted at a whole pixel size (`hint.Font`), FreeType's outline in
 /// FreeType's box.
 pub const glyphBitmapHinted = hinted.glyphBitmapHinted;

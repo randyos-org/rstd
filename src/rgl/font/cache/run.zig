@@ -53,6 +53,7 @@ pub fn fromString(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32, t
             .offset = .{ .x = @floatFromInt(g.bearing_x), .y = @floatFromInt(g.bearing_y) },
             .advance = advance,
             .decode_size = d.size,
+            .colored = g.colored,
         });
         align_px += advance;
         dim.x += advance;

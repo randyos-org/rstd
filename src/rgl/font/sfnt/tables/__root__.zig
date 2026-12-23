@@ -36,6 +36,12 @@ pub const CharstringError = cff.CharstringError;
 const gpos = @import("gpos/__root__.zig");
 pub const GposTable = gpos.GposTable;
 
+const colr = @import("colr/__root__.zig");
+pub const ColrTable = colr.ColrTable;
+/// `COLR`'s paints as plain data.
+pub const paint = colr.paint;
+pub const CpalTable = @import("cpal.zig").CpalTable;
+
 const glyf = @import("glyf/__root__.zig");
 pub const GlyfTable = glyf.GlyfTable;
 
@@ -49,6 +55,7 @@ test {
     zigstd.testRefAllDecls(@This());
     zigstd.testRefAllDecls(cff);
     zigstd.testRefAllDecls(gpos);
+    zigstd.testRefAllDecls(colr);
     zigstd.testRefAllDecls(glyf);
     zigstd.testRefAllDecls(cmap);
 }

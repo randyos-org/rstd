@@ -7,6 +7,7 @@ const draw = @import("../__root__.zig");
 const rgl = @import("../../__root__.zig");
 const font = rgl.font.cache;
 const fonts = @import("../../font/cache/_test/fonts.zig");
+const emoji_font = @import("../../font/_test/emoji_font.zig");
 
 const testing = std.testing;
 const Bucket = draw.Bucket;
@@ -179,4 +180,34 @@ test "drawlist: a sample of text written to a PNG" {
     const dir = std.Io.Dir.cwd();
     try dir.createDirPath(testing.io, ".zig-cache/tmp");
     try dir.writeFile(testing.io, .{ .sub_path = ".zig-cache/tmp/drawlist-text.png", .data = png });
+}
+
+test "drawlist: a glyph in colors keeps them whatever the text's color, and takes its alpha" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var cache: font.Cache = .init(testing.allocator);
+    defer cache.deinit();
+    const data = try emoji_font.build(testing.allocator);
+    defer testing.allocator.free(data);
+    const tag = try cache.tagFromData(data);
+
+    var b: Bucket = .empty;
+    const p: PointF32 = .{ .x = 4, .y = 40 };
+    const green: RGBAf32 = .{ .r = 0, .g = 1, .b = 0, .a = 1 };
+    // a man, drawn in red, then a check mark, drawn in the text's color
+    try b.text(arena, &cache, tag, 24, 0, 0, .{}, p, green, "\u{1F468}\u{2714}");
+    var surface = try rgl.Surface.init(arena, 100, 48, .{ .sw = .{ .fill = black } });
+    try draw.submit(testing.allocator, &surface, &b);
+    const run = try cache.runFromString(tag, 24, 0, 0, .{}, "\u{1F468}\u{2714}");
+    try testing.expect(run.pieces[0].colored and !run.pieces[1].colored);
+    const target = surface.impl.sw.target;
+    const second: u32 = @intFromFloat(p.x + run.pieces[0].advance);
+    try testing.expectEqual(RGBA{ .r = 255, .g = 0, .b = 0, .a = 255 }, target.getPixel(12, 30));
+    try testing.expectEqual(RGBA{ .r = 0, .g = 255, .b = 0, .a = 255 }, target.getPixel(second + 8, 30));
+
+    var faint: Bucket = .empty;
+    try faint.text(arena, &cache, tag, 24, 0, 0, .{}, p, .{ .r = 0, .g = 1, .b = 0, .a = 0.25 }, "\u{1F468}");
+    const insts = try instances(arena, &faint);
+    try testing.expectEqual(RGBAf32{ .r = 1, .g = 1, .b = 1, .a = 0.25 }, insts[0].colors[0]);
 }
