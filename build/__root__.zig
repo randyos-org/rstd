@@ -111,15 +111,18 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
         if (with_conpty) if (conpty.folder(b, target)) |f| child_opts.addOptionPathDirectory("host_folder", f);
         child_opts.addOption(bool, "has_host", with_conpty);
         test_mod.addImport("rstd_conpty_child", child_opts.createModule());
-        // the program in the console server's consoles (src/_os/windows/conserver/_test)
-        const conserver_child = b.addExecutable(.{ .name = "conserver-child", .root_module = b.createModule(.{
-            .root_source_file = b.path("src/_os/windows/conserver/_test/child.zig"),
-            .target = target,
-            .optimize = optimize,
-        }) });
-        rstdbuild.addWin32ToModIfWinTgt(b, target, conserver_child.root_module);
+        // the program in the console server's consoles, also of 32 bits (src/_os/windows/conserver/_test)
         const conserver_opts = b.addOptions();
-        conserver_opts.addOptionPath("path", conserver_child.getEmittedBin());
+        const x86 = b.resolveTargetQuery(.{ .cpu_arch = .x86, .os_tag = .windows, .abi = target.result.abi });
+        for ([_]ResolvedTarget{ target, x86 }, [_][]const u8{ "path", "path_x86" }) |t, name| {
+            const child = b.addExecutable(.{ .name = "conserver-child", .root_module = b.createModule(.{
+                .root_source_file = b.path("src/_os/windows/conserver/_test/child.zig"),
+                .target = t,
+                .optimize = optimize,
+            }) });
+            rstdbuild.addWin32ToModIfWinTgt(b, t, child.root_module);
+            conserver_opts.addOptionPath(name, child.getEmittedBin());
+        }
         test_mod.addImport("rstd_conserver_child", conserver_opts.createModule());
     }
     const t = b.addTest(.{ .root_module = test_mod, .filters = filters });

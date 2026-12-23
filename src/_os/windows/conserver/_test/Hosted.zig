@@ -19,6 +19,7 @@ const io = std.testing.io;
 const has_child = sysinfo.target.os.tag == .windows and sysinfo.target.cpu.arch == .x86_64;
 const child = if (has_child) @import("rstd_conserver_child") else struct {
     const path = "";
+    const path_x86 = "";
 };
 const conpty_child = if (has_child) @import("rstd_conpty_child") else struct {
     const has_host = false;
@@ -41,14 +42,17 @@ pub fn deinit(self: *Hosted) void {
 
 pub const Host = enum { ours, packaged };
 
+/// How the probe is built.
+pub const Bits = enum { @"64", @"32" };
+
 /// Runs probe `name` in a console of `host`, sending what each of `steps`
 /// has once the screen says its number.
-pub fn run(name: []const u8, host: Host, steps: []const input.Step) !Hosted {
+pub fn run(name: []const u8, bits: Bits, host: Host, steps: []const input.Step) !Hosted {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const folder = try tmp.dir.realPathFileAlloc(io, ".", gpa);
     defer gpa.free(folder);
-    const command = try std.fmt.allocPrintSentinel(gpa, "\"{s}\" probe {s} {s}\\report", .{ child.path, name, folder }, 0);
+    const command = try std.fmt.allocPrintSentinel(gpa, "\"{s}\" probe {s} {s}\\report", .{ if (bits == .@"32") child.path_x86 else child.path, name, folder }, 0);
     defer gpa.free(command);
     var screen = try Screen.init(gpa, columns, rows, 0);
     defer screen.deinit();
@@ -109,7 +113,11 @@ const Sender = struct {
             if (self.says(want)) return;
             try io.sleep(.fromMilliseconds(10), .awake);
         }
-        std.debug.print("no {s}\n", .{want});
+        self.lock.lockUncancelable(io);
+        defer self.lock.unlock(io);
+        const shown = try dump(self.screen);
+        defer gpa.free(shown);
+        std.debug.print("no {s}\n{s}", .{ want, shown });
         return error.TestTimedOut;
     }
 

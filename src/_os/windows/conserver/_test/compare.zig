@@ -23,9 +23,9 @@ const halves = "in reads too small for it, that host gives a character past U+FF
 
 fn compare(name: []const u8, steps: []const input.Step, known: []const Difference) !void {
     if (!Hosted.available) return error.SkipZigTest;
-    var ours = try Hosted.run(name, .ours, steps);
+    var ours = try Hosted.run(name, .@"64", .ours, steps);
     defer ours.deinit();
-    var packaged = try Hosted.run(name, .packaged, steps);
+    var packaged = try Hosted.run(name, .@"64", .packaged, steps);
     defer packaged.deinit();
     const report = try same(name, "report", ours.report, packaged.report, known);
     const screen = try same(name, "screen", ours.screen, packaged.screen, known);
@@ -158,4 +158,23 @@ test "conserver compare: recall" {
 
 test "conserver compare: buffers" {
     try compare("buffers", &.{}, &.{});
+}
+
+test "conserver compare: low" {
+    try compare("low", &.{}, &.{});
+}
+
+test "conserver compare: a 32-bit program finds what one of 64 bits does" {
+    if (!Hosted.available) return error.SkipZigTest;
+    inline for (.{ .{ "queries", &.{} }, .{ "text", &.{} }, .{ "cells", &.{} }, .{ "sizes", &.{} }, .{ "buffers", &.{} }, .{ "low", &.{} }, .{ "window", &window.steps }, .{ "input", &input.steps }, .{ "line", &line.steps }, .{ "recall", &recall.steps } }) |p| {
+        var x86 = try Hosted.run(p[0], .@"32", .ours, p[1]);
+        defer x86.deinit();
+        var x64 = try Hosted.run(p[0], .@"64", .ours, p[1]);
+        defer x64.deinit();
+        std.testing.expectEqualStrings(x64.report, x86.report) catch |err| {
+            std.debug.print("{s}\n", .{p[0]});
+            return err;
+        };
+        try std.testing.expectEqualStrings(x64.screen, x86.screen);
+    }
 }

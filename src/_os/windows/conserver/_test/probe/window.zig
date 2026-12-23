@@ -124,6 +124,9 @@ fn handle(r: *Report) void {
     r.line("  title {d}", .{user32.SendMessageW(h, 14, 0, 0)});
 }
 
+/// Zig 0.17.1 takes a 32-bit function to return such a structure through memory.
+const fontSize: *const fn (?win32.foundation.HANDLE, u32) callconv(.winapi) u32 = @ptrCast(&kernel32.GetConsoleFontSize);
+
 fn font(r: *Report, name: []const u8) void {
     for ([_]i32{ 0, 1 }) |maximum| {
         var f = std.mem.zeroes(console.CONSOLE_FONT_INFOEX);
@@ -134,7 +137,7 @@ fn font(r: *Report, name: []const u8) void {
         r.text("  face", std.mem.sliceTo(&f.FaceName, 0));
     }
     for ([_]u32{ 0, 1 }) |i| {
-        const size = kernel32.GetConsoleFontSize(r.out, i);
+        const size: packed struct(u32) { X: i16, Y: i16 } = @bitCast(fontSize(r.out, i));
         r.line("  size of {d}: {d}x{d}", .{ i, size.X, size.Y });
     }
 }

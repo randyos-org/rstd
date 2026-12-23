@@ -8,6 +8,7 @@
 //! - `probe NAME FILE`: runs one of `probe/`
 //! - `member EVENT`: what the probe `ctrl` starts
 //! - `leave`: what the probe `buffers` starts
+//! - `lowly`: what the probe `low` starts
 //! - `close`: waits for the console to close, writes and ends with 12
 const std = @import("std");
 const win32 = @import("win32");
@@ -107,6 +108,7 @@ const probes = .{
     .{ "window", @import("probe/window.zig") },
     .{ "recall", @import("probe/recall.zig") },
     .{ "buffers", @import("probe/buffers.zig") },
+    .{ "low", @import("probe/low.zig") },
 };
 
 var report: Report = undefined;
@@ -129,7 +131,7 @@ pub fn main() void {
     const out = kernel32.GetStdHandle(console.STD_OUTPUT_HANDLE);
     if (std.mem.find(u16, line, L(" probe "))) |i| return probe(line[i + 7 ..]);
     if (std.mem.find(u16, line, L(" member "))) |i| return @import("probe/ctrl.zig").member(line[i + 8 ..]);
-    const modes = .{ .{ L(" output"), &output }, .{ L(" tree"), &tree }, .{ L(" ctrl"), &ctrl }, .{ L(" flood"), &flood }, .{ L(" close"), &closed }, .{ L(" leave"), &leave } };
+    const modes = .{ .{ L(" output"), &output }, .{ L(" tree"), &tree }, .{ L(" ctrl"), &ctrl }, .{ L(" flood"), &flood }, .{ L(" close"), &closed }, .{ L(" leave"), &leave }, .{ L(" lowly"), &@import("probe/low.zig").lowly } };
     inline for (modes) |m| {
         if (std.mem.endsWith(u16, line, m[0])) return m[1](out);
     }

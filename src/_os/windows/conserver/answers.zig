@@ -3,6 +3,7 @@ const cells = @import("cells.zig");
 const calls = @import("calls.zig");
 const handles = @import("handles.zig");
 const messages = @import("messages.zig");
+const policy = @import("policy.zig");
 const processes = @import("processes.zig");
 const queries = @import("queries.zig");
 const reads = @import("reads.zig");
@@ -17,6 +18,7 @@ const Request = @import("Request.zig");
 /// nothing. With the screen's lock held.
 pub fn answer(console: *Console, request: *Request, driver: *const Driver) Request.DataError!messages.Status {
     const gpa = console.gpa;
+    if (policy.guards(request.call) and !console.clients.trusts(request.message.descriptor.process)) return .access_denied;
     return switch (request.call) {
         .get_mode => queries.getMode(console, request),
         .set_mode => queries.setMode(console, request),

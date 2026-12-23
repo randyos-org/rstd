@@ -17,6 +17,8 @@ const Client = struct {
     /// The group of processes it was started in; that of the first one's ID.
     group: u32,
     shim: Shim = .none,
+    /// Whether it may do what `policy` guards.
+    trusted: bool = false,
     /// The screen buffer its own output is.
     buffer: Buffer.Number = Buffer.main,
 };
@@ -44,6 +46,11 @@ fn shimFor(exe: []const u16) Shim {
 pub fn shimOf(self: *const Clients, number: usize) Shim {
     for (self.list.items) |client| if (client.number == number) return client.shim;
     return .none;
+}
+
+pub fn trusts(self: *const Clients, number: usize) bool {
+    for (self.list.items) |client| if (client.number == number) return client.trusted;
+    return false;
 }
 
 pub fn remove(self: *Clients, number: usize) ?Client {

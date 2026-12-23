@@ -8,6 +8,7 @@ const Driver = @import("Driver.zig");
 const Request = @import("Request.zig");
 const messages = @import("messages.zig");
 const objects = @import("object.zig");
+const policy = @import("policy.zig");
 
 const Error = Request.DataError;
 const Object = objects.Object;
@@ -36,8 +37,11 @@ pub fn connect(console: *Console, request: *Request, driver: *const Driver, conn
     if (info.title_length / 2 >= info.title.len) return .invalid_parameter;
     if (console.clients.last == 0) try console.begin(gpa, info.title[0 .. info.title_length / 2]);
     const exe = info.exe[0..@min(info.exe.len, info.exe_length / 2)];
-    const client = try console.clients.add(gpa, @truncate(request.message.descriptor.process), info.process_group, exe);
-    console.clients.list.items[console.clients.list.items.len - 1].buffer = console.buffers.active;
+    const process: u32 = @truncate(request.message.descriptor.process);
+    const client = try console.clients.add(gpa, process, info.process_group, exe);
+    const kept = &console.clients.list.items[console.clients.list.items.len - 1];
+    kept.buffer = console.buffers.active;
+    kept.trusted = policy.trusts(process);
     errdefer _ = console.clients.remove(client);
     try console.histories.add(gpa, exe, client);
     const all = objects.generic_read | objects.generic_write;
