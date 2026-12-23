@@ -511,4 +511,5 @@ test {
     _ = @import("_test/selection.zig");
     _ = @import("_test/wrap.zig");
     _ = @import("_test/xterm.zig");
+    _ = @import("_test/width.zig");
 }

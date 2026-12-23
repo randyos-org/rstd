@@ -20,6 +20,9 @@ pub const RstdOptions = struct {
     /// RenderDoc capture support in `rgl.renderdoc`; fetches renderdoc and
     /// translate-c only when set.
     renderdoc: bool = false,
+    /// Unicode's character data for `rstd.vt`'s widths, which it needs;
+    /// fetched (about 1 MB) only when set.
+    unicode_data: bool = false,
 };
 
 pub fn addRstd(
@@ -35,6 +38,7 @@ pub fn addRstd(
         .optimize = options.optimize,
         .@"blas-cores" = options.blas_cores,
         .renderdoc = options.renderdoc,
+        .@"unicode-data" = options.unicode_data,
     });
     // rstd_mod already has its own "build_options" import, wired up by
     // rstd's own build.zig when it configured itself; don't re-add one

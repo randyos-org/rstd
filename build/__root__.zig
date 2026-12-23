@@ -9,6 +9,7 @@ const qemutest = @import("qemu/__root__.zig");
 const wasmtest = @import("wasmtest.zig");
 const sshtest = @import("sshtest.zig");
 const testfonts = @import("testfonts.zig");
+const unicode = @import("unicode.zig");
 /// The debug-format tests' programs, for dependents' tests too:
 /// `testbins.module(dep.builder)`.
 pub const testbins = @import("testbins.zig");
@@ -57,6 +58,8 @@ pub fn addRstdModule(
     const matrix = if (@hasField(std.lang.Type, "matrix")) "native" else "fallback";
     mod.addImport("rstd_matrix", b.createModule(.{ .root_source_file = b.path("src/math/linalg/_matrix/" ++ matrix ++ ".zig") }));
     try blaskern.addBlasKernels(b, mod, target, blas_cores, null);
+    // rstd.vt's width table, or a stand-in that says how to get it
+    mod.addImport("rstd_unicode", unicode.module(b));
     rstdbuild.addWin32ToModIfWinTgt(b, target, mod);
     if (has_renderdoc) {
         // null until its lazy dependencies are fetched; the build then reruns
@@ -125,6 +128,8 @@ pub fn build(b: *Build) !void {
     tsan = b.option(bool, "rstd-tsan", "Build rstd's linux-gnu tests with ThreadSanitizer; the x86_64 and aarch64 Linux rigs then take glibc from Nix on -Dtest-host") orelse false;
     // the font-backed tests' fonts (about 300 MB of releases to fetch)
     testfonts.enabled = b.option(bool, "test-fonts", "Fetch rgui's fonts and embed them in rstd's tests, for the font-backed tests and hint-refs") orelse false;
+    // Unicode's character data for rstd.vt (about 1 MB to fetch), on for rstd's own builds
+    unicode.enabled = b.option(bool, "unicode-data", "Fetch Unicode's character data and build rstd.vt's width table from it (default: on unless rstd is a dependency)") orelse b.isRoot();
 
     // Debug builds link only the target's BLAS kernels, which is far faster
     // to compile; `-Dblas-cores=all` builds every core to test dispatch.
