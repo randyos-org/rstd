@@ -58,6 +58,13 @@ test "mcp server: a legacy client's handshake, list and call" {
     const content = (get(a, &.{ "result", "content" }) orelse return error.Missing).array.items;
     try testing.expectEqualStrings("{\"value\":1}", (get(content[0], &.{"text"}) orelse return error.Missing).string);
     try testing.expect(!(get(a, &.{ "result", "isError" }) orelse return error.Missing).bool);
+
+    // two texts, in order
+    const two = try std.json.parseFromSliceLeaky(std.json.Value, arena, try Server.toolResultTexts(arena, out.call.id, &.{ "FILE_SAVED", "text\n" }, false), .{});
+    const items = (get(two, &.{ "result", "content" }) orelse return error.Missing).array.items;
+    try testing.expectEqual(@as(usize, 2), items.len);
+    try testing.expectEqualStrings("FILE_SAVED", (get(items[0], &.{"text"}) orelse return error.Missing).string);
+    try testing.expectEqualStrings("text\n", (get(items[1], &.{"text"}) orelse return error.Missing).string);
 }
 
 test "mcp server: a modern client's discovery, its version checked" {

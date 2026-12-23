@@ -164,10 +164,18 @@ fn supportedVersions() [1 + legacy_versions.len][]const u8 {
 /// The answer to a tool call: `text` as its one text content, a tool's
 /// own error (for the model to read) if `is_error`, in `gpa`.
 pub fn toolResult(gpa: Allocator, id: jsonrpc.Id, text: []const u8, is_error: bool) Allocator.Error![]u8 {
+    return toolResultTexts(gpa, id, &.{text}, is_error);
+}
+
+/// The answer to a tool call: each of `texts` a text content, in order.
+pub fn toolResultTexts(gpa: Allocator, id: jsonrpc.Id, texts: []const []const u8, is_error: bool) Allocator.Error![]u8 {
     const Content = struct { type: []const u8 = "text", text: []const u8 };
+    const content = try gpa.alloc(Content, texts.len);
+    defer gpa.free(content);
+    for (content, texts) |*c, t| c.* = .{ .text = t };
     return jsonrpc.response(gpa, id, .{
         .resultType = "complete",
-        .content = [1]Content{.{ .text = text }},
+        .content = content,
         .isError = is_error,
     });
 }
