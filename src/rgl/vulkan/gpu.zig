@@ -33,6 +33,8 @@ pub const Rects = @import("Rects.zig");
 pub const Textures = @import("Textures.zig");
 /// `VkSurface`'s blurs on the device (N345).
 pub const Blur = @import("Blur.zig");
+/// The loader, an instance, a device and its queue (N343).
+pub const Device = @import("Device.zig");
 /// A `VkSurface`'s ops in order on a canvas (N258).
 pub const Renderer = @import("Renderer.zig");
 
