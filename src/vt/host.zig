@@ -55,21 +55,38 @@ pub fn cursor(screen: *const Screen) Screen.Cursor {
     return at;
 }
 
+/// The cell there, `put` included.
+pub fn cellAt(screen: *const Screen, column: u16, row: u16) cell.Cell {
+    const r = refAt(screen, column, row) orelse return .{};
+    return read.cellOf(&r);
+}
+
 /// Whether the cell there is the second of a wide character's, `put` included.
 pub fn isTail(screen: *const Screen, column: u16, row: u16) bool {
+    const r = refAt(screen, column, row) orelse return false;
+    return read.partOf(&r) == .right;
+}
+
+fn refAt(screen: *const Screen, column: u16, row: u16) ?c.GhosttyGridRef {
     const at: c.GhosttyPoint = .{ .tag = c.GHOSTTY_POINT_TAG_ACTIVE, .value = .{ .coordinate = .{ .x = column, .y = row } } };
     var r: c.GhosttyGridRef = .{};
-    if (c.ghostty_terminal_grid_ref(screen.terminal, at, &r) != c.GHOSTTY_SUCCESS) return false;
-    return read.partOf(&r) == .right;
+    return if (c.ghostty_terminal_grid_ref(screen.terminal, at, &r) == c.GHOSTTY_SUCCESS) r else null;
 }
 
 /// Puts the cursor at `column` and `row`, whatever the scroll region.
 pub fn setCursor(screen: *Screen, column: u16, row: u16) void {
+    send(screen, "");
+    putCursor(screen, column, row);
+    screen.refresh();
+}
+
+/// The same as `put` does things: between sequences only.
+pub fn putCursor(screen: *Screen, column: u16, row: u16) void {
     var config: c.GhosttyTerminalModeConfig = .{ .mode = c.ghostty_mode_new(origin.number, false) };
     const relative = isSet(screen, origin);
     if (relative) _ = c.ghostty_terminal_set(screen.terminal, c.GHOSTTY_TERMINAL_OPT_MODE, &config);
     var buf: [32]u8 = undefined;
-    send(screen, std.fmt.bufPrint(&buf, "\x1b[{d};{d}H", .{ @as(u32, row) + 1, @as(u32, column) + 1 }) catch unreachable);
+    put(screen, std.fmt.bufPrint(&buf, "\x1b[{d};{d}H", .{ @as(u32, row) + 1, @as(u32, column) + 1 }) catch unreachable);
     config.value = true;
     if (relative) _ = c.ghostty_terminal_set(screen.terminal, c.GHOSTTY_TERMINAL_OPT_MODE, &config);
 }

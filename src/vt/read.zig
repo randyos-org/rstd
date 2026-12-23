@@ -54,7 +54,7 @@ fn part(raw: c.GhosttyCell) cell.Part {
     };
 }
 
-fn cellOf(r: *const c.GhosttyGridRef) Cell {
+pub fn cellOf(r: *const c.GhosttyGridRef) Cell {
     var raw: c.GhosttyCell = 0;
     if (c.ghostty_grid_ref_cell(r, &raw) != c.GHOSTTY_SUCCESS) return .{};
     var out: Cell = .{};

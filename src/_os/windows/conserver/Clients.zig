@@ -15,17 +15,32 @@ const Client = struct {
     process_id: u32,
     /// The group of processes it was started in; that of the first one's ID.
     group: u32,
+    shim: Shim = .none,
 };
+
+/// Programs whose way to clear the screen is known by what they ask for.
+pub const Shim = enum { none, cmd, powershell };
 
 pub fn deinit(self: *Clients, gpa: Allocator) void {
     self.list.deinit(gpa);
 }
 
 /// The number of the new one, from 1.
-pub fn add(self: *Clients, gpa: Allocator, process_id: u32, group: u32) Allocator.Error!usize {
-    try self.list.append(gpa, .{ .number = self.last + 1, .process_id = process_id, .group = group });
+pub fn add(self: *Clients, gpa: Allocator, process_id: u32, group: u32, exe: []const u16) Allocator.Error!usize {
+    try self.list.append(gpa, .{ .number = self.last + 1, .process_id = process_id, .group = group, .shim = shimFor(exe) });
     self.last += 1;
     return self.last;
+}
+
+fn shimFor(exe: []const u16) Shim {
+    const L = std.unicode.utf8ToUtf16LeStringLiteral;
+    if (std.os.windows.eqlIgnoreCaseWtf16(exe, L("cmd.exe"))) return .cmd;
+    return if (std.os.windows.eqlIgnoreCaseWtf16(exe, L("powershell.exe"))) .powershell else .none;
+}
+
+pub fn shimOf(self: *const Clients, number: usize) Shim {
+    for (self.list.items) |client| if (client.number == number) return client.shim;
+    return .none;
 }
 
 pub fn remove(self: *Clients, number: usize) void {
@@ -65,14 +80,14 @@ test "conserver clients: the newest first, and by group" {
     const gpa = std.testing.allocator;
     var c: Clients = .{};
     defer c.deinit(gpa);
-    const first = try c.add(gpa, 10, 10);
-    _ = try c.add(gpa, 11, 10);
-    _ = try c.add(gpa, 12, 12);
+    const first = try c.add(gpa, 10, 10, &.{});
+    _ = try c.add(gpa, 11, 10, &.{});
+    _ = try c.add(gpa, 12, 12, &.{});
     var out: [4]u32 = undefined;
     try std.testing.expectEqualSlices(u32, &.{ 12, 11, 10 }, out[0..c.ids(0, &out)]);
     try std.testing.expectEqualSlices(u32, &.{ 11, 10 }, out[0..c.ids(10, &out)]);
     c.remove(first);
     try std.testing.expect(!c.hasProcess(10) and c.hasGroup(10));
     try std.testing.expectEqual(2, c.ids(0, &out));
-    try std.testing.expectEqual(4, try c.add(gpa, 13, 10));
+    try std.testing.expectEqual(4, try c.add(gpa, 13, 10, &.{}));
 }

@@ -114,3 +114,24 @@ test "conserver compare: line" {
         .{ .under = "step 18, mode 87\n", .why = halves },
     });
 }
+
+const controls = "the screen keeps no control characters or halves of a character: programs that give them mean their glyphs, which these are";
+const byte_cells = "that host leaves a rectangle in bytes as characters where part of it was outside the screen";
+const one_look = "a character over two cells has one look here";
+const own_half = "half of a wide character drawn alone at an edge is that whole character there; here only where the program gives the half, not where moving cells parts it, and never in the next row";
+const lines = "the screen has no grid lines, whose attributes mean nothing in a terminal";
+const wide_fill = "that host fills with a wide character in every cell, which no screen can show";
+
+test "conserver compare: cells" {
+    try compare("cells", &.{}, &.{
+        .{ .under = "rectangle { -2, -1, 3, 1 }, false\n", .why = byte_cells },
+        .{ .ours = "  [2190][2190]  [2302]?[fffd][fffd]", .packaged = "  [1b][1b][0][0][7f][85][d83d][d83d]", .why = controls },
+        .{ .ours = "  <c09c>   <7>  <f0>   <7>", .packaged = "  <c09c>   <7>  <1cf0>   <7>", .why = lines },
+        .{ .ours = "  [fffd] <107>[fffd]<207>[fffd]<7>[25cb][263a]|", .packaged = "  e[301][d83d][de00][9][1]|", .why = controls },
+        .{ .ours = "  <1e>a<11e>[3042]<21e>[3042]<1e>[263a]b <7>", .packaged = "  <1e>a<11e>[3042]<21e>[3042]<1e>[1]b <7>", .why = controls },
+        .{ .under = "cells\n", .why = one_look },
+        .{ .under = "scrolled 5\n", .why = own_half },
+        .{ .under = "scrolled 7\n", .why = own_half },
+        .{ .under = "scrolled 10\n", .why = wide_fill },
+    });
+}

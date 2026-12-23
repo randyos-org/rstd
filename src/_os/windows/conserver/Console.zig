@@ -6,6 +6,7 @@ const std = @import("std");
 const win32 = @import("win32");
 const Screen = @import("../../../vt/Screen.zig");
 const host = @import("../../../vt/host.zig");
+const sgr = @import("../../../vt/sgr.zig");
 const attributes = @import("attributes.zig");
 const codepage = @import("codepage.zig");
 const ctrl = @import("ctrl.zig");
@@ -120,8 +121,8 @@ pub fn begin(self: *Console, gpa: Allocator, title: []const u16) Allocator.Error
 }
 
 pub fn setAttributes(self: *Console, value: u16) void {
-    var buf: [attributes.max_sequence]u8 = undefined;
-    host.send(self.screen, attributes.sequence(&buf, value));
+    var buf: [sgr.max]u8 = undefined;
+    host.send(self.screen, sgr.sequence(&buf, attributes.toStyle(value)));
 }
 
 pub fn setCursorVisible(self: *Console, visible: bool) void {

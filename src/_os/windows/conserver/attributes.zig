@@ -67,36 +67,22 @@ fn nearest(rgb: [3]u8) u16 {
     return best;
 }
 
-pub const max_sequence = 24;
-
-/// The sequence that gives what follows the look of `attributes`. The grid
-/// lines have none.
-pub fn sequence(buf: *[max_sequence]u8, attributes: u16) []const u8 {
-    var w: std.Io.Writer = .fixed(buf);
-    writeSequence(&w, attributes) catch unreachable;
-    return w.buffered();
-}
-
-fn writeSequence(w: *std.Io.Writer, attributes: u16) std.Io.Writer.Error!void {
-    try w.writeAll("\x1b[0");
-    if (attributes & reverse != 0) try w.writeAll(";7");
-    if (attributes & underscore != 0) try w.writeAll(";4");
+/// The look of `attributes`. The grid lines have none.
+pub fn toStyle(attributes: u16) cell.Style {
     const fg = attributes & 0xF;
     const bg = attributes >> 4 & 0xF;
-    if (fg != default & 0xF) try w.print(";{d}", .{code(fg)});
-    if (bg != default >> 4) try w.print(";{d}", .{code(bg) + 10});
-    try w.writeByte('m');
-}
-
-fn code(color: u16) u16 {
-    const i = swapped(color);
-    return if (i < 8) 30 + i else 90 + i - 8;
+    return .{
+        .fg = if (fg == default & 0xF) .default else .{ .index = @intCast(swapped(fg)) },
+        .bg = if (bg == default >> 4) .default else .{ .index = @intCast(swapped(bg)) },
+        .inverse = attributes & reverse != 0,
+        .underline = attributes & underscore != 0,
+    };
 }
 
 test "conserver attributes: there and back" {
-    var buf: [max_sequence]u8 = undefined;
-    try std.testing.expectEqualStrings("\x1b[0m", sequence(&buf, default));
-    try std.testing.expectEqualStrings("\x1b[0;7;4;91;104m", sequence(&buf, 0xC09C));
+    try std.testing.expectEqual(default, fromStyle(toStyle(default)));
+    try std.testing.expectEqual(0xC09C, fromStyle(toStyle(0xC09C)));
+    try std.testing.expectEqual(cell.Color{ .index = 9 }, toStyle(0x0C).fg);
     try std.testing.expectEqual(default, fromStyle(.{}));
     try std.testing.expectEqual(0x0F, fromStyle(.{ .bold = true }));
     try std.testing.expectEqual(0x1C, fromStyle(.{ .fg = .{ .index = 1 }, .bg = .{ .index = 4 }, .bold = true }));

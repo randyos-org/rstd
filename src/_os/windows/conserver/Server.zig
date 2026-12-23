@@ -355,7 +355,7 @@ fn connect(self: *Server, request: *Request, connection: *messages.Connection) m
     if (self.console.clients.last == 0) {
         self.console.begin(self.gpa, info.title[0 .. info.title_length / 2]) catch return .no_memory;
     }
-    const number = self.console.clients.add(self.gpa, @truncate(request.message.descriptor.process), info.process_group) catch return .no_memory;
+    const number = self.console.clients.add(self.gpa, @truncate(request.message.descriptor.process), info.process_group, info.exe[0..@min(info.exe.len, info.exe_length / 2)]) catch return .no_memory;
     const all = objects.generic_read | objects.generic_write;
     const input_object: Object = .with(.input, all, self.nextSerial());
     const output_object: Object = .with(.output, all, self.nextSerial());
