@@ -66,6 +66,10 @@ pub const addLinuxDesktopFile = freedesktop_file.addLinuxDesktopFile;
 
 const icon_file = @import("icon.zig");
 pub const Icon = icon_file.Icon;
+const iconfont_file = @import("iconfont.zig");
+pub const addIconFont = iconfont_file.addIconFont;
+pub const IconFont = iconfont_file.IconFont;
+pub const IconFontOptions = iconfont_file.IconFontOptions;
 
 const rstd_file = @import("rstd.zig");
 pub const addRstd = rstd_file.addRstd;

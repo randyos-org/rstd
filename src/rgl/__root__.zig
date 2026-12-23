@@ -15,6 +15,8 @@ pub const render = @import("render.zig");
 pub const renderdoc = @import("renderdoc.zig");
 pub const font = @import("font/__root__.zig");
 pub const sw = @import("sw.zig");
+/// SVG files read as glyph outlines (rstd N323).
+pub const svg = @import("svg/__root__.zig");
 pub const three = @import("three/__root__.zig");
 pub const vulkan = @import("vulkan/__root__.zig");
 
@@ -41,6 +43,7 @@ test {
     zigstd.testRefAllDecls(render);
     zigstd.testRefAllDecls(font);
     zigstd.testRefAllDecls(sw);
+    zigstd.testRefAllDecls(svg);
     zigstd.testRefAllDecls(three);
     _ = three;
     zigstd.testRefAllDecls(vulkan);

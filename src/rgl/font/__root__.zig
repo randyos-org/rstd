@@ -4,6 +4,10 @@ pub const render = @import("render/__root__.zig");
 pub const cache = @import("cache/__root__.zig");
 pub const vga = @import("vga/__root__.zig");
 pub const hint = @import("hint/__root__.zig");
+/// Glyph outlines in floating point, made into TrueType contours (rstd N322).
+pub const outline = @import("outline/__root__.zig");
+/// Icon fonts made from a list of glyphs of other fonts and SVG files (rstd N324).
+pub const iconfont = @import("iconfont/__root__.zig");
 const zigstd = @import("../../zigstd.zig");
 
 test {
