@@ -150,6 +150,37 @@ fn optEnum(comptime E: type, v: ?Value, name: []const u8, default: E) ?E {
     return enumOf(E, v, name, default);
 }
 
+/// The strings of the array `v`, in `arena`; none where it is missing.
+pub fn strings(arena: Allocator, v: ?Value) ReadError![]const []const u8 {
+    const a = v orelse return &.{};
+    const items = try lsp_types.array(a);
+    const out = try arena.alloc([]const u8, items.len);
+    for (items, out) |x, *o| o.* = try lsp_types.string(x);
+    return out;
+}
+
+/// The environment variables of the array `v` (`EnvVariable`), in
+/// `arena`; none where it is missing.
+pub fn envVariables(arena: Allocator, v: ?Value) ReadError![]const EnvVariable {
+    const a = v orelse return &.{};
+    const items = try lsp_types.array(a);
+    const out = try arena.alloc(EnvVariable, items.len);
+    for (items, out) |x, *o| o.* = .{ .name = try reqString(x, "name"), .value = try reqString(x, "value") };
+    return out;
+}
+
+/// The end of `text` that fits in `limit` bytes, cut at the start of a
+/// UTF-8 character, as `terminal/output` keeps a command's output; and
+/// whether anything was dropped.
+pub fn keepEnd(text: []const u8, limit: ?u64) struct { text: []const u8, truncated: bool } {
+    const l = limit orelse return .{ .text = text, .truncated = false };
+    if (text.len <= l) return .{ .text = text, .truncated = false };
+    var start = text.len - @as(usize, @intCast(l));
+    // a continuation byte is not a character's start
+    while (start < text.len and text[start] & 0xC0 == 0x80) start += 1;
+    return .{ .text = text[start..], .truncated = true };
+}
+
 /// The content block `v`.
 pub fn content(v: Value) ReadError!Content {
     const kind = try reqString(v, "type");
@@ -260,13 +291,8 @@ pub fn agent(arena: Allocator, v: Value) ReadError!Agent {
                 .name = try reqString(i, "name"),
                 .description = optString(i, "description") orelse "",
                 .kind = enumOf(AuthKind, i, "type", .agent),
+                .args = try strings(arena, get(i, "args")),
             };
-            if (get(i, "args")) |a| {
-                const args = try lsp_types.array(a);
-                const strings = try arena.alloc([]const u8, args.len);
-                for (args, strings) |x, *s| s.* = try lsp_types.string(x);
-                o.args = strings;
-            }
         }
     }
     return .{

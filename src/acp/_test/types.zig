@@ -115,3 +115,15 @@ test "acp types: prompt blocks and servers as written" {
     defer gpa.free(s);
     try testing.expectEqualStrings("{\"name\":\"riptide\",\"command\":\"C:\\\\r.exe\",\"args\":[\"mcp\"],\"env\":[{\"name\":\"A\",\"value\":\"1\"}]}", s);
 }
+
+test "acp types: a command's output kept from its end, by whole characters" {
+    // six bytes, the second character two of them
+    const cut = types.keepEnd("h\u{e9}llo", 4);
+    try testing.expectEqualStrings("llo", cut.text);
+    try testing.expect(cut.truncated);
+    const fits = types.keepEnd("abc", 3);
+    try testing.expectEqualStrings("abc", fits.text);
+    try testing.expect(!fits.truncated);
+    try testing.expect(!types.keepEnd("abc", null).truncated);
+    try testing.expectEqualStrings("", types.keepEnd("abc", 0).text);
+}

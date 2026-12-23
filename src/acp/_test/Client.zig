@@ -90,7 +90,7 @@ test "acp client: the agent's requests and notifications" {
     try testing.expect((member(done, &.{"result"}) orelse return error.Missing) == .object);
 
     // what the client does not take is answered here
-    const unknown = try c.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"terminal/create\",\"params\":{\"sessionId\":\"s1\",\"command\":\"ls\"}}");
+    const unknown = try c.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"_vendor/ask\",\"params\":{\"sessionId\":\"s1\"}}");
     try testing.expectEqual(@as(i64, -32601), (member(try parse(arena, unknown.reply), &.{ "error", "code" }) orelse return error.Missing).integer);
     const bad = try c.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"fs/read_text_file\",\"params\":{\"sessionId\":\"s1\",\"line\":-1}}");
     try testing.expectEqual(@as(i64, Client.invalid_params), (member(try parse(arena, bad.reply), &.{ "error", "code" }) orelse return error.Missing).integer);
@@ -101,4 +101,62 @@ test "acp client: the agent's requests and notifications" {
     try testing.expect(try c.handle(arena, "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\",\"update\":{}}}") == .none);
     try testing.expect(try c.handle(arena, "not json") == .none);
     try testing.expect(try c.handle(arena, "{\"jsonrpc\":\"2.0\",\"method\":\"_vendor/thing\"}") == .none);
+}
+
+test "acp client: the agent's terminals asked for and answered" {
+    const gpa = testing.allocator;
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var c: Client = .init(gpa);
+    defer c.deinit();
+
+    const init = try parse(arena, try c.initialize(arena, .{ .name = "riptide", .title = "RIPTIDE", .version = "0.3.0" }, .{ .terminal = true }));
+    try testing.expect((member(init, &.{ "params", "clientCapabilities", "terminal" }) orelse return error.Missing).bool);
+
+    // the specification's example
+    const made = try c.handle(arena,
+        \\{"jsonrpc":"2.0","id":5,"method":"terminal/create","params":{"sessionId":"sess_abc123def456","command":"npm","args":["test","--coverage"],
+        \\ "env":[{"name":"NODE_ENV","value":"test"}],"cwd":"/home/user/project","outputByteLimit":1048576}}
+    );
+    const t = made.create_terminal;
+    try testing.expectEqualStrings("sess_abc123def456", t.session);
+    try testing.expectEqualStrings("npm", t.command);
+    try testing.expectEqualStrings("--coverage", t.args[1]);
+    try testing.expectEqualStrings("NODE_ENV", t.env[0].name);
+    try testing.expectEqualStrings("test", t.env[0].value);
+    try testing.expectEqualStrings("/home/user/project", t.cwd orelse return error.Missing);
+    try testing.expectEqual(@as(?u64, 1048576), t.output_limit);
+    const id = try parse(arena, try Client.answerTerminalCreated(arena, t.id, "term_xyz789"));
+    try testing.expectEqualStrings("term_xyz789", (member(id, &.{ "result", "terminalId" }) orelse return error.Missing).string);
+    // the least it may ask
+    const least = (try c.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"terminal/create\",\"params\":{\"sessionId\":\"s\",\"command\":\"ls\"}}")).create_terminal;
+    try testing.expectEqual(@as(usize, 0), least.args.len);
+    try testing.expect(least.cwd == null and least.output_limit == null);
+
+    const methods = [_][]const u8{ "terminal/output", "terminal/wait_for_exit", "terminal/kill", "terminal/release" };
+    const kinds = [_]Client.TerminalAsk{ .output, .wait_for_exit, .kill, .release };
+    for (methods, kinds) |m, k| {
+        const e = try c.handle(arena, try arena.print("{{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{s}\",\"params\":{{\"sessionId\":\"s\",\"terminalId\":\"term_1\"}}}}", .{m}));
+        try testing.expectEqual(k, e.terminal.asked);
+        try testing.expectEqualStrings("term_1", e.terminal.terminal);
+    }
+    const out = try parse(arena, try Client.answerTerminalOutput(arena, .{ .number = 7 }, "Running tests...\n", false, .{ .code = 0 }));
+    try testing.expectEqualStrings("Running tests...\n", (member(out, &.{ "result", "output" }) orelse return error.Missing).string);
+    try testing.expectEqual(@as(i64, 0), (member(out, &.{ "result", "exitStatus", "exitCode" }) orelse return error.Missing).integer);
+    // null members are left out
+    try testing.expect(member(out, &.{ "result", "exitStatus", "signal" }) == null);
+    const running = try parse(arena, try Client.answerTerminalOutput(arena, .{ .number = 7 }, "", true, null));
+    try testing.expect((member(running, &.{ "result", "truncated" }) orelse return error.Missing).bool);
+    try testing.expect(member(running, &.{ "result", "exitStatus" }) == null);
+    const exit = try parse(arena, try Client.answerTerminalExit(arena, .{ .number = 7 }, .{ .signal = "SIGKILL" }));
+    try testing.expect(member(exit, &.{ "result", "exitCode" }) == null);
+    try testing.expectEqualStrings("SIGKILL", (member(exit, &.{ "result", "signal" }) orelse return error.Missing).string);
+    try testing.expect((member(try parse(arena, try Client.answerDone(arena, .{ .number = 7 })), &.{"result"}) orelse return error.Missing) == .object);
+
+    // no terminal named, or a limit that is no count
+    const bad = try c.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"terminal/output\",\"params\":{\"sessionId\":\"s\"}}");
+    try testing.expectEqual(@as(i64, Client.invalid_params), (member(try parse(arena, bad.reply), &.{ "error", "code" }) orelse return error.Missing).integer);
+    const limit = try c.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"terminal/create\",\"params\":{\"sessionId\":\"s\",\"command\":\"ls\",\"outputByteLimit\":-1}}");
+    try testing.expect(limit == .reply);
 }

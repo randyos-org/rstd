@@ -31,6 +31,13 @@ const Pending = struct { id: i64, asked: Asked, session: []u8 };
 /// Who the client is (`clientInfo`).
 pub const Info = struct { name: []const u8, title: []const u8, version: []const u8 };
 
+/// What a `terminal/*` request asks of a terminal the agent made.
+pub const TerminalAsk = enum { output, wait_for_exit, kill, release };
+
+/// How a terminal's command ended (`TerminalExitStatus`): its exit code,
+/// or the signal that ended it.
+pub const Exit = struct { code: ?u32 = null, signal: ?[]const u8 = null };
+
 /// What the client offers the agent.
 pub const Capabilities = struct { read_files: bool = false, write_files: bool = false, terminal: bool = false };
 
@@ -56,6 +63,19 @@ pub const Event = union(enum) {
     /// `line` and `limit` as asked; null for the file's start and end.
     read_file: struct { id: Id, session: []const u8, path: []const u8, line: ?u32, limit: ?u32 },
     write_file: struct { id: Id, session: []const u8, path: []const u8, content: []const u8 },
+    /// `terminal/create`: a command to run, `cwd` absolute or null for the
+    /// session's, keeping at most `output_limit` bytes of its output.
+    create_terminal: struct {
+        id: Id,
+        session: []const u8,
+        command: []const u8,
+        args: []const []const u8,
+        env: []const types.EnvVariable,
+        cwd: ?[]const u8,
+        output_limit: ?u64,
+    },
+    /// Another `terminal/*` request, about the terminal `terminal`.
+    terminal: struct { id: Id, session: []const u8, terminal: []const u8, asked: TerminalAsk },
 };
 
 gpa: Allocator,
@@ -135,8 +155,35 @@ pub fn answerRead(gpa: Allocator, id: Id, text: []const u8) Allocator.Error![]u8
 
 /// The answer to `fs/write_text_file` request `id`: done, in `gpa`.
 pub fn answerWrite(gpa: Allocator, id: Id) Allocator.Error![]u8 {
+    return answerDone(gpa, id);
+}
+
+/// The empty answer to request `id`, as `terminal/kill` and
+/// `terminal/release` take, in `gpa`.
+pub fn answerDone(gpa: Allocator, id: Id) Allocator.Error![]u8 {
     return jsonrpc.response(gpa, id, jsonrpc.empty);
 }
+
+/// The answer to `terminal/create` request `id`: the terminal's ID, in
+/// `gpa`.
+pub fn answerTerminalCreated(gpa: Allocator, id: Id, terminal: []const u8) Allocator.Error![]u8 {
+    return jsonrpc.response(gpa, id, .{ .terminalId = terminal });
+}
+
+/// The answer to `terminal/output` request `id`: the output kept, whether
+/// some was dropped from its start, and how it ended if it has; in `gpa`.
+pub fn answerTerminalOutput(gpa: Allocator, id: Id, output: []const u8, truncated: bool, exit: ?Exit) Allocator.Error![]u8 {
+    const status = if (exit) |e| ExitJson{ .exitCode = e.code, .signal = e.signal } else null;
+    return jsonrpc.response(gpa, id, .{ .output = output, .truncated = truncated, .exitStatus = status });
+}
+
+/// The answer to `terminal/wait_for_exit` request `id`, once the command
+/// ended, in `gpa`.
+pub fn answerTerminalExit(gpa: Allocator, id: Id, exit: Exit) Allocator.Error![]u8 {
+    return jsonrpc.response(gpa, id, ExitJson{ .exitCode = exit.code, .signal = exit.signal });
+}
+
+const ExitJson = struct { exitCode: ?u32, signal: ?[]const u8 };
 
 /// The answer to request `id`: it failed with `code` and `message`.
 pub fn answerError(gpa: Allocator, id: Id, code: i64, message: []const u8) Allocator.Error![]u8 {
@@ -195,7 +242,16 @@ fn notified(arena: Allocator, method: []const u8, params: ?Value) Allocator.Erro
     return .{ .update = .{ .session = session, .update = read } };
 }
 
-const Method = enum { @"session/request_permission", @"fs/read_text_file", @"fs/write_text_file" };
+const Method = enum {
+    @"session/request_permission",
+    @"fs/read_text_file",
+    @"fs/write_text_file",
+    @"terminal/create",
+    @"terminal/output",
+    @"terminal/wait_for_exit",
+    @"terminal/kill",
+    @"terminal/release",
+};
 
 fn request(arena: Allocator, id: Id, method: []const u8, params: ?Value) (Allocator.Error || types.ReadError)!Event {
     const m = std.meta.stringToEnum(Method, method) orelse
@@ -221,6 +277,31 @@ fn request(arena: Allocator, id: Id, method: []const u8, params: ?Value) (Alloca
             .path = try types.reqString(params, "path"),
             .content = try types.reqString(params, "content"),
         } },
+        .@"terminal/create" => .{ .create_terminal = .{
+            .id = id,
+            .session = session,
+            .command = try types.reqString(params, "command"),
+            .args = try types.strings(arena, types.get(params, "args")),
+            .env = try types.envVariables(arena, types.get(params, "env")),
+            .cwd = types.optString(params, "cwd"),
+            .output_limit = try limitOf(params),
+        } },
+        .@"terminal/output" => try terminalAsk(params, id, session, .output),
+        .@"terminal/wait_for_exit" => try terminalAsk(params, id, session, .wait_for_exit),
+        .@"terminal/kill" => try terminalAsk(params, id, session, .kill),
+        .@"terminal/release" => try terminalAsk(params, id, session, .release),
+    };
+}
+
+fn terminalAsk(params: ?Value, id: Id, session: []const u8, asked: TerminalAsk) types.ReadError!Event {
+    return .{ .terminal = .{ .id = id, .session = session, .terminal = try types.reqString(params, "terminalId"), .asked = asked } };
+}
+
+fn limitOf(params: ?Value) types.ReadError!?u64 {
+    const v = types.get(params, "outputByteLimit") orelse return null;
+    return switch (v) {
+        .integer => |n| std.math.cast(u64, n) orelse error.BadParams,
+        else => error.BadParams,
     };
 }
 
