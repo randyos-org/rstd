@@ -9,7 +9,6 @@ const qemutest = @import("qemu/__root__.zig");
 const wasmtest = @import("wasmtest.zig");
 const sshtest = @import("sshtest.zig");
 const testfonts = @import("testfonts.zig");
-const unicode = @import("unicode.zig");
 const vtbuild = @import("vt.zig");
 /// The debug-format tests' programs, for dependents' tests too:
 /// `testbins.module(dep.builder)`.
@@ -62,7 +61,6 @@ pub fn addRstdModule(
     mod.addImport("rstd_matrix", b.createModule(.{ .root_source_file = b.path("src/math/linalg/_matrix/" ++ matrix ++ ".zig") }));
     try blaskern.addBlasKernels(b, mod, target, blas_cores, null);
     // rstd.vt's width table, or a stand-in that says how to get it
-    mod.addImport("rstd_unicode", unicode.module(b));
     // libghostty-vt, which rstd.vt calls, or a stand-in that says how to get it
     mod.addImport("rstd_ghostty", vtbuild.module(b, target, optimize, opts.vt));
     rstdbuild.addWin32ToModIfWinTgt(b, target, mod);
@@ -134,7 +132,6 @@ pub fn build(b: *Build) !void {
     // the font-backed tests' fonts (about 300 MB of releases to fetch)
     testfonts.enabled = b.option(bool, "test-fonts", "Fetch rgui's fonts and embed them in rstd's tests, for the font-backed tests and hint-refs") orelse false;
     // Unicode's character data for rstd.vt (about 1 MB to fetch), on for rstd's own builds
-    unicode.enabled = b.option(bool, "unicode-data", "Fetch Unicode's character data and build rstd.vt's width table from it (default: on unless rstd is a dependency)") orelse b.isRoot();
     // libghostty-vt for rstd.vt (fetched and built from source), on for rstd's own builds
     vtbuild.enabled = b.option(bool, "vt", "Fetch libghostty-vt and build rstd.vt on it (default: on unless rstd is a dependency)") orelse b.isRoot();
 

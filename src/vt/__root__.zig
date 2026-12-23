@@ -2,9 +2,8 @@
 //! screen a program's output draws on, read by libghostty-vt (`ghostty.zig`,
 //! which a build of rstd has only with `-Dvt`, `build/vt.zig`), the text
 //! selected on it, and the bytes keys and the mouse send back, which
-//! libghostty-vt's encoders make (`keys`, `mouse`). A character's
-//! width comes from Unicode's data (`width`), which a build of rstd has only
-//! with `-Dunicode-data` (`build/unicode.zig`).
+//! libghostty-vt's encoders make (`keys`, `mouse`), and what a view
+//! drawing the cells asks of a code point (`width`).
 
 const cell = @import("cell.zig");
 const ghostty = @import("ghostty.zig");
@@ -14,7 +13,7 @@ pub const Screen = @import("Screen.zig");
 pub const Selection = @import("Selection.zig");
 pub const keys = @import("keys.zig");
 pub const mouse = @import("mouse.zig");
-pub const width = @import("unicode/width.zig");
+pub const width = @import("width.zig");
 
 pub const Cell = cell.Cell;
 pub const Color = cell.Color;

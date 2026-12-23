@@ -464,5 +464,6 @@ test {
         _ = @import("_test/lines.zig");
         _ = @import("_test/links.zig");
         _ = @import("_test/encode.zig");
+        _ = @import("_test/conpty.zig");
     }
 }

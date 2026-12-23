@@ -84,13 +84,6 @@
             .hash = "N-V-__8AAAS9HAAynRXF4f4jUt6s0Lk8N6gBZFdvl5D4ZhuL",
             .lazy = true,
         },
-        // Unicode's character data (the UCD in XML, UAX #42; Unicode License v3)
-        // for rstd.vt's width table; only with -Dunicode-data (build/unicode.zig)
-        .ucd = .{
-            .url = "https://www.unicode.org/Public/18.0.0/ucdxml/ucd.nounihan.grouped.zip",
-            .hash = "N-V-__8AAErVhwC3aZ1M52VORkGUUSmvDp5cwkIfKFOAQyZe",
-            .lazy = true,
-        },
         // libghostty-vt 1.1.0 (MIT), the release's source tarball, for rstd.vt;
         // only with -Dvt (build/vt.zig); its own build.zig.zon pins what it needs
         .libghostty_vt = .{
@@ -121,7 +114,5 @@
         "src",
         // rgui builds this through the dependency (addGenIconStep)
         "tools/gen_icon.zig",
-        // rstd.vt's width table (build/unicode.zig)
-        "tools/ucdwidth.zig",
     },
 }
