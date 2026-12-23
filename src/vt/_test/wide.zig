@@ -51,9 +51,9 @@ test "vt wide: at the last two columns, the next character wraps" {
     try testing.expect(s.cursor.pending_wrap);
     s.feed("c");
     try util.expectText(&s, "ab\xe4\xb8\x80|c|");
-    // without autowrap, one at the last column goes in the last two
+    // without autowrap, one at the last column does not fit and is not drawn
     s.feed("\x1b[?7l\x1b[2;4H\xe4\xba\x8c");
-    try expectParts(&s, 1, "..<>");
+    try expectParts(&s, 1, "....");
 }
 
 test "vt wide: writing over half of a wide character blanks the other half" {
@@ -100,9 +100,9 @@ test "vt wide: a combining mark joins the character before it" {
     s.feed("\x1b[1;1H\xe4\xb8\x80\xcc\x81");
     try testing.expectEqualSlices(u21, &.{0x0301}, s.row(0)[0].joined());
     try util.expectCursor(&s, 0, 2);
-    // at the line's start it takes a cell of its own
+    // at the line's start it has nothing to join and is dropped
     s.feed("\r\xcc\x81");
-    try util.expectText(&s, "\xcc\x81|");
+    try util.expectText(&s, "\xe4\xb8\x80\xcc\x81|");
     // ASCII joins nothing, as in Windows Terminal
     s.feed("\x1b[2K\r\xd8\x80a");
     try util.expectText(&s, "\xd8\x80a|");
@@ -142,11 +142,12 @@ test "vt wide: selection takes wide characters whole, and their marks" {
     try testing.expectEqual([2]Selection.Point{ .{ .line = 0, .column = 0 }, .{ .line = 0, .column = 3 } }, Selection.span(&s, .{ .line = 0, .column = 2 }, .word));
 }
 
-test "vt wide: a narrower screen blanks a wide character it cuts" {
-    var s = try Screen.init(gpa, 5, 1, 0);
+test "vt wide: a narrower screen wraps a wide character it would cut onto the next line" {
+    var s = try Screen.init(gpa, 5, 1, 10);
     defer s.deinit();
     s.feed("abc\xe4\xb8\x80");
     try s.resize(4, 1);
-    try util.expectText(&s, "abc|");
-    try expectParts(&s, 0, "....");
+    try util.expectText(&s, "abc|\xe4\xb8\x80|");
+    try testing.expect(s.wrapped(0));
+    try expectParts(&s, 0, "<>..");
 }

@@ -105,7 +105,8 @@ test "vt screen: the title, and answers to the program's questions" {
     s.feed("\x1b]0;my title\x07\x1b[2;4H\x1b[6n\x1b[c");
     try testing.expectEqualStrings("my title", s.title());
     var buf: [64]u8 = undefined;
-    try testing.expectEqualStrings("\x1b[2;4R\x1b[?1;2c", s.takeReplies(&buf));
+    // libghostty-vt answers as a VT220 with colors
+    try testing.expectEqualStrings("\x1b[2;4R\x1b[?62;22c", s.takeReplies(&buf));
     try testing.expectEqualStrings("", s.takeReplies(&buf));
 }
 

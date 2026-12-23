@@ -1,5 +1,6 @@
 const std = @import("std");
 const Screen = @import("../Screen.zig");
+const util = @import("util.zig");
 
 const testing = std.testing;
 const gpa = testing.allocator;
@@ -22,9 +23,10 @@ test "vt wrap: the mark goes into the history with its line, and moves when the 
     s.feed("abcdefghij\r\nk\r\nlmnopq");
     // abcde, fghij, k in the history; lmnop, q on the screen
     try expectWraps(&s, &.{ true, false, false, true, false });
-    // scrolled down by RI at the top, the marks go down with their lines
+    // scrolled down by RI at the top, the marks go down with their lines,
+    // but not one whose next line went off the screen
     s.feed("\x1b[H\x1bM");
-    try expectWraps(&s, &.{ true, false, false, false, true });
+    try expectWraps(&s, &.{ true, false, false, false, false });
 }
 
 test "vt wrap: erasing a line to its end, or the screen, clears its mark" {
@@ -48,16 +50,16 @@ test "vt wrap: the alternate screen has marks of its own; a resize keeps them" {
     try expectWraps(&s, &.{ false, false });
     s.feed("\x1b[?1049l");
     try expectWraps(&s, &.{ true, false });
+    // wider, the line is one again; the cursor that waited to wrap goes on
+    // the next, so the mark stays
     try s.resize(6, 3);
+    try util.expectText(&s, "abcdef|||");
     try expectWraps(&s, &.{ true, false, false });
-    // the cursor's line kept on a shorter screen pushes the first into the history
+    // the cursor's line kept on a shorter screen pushes those above into the history
     try s.resize(6, 1);
-    try testing.expectEqual(@as(usize, 1), s.history.count);
-    try expectWraps(&s, &.{ true, false });
-    // a reset clears the screen's marks and keeps the history's
-    try s.resize(6, 2);
-    s.feed("\x1b[Hghijklm");
-    try expectWraps(&s, &.{ true, true, false });
+    try testing.expectEqual(@as(u16, 0), s.cursor.row);
+    try testing.expect(s.history.count >= 1 and s.wrapped(0));
+    // a reset clears the screen and the history
     s.reset();
-    try expectWraps(&s, &.{ true, false, false });
+    try expectWraps(&s, &.{false});
 }

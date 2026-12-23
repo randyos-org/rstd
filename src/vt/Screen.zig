@@ -1,31 +1,28 @@
 //! A terminal's screen: a grid of cells written by a program's output
-//! (`feed`), with a cursor, a scrolling region, an alternate screen for
-//! full-screen programs and a history of the lines scrolled off the top.
-//! A wide character takes two cells, and one of several code points (a
-//! letter and its combining marks, an emoji sequence) one cell (`write.zig`).
-const std = @import("std");
-const cell = @import("cell.zig");
-const charset = @import("charset.zig");
-const mouse = @import("mouse.zig");
-const Parser = @import("Parser.zig");
-const History = @import("History.zig");
-const dispatch = @import("dispatch.zig");
-const write = @import("write.zig");
+//! (`feed`), with a cursor, an alternate screen for full-screen programs and
+//! the lines scrolled off the top, kept above it. libghostty-vt reads the
+//! output and keeps the screen (`ghostty.zig`); this keeps what a view reads
+//! of it after each change: the cursor, the modes, the title, the answers to
+//! the program's questions, and the cells of the lines read since.
 
+const std = @import("std");
+const ghostty = @import("ghostty.zig");
+const cell = @import("cell.zig");
+const mouse = @import("mouse.zig");
+const read = @import("read.zig");
+const Effects = @import("Effects.zig");
+const History = @import("History.zig");
+
+const c = ghostty.c;
 const Screen = @This();
 const Cell = cell.Cell;
-const Style = cell.Style;
+const Allocator = std.mem.Allocator;
 
 pub const Cursor = struct {
     row: u16 = 0,
     column: u16 = 0,
-    style: Style = .{},
     /// The last column was written: the next character goes on the next line.
     pending_wrap: bool = false,
-    origin: bool = false,
-    /// G0 and G1, and which of them prints (SI, SO); saved with the cursor.
-    charsets: [2]charset.Charset = .{ .ascii, .ascii },
-    shifted_out: bool = false,
 };
 
 pub const CursorShape = enum { block, underline, bar };
@@ -48,79 +45,89 @@ pub const Modes = struct {
     mouse_sgr: bool = false,
 };
 
-pub const max_title = Parser.max_osc;
+pub const max_title = 512;
 pub const max_replies = 256;
 
-gpa: std.mem.Allocator,
+gpa: Allocator,
 columns: u16,
 rows: u16,
-main: []Cell,
-alternate: []Cell,
-/// Per row, of the main screen then of the alternate: it wrapped at the
-/// right edge into the next.
-wraps: []bool,
 on_alternate: bool = false,
 history: History,
 cursor: Cursor = .{},
-saved: Cursor = .{},
-saved_main: Cursor = .{},
-top: u16 = 0,
-bottom: u16,
 modes: Modes = .{},
-parser: Parser = .{},
-title_buf: [max_title]u8 = undefined,
-title_len: usize = 0,
-/// Answers to the program's questions (cursor position, device
-/// attributes), for the host to write to its input; `takeReplies` empties it.
-reply_buf: [max_replies]u8 = undefined,
-reply_len: usize = 0,
 /// Set by BEL; the host clears it.
 bell: bool = false,
 /// Counts the changes, so that a view knows when to draw again.
 version: u64 = 0,
+terminal: c.GhosttyTerminal,
+render: c.GhosttyRenderState,
+effects: *Effects,
+/// The last row of the main screen at the last change, which tells how
+/// many lines output pushed into the history (`count`).
+anchor: c.GhosttyTrackedGridRef = null,
+/// Its line, counted from the top of the lines the terminal keeps.
+anchor_y: u32 = 0,
+/// Set while a resize is read, whose lines into the history are counted
+/// by the history's growth alone.
+resized: bool = false,
+/// The lines the terminal keeps above the screen in use, `history.count`
+/// of them the newest.
+kept: usize = 0,
+title_buf: [max_title]u8 = undefined,
+title_len: usize = 0,
 
 /// A screen of `columns` by `rows` (each at least 1) keeping up to
-/// `history_limit` lines scrolled off its top.
-pub fn init(gpa: std.mem.Allocator, columns: u16, rows: u16, history_limit: usize) std.mem.Allocator.Error!Screen {
-    const c = @max(columns, 1);
+/// `history_limit` lines scrolled off its top. Panics if libghostty-vt
+/// refuses arguments it documents as good (a broken invariant).
+pub fn init(gpa: Allocator, columns: u16, rows: u16, history_limit: usize) Allocator.Error!Screen {
+    ghostty.require();
+    const cols = @max(columns, 1);
     const r = @max(rows, 1);
-    const main = try gpa.alloc(Cell, @as(usize, c) * r);
-    errdefer gpa.free(main);
-    const alternate = try gpa.alloc(Cell, @as(usize, c) * r);
-    errdefer gpa.free(alternate);
-    const wraps = try gpa.alloc(bool, @as(usize, r) * 2);
-    errdefer gpa.free(wraps);
-    @memset(main, .{});
-    @memset(alternate, .{});
-    @memset(wraps, false);
-    return .{
+    const effects = try Effects.create(gpa);
+    errdefer effects.destroy();
+    var t: c.GhosttyTerminal = null;
+    try must(c.ghostty_terminal_new(&effects.lib_gpa, &t, cols, r));
+    errdefer c.ghostty_terminal_free(t);
+    try orOom(effects.attach(t));
+    var limit: usize = history_limit;
+    try must(c.ghostty_terminal_set(t, c.GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &limit));
+    // the pseudo console keeps no history of its own, so a taller screen
+    // pulls no lines back from it (`GHOSTTY_TERMINAL_OPT_RESIZE_PULL_SCROLLBACK`)
+    var pull = false;
+    try must(c.ghostty_terminal_set(t, c.GHOSTTY_TERMINAL_OPT_RESIZE_PULL_SCROLLBACK, &pull));
+    var blink = false;
+    try must(c.ghostty_terminal_set(t, c.GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, &blink));
+    // a character of several code points is one cell or two (mode 2027)
+    var clusters: c.GhosttyTerminalModeConfig = .{ .mode = c.ghostty_mode_new(2027, false), .value = true };
+    try must(c.ghostty_terminal_set(t, c.GHOSTTY_TERMINAL_OPT_MODE_DEFAULT, &clusters));
+    var render: c.GhosttyRenderState = null;
+    try must(c.ghostty_render_state_new(&effects.lib_gpa, &render));
+    errdefer c.ghostty_render_state_free(render);
+    var s: Screen = .{
         .gpa = gpa,
-        .columns = c,
+        .columns = cols,
         .rows = r,
-        .main = main,
-        .alternate = alternate,
-        .wraps = wraps,
-        .history = try History.init(gpa, c, history_limit),
-        .bottom = r - 1,
+        .history = .{ .limit = history_limit },
+        .terminal = t,
+        .render = render,
+        .effects = effects,
     };
+    try s.track();
+    s.sync();
+    return s;
 }
 
 pub fn deinit(self: *Screen) void {
-    self.gpa.free(self.main);
-    self.gpa.free(self.alternate);
-    self.gpa.free(self.wraps);
-    self.history.deinit(self.gpa);
+    c.ghostty_tracked_grid_ref_free(self.anchor);
+    c.ghostty_render_state_free(self.render);
+    c.ghostty_terminal_free(self.terminal);
+    self.effects.destroy();
 }
 
 /// Reads a program's output.
 pub fn feed(self: *Screen, bytes: []const u8) void {
-    self.parser.feed(bytes, self);
-    self.version +%= 1;
-}
-
-/// Carries out one of the parser's actions (`Parser.feed`'s sink).
-pub fn act(self: *Screen, action: Parser.Action) void {
-    dispatch.act(self, action);
+    c.ghostty_terminal_vt_write(self.terminal, bytes.ptr, bytes.len);
+    self.changed();
 }
 
 /// The window title the program set.
@@ -130,27 +137,16 @@ pub fn title(self: *const Screen) []const u8 {
 
 /// The answers to write to the program's input; emptied by the call.
 pub fn takeReplies(self: *Screen, out: []u8) []const u8 {
-    const n = @min(out.len, self.reply_len);
-    @memcpy(out[0..n], self.reply_buf[0..n]);
-    std.mem.copyForwards(u8, self.reply_buf[0 .. self.reply_len - n], self.reply_buf[n..self.reply_len]);
-    self.reply_len -= n;
+    const r = &self.effects.replies;
+    const n = @min(out.len, r.items.len);
+    @memcpy(out[0..n], r.items[0..n]);
+    r.replaceRangeAssumeCapacity(0, n, &.{});
     return out[0..n];
-}
-
-pub fn reply(self: *Screen, bytes: []const u8) void {
-    if (self.reply_len + bytes.len > max_replies) return;
-    @memcpy(self.reply_buf[self.reply_len..][0..bytes.len], bytes);
-    self.reply_len += bytes.len;
-}
-
-pub fn setTitle(self: *Screen, text: []const u8) void {
-    self.title_len = @min(text.len, max_title);
-    @memcpy(self.title_buf[0..self.title_len], text[0..self.title_len]);
 }
 
 /// Row `r` of the screen shown now.
 pub fn row(self: *const Screen, r: u16) []const Cell {
-    return self.grid()[@as(usize, r) * self.columns ..][0..self.columns];
+    return self.line(self.history.count + r);
 }
 
 /// The lines of the history and the screen, the oldest first.
@@ -158,363 +154,177 @@ pub fn lineCount(self: *const Screen) usize {
     return self.history.count + self.rows;
 }
 
-/// Line `i` of the history and the screen; a history line may be
-/// narrower or wider than the screen after a resize.
+/// Line `i` of the history and the screen, valid until the screen
+/// changes; empty past the last line, or if its cells cannot be had.
 pub fn line(self: *const Screen, i: usize) []const Cell {
-    if (i < self.history.count) return self.history.line(i);
-    return self.row(@intCast(i - self.history.count));
+    if (i >= self.lineCount()) return &.{};
+    const e = self.effects;
+    if (e.lines_version != self.version) {
+        e.dropLines();
+        e.lines_version = self.version;
+    }
+    while (e.lines.items.len <= i) e.lines.append(e.gpa, null) catch return &.{};
+    if (e.lines.items[i]) |cells| return cells;
+    const cells = e.gpa.alloc(Cell, self.columns) catch return &.{};
+    read.line(self.terminal, self.screenY(i), cells);
+    e.lines.items[i] = cells;
+    return cells;
 }
 
 /// Whether line `i` of the history and the screen wrapped at the right
 /// edge into the next, so that the two are one line of the program's.
 pub fn wrapped(self: *const Screen, i: usize) bool {
-    if (i < self.history.count) return self.history.wrapped(i);
-    const r = i - self.history.count;
-    return r < self.rows and self.gridWraps()[r];
+    if (i >= self.lineCount()) return false;
+    return read.wrapped(self.terminal, self.screenY(i));
 }
 
-fn grid(self: *const Screen) []Cell {
-    return if (self.on_alternate) self.alternate else self.main;
+/// Line `i`'s line among those the terminal keeps, which may be more than
+/// the history shows.
+fn screenY(self: *const Screen, i: usize) u32 {
+    return @intCast(self.kept - self.history.count + i);
 }
 
-pub fn gridWraps(self: *const Screen) []bool {
-    return if (self.on_alternate) self.wraps[self.rows..] else self.wraps[0..self.rows];
-}
-
-pub fn rowMut(self: *Screen, r: u16) []Cell {
-    return self.grid()[@as(usize, r) * self.columns ..][0..self.columns];
-}
-
-/// What erasing leaves: a blank in the current background (as xterm).
-pub fn blank(self: *const Screen) Cell {
-    return .{ .style = .{ .bg = self.cursor.style.bg } };
-}
-
-pub fn print(self: *Screen, char: u21) void {
-    write.print(self, char);
-}
-
-pub fn carriageReturn(self: *Screen) void {
-    self.cursor.column = 0;
-    self.cursor.pending_wrap = false;
-}
-
-pub fn backspace(self: *Screen) void {
-    if (self.cursor.column > 0) self.cursor.column -= 1;
-    self.cursor.pending_wrap = false;
-}
-
-/// To the next tab stop, every 8 columns, or the last column.
-pub fn tab(self: *Screen, count: u16) void {
-    var n = count;
-    while (n > 0 and self.cursor.column + 1 < self.columns) : (n -= 1) {
-        self.cursor.column = @min((self.cursor.column / 8 + 1) * 8, self.columns - 1);
-    }
-    self.cursor.pending_wrap = false;
-}
-
-pub fn backTab(self: *Screen, count: u16) void {
-    var n = count;
-    while (n > 0 and self.cursor.column > 0) : (n -= 1) {
-        self.cursor.column = (self.cursor.column - 1) / 8 * 8;
-    }
-    self.cursor.pending_wrap = false;
-}
-
-/// Down a line, scrolling the region at its bottom.
-pub fn lineFeed(self: *Screen) void {
-    self.cursor.pending_wrap = false;
-    if (self.cursor.row == self.bottom) {
-        self.scrollUp(1);
-    } else if (self.cursor.row + 1 < self.rows) {
-        self.cursor.row += 1;
-    }
-}
-
-/// Up a line, scrolling the region at its top.
-pub fn reverseIndex(self: *Screen) void {
-    self.cursor.pending_wrap = false;
-    if (self.cursor.row == self.top) {
-        self.scrollDown(1);
-    } else if (self.cursor.row > 0) {
-        self.cursor.row -= 1;
-    }
-}
-
-/// Moves the region's lines up `n`, into the history if the region starts
-/// at the top of the main screen.
-pub fn scrollUp(self: *Screen, n: u16) void {
-    const height = self.bottom - self.top + 1;
-    const k = @min(n, height);
-    if (self.top == 0 and !self.on_alternate) {
-        for (0..k) |i| self.history.push(self.row(@intCast(i)), self.gridWraps()[i]);
-    }
-    self.moveLines(self.top, self.top + k, height - k);
-    self.blankLines(self.bottom + 1 - k, k);
-}
-
-/// Moves the region's lines down `n`.
-pub fn scrollDown(self: *Screen, n: u16) void {
-    const height = self.bottom - self.top + 1;
-    const k = @min(n, height);
-    self.moveLines(self.top + k, self.top, height - k);
-    self.blankLines(self.top, k);
-}
-
-/// Inserts `n` blank lines at the cursor's, inside the region.
-pub fn insertLines(self: *Screen, n: u16) void {
-    if (self.cursor.row < self.top or self.cursor.row > self.bottom) return;
-    const height = self.bottom - self.cursor.row + 1;
-    const k = @min(n, height);
-    self.moveLines(self.cursor.row + k, self.cursor.row, height - k);
-    self.blankLines(self.cursor.row, k);
-    self.cursor.column = 0;
-    self.cursor.pending_wrap = false;
-}
-
-/// Deletes `n` lines from the cursor's, inside the region.
-pub fn deleteLines(self: *Screen, n: u16) void {
-    if (self.cursor.row < self.top or self.cursor.row > self.bottom) return;
-    const height = self.bottom - self.cursor.row + 1;
-    const k = @min(n, height);
-    self.moveLines(self.cursor.row, self.cursor.row + k, height - k);
-    self.blankLines(self.bottom + 1 - k, k);
-    self.cursor.column = 0;
-    self.cursor.pending_wrap = false;
-}
-
-fn moveLines(self: *Screen, to: u16, from: u16, count: u16) void {
-    const g = self.grid();
-    const w: usize = self.columns;
-    const dst = g[to * w ..][0 .. count * w];
-    const src = g[from * w ..][0 .. count * w];
-    if (to < from) std.mem.copyForwards(Cell, dst, src) else std.mem.copyBackwards(Cell, dst, src);
-    const wraps = self.gridWraps();
-    if (to < from) {
-        std.mem.copyForwards(bool, wraps[to..][0..count], wraps[from..][0..count]);
-    } else {
-        std.mem.copyBackwards(bool, wraps[to..][0..count], wraps[from..][0..count]);
-    }
-}
-
-fn blankLines(self: *Screen, first: u16, count: u16) void {
-    const w: usize = self.columns;
-    @memset(self.grid()[first * w ..][0 .. count * w], self.blank());
-    @memset(self.gridWraps()[first..][0..count], false);
-}
-
-/// Inserts `n` blanks at the cursor, moving the rest of the line right.
-pub fn insertChars(self: *Screen, n: u16) void {
-    const r = self.rowMut(self.cursor.row);
-    const at = self.cursor.column;
-    const k = @min(n, self.columns - at);
-    std.mem.copyBackwards(Cell, r[at + k ..], r[at .. r.len - k]);
-    @memset(r[at..][0..k], self.blank());
-    write.repair(r);
-    self.cursor.pending_wrap = false;
-}
-
-/// Deletes `n` characters at the cursor, moving the rest of the line left.
-pub fn deleteChars(self: *Screen, n: u16) void {
-    const r = self.rowMut(self.cursor.row);
-    const at = self.cursor.column;
-    const k = @min(n, self.columns - at);
-    std.mem.copyForwards(Cell, r[at .. r.len - k], r[at + k ..]);
-    @memset(r[r.len - k ..], self.blank());
-    write.repair(r);
-    self.cursor.pending_wrap = false;
-}
-
-/// Blanks `n` characters from the cursor.
-pub fn eraseChars(self: *Screen, n: u16) void {
-    const r = self.rowMut(self.cursor.row);
-    const at = self.cursor.column;
-    const k = @min(n, self.columns - at);
-    if (k > 0) write.blankHalves(r, at, k);
-    @memset(r[at..][0..k], self.blank());
-    self.cursor.pending_wrap = false;
-}
-
-pub const Erase = enum { after, before, all };
-
-pub fn eraseInLine(self: *Screen, what: Erase) void {
-    const r = self.rowMut(self.cursor.row);
-    const at = self.cursor.column;
-    self.eraseHalves(what);
-    const b = self.blank();
-    switch (what) {
-        .after => @memset(r[at..], b),
-        .before => @memset(r[0 .. at + 1], b),
-        .all => @memset(r, b),
-    }
-    // a line cleared to its end no longer runs on
-    if (what != .before) self.gridWraps()[self.cursor.row] = false;
-    self.cursor.pending_wrap = false;
-}
-
-/// Blanks the halves of wide characters that erasing `what` of the
-/// cursor's line would cut off.
-fn eraseHalves(self: *Screen, what: Erase) void {
-    const r = self.rowMut(self.cursor.row);
-    const at = self.cursor.column;
-    switch (what) {
-        .after => write.blankHalves(r, at, r.len - at),
-        .before => write.blankHalves(r, 0, @as(usize, at) + 1),
-        .all => {},
-    }
-}
-
-pub fn eraseInDisplay(self: *Screen, what: Erase) void {
-    const w: usize = self.columns;
-    const at = @as(usize, self.cursor.row) * w + self.cursor.column;
-    const g = self.grid();
-    const b = self.blank();
-    self.eraseHalves(what);
-    switch (what) {
-        .after => @memset(g[at..], b),
-        .before => @memset(g[0 .. at + 1], b),
-        .all => @memset(g, b),
-    }
-    const wraps = self.gridWraps();
-    switch (what) {
-        .after => @memset(wraps[self.cursor.row..], false),
-        .before => @memset(wraps[0..self.cursor.row], false),
-        .all => @memset(wraps, false),
-    }
-    self.cursor.pending_wrap = false;
-}
-
-/// To `r`, `c` (0-based; inside the region in origin mode), clamped.
-pub fn moveTo(self: *Screen, r: u16, c: u16) void {
-    const first: u16 = if (self.cursor.origin) self.top else 0;
-    const last: u16 = if (self.cursor.origin) self.bottom else self.rows - 1;
-    self.cursor.row = @min(first +| r, last);
-    self.cursor.column = @min(c, self.columns - 1);
-    self.cursor.pending_wrap = false;
-}
-
-/// Up (negative) or down `by` rows, stopping at the region's edges.
-pub fn moveRows(self: *Screen, by: i32) void {
-    const inside = self.cursor.row >= self.top and self.cursor.row <= self.bottom;
-    const first: i32 = if (inside) self.top else 0;
-    const last: i32 = if (inside) self.bottom else self.rows - 1;
-    self.cursor.row = @intCast(std.math.clamp(@as(i32, self.cursor.row) + by, first, last));
-    self.cursor.pending_wrap = false;
-}
-
-pub fn moveColumns(self: *Screen, by: i32) void {
-    self.cursor.column = @intCast(std.math.clamp(@as(i32, self.cursor.column) + by, 0, @as(i32, self.columns) - 1));
-    self.cursor.pending_wrap = false;
-}
-
-/// The scrolling region, rows `first` to `last` (0-based); the cursor goes home.
-pub fn setRegion(self: *Screen, first: u16, last: u16) void {
-    const l = @min(last, self.rows - 1);
-    if (first >= l) return;
-    self.top = first;
-    self.bottom = l;
-    self.moveTo(0, 0);
-}
-
-pub fn saveCursor(self: *Screen) void {
-    self.saved = self.cursor;
-}
-
-pub fn restoreCursor(self: *Screen) void {
-    self.cursor = self.saved;
-    self.cursor.row = @min(self.cursor.row, self.rows - 1);
-    self.cursor.column = @min(self.cursor.column, self.columns - 1);
-}
-
-/// To the alternate screen, cleared, or back to the main one; `save`
-/// keeps the cursor across the switch (mode 1049).
-pub fn useAlternate(self: *Screen, on: bool, save: bool) void {
-    if (on == self.on_alternate) return;
-    if (on) {
-        if (save) self.saved_main = self.cursor;
-        self.on_alternate = true;
-        @memset(self.alternate, .{});
-        @memset(self.gridWraps(), false);
-    } else {
-        self.on_alternate = false;
-        if (save) self.cursor = self.saved_main;
-    }
-    self.cursor.pending_wrap = false;
-}
-
-/// Back to the state of a new screen, keeping its size and history.
+/// Back to the state of a new screen, keeping its size; the history goes.
 pub fn reset(self: *Screen) void {
-    @memset(self.main, .{});
-    @memset(self.alternate, .{});
-    @memset(self.wraps, false);
-    self.on_alternate = false;
-    self.cursor = .{};
-    self.saved = .{};
-    self.saved_main = .{};
-    self.top = 0;
-    self.bottom = self.rows - 1;
-    self.modes = .{};
-    self.title_len = 0;
+    c.ghostty_terminal_reset(self.terminal);
+    self.changed();
 }
 
-/// A new size (each at least 1). Lines the cursor would leave below the
-/// screen go into the history first; the rest is cut or padded.
-pub fn resize(self: *Screen, columns: u16, rows: u16) std.mem.Allocator.Error!void {
-    const c = @max(columns, 1);
+/// A new size (each at least 1). The main screen's lines wrap again at
+/// the new width; lines the cursor would leave below the screen go into
+/// the history.
+pub fn resize(self: *Screen, columns: u16, rows: u16) Allocator.Error!void {
+    const cols = @max(columns, 1);
     const r = @max(rows, 1);
-    if (c == self.columns and r == self.rows) return;
-    const main = try self.gpa.alloc(Cell, @as(usize, c) * r);
-    errdefer self.gpa.free(main);
-    const alternate = try self.gpa.alloc(Cell, @as(usize, c) * r);
-    errdefer self.gpa.free(alternate);
-    const wraps = try self.gpa.alloc(bool, @as(usize, r) * 2);
-    errdefer self.gpa.free(wraps);
-    try self.history.resize(self.gpa, c);
-    // the cursor's line stays on the screen
-    const drop: u16 = if (self.cursor.row >= r) self.cursor.row - r + 1 else 0;
-    if (!self.on_alternate) {
-        for (0..drop) |i| self.history.push(self.row(@intCast(i)), self.wraps[i]);
-    }
-    for (0..r) |i| {
-        const to_main = main[i * c ..][0..c];
-        const to_alt = alternate[i * c ..][0..c];
-        const from = i + drop;
-        if (from < self.rows) {
-            const at = from * self.columns;
-            History.copyLine(to_main, self.main[at..][0..self.columns]);
-            History.copyLine(to_alt, self.alternate[at..][0..self.columns]);
-            wraps[i] = self.wraps[from];
-            wraps[r + i] = self.wraps[self.rows + from];
-        } else {
-            @memset(to_main, .{});
-            @memset(to_alt, .{});
-            wraps[i] = false;
-            wraps[r + i] = false;
-        }
-    }
-    self.gpa.free(self.main);
-    self.gpa.free(self.alternate);
-    self.gpa.free(self.wraps);
-    self.main = main;
-    self.alternate = alternate;
-    self.wraps = wraps;
-    self.columns = c;
+    if (cols == self.columns and r == self.rows) return;
+    try must(c.ghostty_terminal_resize(self.terminal, cols, r, 1, 1));
+    self.columns = cols;
     self.rows = r;
-    self.cursor.row -= drop;
-    self.cursor.column = @min(self.cursor.column, c - 1);
-    self.cursor.pending_wrap = false;
-    self.top = 0;
-    self.bottom = r - 1;
+    // lines wrapped again move the anchor without any going into the history
+    self.resized = true;
+    defer self.resized = false;
+    self.changed();
+}
+
+fn changed(self: *Screen) void {
     self.version +%= 1;
+    self.sync();
+}
+
+/// Reads what the view needs from the terminal after a change.
+fn sync(self: *Screen) void {
+    const t = self.terminal;
+    const e = self.effects;
+    var screen: c.GhosttyTerminalScreen = c.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
+    _ = c.ghostty_terminal_get(t, c.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
+    self.on_alternate = screen == c.GHOSTTY_TERMINAL_SCREEN_ALTERNATE;
+    var kept: usize = 0;
+    _ = c.ghostty_terminal_get(t, c.GHOSTTY_TERMINAL_DATA_SCROLLBACK_ROWS, &kept);
+    if (!self.on_alternate) self.count(kept);
+    self.kept = kept;
+    self.history.count = @min(kept, self.history.limit);
+    var x: u16 = 0;
+    var y: u16 = 0;
+    _ = c.ghostty_terminal_get(t, c.GHOSTTY_TERMINAL_DATA_CURSOR_X, &x);
+    _ = c.ghostty_terminal_get(t, c.GHOSTTY_TERMINAL_DATA_CURSOR_Y, &y);
+    self.cursor.column = x;
+    self.cursor.row = y;
+    _ = c.ghostty_terminal_get(t, c.GHOSTTY_TERMINAL_DATA_CURSOR_PENDING_WRAP, &self.cursor.pending_wrap);
+    self.syncModes();
+    if (e.title_changed) {
+        e.title_changed = false;
+        var s: c.GhosttyString = .{};
+        _ = c.ghostty_terminal_get(t, c.GHOSTTY_TERMINAL_DATA_TITLE, &s);
+        self.title_len = @min(s.len, max_title);
+        if (self.title_len > 0) @memcpy(self.title_buf[0..self.title_len], s.ptr[0..self.title_len]);
+    }
+    if (e.bell) {
+        e.bell = false;
+        self.bell = true;
+    }
+}
+
+/// The lines output pushed into the main screen's history since the last
+/// change, from where its last row (`anchor`) went: lines dropped from the
+/// top of what the terminal keeps move it up.
+fn count(self: *Screen, kept: usize) void {
+    var p: c.GhosttyPointCoordinate = .{};
+    const before = self.kept;
+    const pushed: usize = if (self.resized)
+        kept -| before
+    else if (c.ghostty_tracked_grid_ref_point(self.anchor, c.GHOSTTY_POINT_TAG_SCREEN, &p) == c.GHOSTTY_SUCCESS)
+        (kept + (self.anchor_y -| p.y)) -| before
+    else
+        kept;
+    self.history.total +%= pushed;
+    self.kept = kept;
+    self.track() catch {};
+}
+
+/// Puts `anchor` on the main screen's last row.
+fn track(self: *Screen) Allocator.Error!void {
+    if (self.on_alternate) return;
+    const y: u32 = @intCast(self.kept + self.rows - 1);
+    const p: c.GhosttyPoint = .{ .tag = c.GHOSTTY_POINT_TAG_SCREEN, .value = .{ .coordinate = .{ .x = 0, .y = y } } };
+    if (self.anchor == null) {
+        try must(c.ghostty_terminal_grid_ref_track(self.terminal, p, &self.anchor));
+    } else {
+        try must(c.ghostty_tracked_grid_ref_set(self.anchor, self.terminal, p));
+    }
+    self.anchor_y = y;
+}
+
+fn syncModes(self: *Screen) void {
+    const t = self.terminal;
+    const m = &self.modes;
+    _ = c.ghostty_terminal_get(t, c.GHOSTTY_TERMINAL_DATA_CURSOR_VISIBLE, &m.cursor_visible);
+    m.autowrap = mode(t, 7, false);
+    m.insert = mode(t, 4, true);
+    m.application_cursor = mode(t, 1, false);
+    m.bracketed_paste = mode(t, 2004, false);
+    m.focus_events = mode(t, 1004, false);
+    m.mouse_sgr = mode(t, 1006, false);
+    m.mouse = if (mode(t, 1003, false)) .any else if (mode(t, 1002, false)) .button else if (mode(t, 1000, false)) .normal else if (mode(t, 9, false)) .x10 else .off;
+    // the cursor's look, as the render state resolves it
+    if (c.ghostty_render_state_update(self.render, t) != c.GHOSTTY_SUCCESS) return;
+    var style: c.GhosttyCursorStyle = c.GHOSTTY_CURSOR_STYLE_BLOCK;
+    _ = c.ghostty_render_state_get(self.render, c.GHOSTTY_RENDER_STATE_DATA_CURSOR_VISUAL_STYLE, &style);
+    m.cursor_shape = switch (style) {
+        c.GHOSTTY_CURSOR_STYLE_BAR => .bar,
+        c.GHOSTTY_CURSOR_STYLE_UNDERLINE => .underline,
+        else => .block,
+    };
+    _ = c.ghostty_render_state_get(self.render, c.GHOSTTY_RENDER_STATE_DATA_CURSOR_BLINKING, &m.cursor_blink);
+}
+
+/// Whether mode `n` (ANSI's if `ansi`, else DEC's) is set.
+fn mode(t: c.GhosttyTerminal, n: u16, ansi: bool) bool {
+    var q: c.GhosttyTerminalModeConfig = .{ .mode = c.ghostty_mode_new(n, ansi) };
+    if (c.ghostty_terminal_get(t, c.GHOSTTY_TERMINAL_DATA_MODE, &q) != c.GHOSTTY_SUCCESS) return false;
+    return q.value;
+}
+
+/// A call whose only failure on good arguments is memory.
+fn must(r: c.GhosttyResult) Allocator.Error!void {
+    return orOom(ghostty.check(r));
+}
+
+fn orOom(r: ghostty.Error!void) Allocator.Error!void {
+    r catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Unexpected => @panic("libghostty-vt refused a documented argument"),
+    };
 }
 
 test {
-    _ = @import("_test/parser.zig");
-    _ = @import("_test/screen.zig");
-    _ = @import("_test/recorded.zig");
-    _ = @import("_test/selection.zig");
-    _ = @import("_test/wrap.zig");
-    _ = @import("_test/xterm.zig");
-    _ = @import("_test/wide.zig");
-    _ = @import("_test/width.zig");
+    if (ghostty.available) {
+        _ = @import("_test/screen.zig");
+        _ = @import("_test/stream.zig");
+        _ = @import("_test/recorded.zig");
+        _ = @import("_test/selection.zig");
+        _ = @import("_test/wrap.zig");
+        _ = @import("_test/xterm.zig");
+        _ = @import("_test/wide.zig");
+        _ = @import("_test/width.zig");
+    }
 }
