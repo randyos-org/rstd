@@ -1,98 +1,217 @@
-//! The bytes a terminal sends a program for a key, as xterm sends them.
+//! The bytes a terminal sends a program for a key, as libghostty-vt's key
+//! encoder makes them from the terminal's modes (`key/encoder.h`): xterm's,
+//! with modifyOtherKeys and the Kitty keyboard protocol when the program
+//! asks for them, and Windows' key records (win32-input-mode) when the
+//! host turns them on.
 const std = @import("std");
-const Modes = @import("Screen.zig").Modes;
+const ghostty = @import("ghostty.zig");
 
-pub const Key = enum { up, down, right, left, home, end, insert, delete, page_up, page_down, enter, backspace, tab, escape, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12 };
+const c = ghostty.c;
+const Allocator = std.mem.Allocator;
 
-pub const Mods = struct { shift: bool = false, alt: bool = false, ctrl: bool = false };
+/// A key by its place on a US keyboard (W3C's `code`), as libghostty-vt
+/// names them (`GhosttyKey`).
+pub const Key = enum {
+    unidentified,
+    backquote,
+    backslash,
+    bracket_left,
+    bracket_right,
+    comma,
+    digit_0,
+    digit_1,
+    digit_2,
+    digit_3,
+    digit_4,
+    digit_5,
+    digit_6,
+    digit_7,
+    digit_8,
+    digit_9,
+    equal,
+    a,
+    b,
+    c,
+    d,
+    e,
+    f,
+    g,
+    h,
+    i,
+    j,
+    k,
+    l,
+    m,
+    n,
+    o,
+    p,
+    q,
+    r,
+    s,
+    t,
+    u,
+    v,
+    w,
+    x,
+    y,
+    z,
+    minus,
+    period,
+    quote,
+    semicolon,
+    slash,
+    alt_left,
+    alt_right,
+    backspace,
+    caps_lock,
+    context_menu,
+    control_left,
+    control_right,
+    enter,
+    meta_left,
+    meta_right,
+    shift_left,
+    shift_right,
+    space,
+    tab,
+    delete,
+    end,
+    home,
+    insert,
+    page_down,
+    page_up,
+    arrow_down,
+    arrow_left,
+    arrow_right,
+    arrow_up,
+    num_lock,
+    numpad_0,
+    numpad_1,
+    numpad_2,
+    numpad_3,
+    numpad_4,
+    numpad_5,
+    numpad_6,
+    numpad_7,
+    numpad_8,
+    numpad_9,
+    numpad_add,
+    numpad_decimal,
+    numpad_divide,
+    numpad_enter,
+    numpad_multiply,
+    numpad_subtract,
+    escape,
+    f1,
+    f2,
+    f3,
+    f4,
+    f5,
+    f6,
+    f7,
+    f8,
+    f9,
+    f10,
+    f11,
+    f12,
+    f13,
+    f14,
+    f15,
+    f16,
+    f17,
+    f18,
+    f19,
+    f20,
+    f21,
+    f22,
+    f23,
+    f24,
+    print_screen,
+    scroll_lock,
+    pause,
 
-/// The bytes of `key` with `mods`, written into `buf` (16 bytes suffice).
-pub fn encode(buf: []u8, key: Key, mods: Mods, modes: Modes) []const u8 {
-    // xterm's modifier parameter: 1 plus shift 1, alt 2, ctrl 4
-    const m: u8 = 1 + @as(u8, @intFromBool(mods.shift)) + 2 * @as(u8, @intFromBool(mods.alt)) + 4 * @as(u8, @intFromBool(mods.ctrl));
-    const plain = m == 1;
-    return switch (key) {
-        .up, .down, .right, .left, .home, .end => {
-            const final: u8 = switch (key) {
-                .up => 'A',
-                .down => 'B',
-                .right => 'C',
-                .left => 'D',
-                .home => 'H',
-                else => 'F',
-            };
-            if (!plain) return fmt(buf, "\x1b[1;{d}{c}", .{ m, final });
-            const intro: u8 = if (modes.application_cursor) 'O' else '[';
-            return fmt(buf, "\x1b{c}{c}", .{ intro, final });
-        },
-        .insert, .delete, .page_up, .page_down, .f5, .f6, .f7, .f8, .f9, .f10, .f11, .f12 => {
-            const code: u8 = switch (key) {
-                .insert => 2,
-                .delete => 3,
-                .page_up => 5,
-                .page_down => 6,
-                .f5 => 15,
-                .f6 => 17,
-                .f7 => 18,
-                .f8 => 19,
-                .f9 => 20,
-                .f10 => 21,
-                .f11 => 23,
-                else => 24,
-            };
-            if (!plain) return fmt(buf, "\x1b[{d};{d}~", .{ code, m });
-            return fmt(buf, "\x1b[{d}~", .{code});
-        },
-        .f1, .f2, .f3, .f4 => {
-            const final: u8 = switch (key) {
-                .f1 => 'P',
-                .f2 => 'Q',
-                .f3 => 'R',
-                else => 'S',
-            };
-            if (!plain) return fmt(buf, "\x1b[1;{d}{c}", .{ m, final });
-            return fmt(buf, "\x1bO{c}", .{final});
-        },
-        .enter => withAlt(buf, mods, '\r'),
-        .backspace => withAlt(buf, mods, if (mods.ctrl) 0x08 else 0x7f),
-        .tab => if (mods.shift) fmt(buf, "\x1b[Z", .{}) else withAlt(buf, mods, '\t'),
-        .escape => withAlt(buf, mods, 0x1b),
-    };
-}
-
-/// The bytes of a typed character: Ctrl makes a control character of a
-/// letter, Alt puts ESC before it.
-pub fn encodeChar(buf: []u8, char: u21, mods: Mods) []const u8 {
-    var c = char;
-    if (mods.ctrl) {
-        c = switch (c) {
-            'a'...'z' => c - 'a' + 1,
-            'A'...'Z' => c - 'A' + 1,
-            '@', ' ', '2' => 0,
-            '[', '3' => 0x1b,
-            '\\', '4' => 0x1c,
-            ']', '5' => 0x1d,
-            '^', '6' => 0x1e,
-            '_', '-', '7' => 0x1f,
-            '?', '8' => 0x7f,
-            else => c,
+    fn code(self: Key) c.GhosttyKey {
+        return switch (self) {
+            inline else => |k| @field(c, "GHOSTTY_KEY_" ++ upper(@tagName(k))),
         };
     }
-    var n: usize = 0;
-    if (mods.alt) {
-        buf[0] = 0x1b;
-        n = 1;
+};
+
+fn upper(comptime s: []const u8) []const u8 {
+    comptime {
+        @setEvalBranchQuota(10_000);
+        var b: [s.len]u8 = undefined;
+        for (s, &b) |ch, *o| o.* = std.ascii.toUpper(ch);
+        const out = b;
+        return &out;
     }
-    n += std.unicode.utf8Encode(c, buf[n..]) catch return buf[0..0];
-    return buf[0..n];
 }
 
-fn withAlt(buf: []u8, mods: Mods, byte: u8) []const u8 {
-    if (mods.alt) return fmt(buf, "\x1b{c}", .{byte});
-    buf[0] = byte;
-    return buf[0..1];
-}
+pub const Mods = struct { shift: bool = false, alt: bool = false, ctrl: bool = false, super: bool = false };
 
-fn fmt(buf: []u8, comptime f: []const u8, args: anytype) []const u8 {
-    return std.fmt.bufPrint(buf, f, args) catch buf[0..0];
+pub const Action = enum { press, release, repeat };
+
+pub const Event = struct {
+    action: Action = .press,
+    key: Key,
+    mods: Mods = .{},
+    /// What the key types, in UTF-8: with Ctrl, the character it types
+    /// without it (`c` for Ctrl+C); never a control character; empty for
+    /// none.
+    text: []const u8 = "",
+    /// The character the key types without Shift and the rest; 0 for none.
+    unshifted: u21 = 0,
+};
+
+/// A key encoder and the event it encodes, the library's.
+pub const Encoder = struct {
+    encoder: c.GhosttyKeyEncoder = null,
+    event: c.GhosttyKeyEvent = null,
+
+    /// With the library's allocator, which outlives it.
+    pub fn init(lib_gpa: *const c.GhosttyAllocator) ghostty.Error!Encoder {
+        var self: Encoder = .{};
+        errdefer self.deinit();
+        try ghostty.check(c.ghostty_key_encoder_new(lib_gpa, &self.encoder));
+        try ghostty.check(c.ghostty_key_event_new(lib_gpa, &self.event));
+        return self;
+    }
+
+    pub fn deinit(self: *Encoder) void {
+        c.ghostty_key_event_free(self.event);
+        c.ghostty_key_encoder_free(self.encoder);
+        self.* = .{};
+    }
+
+    /// The bytes of `ev` for the program of terminal `t`, as its modes
+    /// ask, as Windows' key records if `win32`, into `buf` (128 bytes
+    /// suffice); empty for a key that sends nothing, or past `buf`.
+    pub fn encode(self: *Encoder, t: c.GhosttyTerminal, win32: bool, buf: []u8, ev: Event) []const u8 {
+        _ = c.ghostty_key_encoder_set_from_terminal(self.encoder, t);
+        _ = c.ghostty_key_encoder_set(self.encoder, c.GHOSTTY_KEY_ENCODER_OPT_WIN32_INPUT, &win32);
+        const e = self.event;
+        _ = c.ghostty_key_event_set_action(e, switch (ev.action) {
+            .press => c.GHOSTTY_KEY_ACTION_PRESS,
+            .release => c.GHOSTTY_KEY_ACTION_RELEASE,
+            .repeat => c.GHOSTTY_KEY_ACTION_REPEAT,
+        });
+        _ = c.ghostty_key_event_set_key(e, ev.key.code());
+        _ = c.ghostty_key_event_set_mods(e, modsOf(ev.mods));
+        _ = c.ghostty_key_event_set_utf8(e, .{ .ptr = ev.text.ptr, .len = ev.text.len });
+        // the event keeps a pointer to the text, which is the caller's
+        defer _ = c.ghostty_key_event_set_utf8(e, .{});
+        _ = c.ghostty_key_event_set_unshifted_codepoint(e, ev.unshifted);
+        var n: usize = 0;
+        if (c.ghostty_key_encoder_encode(self.encoder, e, buf.ptr, buf.len, &n) != c.GHOSTTY_SUCCESS) return buf[0..0];
+        return buf[0..n];
+    }
+};
+
+pub fn modsOf(m: Mods) c.GhosttyMods {
+    var out: c.GhosttyMods = 0;
+    if (m.shift) out |= c.GHOSTTY_MODS_SHIFT;
+    if (m.ctrl) out |= c.GHOSTTY_MODS_CTRL;
+    if (m.alt) out |= c.GHOSTTY_MODS_ALT;
+    if (m.super) out |= c.GHOSTTY_MODS_SUPER;
+    return out;
 }

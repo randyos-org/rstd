@@ -45,6 +45,8 @@ pub const Cell = struct {
     marks: [max_marks]u21 = @splat(0),
     style: Style = .{},
     part: Part = .whole,
+    /// Part of a link the program wrote (`OSC 8`; `Screen.hyperlink`).
+    link: bool = false,
 
     /// The marks joined to `char`.
     pub fn joined(self: *const Cell) []const u21 {

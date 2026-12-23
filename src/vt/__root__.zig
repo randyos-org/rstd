@@ -1,7 +1,8 @@
 //! A terminal emulator's core, with no window and no operating system: the
 //! screen a program's output draws on, read by libghostty-vt (`ghostty.zig`,
 //! which a build of rstd has only with `-Dvt`, `build/vt.zig`), the text
-//! selected on it, and the bytes keys and the mouse send back. A character's
+//! selected on it, and the bytes keys and the mouse send back, which
+//! libghostty-vt's encoders make (`keys`, `mouse`). A character's
 //! width comes from Unicode's data (`width`), which a build of rstd has only
 //! with `-Dunicode-data` (`build/unicode.zig`).
 

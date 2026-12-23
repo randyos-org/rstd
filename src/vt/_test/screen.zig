@@ -1,6 +1,5 @@
 const std = @import("std");
 const Screen = @import("../Screen.zig");
-const keys = @import("../keys.zig");
 const paletteRgb = @import("../cell.zig").paletteRgb;
 const util = @import("util.zig");
 
@@ -132,25 +131,6 @@ test "vt screen: a smaller size keeps the cursor's line, the lines above going i
     try expectText(&s, "1|2|3||");
 }
 
-test "vt keys: arrows follow the cursor key mode, modifiers go in a parameter" {
-    var buf: [16]u8 = undefined;
-    try testing.expectEqualStrings("\x1b[A", keys.encode(&buf, .up, .{}, .{}));
-    try testing.expectEqualStrings("\x1bOA", keys.encode(&buf, .up, .{}, .{ .application_cursor = true }));
-    try testing.expectEqualStrings("\x1b[1;5C", keys.encode(&buf, .right, .{ .ctrl = true }, .{}));
-    try testing.expectEqualStrings("\x1b[3~", keys.encode(&buf, .delete, .{}, .{}));
-    try testing.expectEqualStrings("\x1b[15;2~", keys.encode(&buf, .f5, .{ .shift = true }, .{}));
-    try testing.expectEqualStrings("\x1bOP", keys.encode(&buf, .f1, .{}, .{}));
-    try testing.expectEqualStrings("\x7f", keys.encode(&buf, .backspace, .{}, .{}));
-    try testing.expectEqualStrings("\x1b[Z", keys.encode(&buf, .tab, .{ .shift = true }, .{}));
-}
-
-test "vt keys: Ctrl and Alt with a character" {
-    var buf: [16]u8 = undefined;
-    try testing.expectEqualStrings("\x03", keys.encodeChar(&buf, 'c', .{ .ctrl = true }));
-    try testing.expectEqualStrings("\x1bx", keys.encodeChar(&buf, 'x', .{ .alt = true }));
-    try testing.expectEqualStrings("\u{e9}", keys.encodeChar(&buf, 0xe9, .{}));
-}
-
 test "vt palette: xterm's 256 colors" {
     try testing.expectEqual([3]u8{ 205, 0, 0 }, paletteRgb(1));
     try testing.expectEqual([3]u8{ 0, 0, 0 }, paletteRgb(16));
@@ -188,4 +168,21 @@ test "vt history: counts every line kept, those dropped at its limit too" {
     try testing.expectEqual(@as(u64, 3), s.history.total);
     try s.resize(3, 1);
     try testing.expectEqual(@as(u64, 3), s.history.total);
+}
+
+test "vt history: a scroll region pushes no line, unless it is the whole screen" {
+    var s = try Screen.init(gpa, 4, 4, 50);
+    defer s.deinit();
+    s.feed("1\r\n2\r\n3\r\n4");
+    try testing.expectEqual(@as(u64, 0), s.history.total);
+    // the bottom two rows scroll, and the top three
+    s.feed("\x1b[3;4r\x1b[4;1H\n\n\n\x1b[1;3r\x1b[3;1H\n\n\x1b[r");
+    try testing.expectEqual(@as(u64, s.kept), s.history.total);
+    // the whole screen
+    s.feed("\x1b[4;1H\n\n");
+    try testing.expectEqual(@as(u64, s.kept), s.history.total);
+    try testing.expect(s.history.total >= 2);
+    // a reverse index at the top pushes nothing
+    s.feed("\x1b[1;1H\x1bM\x1bM");
+    try testing.expectEqual(@as(u64, s.kept), s.history.total);
 }

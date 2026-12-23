@@ -51,6 +51,7 @@ fn cellOf(r: *const c.GhosttyGridRef) Cell {
         c.GHOSTTY_CELL_WIDE_SPACER_HEAD => .pad,
         else => .whole,
     };
+    _ = c.ghostty_cell_get(raw, c.GHOSTTY_CELL_DATA_HAS_HYPERLINK, &out.link);
     var styled = false;
     _ = c.ghostty_cell_get(raw, c.GHOSTTY_CELL_DATA_HAS_STYLING, &styled);
     if (styled) {

@@ -1,13 +1,16 @@
 //! What a terminal's output asks of its host, as libghostty-vt's callbacks
 //! report it while it reads (`terminal.h`, the `GHOSTTY_TERMINAL_OPT_*`
 //! callbacks): answers to write to the program, the bell, a new title; and
-//! the lines a `Screen` has read from the terminal since its last change.
-//! It lives on the heap, where the callbacks find it, while the `Screen`
-//! that holds it may move.
+//! what a `Screen` keeps of the library's beside its terminal: the lines
+//! read, the key and mouse encoders, and the iterator over changed rows.
+//! It lives on the heap, where the callbacks and the library's allocator
+//! are found, while the `Screen` that holds it may move.
 
 const std = @import("std");
 const ghostty = @import("ghostty.zig");
-const Cell = @import("cell.zig").Cell;
+const keys_mod = @import("keys.zig");
+const mouse_mod = @import("mouse.zig");
+const Lines = @import("Lines.zig");
 
 const c = ghostty.c;
 const Effects = @This();
@@ -20,30 +23,30 @@ replies: std.ArrayList(u8) = .empty,
 failed: bool = false,
 bell: bool = false,
 title_changed: bool = false,
-/// The lines read since the screen last changed, by their index; null
-/// where one has not been read.
-lines: std.ArrayList(?[]Cell) = .empty,
-/// The screen's change count the lines were read at.
-lines_version: u64 = 0,
+lines: Lines = .{},
+keys: keys_mod.Encoder = .{},
+mouse: mouse_mod.Encoder = .{},
+/// Over the render state's rows, for those that changed.
+rows: c.GhosttyRenderStateRowIterator = null,
 
-pub fn create(gpa: std.mem.Allocator) std.mem.Allocator.Error!*Effects {
+pub fn create(gpa: std.mem.Allocator) ghostty.Error!*Effects {
     const e = try gpa.create(Effects);
     e.* = .{ .gpa = gpa };
     e.lib_gpa = ghostty.allocator(&e.gpa);
+    errdefer e.destroy();
+    e.keys = try .init(&e.lib_gpa);
+    e.mouse = try .init(&e.lib_gpa);
+    try ghostty.check(c.ghostty_render_state_row_iterator_new(&e.lib_gpa, &e.rows));
     return e;
 }
 
 pub fn destroy(self: *Effects) void {
-    self.dropLines();
+    c.ghostty_render_state_row_iterator_free(self.rows);
+    self.mouse.deinit();
+    self.keys.deinit();
     self.lines.deinit(self.gpa);
     self.replies.deinit(self.gpa);
     self.gpa.destroy(self);
-}
-
-/// Forgets the lines read.
-pub fn dropLines(self: *Effects) void {
-    for (self.lines.items) |l| if (l) |cells| self.gpa.free(cells);
-    self.lines.clearRetainingCapacity();
 }
 
 /// Sets the callbacks of `t`, which report to `self`.
