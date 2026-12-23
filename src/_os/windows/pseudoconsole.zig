@@ -84,7 +84,7 @@ pub const PseudoConsole = struct {
         var flags: threading.PROCESS_CREATION_FLAGS = .{ .EXTENDED_STARTUPINFO_PRESENT = 1 };
         if (job != null) flags.CREATE_SUSPENDED = 1;
         if (env != null) flags.CREATE_UNICODE_ENVIRONMENT = 1;
-        const env_ptr: ?*anyopaque = if (env) |e| @constCast(@ptrCast(e.ptr)) else null;
+        const env_ptr: ?*anyopaque = if (env) |e| @ptrCast(@constCast(e.ptr)) else null;
         var info = std.mem.zeroes(threading.PROCESS_INFORMATION);
         if (kernel32.CreateProcessW(null, cmd16.ptr, null, null, 0, flags, env_ptr, if (dir16) |d| d.ptr else null, &startup.StartupInfo, &info) == 0) return error.CannotStart;
         const thread = info.hThread orelse return error.CannotStart;
