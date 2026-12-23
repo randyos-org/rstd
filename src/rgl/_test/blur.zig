@@ -92,3 +92,55 @@ test "blur: nothing for an empty area or a size of one" {
         try testing.expect(img.getPixel(@intCast(x), @intCast(y)).equals(if (x == 16) white else black));
     };
 }
+
+test "blur: the same pixels as each pass done a pixel at a time" {
+    var img = try RgbaImage.init(testing.allocator, 40, 30, black);
+    defer img.deinit(testing.allocator);
+    for (img.data, 0..) |*p, i| p.* = .{ .r = @intCast(i * 37 % 256), .g = @intCast(i * 11 % 256), .b = @intCast(i * 3 % 256), .a = 255 };
+    var want = try RgbaImage.init(testing.allocator, 40, 30, black);
+    defer want.deinit(testing.allocator);
+    @memcpy(want.data, img.data);
+    const area = box(2.5, 1, 37, 26.5);
+    const radii: [4]f32 = .{ 6, 0, 3, 9 };
+    try blur.blurPixels(testing.allocator, &img, area, box(0, 0, 36, 30), 7, radii);
+    try naiveBlur(&want, area, box(0, 0, 36, 30), 7, radii);
+    try testing.expectEqualSlices(RGBA, want.data, img.data);
+}
+
+/// The blur as its passes say, a pixel and a tap at a time.
+fn naiveBlur(img: *RgbaImage, area: rect.Bounds, clip: rect.Bounds, size: f32, radii: [4]f32) !void {
+    const Px = @Vector(4, f32);
+    var w: [blur.max_taps]f32 = undefined;
+    const count = blur.weights(size, &w);
+    const at = blur.pixelBox(img.width, img.height, area, clip, size) orelse return;
+    const h = img.height;
+    const across = try testing.allocator.alloc(Px, @as(usize, img.width) * h);
+    defer testing.allocator.free(across);
+    for (0..h) |y| for (at.box.x0..at.box.x1) |x| {
+        var c = linear(img.getPixel(@intCast(x), @intCast(y))) * @as(Px, @splat(w[0]));
+        for (1..count) |i| c += (linear(img.getPixel(@intCast(x -| i), @intCast(y))) + linear(img.getPixel(@intCast(@min(img.width - 1, x + i)), @intCast(y)))) * @as(Px, @splat(w[i]));
+        across[y * img.width + x] = c;
+    };
+    const ry0 = at.box.y0 -| at.reach;
+    const ry1 = @min(h, at.box.y1 + at.reach);
+    const cx = (area.min.x + area.max.x) / 2;
+    const cy = (area.min.y + area.max.y) / 2;
+    for (at.box.y0..at.box.y1) |y| for (at.box.x0..at.box.x1) |x| {
+        const px = @as(f32, @floatFromInt(x)) + 0.5 - cx;
+        const py = @as(f32, @floatFromInt(y)) + 0.5 - cy;
+        // the reference's mask, as `blur` keeps it
+        const corner: usize = if (px < 0) (if (py < 0) 0 else 1) else if (py < 0) 2 else 3;
+        const r = radii[corner];
+        const qx = @max(@abs(px) - ((area.max.x - area.min.x) / 2 - 2) + r, 0);
+        const qy = @max(@abs(py) - ((area.max.y - area.min.y) / 2 - 2) + r, 0);
+        const t = std.math.clamp((@sqrt(qx * qx + qy * qy) - r) / 2, 0, 1);
+        if (1 - t * t * (3 - 2 * t) < 0.9) continue;
+        var c = across[y * img.width + x] * @as(Px, @splat(w[0]));
+        for (1..count) |i| c += (across[@max(ry0, y -| i) * img.width + x] + across[@min(ry1 - 1, y + i) * img.width + x]) * @as(Px, @splat(w[i]));
+        img.setPixel(@intCast(x), @intCast(y), .{ .r = color.srgb8.encode(c[0]), .g = color.srgb8.encode(c[1]), .b = color.srgb8.encode(c[2]), .a = 255 });
+    };
+}
+
+fn linear(p: RGBA) @Vector(4, f32) {
+    return .{ color.srgb8.decode(p.r), color.srgb8.decode(p.g), color.srgb8.decode(p.b), 0 };
+}
