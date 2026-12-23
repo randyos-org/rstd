@@ -5,6 +5,7 @@
 //! - `tree`: starts itself with `output` as any program does, in its console
 //! - `ctrl`: waits for Ctrl+C and says so
 //! - `flood`: writes until it no longer can, then ends with 9
+//! - `probe NAME FILE`: runs one of `probe/`
 const std = @import("std");
 const win32 = @import("win32");
 
@@ -83,9 +84,32 @@ fn flood(out: ?HANDLE) void {
     fail(9);
 }
 
+const Report = @import("probe/Report.zig");
+
+const probes = .{
+    .{ "queries", @import("probe/queries.zig") },
+    .{ "text", @import("probe/text.zig") },
+};
+
+var report: Report = undefined;
+
+/// `probe NAME FILE`: runs a probe and writes what it found to the file.
+fn probe(arguments: [:0]const u16) void {
+    report = .{ .in = kernel32.GetStdHandle(console.STD_INPUT_HANDLE), .out = kernel32.GetStdHandle(console.STD_OUTPUT_HANDLE) };
+    inline for (probes) |p| {
+        const name = L(p[0] ++ " ");
+        if (std.mem.startsWith(u16, arguments, name)) {
+            p[1].run(&report);
+            return report.save(arguments[name.len.. :0]);
+        }
+    }
+    fail(1);
+}
+
 pub fn main() void {
     const line = std.mem.span(kernel32.GetCommandLineW() orelse return fail(1));
     const out = kernel32.GetStdHandle(console.STD_OUTPUT_HANDLE);
+    if (std.mem.find(u16, line, L(" probe "))) |i| return probe(line[i + 7 ..]);
     const modes = .{ .{ L(" output"), &output }, .{ L(" tree"), &tree }, .{ L(" ctrl"), &ctrl }, .{ L(" flood"), &flood } };
     inline for (modes) |m| {
         if (std.mem.endsWith(u16, line, m[0])) return m[1](out);

@@ -268,5 +268,6 @@ const ghostty = @import("../../../vt/ghostty.zig");
 test {
     if (ghostty.available) {
         _ = @import("_test/server.zig");
+        _ = @import("_test/compare.zig");
     }
 }
