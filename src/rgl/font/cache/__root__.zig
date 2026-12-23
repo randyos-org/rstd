@@ -24,6 +24,7 @@ pub const Error = Cache.Error;
 
 test {
     _ = @import("_test/cache.zig");
+    _ = @import("_test/fallback.zig");
     _ = @import("_test/measure.zig");
     _ = @import("_test/hinting.zig");
 }

@@ -22,6 +22,8 @@ data: []const u8,
 owns_data: bool,
 /// Empty for a font from memory.
 path: []const u8,
+/// Which font of `data`, for a collection.
+index: u32,
 sfnt: Sfnt,
 /// It points at `sfnt`, so a face never moves.
 hinter: hint.Font,
@@ -35,9 +37,9 @@ capital_height: f32,
 pub const Error = Allocator.Error || error{FontInvalid};
 
 /// Parses `data`, which the face takes when `owns_data`, else borrows.
-/// `path` is copied.
-pub fn create(gpa: Allocator, data: []const u8, owns_data: bool, path: []const u8) Error!*Face {
-    const sfnt = Sfnt.init(gpa, data, .{ .check = true }) catch |err| switch (err) {
+/// `path` is copied; `index` is which font of a collection.
+pub fn create(gpa: Allocator, data: []const u8, owns_data: bool, path: []const u8, index: u32) Error!*Face {
+    const sfnt = Sfnt.init(gpa, data, .{ .check = true, .font_index = index }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return error.FontInvalid,
     };
@@ -58,6 +60,7 @@ pub fn create(gpa: Allocator, data: []const u8, owns_data: bool, path: []const u
         .data = data,
         .owns_data = owns_data,
         .path = try gpa.dupe(u8, path),
+        .index = index,
         .sfnt = sfnt,
         .hinter = undefined,
         .units_per_em = @floatFromInt(upem),

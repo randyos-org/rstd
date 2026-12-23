@@ -1,6 +1,8 @@
 //! The font cache: the fonts opened by path or from memory, each font's
 //! glyphs per size and raster flags, placed on the pages of one
 //! `GlyphCache`, and the runs of text made this frame. No state outside the value.
+//! With `useSystemFallback`, beyond the reference, a character a font has no
+//! glyph for is drawn with the font the system draws it with.
 //!
 //! After `FNT_State`, the font tags, `fnt_hash2style_from_tag_size_flags`,
 //! `fnt_metrics_from_tag_size`, `fnt_init`, `fnt_reset` and `fnt_frame`
@@ -16,6 +18,7 @@ const GlyphCache = @import("../render/GlyphCache.zig");
 const coverage = @import("../render/coverage.zig");
 const Face = @import("Face.zig");
 const Style = @import("Style.zig");
+const FontFallback = if (sysinfo.target.os.tag == .windows) @import("../../../_os/windows/FontFallback.zig") else struct {};
 const system_fonts = if (sysinfo.target.os.tag == .windows) @import("../../../_os/windows/fonts.zig") else struct {};
 
 const Allocator = std.mem.Allocator;
@@ -35,6 +38,17 @@ paths: std.StringHashMapUnmanaged(Tag) = .empty,
 datas: std.AutoHashMapUnmanaged(DataKey, Tag) = .empty,
 styles: std.AutoHashMapUnmanaged(Style.Key, *Style) = .empty,
 atlas: GlyphCache = .init(atlas_options),
+fallback: ?Fallback = null,
+
+const Fallback = struct {
+    io: std.Io,
+    system: FontFallback,
+    /// Codepoints a font lacked to the font that has them; null for none.
+    found: std.AutoHashMapUnmanaged(u21, ?Scaled) = .empty,
+};
+
+/// A fallback font, and what the text's size is multiplied by for it.
+const Scaled = struct { tag: Tag, scale: f32 };
 
 const DataKey = struct { ptr: usize, len: usize };
 
@@ -62,7 +76,21 @@ pub fn deinit(self: *Cache) void {
     self.paths.deinit(self.gpa);
     self.datas.deinit(self.gpa);
     self.frame_arena.deinit();
+    if (sysinfo.target.os.tag == .windows) if (self.fallback) |*f| {
+        f.found.deinit(self.gpa);
+        f.system.close();
+    };
     self.* = undefined;
+}
+
+/// From now on a character a font has no glyph for is drawn with the font
+/// the system draws it with (DirectWrite's on Windows), read through `io`,
+/// which must outlive the cache; where the system gives none, the missing
+/// glyph stays. `NoFontFallback` where the system has no such answer.
+pub fn useSystemFallback(self: *Cache, io: std.Io) error{NoFontFallback}!void {
+    if (sysinfo.target.os.tag != .windows) return error.NoFontFallback;
+    if (self.fallback == null) self.fallback = .{ .io = io, .system = try .open() };
+    self.reset();
 }
 
 /// Drops this frame's runs; runs made before are invalid after (`fnt_frame`).
@@ -98,7 +126,7 @@ pub fn tagFromPath(self: *Cache, io: std.Io, path: []const u8) OpenError!Tag {
     };
     const face = face: {
         errdefer self.gpa.free(data);
-        break :face try Face.create(self.gpa, data, true, path);
+        break :face try Face.create(self.gpa, data, true, path, 0);
     };
     errdefer face.destroy(self.gpa);
     try self.paths.ensureUnusedCapacity(self.gpa, 1);
@@ -115,12 +143,56 @@ fn tagFromSystem(self: *Cache, io: std.Io, name: []const u8) OpenError!Tag {
     return self.tagFromPath(io, found);
 }
 
+/// The font `index` of the collection at `path`, opened once.
+fn tagFromCollection(self: *Cache, io: std.Io, path: []const u8, index: u32) OpenError!Tag {
+    if (index == 0) return self.tagFromPath(io, path);
+    for (self.faces.items, 0..) |face, i| {
+        if (face.index == index and std.ascii.eqlIgnoreCase(face.path, path)) return @fromBackingInt(@intCast(i));
+    }
+    const data = std.Io.Dir.cwd().readFileAlloc(io, path, self.gpa, .limited(max_font_bytes)) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return error.FontUnreadable,
+    };
+    const face = face: {
+        errdefer self.gpa.free(data);
+        break :face try Face.create(self.gpa, data, true, path, index);
+    };
+    errdefer face.destroy(self.gpa);
+    return self.addFace(face);
+}
+
+/// The font the system draws `codepoint` with, if it has a glyph for it.
+fn fallbackOf(self: *Cache, codepoint: u21) Allocator.Error!?Scaled {
+    if (sysinfo.target.os.tag != .windows) return null;
+    const f = if (self.fallback) |*f| f else return null;
+    if (f.found.get(codepoint)) |s| return s;
+    try f.found.ensureUnusedCapacity(self.gpa, 1);
+    const s: ?Scaled = s: {
+        const named = try f.system.find(self.gpa, codepoint) orelse break :s null;
+        defer self.gpa.free(named.path);
+        const tag = self.tagFromCollection(f.io, named.path, named.index) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            // a font rgl cannot read is as none
+            error.FontNotFound, error.FontUnreadable, error.FontInvalid => break :s null,
+        };
+        if (self.faceOf(tag).sfnt.getGlyphIndex(codepoint) == null) break :s null;
+        break :s .{ .tag = tag, .scale = named.scale };
+    };
+    f.found.putAssumeCapacityNoClobber(codepoint, s);
+    return s;
+}
+
+/// Whether the font itself has a glyph for `codepoint`, not a fallback.
+pub fn hasGlyph(self: *const Cache, tag: Tag, codepoint: u21) bool {
+    return self.faceOf(tag).sfnt.getGlyphIndex(codepoint) != null;
+}
+
 /// The font in `data`, which must outlive the cache, opened once per slice
 /// (`fnt_tag_from_static_data_string`).
 pub fn tagFromData(self: *Cache, data: []const u8) Face.Error!Tag {
     const key: DataKey = .{ .ptr = @intFromPtr(data.ptr), .len = data.len };
     if (self.datas.get(key)) |tag| return tag;
-    const face = try Face.create(self.gpa, data, false, "");
+    const face = try Face.create(self.gpa, data, false, "", 0);
     errdefer face.destroy(self.gpa);
     try self.datas.ensureUnusedCapacity(self.gpa, 1);
     const tag = try self.addFace(face);
@@ -164,8 +236,8 @@ pub fn styleOf(self: *Cache, tag: Tag, size: f32, flags: types.RasterFlags) Allo
     return entry.value_ptr.*;
 }
 
-/// `codepoint`'s glyph in `style`, or the font's missing glyph when it has
-/// none or `codepoint` is null (bytes that are not UTF-8), rasterized and
+/// `codepoint`'s glyph in `style`, a fallback font's on the same baseline
+/// when the font has none, or the font's missing glyph when neither has it or `codepoint` is null (bytes that are not UTF-8), rasterized and
 /// placed on first use.
 pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!GlyphCache.Glyph {
     const key: u32 = codepoint orelse Style.invalid_key;
@@ -174,15 +246,22 @@ pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!
     var g: GlyphCache.Glyph = .{};
     // the reference rasterizes nothing at a size of 0 or less
     if (style.em_px > 0) {
-        const gid: GlyphIndex = if (codepoint) |cp| face.sfnt.getGlyphIndex(cp) orelse .notdef else .notdef;
-        const scale = style.em_px / face.units_per_em;
+        var from = face;
+        var em_px = style.em_px;
+        const gid: GlyphIndex = if (codepoint) |cp| face.sfnt.getGlyphIndex(cp) orelse other: {
+            const s = try self.fallbackOf(cp) orelse break :other .notdef;
+            from = self.faceOf(s.tag);
+            em_px *= s.scale;
+            break :other from.sfnt.getGlyphIndex(cp) orelse .notdef;
+        } else .notdef;
+        const scale = em_px / from.units_per_em;
         const hinting: ?GlyphCache.Hinting = if (style.flags.hinted) .{
-            .font = &face.hinter,
+            .font = &from.hinter,
             // the size itself, as the reference's provider hints
-            .size = @intFromFloat(std.math.clamp(@round(style.em_px * 64), 64, 0xFFFF << 6)),
+            .size = @intFromFloat(std.math.clamp(@round(em_px * 64), 64, 0xFFFF << 6)),
             .opts = .{ .target = if (style.flags.smooth) .light else .normal },
         } else null;
-        g = try self.atlas.addWith(self.gpa, face.sfnt, gid, scale, hinting, coverageOf(style.flags));
+        g = try self.atlas.addWith(self.gpa, from.sfnt, gid, scale, hinting, coverageOf(style.flags));
         g.advance = @round(g.advance);
     }
     style.glyphs.putAssumeCapacityNoClobber(key, g);
