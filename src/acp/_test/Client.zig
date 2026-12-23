@@ -160,3 +160,31 @@ test "acp client: the agent's terminals asked for and answered" {
     const limit = try c.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"terminal/create\",\"params\":{\"sessionId\":\"s\",\"command\":\"ls\",\"outputByteLimit\":-1}}");
     try testing.expect(limit == .reply);
 }
+
+test "acp client: a session loaded and resumed" {
+    const gpa = testing.allocator;
+    var c: Client = .init(gpa);
+    defer c.deinit();
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    gpa.free(try c.initialize(gpa, .{ .name = "t", .title = "T", .version = "1" }, .{}));
+    const started = try c.handle(a,
+        \\{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"sessionCapabilities":{"resume":{}}}}}
+    );
+    try testing.expect(started.started.load_session and started.started.resume_session);
+    const load = try c.loadSession(gpa, "s7", "C:\\p", &.{});
+    defer gpa.free(load);
+    try testing.expect(std.mem.find(u8, load, "\"method\":\"session/load\",\"params\":{\"sessionId\":\"s7\",\"cwd\":\"C:\\\\p\",\"mcpServers\":[]}") != null);
+    // the answer names no session: it is the one asked for
+    const got = try c.handle(a,
+        \\{"jsonrpc":"2.0","id":2,"result":{}}
+    );
+    try testing.expectEqualStrings("s7", got.session.id);
+    gpa.free(try c.resumeSession(gpa, "s8", "C:\\p", &.{}));
+    const gone = try c.handle(a,
+        \\{"jsonrpc":"2.0","id":3,"error":{"code":-32002,"message":"Unknown session"}}
+    );
+    try testing.expectEqual(.resume_session, gone.failed.asked);
+    try testing.expectEqualStrings("s8", gone.failed.session);
+}

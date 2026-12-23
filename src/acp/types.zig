@@ -112,7 +112,10 @@ pub const Agent = struct {
     name: []const u8 = "",
     title: []const u8 = "",
     agent_version: []const u8 = "",
+    /// Whether a session may be taken up again: its conversation replayed
+    /// (`session/load`), or not (`session/resume`).
     load_session: bool = false,
+    resume_session: bool = false,
     image: bool = false,
     audio: bool = false,
     embedded_context: bool = false,
@@ -167,6 +170,12 @@ pub const get = lsp_types.get;
 pub const optString = lsp_types.optString;
 pub const reqString = lsp_types.reqString;
 pub const enumOf = lsp_types.enumOf;
+
+/// Whether `v` offers `name` by an object, which may be empty.
+fn has(v: ?Value, name: []const u8) bool {
+    const x = get(v, name) orelse return false;
+    return x == .object;
+}
 
 fn optBool(v: ?Value, name: []const u8) bool {
     const b = get(v, name) orelse return false;
@@ -331,6 +340,7 @@ pub fn agent(arena: Allocator, v: Value) ReadError!Agent {
         .title = optString(info, "title") orelse "",
         .agent_version = optString(info, "version") orelse "",
         .load_session = optBool(caps, "loadSession"),
+        .resume_session = has(get(caps, "sessionCapabilities"), "resume"),
         .image = optBool(prompt_caps, "image"),
         .audio = optBool(prompt_caps, "audio"),
         .embedded_context = optBool(prompt_caps, "embeddedContext"),

@@ -25,7 +25,7 @@ pub const request_cancelled = -32800;
 pub const invalid_params = -32602;
 
 /// What a request of the client's asked.
-pub const Asked = enum { initialize, authenticate, new_session, prompt, set_option, set_mode };
+pub const Asked = enum { initialize, authenticate, new_session, load_session, resume_session, prompt, set_option, set_mode };
 
 /// `mode` the mode asked for by `session/set_mode`, whose answer does not
 /// say it.
@@ -64,7 +64,7 @@ pub const Event = union(enum) {
     /// The answer to `initialize`.
     started: types.Agent,
     authenticated,
-    /// A session made, by its ID, with its options and modes.
+    /// A session made or taken up again, by its ID, with its options and modes.
     session: struct { id: []const u8, state: options.State },
     /// An option set: all the options as they are now.
     options: struct { session: []const u8, options: []const options.Option },
@@ -158,6 +158,19 @@ pub fn authenticate(self: *Client, gpa: Allocator, method_id: []const u8) Alloca
 /// `servers`, in `gpa`.
 pub fn newSession(self: *Client, gpa: Allocator, cwd: []const u8, servers: []const types.McpServer) Allocator.Error![]u8 {
     return self.ask(gpa, .new_session, "", "session/new", .{ .cwd = cwd, .mcpServers = servers });
+}
+
+/// `session/load`'s body, in `gpa`: the session `id` taken up again, its
+/// conversation coming as updates before the answer. Only where the agent
+/// offers `load_session`; `cwd` is the folder it was made with.
+pub fn loadSession(self: *Client, gpa: Allocator, id: []const u8, cwd: []const u8, servers: []const types.McpServer) Allocator.Error![]u8 {
+    return self.ask(gpa, .load_session, id, "session/load", .{ .sessionId = id, .cwd = cwd, .mcpServers = servers });
+}
+
+/// `session/resume`'s body, in `gpa`: as `loadSession` without the
+/// conversation. Only where the agent offers `resume_session`.
+pub fn resumeSession(self: *Client, gpa: Allocator, id: []const u8, cwd: []const u8, servers: []const types.McpServer) Allocator.Error![]u8 {
+    return self.ask(gpa, .resume_session, id, "session/resume", .{ .sessionId = id, .cwd = cwd, .mcpServers = servers });
 }
 
 /// `session/prompt`'s body for `session`, in `gpa`.
@@ -273,6 +286,7 @@ fn answered(self: *Client, arena: Allocator, id: Id, result: ?Value, err: ?jsonr
         } },
         .authenticate => .authenticated,
         .new_session => .{ .session = .{ .id = types.optString(res, "sessionId") orelse return bad, .state = try options.state(arena, res) } },
+        .load_session, .resume_session => .{ .session = .{ .id = session, .state = try options.state(arena, res) } },
         .set_option => .{ .options = .{ .session = session, .options = try options.read(arena, types.get(res, "configOptions")) } },
         .set_mode => .{ .mode = .{ .session = session, .mode = try arena.dupe(u8, p.mode) } },
         .prompt => .{ .turn_ended = .{ .session = session, .reason = types.enumOf(types.StopReason, res, "stopReason", .other) } },
