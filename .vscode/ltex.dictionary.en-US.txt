@@ -2905,3 +2905,10 @@ zvmags
 zvmul
 zvphas
 zxdg
+Habcd
+incb
+jamo
+nounihan
+ucdwidth
+ucdxml
+wcswidth

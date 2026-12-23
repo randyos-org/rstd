@@ -9,8 +9,6 @@ const kernel32 = win32.kernel32;
 const gpa = std.testing.allocator;
 const io = std.testing.io;
 
-// cspell:ignore Uncancelable
-
 // what runs in the consoles prints and ends, or ends at a line given; the job ends it all
 
 /// Reads a console's output until it ends.
