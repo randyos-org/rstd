@@ -1,10 +1,10 @@
-//! `rstd.pty` on Windows: a pseudo console (`pseudoconsole.zig`) and a job
+//! `rstd.pty` on Windows: a pseudo console (`conpty.zig`) and a job
 //! (`job.zig`) that ends what its program starts.
 const std = @import("std");
 const win32 = @import("win32");
 const pty = @import("../../pty/__root__.zig");
-const pc = @import("pseudoconsole.zig");
-const Api = @import("conpty.zig").Api;
+const pc = @import("conpty.zig");
+const Api = @import("conpty_host.zig").Api;
 const environment = @import("environment.zig");
 const Job = @import("job.zig").Job;
 

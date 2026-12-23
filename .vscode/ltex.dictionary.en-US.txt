@@ -2912,3 +2912,6 @@ nounihan
 ucdwidth
 ucdxml
 wcswidth
+ConDrv
+nupkg
+winconpty

@@ -23,7 +23,7 @@ const threading = win32.system.threading;
 const fs = win32.storage.file_system;
 const HANDLE = win32.foundation.HANDLE;
 const COORD = console.COORD;
-const Conpty = rstd.windows.conpty.Api;
+const Conpty = rstd.windows.conpty_host.Api;
 const L = rstd.bytes.L;
 
 /// The size used when stdout is not a console.

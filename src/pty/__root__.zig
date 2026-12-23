@@ -1,7 +1,7 @@
 //! A pseudo terminal: a program run on a terminal of ours, whose output is
 //! read from it as the bytes a terminal draws and whose keys are written to
 //! it. `Pty` is the system's: on Windows its pseudo console in a job
-//! (`src/_os/windows/pty.zig`, on `rstd.windows.pseudoconsole`), on Linux
+//! (`src/_os/windows/pty.zig`, on `rstd.windows.conpty`), on Linux
 //! and macOS its pseudo terminal (`src/_os/posix/pty.zig`, compile-checked
 //! only so far), and `void` elsewhere.
 //!

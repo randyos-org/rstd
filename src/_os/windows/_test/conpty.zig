@@ -1,7 +1,7 @@
 const std = @import("std");
 const sysinfo = @import("builtin");
 const win32 = @import("win32");
-const pc = @import("../pseudoconsole.zig");
+const pc = @import("../conpty.zig");
 const Job = @import("../job.zig").Job;
 const environment = @import("../environment.zig");
 

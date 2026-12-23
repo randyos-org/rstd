@@ -1,6 +1,6 @@
 //! What Windows' pseudo console wrote for `cmd.exe /d /c ...` on a console
 //! of 20 by 5, recorded on Windows 11 (2026-12-22) through
-//! `rstd.windows.pseudoconsole`, and the screen it makes.
+//! `rstd.windows.conpty`, and the screen it makes.
 const std = @import("std");
 const Screen = @import("../Screen.zig");
 const util = @import("util.zig");
