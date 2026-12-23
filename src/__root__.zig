@@ -47,6 +47,7 @@ pub const sort = @import("sort.zig");
 pub const text = @import("text/__root__.zig");
 pub const unwind = @import("unwind/__root__.zig");
 pub const vt = @import("vt/__root__.zig");
+pub const websocket = @import("websocket/__root__.zig");
 pub const rgl = @import("rgl/__root__.zig");
 pub const windows = @import("_os/windows/__root__.zig");
 /// zigwin32 bindings, re-exported so consumers share rstd's pinned version
