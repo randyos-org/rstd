@@ -1,42 +1,56 @@
 //! A window's frames on Vulkan (N347): its device and swap chain (an sRGB
 //! format, FIFO), and the canvas a frame is drawn on (`Renderer`), copied
-//! into the swap chain's image and presented. The swap chain is made again
-//! when the window's size changes or it goes out of date; a window without
-//! area draws nothing. One frame in flight. Lives in place, as `Device`.
-//! Analyzed only with `-Dvulkan`, as `gpu.zig`.
+//! into the swap chain's image and presented. The canvas keeps the last
+//! frame, so that a frame may draw only the part that changed; an image of
+//! the swap chain takes from the canvas only what changed since it last
+//! took a frame (`ImageAges`), and the present says what changed where the
+//! device can (`VK_KHR_incremental_present`; #506). The swap chain is made
+//! again when the window's size changes or it goes out of date; a window
+//! without area draws nothing. One frame in flight. Lives in place, as
+//! `Device`. Analyzed only with `-Dvulkan`, as `gpu.zig`.
 
 const std = @import("std");
 const vk = @import("vulkan");
 const gpu = @import("gpu.zig");
 const Canvas = @import("Canvas.zig");
 const Device = @import("Device.zig");
+const ImageAges = @import("ImageAges.zig");
 const Renderer = @import("Renderer.zig");
 const Texture = @import("Texture.zig");
 const rglvk = @import("__root__.zig");
 const RgbaImage = @import("../image.zig").RgbaImage;
+const PixelBox = @import("../rect.zig").PixelBox;
 
 const Allocator = std.mem.Allocator;
 const Presenter = @This();
 
 device: Device,
-format: vk.SurfaceFormatKHR,
-swapchain: vk.SwapchainKHR,
-images: []vk.Image,
+format: vk.SurfaceFormatKHR = .{ .format = .undefined, .color_space = .srgb_nonlinear_khr },
+swapchain: vk.SwapchainKHR = .null,
+images: []vk.Image = &.{},
 /// The window's size the swap chain was made for.
-asked: [2]u32,
-canvas: ?Canvas,
-renderer: ?Renderer,
-cmd: vk.CommandBuffer,
+asked: [2]u32 = .{ 0, 0 },
+canvas: ?Canvas = null,
+renderer: ?Renderer = null,
+cmd: vk.CommandBuffer = undefined,
 /// Signaled when the frame in flight is done.
-done: vk.Fence,
-acquired: vk.Semaphore,
+done: vk.Fence = .null,
+acquired: vk.Semaphore = .null,
 /// One per image of the swap chain, which its present waits for.
-drawn: []vk.Semaphore,
+drawn: []vk.Semaphore = &.{},
 /// The swap chain is to be made again before the next frame.
-stale: bool,
-/// The window shows nothing of the frames drawn yet: the next is drawn
-/// whether or not anything changed.
-fresh: bool,
+stale: bool = false,
+/// The window is to show the whole canvas again: the next frame is
+/// presented whether or not anything changed.
+fresh: bool = true,
+/// The canvas holds the last frame drawn.
+kept: bool = false,
+ages: ImageAges = .{},
+/// The swap chain's images can be read, for `captureShown`.
+readable: bool = false,
+/// The next frame's image, as presented, is copied into `shown`.
+capture: enum { none, asked, taken } = .none,
+shown: gpu.InstanceBuffer = .{},
 
 /// The canvas's format must be drawn on, blended, sampled and copied.
 const canvas_features: vk.FormatFeatureFlags = .{ .color_attachment = true, .color_attachment_blend = true, .sampled_image = true, .transfer_src = true, .transfer_dst = true };
@@ -44,6 +58,7 @@ const canvas_features: vk.FormatFeatureFlags = .{ .color_attachment = true, .col
 /// A window's frames on its device, for `window`; `NoVulkanLoader`,
 /// `NoVulkanDevice` and `NoSrgbFormat` where they cannot be had.
 pub fn init(p: *Presenter, gpa: Allocator, window: Device.Win32Window) !void {
+    p.* = .{ .device = undefined };
     try p.device.init(gpa, .{ .window = window });
     errdefer p.device.deinit();
     const d = &p.device;
@@ -60,19 +75,12 @@ pub fn init(p: *Presenter, gpa: Allocator, window: Device.Win32Window) !void {
     p.done = try d.dev.createFence(&.{ .flags = .{ .signaled = true } }, null);
     errdefer d.dev.destroyFence(p.done, null);
     p.acquired = try d.dev.createSemaphore(&.{}, null);
-    p.swapchain = .null;
-    p.images = &.{};
-    p.drawn = &.{};
-    p.asked = .{ 0, 0 };
-    p.canvas = null;
-    p.renderer = null;
-    p.stale = false;
-    p.fresh = true;
 }
 
 pub fn deinit(p: *Presenter, gpa: Allocator) void {
     const dev = p.device.dev;
     dev.deviceWaitIdle() catch {};
+    p.shown.deinit(dev);
     p.dropSwapchain(gpa);
     p.dropCanvas();
     if (p.renderer) |*r| r.deinit(gpa, dev);
@@ -81,9 +89,16 @@ pub fn deinit(p: *Presenter, gpa: Allocator) void {
     p.device.deinit();
 }
 
-/// Whether the next frame is to be drawn though nothing changed.
+/// Whether the next frame is to be presented though nothing changed.
 pub fn wantsFrame(p: *const Presenter) bool {
-    return p.fresh or p.stale;
+    return p.fresh or p.stale or p.capture == .asked;
+}
+
+/// The window is to show the whole canvas again (Windows asks for it to be
+/// painted): the next frame copies all of it and presents it.
+pub fn showAll(p: *Presenter) void {
+    p.fresh = true;
+    p.ages.forget();
 }
 
 pub const Outcome = enum { presented, no_area };
@@ -92,6 +107,14 @@ pub const Outcome = enum { presented, no_area };
 /// presents them. `error.DeviceLost` and the driver's other errors leave
 /// the window to another way of drawing.
 pub fn draw(p: *Presenter, gpa: Allocator, surface: *const rglvk.VkSurface, width: u32, height: u32) !Outcome {
+    return p.drawRegion(gpa, surface, width, height, .all);
+}
+
+/// As `draw`, within `region` over the last frame the canvas keeps (all of
+/// it where it keeps none, or where `Renderer.prepare` says so); null for
+/// a frame where nothing changed, which only shows the canvas, drawing
+/// `surface` whole where the canvas keeps no frame.
+pub fn drawRegion(p: *Presenter, gpa: Allocator, surface: *const rglvk.VkSurface, width: u32, height: u32, region: ?Renderer.Region) !Outcome {
     if (width == 0 or height == 0) return .no_area;
     const d = &p.device;
     _ = try d.dev.waitForFences(&.{p.done}, .true, std.math.maxInt(u64));
@@ -112,24 +135,39 @@ pub fn draw(p: *Presenter, gpa: Allocator, surface: *const rglvk.VkSurface, widt
 
     const canvas = p.canvas orelse return error.NoCanvas;
     const renderer = if (p.renderer) |*r| r else return error.NoCanvas;
-    try renderer.prepare(gpa, d.context(), canvas, surface);
+    const whole: PixelBox = .{ .x0 = 0, .y0 = 0, .x1 = canvas.width, .y1 = canvas.height };
+    var drawn: ?Renderer.Region = if (p.kept) region else .all;
+    if (drawn) |want| drawn = try renderer.prepare(gpa, d.context(), canvas, surface, want);
+    if (p.capture == .asked) try p.shown.reserve(d.dev, d.mem_props, @as(usize, canvas.width) * canvas.height * 4, .{ .transfer_dst = true });
     try d.dev.resetFences(&.{p.done});
     try d.dev.resetCommandBuffer(p.cmd, .{});
     try d.dev.beginCommandBuffer(p.cmd, &.{ .flags = .{ .one_time_submit = true } });
-    try renderer.record(d.dev, p.cmd, canvas, surface);
+    p.kept = false;
+    if (drawn) |r| try renderer.record(d.dev, p.cmd, canvas, surface, r);
+    const changed: ?PixelBox = if (drawn) |r| switch (r) {
+        .all => whole,
+        .part => |part| part.box,
+    } else null;
+    p.ages.next(changed);
     const target = p.images[image];
-    canvas.barrier(d.dev, p.cmd, .color_attachment_optimal, .transfer_src_optimal);
-    Texture.barrier(d.dev, p.cmd, target, .undefined, .transfer_dst_optimal);
-    const region = [_]vk.ImageCopy{.{
-        .src_subresource = Canvas.color_layers,
-        .src_offset = .{ .x = 0, .y = 0, .z = 0 },
-        .dst_subresource = Canvas.color_layers,
-        .dst_offset = .{ .x = 0, .y = 0, .z = 0 },
-        .extent = .{ .width = canvas.width, .height = canvas.height, .depth = 1 },
-    }};
-    d.dev.cmdCopyImage(p.cmd, canvas.image, .transfer_src_optimal, target, .transfer_dst_optimal, &region);
-    Texture.barrier(d.dev, p.cmd, target, .transfer_dst_optimal, .present_src_khr);
-    canvas.barrier(d.dev, p.cmd, .transfer_src_optimal, .color_attachment_optimal);
+    if (p.ages.behind(image, whole)) |box| {
+        canvas.barrier(d.dev, p.cmd, .color_attachment_optimal, .transfer_src_optimal);
+        Texture.barrier(d.dev, p.cmd, target, if (p.ages.shows(image)) .present_src_khr else .undefined, .transfer_dst_optimal);
+        const offset: vk.Offset3D = .{ .x = @intCast(box.x0), .y = @intCast(box.y0), .z = 0 };
+        const copy = [_]vk.ImageCopy{.{
+            .src_subresource = Canvas.color_layers,
+            .src_offset = offset,
+            .dst_subresource = Canvas.color_layers,
+            .dst_offset = offset,
+            .extent = .{ .width = box.x1 - box.x0, .height = box.y1 - box.y0, .depth = 1 },
+        }};
+        d.dev.cmdCopyImage(p.cmd, canvas.image, .transfer_src_optimal, target, .transfer_dst_optimal, &copy);
+        Texture.barrier(d.dev, p.cmd, target, .transfer_dst_optimal, .present_src_khr);
+        canvas.barrier(d.dev, p.cmd, .transfer_src_optimal, .color_attachment_optimal);
+    }
+    // else it shows this frame already, in `present_src_khr`
+    const capturing = p.capture == .asked;
+    if (capturing) p.copyShown(target, canvas.width, canvas.height);
     try d.dev.endCommandBuffer(p.cmd);
     const wait_stage = [_]vk.PipelineStageFlags{.{ .all_commands = true }};
     const submit = [_]vk.SubmitInfo{.{
@@ -142,7 +180,16 @@ pub fn draw(p: *Presenter, gpa: Allocator, surface: *const rglvk.VkSurface, widt
         .p_signal_semaphores = p.drawn[image..][0..1],
     }};
     try d.dev.queueSubmit(d.queue, &submit, p.done);
+    p.kept = true;
+    p.ages.take(image);
+    if (capturing) p.capture = .taken;
+
+    // what changed since the last image presented, unless all is shown again
+    const rect: [1]vk.RectLayerKHR = if (changed) |c| .{.{ .offset = .{ .x = @intCast(c.x0), .y = @intCast(c.y0) }, .extent = .{ .width = c.x1 - c.x0, .height = c.y1 - c.y0 }, .layer = 0 }} else undefined;
+    const regions = [_]vk.PresentRegionKHR{.{ .rectangle_count = if (changed != null) 1 else 0, .p_rectangles = &rect }};
+    const present_regions: vk.PresentRegionsKHR = .{ .swapchain_count = 1, .p_regions = &regions };
     const presented = d.dev.queuePresentKHR(d.queue, &.{
+        .p_next = if (d.incremental_present and !p.fresh and changed != null) @ptrCast(&present_regions) else null,
         .wait_semaphore_count = 1,
         .p_wait_semaphores = p.drawn[image..][0..1],
         .swapchain_count = 1,
@@ -152,7 +199,7 @@ pub fn draw(p: *Presenter, gpa: Allocator, surface: *const rglvk.VkSurface, widt
         // not shown: made again, and the next frame drawn
         error.OutOfDateKHR => {
             p.stale = true;
-            p.fresh = true;
+            p.showAll();
             return .presented;
         },
         else => return err,
@@ -162,13 +209,54 @@ pub fn draw(p: *Presenter, gpa: Allocator, surface: *const rglvk.VkSurface, widt
     return .presented;
 }
 
-/// The last frame drawn, read back: what the window shows, in RGBA.
-/// `NothingDrawn` before the first frame.
+/// The last frame drawn, read back from the canvas: what the window shows,
+/// in RGBA. `NothingDrawn` before the first frame.
 pub fn readback(p: *Presenter, gpa: Allocator) !RgbaImage {
     const canvas = p.canvas orelse return error.NothingDrawn;
     const d = &p.device;
     _ = try d.dev.waitForFences(&.{p.done}, .true, std.math.maxInt(u64));
     return canvas.read(d.context(), gpa);
+}
+
+/// Asks for the next frame's image of the swap chain, as it is presented,
+/// to be kept for `takeShown`; `NotReadable` where the swap chain's images
+/// cannot be copied from.
+pub fn captureShown(p: *Presenter) error{NotReadable}!void {
+    if (!p.readable) return error.NotReadable;
+    p.capture = .asked;
+}
+
+/// The image `captureShown` asked for, in RGBA, once a frame presented it;
+/// null before.
+pub fn takeShown(p: *Presenter, gpa: Allocator) !?RgbaImage {
+    if (p.capture != .taken) return null;
+    const canvas = p.canvas orelse return null;
+    const d = &p.device;
+    _ = try d.dev.waitForFences(&.{p.done}, .true, std.math.maxInt(u64));
+    p.capture = .none;
+    var img = try RgbaImage.init(gpa, canvas.width, canvas.height, .blank);
+    errdefer img.deinit(gpa);
+    const bytes = try p.shown.map(d.dev);
+    defer p.shown.unmap(d.dev);
+    Canvas.toRgba(bytes, p.format.format, &img);
+    return img;
+}
+
+/// `target`, an image of the swap chain in `present_src_khr`, copied into
+/// `shown` and left as it was.
+fn copyShown(p: *Presenter, target: vk.Image, width: u32, height: u32) void {
+    const dev = p.device.dev;
+    Texture.barrier(dev, p.cmd, target, .present_src_khr, .transfer_src_optimal);
+    const region = [_]vk.BufferImageCopy{.{
+        .buffer_offset = 0,
+        .buffer_row_length = 0,
+        .buffer_image_height = 0,
+        .image_subresource = Canvas.color_layers,
+        .image_offset = .{ .x = 0, .y = 0, .z = 0 },
+        .image_extent = .{ .width = width, .height = height, .depth = 1 },
+    }};
+    dev.cmdCopyImageToBuffer(p.cmd, target, .transfer_src_optimal, p.shown.buf, &region);
+    Texture.barrier(dev, p.cmd, target, .transfer_src_optimal, .present_src_khr);
 }
 
 /// The swap chain and the canvas for a window of `width` by `height`, made
@@ -184,6 +272,7 @@ fn makeSwapchain(p: *Presenter, gpa: Allocator, width: u32, height: u32) !bool {
     };
     if (extent.width == 0 or extent.height == 0) return false;
     if (!caps.supported_usage_flags.transfer_dst) return error.SwapchainNotCopyable;
+    p.readable = caps.supported_usage_flags.transfer_src;
     var count = caps.min_image_count + 1;
     if (caps.max_image_count > 0) count = @min(count, caps.max_image_count);
     const swapchain = try d.dev.createSwapchainKHR(&.{
@@ -193,12 +282,13 @@ fn makeSwapchain(p: *Presenter, gpa: Allocator, width: u32, height: u32) !bool {
         .image_color_space = p.format.color_space,
         .image_extent = extent,
         .image_array_layers = 1,
-        .image_usage = .{ .transfer_dst = true },
+        .image_usage = .{ .transfer_dst = true, .transfer_src = p.readable },
         .image_sharing_mode = .exclusive,
         .pre_transform = caps.current_transform,
         .composite_alpha = if (caps.supported_composite_alpha.opaque_khr) .{ .opaque_khr = true } else .{ .inherit_khr = true },
         .present_mode = .fifo_khr,
-        .clipped = .true,
+        // every pixel of an image kept, as a frame copies only what changed
+        .clipped = .false,
         .old_swapchain = p.swapchain,
     }, null);
     p.dropSwapchain(gpa);
@@ -209,7 +299,8 @@ fn makeSwapchain(p: *Presenter, gpa: Allocator, width: u32, height: u32) !bool {
     for (p.drawn) |*s| s.* = try d.dev.createSemaphore(&.{}, null);
     p.asked = .{ width, height };
     p.stale = false;
-    p.fresh = true;
+    p.showAll();
+    if (p.capture == .taken) p.capture = .none;
     if (p.canvas) |c| if (c.width == extent.width and c.height == extent.height) return true;
     p.dropCanvas();
     const canvas = try Canvas.init(d.dev, d.mem_props, p.format.format, extent.width, extent.height);
@@ -223,6 +314,7 @@ fn dropCanvas(p: *Presenter) void {
     if (p.renderer) |*r| r.forget(dev);
     if (p.canvas) |c| c.deinit(dev);
     p.canvas = null;
+    p.kept = false;
 }
 
 fn dropSwapchain(p: *Presenter, gpa: Allocator) void {

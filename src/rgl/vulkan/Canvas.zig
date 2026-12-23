@@ -9,6 +9,7 @@ const vk = @import("vulkan");
 const gpu = @import("gpu.zig");
 const Texture = @import("Texture.zig");
 const RgbaImage = @import("../image.zig").RgbaImage;
+const PixelBox = @import("../rect.zig").PixelBox;
 
 const Canvas = @This();
 
@@ -103,15 +104,34 @@ pub fn area(c: Canvas) vk.Rect2D {
     return .{ .offset = .{ .x = 0, .y = 0 }, .extent = .{ .width = c.width, .height = c.height } };
 }
 
+/// `box`, as a scissor or a render area.
+pub fn rect2D(box: PixelBox) vk.Rect2D {
+    return .{ .offset = .{ .x = @intCast(box.x0), .y = @intCast(box.y0) }, .extent = .{ .width = box.x1 - box.x0, .height = box.y1 - box.y0 } };
+}
+
+/// Inside a render pass on the canvas: `box` cleared to `clear` (linear
+/// light, straight alpha), as `begin` clears all of it.
+pub fn clearBox(dev: vk.DeviceProxy, cmd: vk.CommandBuffer, box: PixelBox, clear: [4]f32) void {
+    const what = [_]vk.ClearAttachment{.{ .aspect_mask = .{ .color = true }, .color_attachment = 0, .clear_value = .{ .color = .{ .float_32 = clear } } }};
+    dev.cmdClearAttachments(cmd, &what, &.{.{ .rect = rect2D(box), .base_array_layer = 0, .layer_count = 1 }});
+}
+
 /// Begins a render pass on the canvas: cleared to `clear` (linear light,
 /// straight alpha) when given, else drawn over; the whole canvas the
 /// viewport and the scissor.
 pub fn begin(c: Canvas, dev: vk.DeviceProxy, cmd: vk.CommandBuffer, clear: ?[4]f32) void {
+    c.beginIn(dev, cmd, clear, c.area());
+}
+
+/// As `begin`, the pass drawing only within `within`, which alone is
+/// cleared; the rest of the canvas is kept, or undefined for a canvas
+/// whose layout before was not kept.
+pub fn beginIn(c: Canvas, dev: vk.DeviceProxy, cmd: vk.CommandBuffer, clear: ?[4]f32, within: vk.Rect2D) void {
     const values = [_]vk.ClearValue{.{ .color = .{ .float_32 = clear orelse @splat(0) } }};
     dev.cmdBeginRenderPass(cmd, &.{
         .render_pass = if (clear != null) c.clear_pass else c.load_pass,
         .framebuffer = c.framebuffer,
-        .render_area = c.area(),
+        .render_area = within,
         .clear_value_count = 1,
         .p_clear_values = &values,
     }, .@"inline");
@@ -162,10 +182,16 @@ pub fn read(c: Canvas, ctx: Texture.Context, gpa: std.mem.Allocator) !RgbaImage 
     errdefer img.deinit(gpa);
     const bytes = try out.map(ctx.dev);
     defer out.unmap(ctx.dev);
-    const blue_first = c.format == .b8g8r8a8_srgb or c.format == .b8g8r8a8_unorm;
+    toRgba(bytes, c.format, &img);
+    return img;
+}
+
+/// `bytes`, packed rows of an image of `format` (RGBA or BGRA, 8 bits a
+/// channel), into `img` of its size.
+pub fn toRgba(bytes: []const u8, format: vk.Format, img: *RgbaImage) void {
+    const blue_first = format == .b8g8r8a8_srgb or format == .b8g8r8a8_unorm;
     for (img.data, 0..) |*px, i| {
         const b = bytes[i * 4 ..][0..4];
         px.* = if (blue_first) .{ .r = b[2], .g = b[1], .b = b[0], .a = b[3] } else .{ .r = b[0], .g = b[1], .b = b[2], .a = b[3] };
     }
-    return img;
 }

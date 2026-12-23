@@ -30,6 +30,8 @@ const Allocator = zigstd.Allocator;
 pub const gpu = @import("gpu.zig");
 /// The VGA glyph atlas `drawText` lays text out on; no Vulkan.
 pub const atlas = @import("atlas.zig");
+/// What each image of a swap chain shows (#506); no Vulkan.
+pub const ImageAges = @import("ImageAges.zig");
 
 pub const ShapeKind = layout.ShapeKind;
 pub const RectInstance = layout.RectInstance;
@@ -483,4 +485,5 @@ test "drawTriangles records vertices and merges runs that share options" {
 
 test {
     _ = @import("_test/rects.zig");
+    _ = @import("_test/ages.zig");
 }

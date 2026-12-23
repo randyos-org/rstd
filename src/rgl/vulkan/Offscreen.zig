@@ -1,8 +1,10 @@
 //! Frames drawn on a device with no window (N349): a canvas of the asked
 //! size, sRGB, made again when the size changes, drawn by `Renderer` and
 //! read back; for benches and for comparing pixels with the software
-//! surface. Each `draw` waits for the device. Lives in place, as `Device`.
-//! Analyzed only with `-Dvulkan`, as `gpu.zig`.
+//! surface. The canvas keeps the last frame, so that the next may draw
+//! only a part (#506). Each `draw` waits for the device; `submitRegion`
+//! and `wait` do so apart, to time what the caller spends. Lives in place,
+//! as `Device`. Analyzed only with `-Dvulkan`, as `gpu.zig`.
 
 const std = @import("std");
 const vk = @import("vulkan");
@@ -20,6 +22,8 @@ canvas: ?Canvas,
 renderer: ?Renderer,
 cmd: vk.CommandBuffer,
 done: vk.Fence,
+/// The canvas holds the last frame drawn.
+kept: bool,
 
 const format: vk.Format = .r8g8b8a8_srgb;
 
@@ -34,6 +38,7 @@ pub fn init(o: *Offscreen, gpa: Allocator, name: [*:0]const u8) !void {
     o.done = try d.dev.createFence(&.{}, null);
     o.canvas = null;
     o.renderer = null;
+    o.kept = false;
 }
 
 pub fn deinit(o: *Offscreen, gpa: Allocator) void {
@@ -48,6 +53,19 @@ pub fn deinit(o: *Offscreen, gpa: Allocator) void {
 /// Draws `surface`'s ops on a `width` by `height` canvas and waits until
 /// the device has drawn them.
 pub fn draw(o: *Offscreen, gpa: Allocator, surface: *const rglvk.VkSurface, width: u32, height: u32) !void {
+    return o.drawRegion(gpa, surface, width, height, .all);
+}
+
+/// Draws `surface`'s ops within `region` of a `width` by `height` canvas,
+/// over the last frame (all of them where the canvas holds none, or where
+/// `Renderer.prepare` says so), and waits until the device has drawn them.
+pub fn drawRegion(o: *Offscreen, gpa: Allocator, surface: *const rglvk.VkSurface, width: u32, height: u32, region: Renderer.Region) !void {
+    try o.submitRegion(gpa, surface, width, height, region);
+    try o.wait();
+}
+
+/// `drawRegion` without the wait: `wait` comes before the next frame.
+pub fn submitRegion(o: *Offscreen, gpa: Allocator, surface: *const rglvk.VkSurface, width: u32, height: u32, region: Renderer.Region) !void {
     if (width == 0 or height == 0) return error.NoArea;
     const d = &o.device;
     if (o.canvas) |c| if (c.width != width or c.height != height) {
@@ -58,19 +76,26 @@ pub fn draw(o: *Offscreen, gpa: Allocator, surface: *const rglvk.VkSurface, widt
     const canvas = o.canvas orelse made: {
         const c = try Canvas.init(d.dev, d.mem_props, format, width, height);
         o.canvas = c;
+        o.kept = false;
         break :made c;
     };
     if (o.renderer == null) o.renderer = try Renderer.init(gpa, d.context(), canvas);
     const renderer = if (o.renderer) |*r| r else unreachable;
-    try renderer.prepare(gpa, d.context(), canvas, surface);
+    const drawn = try renderer.prepare(gpa, d.context(), canvas, surface, if (o.kept) region else .all);
+    o.kept = false;
     try d.dev.resetCommandBuffer(o.cmd, .{});
     try d.dev.beginCommandBuffer(o.cmd, &.{ .flags = .{ .one_time_submit = true } });
-    try renderer.record(d.dev, o.cmd, canvas, surface);
+    try renderer.record(d.dev, o.cmd, canvas, surface, drawn);
     try d.dev.endCommandBuffer(o.cmd);
     const submit = [_]vk.SubmitInfo{.{ .command_buffer_count = 1, .p_command_buffers = (&o.cmd)[0..1] }};
     try d.dev.resetFences(&.{o.done});
     try d.dev.queueSubmit(d.queue, &submit, o.done);
-    _ = try d.dev.waitForFences(&.{o.done}, .true, std.math.maxInt(u64));
+    o.kept = true;
+}
+
+/// Waits until the device has drawn the frame `submitRegion` gave it.
+pub fn wait(o: *Offscreen) !void {
+    _ = try o.device.dev.waitForFences(&.{o.done}, .true, std.math.maxInt(u64));
 }
 
 /// The last frame drawn, in RGBA; `NothingDrawn` before the first.

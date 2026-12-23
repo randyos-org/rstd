@@ -39,6 +39,9 @@ queue: vk.Queue,
 pool: vk.CommandPool,
 /// The window's surface, when one was asked for; the device's to destroy.
 surface: vk.SurfaceKHR = .null,
+/// A present may say which part of the image changed
+/// (`VK_KHR_incremental_present`, turned on where the device has it).
+incremental_present: bool = false,
 
 /// A Win32 window to present to: its module and its handle.
 pub const Win32Window = struct { hinstance: *anyopaque, hwnd: *anyopaque };
@@ -99,8 +102,9 @@ pub fn init(d: *Device, gpa: Allocator, options: Options) !void {
 
     const priority = [_]f32{1};
     const queues = [_]vk.DeviceQueueCreateInfo{.{ .queue_family_index = d.family, .queue_count = 1, .p_queue_priorities = &priority }};
-    const swapchain_ext = [_][*:0]const u8{vk.device_extensions.khr_swapchain.name};
-    const dev_exts: []const [*:0]const u8 = if (options.window != null) &swapchain_ext else &.{};
+    d.incremental_present = options.window != null and try d.hasExtension(gpa, vk.device_extensions.khr_incremental_present.name);
+    const window_exts = [_][*:0]const u8{ vk.device_extensions.khr_swapchain.name, vk.device_extensions.khr_incremental_present.name };
+    const dev_exts: []const [*:0]const u8 = if (options.window == null) &.{} else if (d.incremental_present) &window_exts else window_exts[0..1];
     const dev = try d.inst.createDevice(d.phys, &.{
         .queue_create_info_count = queues.len,
         .p_queue_create_infos = &queues,
@@ -132,6 +136,15 @@ pub fn name(d: *const Device) []const u8 {
 /// What a texture's upload needs.
 pub fn context(d: *const Device) Texture.Context {
     return .{ .dev = d.dev, .mem_props = d.mem_props, .queue = d.queue, .pool = d.pool };
+}
+
+/// Whether the device picked has the device extension `ext`.
+fn hasExtension(d: *const Device, gpa: Allocator, ext: [*:0]const u8) !bool {
+    const exts = try d.inst.enumerateDeviceExtensionPropertiesAlloc(d.phys, null, gpa);
+    defer gpa.free(exts);
+    const want = std.mem.span(ext);
+    for (exts) |e| if (std.mem.eql(u8, std.mem.sliceTo(&e.extension_name, 0), want)) return true;
+    return false;
 }
 
 /// A queue family of `p` with graphics, which presents to the surface

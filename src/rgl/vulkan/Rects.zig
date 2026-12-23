@@ -9,11 +9,13 @@
 const std = @import("std");
 const vk = @import("vulkan");
 const gpu = @import("gpu.zig");
+const Canvas = @import("Canvas.zig");
 const rglvk = @import("__root__.zig");
 const Texture = @import("Texture.zig");
 const shaders = @import("../shaders/__root__.zig");
 const sample = @import("../three/sample.zig");
 
+const PixelBox = @import("../rect.zig").PixelBox;
 const RectInst = shaders.layout.RectInst;
 const Rects = @This();
 
@@ -82,13 +84,14 @@ pub fn upload(r: *Rects, dev: vk.DeviceProxy, mem_props: vk.PhysicalDeviceMemory
 
 /// Draws `op`'s instances, inside a render pass on a `width` by `height`
 /// canvas, with `set` binding its texture (`white_set` for none) and
-/// `texture_size` that texture's; nothing where its clip is empty or its
-/// transform cannot be inverted, as on the software surface.
-pub fn draw(r: *const Rects, dev: vk.DeviceProxy, cmd: vk.CommandBuffer, op: rglvk.RectOp, set: vk.DescriptorSet, texture_size: [2]f32, width: u32, height: u32) void {
+/// `texture_size` that texture's, within `limit`; nothing where its clip is
+/// empty or its transform cannot be inverted, as on the software surface.
+pub fn draw(r: *const Rects, dev: vk.DeviceProxy, cmd: vk.CommandBuffer, op: rglvk.RectOp, set: vk.DescriptorSet, texture_size: [2]f32, width: u32, height: u32, limit: PixelBox) void {
     if (op.count == 0) return;
     const globals = rglvk.rectGlobals(op.group, width, height, texture_size) orelse return;
-    const box = rglvk.clipBox(op.group.clip, width, height) orelse return;
-    dev.cmdSetScissor(cmd, 0, &.{.{ .offset = .{ .x = @intCast(box.x0), .y = @intCast(box.y0) }, .extent = .{ .width = box.x1 - box.x0, .height = box.y1 - box.y0 } }});
+    const clip = rglvk.clipBox(op.group.clip, width, height) orelse return;
+    const box = clip.intersect(limit) orelse return;
+    dev.cmdSetScissor(cmd, 0, &.{Canvas.rect2D(box)});
     dev.cmdBindPipeline(cmd, .graphics, r.pipeline.handle);
     dev.cmdBindDescriptorSets(cmd, .graphics, r.pipeline.layout, 0, (&set)[0..1], null);
     dev.cmdPushConstants(cmd, r.pipeline.layout, .{ .vertex = true, .fragment = true }, 0, @sizeOf(rglvk.RectGlobals), &globals);
