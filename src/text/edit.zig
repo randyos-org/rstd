@@ -1,5 +1,6 @@
 //! Editing a buffer: replacements made as one step of its history, and
-//! undoing and making steps again. Each reserves what it needs before it
+//! undoing and making steps again, along the branch last taken or to any
+//! state of the history's tree. Each reserves what it needs before it
 //! changes anything, so that an allocation that fails leaves the buffer as
 //! it was.
 
@@ -44,8 +45,9 @@ pub fn edit(buf: *Buffer, reps: []const Replacement, after: ?[]const Selection, 
     if (after) |a| std.debug.assert(a.len != 0);
 
     // reserve everything first
-    const join = h.open and kind != .other and h.undone == 0 and h.groups.items.len != 0 and
-        h.groups.items[h.groups.items.len - 1].kind == kind;
+    // only the newest step takes more, and only while the text is at it
+    const join = h.open and kind != .other and h.current != 0 and h.current == h.last() and
+        h.group(h.current).kind == kind;
     try reserveNodes(buf, 3 * reps.len);
     try buf.added.ensureUnusedCapacity(gpa, added);
     try buf.newlines[@backingInt(tree.Source.added)].ensureUnusedCapacity(gpa, added_lf);
@@ -79,9 +81,12 @@ pub fn edit(buf: *Buffer, reps: []const Replacement, after: ?[]const Selection, 
     try buf.selections.ensureTotalCapacity(gpa, new_sels.items.len);
 
     // from here nothing fails
-    h.dropUndone(gpa, &buf.spares);
-    if (!join) h.groups.appendAssumeCapacity(.{ .id = h.next_id, .kind = kind, .end = h.records.items.len, .before = before, .primary_before = buf.primary });
-    if (!join) h.next_id += 1;
+    // a new step is a child of the state the text is at; the steps undone stay
+    if (!join) {
+        h.groups.appendAssumeCapacity(.{ .kind = kind, .parent = h.current, .end = h.records.items.len, .before = before, .primary_before = buf.primary });
+        h.setLastChild(h.current, h.last());
+        h.current = h.last();
+    }
     i = reps.len;
     while (i > 0) {
         i -= 1;
@@ -90,7 +95,7 @@ pub fn edit(buf: *Buffer, reps: []const Replacement, after: ?[]const Selection, 
         const out = swap(buf, r.range.min, r.range.len(), in);
         h.records.appendAssumeCapacity(.{ .at = r.range.min, .out = out, .out_len = r.range.len(), .in_len = r.text.len });
     }
-    const g = &h.groups.items[h.groups.items.len - 1];
+    const g = h.group(h.current);
     g.end = h.records.items.len;
     setSelectionsAssumeCapacity(buf, new_sels.items, new_primary);
     gpa.free(g.after);
@@ -107,40 +112,102 @@ pub fn replace(buf: *Buffer, r: Range, text: []const u8) EditError!void {
     try edit(buf, &.{.{ .range = r, .text = text }}, null, buf.primary, .other);
 }
 
-/// Undoes the last step done; false when there is none.
+/// Undoes the step the text is at, going to its parent; false at the text
+/// as it was read.
 pub fn undo(buf: *Buffer) Allocator.Error!bool {
     const h = &buf.history;
-    if (h.done() == 0) return false;
-    const gi = h.done() - 1;
-    const g = h.groups.items[gi];
-    const start = h.recordStart(gi);
-    try reserveSwaps(buf, g.end - start, g.before.len);
+    if (!h.canUndo()) return false;
+    try reserveSwaps(buf, recordCount(h, h.current), h.group(h.current).before.len);
+    undoAssumeCapacity(buf);
+    finish(buf);
+    return true;
+}
+
+/// Makes again the step redo goes to from the state the text is at, the
+/// child last made or undone from; false when there is none.
+pub fn redo(buf: *Buffer) Allocator.Error!bool {
+    const h = &buf.history;
+    const child = h.lastChildOf(h.current);
+    if (child == 0) return false;
+    try reserveSwaps(buf, recordCount(h, child), h.group(child).after.len);
+    redoAssumeCapacity(buf, child);
+    finish(buf);
+    return true;
+}
+
+/// Goes to state `seq` of the history, undoing steps up to the state it
+/// and the text's state come from and making the steps from there down to
+/// it; false when the text is at it or there is no such state.
+pub fn goTo(buf: *Buffer, seq: u64) Allocator.Error!bool {
+    const h = &buf.history;
+    if (seq > h.last() or seq == h.current) return false;
+    const p = try h.path(buf.gpa, h.current, seq);
+    defer p.deinit(buf.gpa);
+    var records: usize = 0;
+    var sels: usize = 0;
+    for (p.undo) |s| {
+        records += recordCount(h, s);
+        sels = @max(sels, h.group(s).before.len);
+    }
+    for (p.redo) |s| {
+        records += recordCount(h, s);
+        sels = @max(sels, h.group(s).after.len);
+    }
+    try reserveSwaps(buf, records, sels);
+    for (p.undo) |_| undoAssumeCapacity(buf);
+    for (p.redo) |s| redoAssumeCapacity(buf, s);
+    finish(buf);
+    return true;
+}
+
+/// Goes to the state made before the text's, as Vim's `g-`; false at the
+/// text as it was read.
+pub fn older(buf: *Buffer) Allocator.Error!bool {
+    const cur = buf.history.current;
+    return cur != 0 and try goTo(buf, cur - 1);
+}
+
+/// Goes to the state made after the text's, as Vim's `g+`; false at the
+/// last state made.
+pub fn newer(buf: *Buffer) Allocator.Error!bool {
+    return goTo(buf, buf.history.current + 1);
+}
+
+fn recordCount(h: *const History, seq: u64) usize {
+    return h.group(seq).end - h.recordStart(seq);
+}
+
+fn finish(buf: *Buffer) void {
+    buf.history.open = false;
+    buf.version += 1;
+}
+
+/// Undoes the step the text is at, whose swaps and selections are reserved.
+fn undoAssumeCapacity(buf: *Buffer) void {
+    const h = &buf.history;
+    const seq = h.current;
+    const g = h.group(seq);
+    const start = h.recordStart(seq);
     var i = g.end;
     while (i > start) {
         i -= 1;
         swapRecord(buf, &h.records.items[i]);
     }
     setSelectionsAssumeCapacity(buf, g.before, g.primary_before);
-    h.undone += 1;
-    h.open = false;
-    buf.version += 1;
-    return true;
+    h.setLastChild(g.parent, seq);
+    h.current = g.parent;
 }
 
-/// Makes the first step undone again; false when there is none.
-pub fn redo(buf: *Buffer) Allocator.Error!bool {
+/// Makes step `seq` again, a child of the text's state, whose swaps and
+/// selections are reserved.
+fn redoAssumeCapacity(buf: *Buffer, seq: u64) void {
     const h = &buf.history;
-    if (h.undone == 0) return false;
-    const gi = h.done();
-    const g = h.groups.items[gi];
-    const start = h.recordStart(gi);
-    try reserveSwaps(buf, g.end - start, g.after.len);
-    for (h.records.items[start..g.end]) |*r| swapRecord(buf, r);
+    const g = h.group(seq);
+    std.debug.assert(g.parent == h.current);
+    for (h.records.items[h.recordStart(seq)..g.end]) |*r| swapRecord(buf, r);
     setSelectionsAssumeCapacity(buf, g.after, g.primary_after);
-    h.undone -= 1;
-    h.open = false;
-    buf.version += 1;
-    return true;
+    h.setLastChild(g.parent, seq);
+    h.current = seq;
 }
 
 fn reserveSwaps(buf: *Buffer, records: usize, sels: usize) Allocator.Error!void {

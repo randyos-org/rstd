@@ -33,6 +33,7 @@ test {
     _ = @import("_test/file.zig");
     _ = @import("_test/find.zig");
     _ = @import("_test/gitignore.zig");
+    _ = @import("_test/history.zig");
     _ = @import("_test/lines.zig");
     _ = @import("_test/pattern.zig");
     _ = @import("_test/search.zig");

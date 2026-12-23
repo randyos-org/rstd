@@ -1,7 +1,7 @@
 //! A text being edited: a piece table whose pieces are kept in a treap
 //! with their bytes and newlines (`tree.zig`), so that an offset, a line
 //! or an edit costs logarithmic time in the number of pieces; an undo
-//! history of steps that keeps the text taken out as pieces
+//! history, a tree of steps that keeps the text taken out as pieces
 //! (`History.zig`); several selections; the changes made, as byte and
 //! row-and-column ranges, for an incremental parser to follow; and the
 //! format of the file it was read from (`format.zig`).
@@ -65,6 +65,9 @@ pub const edit = edit_mod.edit;
 pub const replace = edit_mod.replace;
 pub const undo = edit_mod.undo;
 pub const redo = edit_mod.redo;
+pub const goTo = edit_mod.goTo;
+pub const older = edit_mod.older;
+pub const newer = edit_mod.newer;
 pub const reserveNodes = edit_mod.reserveNodes;
 
 /// An empty buffer.
