@@ -174,9 +174,23 @@ fn leave(self: *Server) void {
     const version = self.console.screen.version;
     const changed = version != self.seen;
     self.seen = version;
-    self.lock.unlock(self.io);
+    self.letGo();
     if (changed) self.tell();
     for (sending[0..n]) |*s| _ = s.send(self.gpa);
+}
+
+/// Unlocks `lock` and lets a thread that waits for it have it: a program that
+/// writes without a pause would otherwise take it again each time before the
+/// view or a typed Ctrl+C is awake.
+fn letGo(self: *Server) void {
+    const awaited = self.lock.state.load(.monotonic) == .contended;
+    self.lock.unlock(self.io);
+    if (!awaited) return;
+    const from = std.Io.Clock.awake.now(self.io);
+    while (self.lock.state.load(.monotonic) == .unlocked) {
+        if (from.durationTo(std.Io.Clock.awake.now(self.io)).toMicroseconds() > 1000) return;
+        std.Thread.yield() catch {};
+    }
 }
 
 /// An event and who gets it, sent without `lock` held: Windows may wait for

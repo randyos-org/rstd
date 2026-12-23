@@ -94,6 +94,23 @@ test "pty server: a program that writes on and on tells once until it is looked 
     try testing.expect(t.p.exitCode() != null);
 }
 
+test "pty server: a view gets the lock again and again during one long write" {
+    // optimized, the write is over before a thread is awake
+    if (!has_child or sysinfo.optimize != .debug) return error.SkipZigTest;
+    var t: Terminal = undefined;
+    try t.start("bulk");
+    defer t.end();
+    // the write is 64 pieces, with the lock let go between them
+    var times: u32 = 0;
+    while (t.p.exitCode() == null) : (times += 1) {
+        t.lock.lockUncancelable(io);
+        t.lock.unlock(io);
+        try io.sleep(.fromMilliseconds(1), .awake);
+    }
+    try testing.expect(times > 16);
+    try testing.expectEqual(0, t.p.exitCode());
+}
+
 test "pty server: not without a screen" {
     if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
     try testing.expectError(error.CannotOpen, pty.Pty.openWith(.{ .columns = 40, .rows = 10 }, .{ .host = .server }));

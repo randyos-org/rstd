@@ -85,6 +85,15 @@ fn closed(out: ?HANDLE) void {
     fail(11);
 }
 
+/// Much text in one write: 128 KiB of lines.
+fn bulk(out: ?HANDLE) void {
+    const Text = struct {
+        var lines: [128 << 10]u8 = undefined;
+    };
+    for (&Text.lines, 0..) |*b, i| b.* = if (i % 32 == 31) '\n' else 'x';
+    say(out, &Text.lines);
+}
+
 fn leave(_: ?HANDLE) void {
     @import("probe/buffers.zig").leave();
 }
@@ -131,7 +140,7 @@ pub fn main() void {
     const out = kernel32.GetStdHandle(console.STD_OUTPUT_HANDLE);
     if (std.mem.find(u16, line, L(" probe "))) |i| return probe(line[i + 7 ..]);
     if (std.mem.find(u16, line, L(" member "))) |i| return @import("probe/ctrl.zig").member(line[i + 8 ..]);
-    const modes = .{ .{ L(" output"), &output }, .{ L(" tree"), &tree }, .{ L(" ctrl"), &ctrl }, .{ L(" flood"), &flood }, .{ L(" close"), &closed }, .{ L(" leave"), &leave }, .{ L(" lowly"), &@import("probe/low.zig").lowly } };
+    const modes = .{ .{ L(" output"), &output }, .{ L(" tree"), &tree }, .{ L(" ctrl"), &ctrl }, .{ L(" flood"), &flood }, .{ L(" close"), &closed }, .{ L(" leave"), &leave }, .{ L(" bulk"), &bulk }, .{ L(" lowly"), &@import("probe/low.zig").lowly } };
     inline for (modes) |m| {
         if (std.mem.endsWith(u16, line, m[0])) return m[1](out);
     }
