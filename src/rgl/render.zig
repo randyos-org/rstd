@@ -99,8 +99,9 @@ pub fn drawTriangles(surface: *Surface, vertices: []const three.Vertex, options:
 
 /// Rectangle instances (`rect.zig`): rounded, bordered, soft-edged,
 /// textured rectangles with a color at each corner, sharing `group`'s
-/// texture, transform, clip and transparency. sw only so far: vulkan fails
-/// with `error.RectsUnsupported` (N258).
+/// texture, transform, clip and transparency. On vulkan they are recorded
+/// for `gpu.Renderer` (N258); a textured group fails there with
+/// `error.TexturesUnsupported` until N344.
 pub fn drawRects(surface: *Surface, group: rect_inst.Group, instances: []const rect_inst.Instance) !void {
     switch (surface.impl) {
         inline else => |*s, tag| return backend(tag).drawRects(s, group, instances),
@@ -159,7 +160,7 @@ test "the same call sequence runs on both backends" {
     }
 }
 
-test "drawRects draws on sw and is rejected cleanly on vulkan" {
+test "drawRects draws on sw and is recorded on vulkan" {
     const alloc = zigstd.testAllocator;
     const white: color.RGBAf32 = .{ .r = 1, .g = 1, .b = 1, .a = 1 };
     const insts = [_]rect_inst.Instance{.{ .dst = .{ .max = .{ .x = 2, .y = 2 } }, .colors = @splat(white) }};
@@ -172,7 +173,8 @@ test "drawRects draws on sw and is rejected cleanly on vulkan" {
 
     var vk_surface = try Surface.init(alloc, 4, 4, .{ .vulkan = .{} });
     defer vk_surface.deinit(alloc);
-    try zigstd.testExpectError(error.RectsUnsupported, drawRects(&vk_surface, .{}, &insts));
+    try drawRects(&vk_surface, .{}, &insts);
+    try zigstd.testExpectEqual(@as(usize, 1), vk_surface.impl.vulkan.ops.items.len);
 }
 
 test "drawCustom works on vulkan and is rejected cleanly on sw" {

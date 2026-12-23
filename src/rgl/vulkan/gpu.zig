@@ -25,6 +25,12 @@ pub const Texture = @import("Texture.zig");
 pub const SurfaceDraws = @import("SurfaceDraws.zig");
 /// A surface's `drawTriangles` (#1109).
 pub const Triangles = @import("Triangles.zig");
+/// An offscreen color target the rect pipeline draws on (N258).
+pub const Canvas = @import("Canvas.zig");
+/// `rgl.rect` instances on the GPU (N258).
+pub const Rects = @import("Rects.zig");
+/// A `VkSurface`'s ops in order on a canvas (N258).
+pub const Renderer = @import("Renderer.zig");
 
 /// The push constant every pipeline reads (shaders/layout.zig). The caller
 /// fills `screen_size` from the swapchain extent each frame.
@@ -92,9 +98,12 @@ const premultiplied_blend: vk.PipelineColorBlendAttachmentState = .{
 /// via `.deinit()` before destroying the device.
 /// `createPipelineWith`'s choices beyond the shaders and their inputs.
 pub const PipelineOptions = struct {
-    /// Premultiplied-alpha "over"; off, a fragment's output is stored as is
-    /// (the shader probes' float results, rgl/vulkan/_test).
-    blend: bool = true,
+    /// Premultiplied-alpha "over" by default; `.straight` blends a straight
+    /// color by its alpha (shaders/rect.zig); `.none` stores a fragment's
+    /// output as is (the shader probes' float results).
+    blend: Blend = .premultiplied,
+    /// The push constant's size, for both stages.
+    push_size: u32 = @sizeOf(Globals),
     /// Instanced quads by default; `Triangles` reads a vertex list.
     input_rate: vk.VertexInputRate = .instance,
     topology: vk.PrimitiveTopology = .triangle_strip,
@@ -104,6 +113,7 @@ pub const PipelineOptions = struct {
     depth: ?Depth = null,
 
     pub const Depth = struct { compare: vk.CompareOp, write: bool };
+    pub const Blend = enum { none, premultiplied, straight };
 };
 
 /// `createPipelineWith` with every option at its default.
@@ -147,7 +157,7 @@ pub fn createPipelineWith(
     const push_constant_range: [1]vk.PushConstantRange = .{.{
         .stage_flags = .{ .vertex = true, .fragment = true },
         .offset = 0,
-        .size = @sizeOf(Globals),
+        .size = options.push_size,
     }};
 
     const layout = try dev.createPipelineLayout(&.{
@@ -215,7 +225,11 @@ pub fn createPipelineWith(
     };
 
     var blend = premultiplied_blend;
-    if (!options.blend) blend.blend_enable = .false;
+    switch (options.blend) {
+        .none => blend.blend_enable = .false,
+        .premultiplied => {},
+        .straight => blend.src_color_blend_factor = .src_alpha,
+    }
     const blend_attachments: [1]vk.PipelineColorBlendAttachmentState = .{blend};
     const color_blend: vk.PipelineColorBlendStateCreateInfo = .{
         .logic_op_enable = .false,
