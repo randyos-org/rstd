@@ -95,6 +95,22 @@ test "HSVAf32.toRGBAf32 matches the Wikipedia reference table" {
     try zigstd.testExpectEqual(@as(f32, 1), (HSVAf32{ .h = 1, .s = 1, .v = 1, .a = 1 }).toRGBAf32().r);
 }
 
+test "HSVAf32.fromRGBAf32 matches the Wikipedia reference table" {
+    for (_hsl_rgb_samples) |sample| {
+        const v = @max(sample.r, sample.g, sample.b);
+        const s = if (v == 0) 0 else (v - @min(sample.r, sample.g, sample.b)) / v;
+        const hsv = HSVAf32.fromRGBAf32(.{ .r = sample.r, .g = sample.g, .b = sample.b, .a = 0.5 });
+        if (s != 0) try zigstd.testExpectApproxEqAbs(sample.h_deg / 360.0, hsv.h, 0.003);
+        try zigstd.testExpectApproxEqAbs(s, hsv.s, 0.003);
+        try zigstd.testExpectApproxEqAbs(v, hsv.v, 0.003);
+        try zigstd.testExpectEqual(@as(f32, 0.5), hsv.a);
+        // and back
+        const rgba = hsv.toRGBAf32();
+        try zigstd.testExpectApproxEqAbs(sample.r, rgba.r, 0.003);
+        try zigstd.testExpectApproxEqAbs(sample.b, rgba.b, 0.003);
+    }
+}
+
 test "a u32 holds r low on every target, and toNative puts the bytes in field order" {
     const c: RGBA = .{ .r = 1, .g = 2, .b = 3, .a = 4 };
     try zigstd.testExpectEqual(@as(u32, 0x04030201), c.toU32());

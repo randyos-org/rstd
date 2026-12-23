@@ -1,4 +1,4 @@
-//! HSV colors, in floats, drawn through HSL.
+//! HSV colors, in floats, drawn through HSL, and taken from RGB.
 
 const std = @import("std");
 const hsl = @import("hsl.zig");
@@ -25,5 +25,14 @@ pub const HSVAf32 = packed struct {
 
     pub fn toRGBAf32(self: Self) RGBAf32 {
         return self.toHSLAf32().toRGBAf32();
+    }
+
+    /// The same color by value; channels clamped to [0, 1], and the hue 0
+    /// where there is none.
+    pub fn fromRGBAf32(c: RGBAf32) Self {
+        const v = clamp(@max(c.r, c.g, c.b), 0, 1);
+        const chroma = v - clamp(@min(c.r, c.g, c.b), 0, 1);
+        const s: f32 = if (v == 0) 0 else chroma / v;
+        return .{ .h = c.toHSLAf32().h, .s = s, .v = v, .a = clamp(c.a, 0, 1) };
     }
 };
