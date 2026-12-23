@@ -81,3 +81,16 @@ test "clearValue: the clear color in linear light, none kept as none" {
     try zigstd.testExpectApproxEqAbs(@as(f32, 0.5), v[2], 0.01);
     try zigstd.testExpectApproxEqAbs(@as(f32, 0.2), v[3], 0.001);
 }
+
+test "blur: recorded in order, and a group after it is an op of its own" {
+    const alloc = zigstd.testAllocator;
+    var surface = try rglvk.VkSurface.init(alloc, 10, 10, .{});
+    defer surface.deinit(alloc);
+    const inst = [_]rect.Instance{.{ .dst = .{ .max = .{ .x = 1, .y = 1 } }, .colors = white }};
+    try rglvk.drawRects(&surface, .{}, &inst);
+    try rglvk.blur(&surface, .{ .max = .{ .x = 8, .y = 8 } }, null, 6, .{ 1, 2, 3, 4 });
+    try rglvk.drawRects(&surface, .{}, &inst);
+    try zigstd.testExpectEqual(@as(usize, 3), surface.ops.items.len);
+    try zigstd.testExpectEqual([4]f32{ 1, 2, 3, 4 }, surface.ops.items[1].blur.corner_radii);
+    try zigstd.testExpectEqual(@as(u32, 1), surface.ops.items[2].rects.first);
+}

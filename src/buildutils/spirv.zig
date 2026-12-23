@@ -108,9 +108,11 @@ pub fn wireRglShaders(b: *Build, optimize: Optimize, rstd_mod: *Module) !void {
     const image = try addShader(b, optimize, b.path("src/rgl/shaders/image.zig"), "rgl.image", .{ ._rstd_mod = rstd_mod });
     const triangles = try addShader(b, optimize, b.path("src/rgl/shaders/triangles.zig"), "rgl.triangles", .{ ._rstd_mod = rstd_mod });
     const rect = try addShader(b, optimize, b.path("src/rgl/shaders/rect.zig"), "rgl.rect", .{ ._rstd_mod = rstd_mod });
+    const blur = try addShader(b, optimize, b.path("src/rgl/shaders/blur.zig"), "rgl.blur", .{ ._rstd_mod = rstd_mod });
     rgl.addToModule(rstd_mod);
     glyph.addToModule(rstd_mod);
     image.addToModule(rstd_mod);
     triangles.addToModule(rstd_mod);
     rect.addToModule(rstd_mod);
+    blur.addToModule(rstd_mod);
 }

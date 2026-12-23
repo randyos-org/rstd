@@ -78,7 +78,9 @@ pub fn deinit(c: Canvas, dev: vk.DeviceProxy) void {
     dev.freeMemory(c.mem, null);
 }
 
-fn renderPass(dev: vk.DeviceProxy, format: vk.Format, load: vk.AttachmentLoadOp, initial: vk.ImageLayout) !vk.RenderPass {
+/// A render pass of one color attachment of `format`, loaded with `load`
+/// from `initial`, ending in `color_attachment_optimal`.
+pub fn renderPass(dev: vk.DeviceProxy, format: vk.Format, load: vk.AttachmentLoadOp, initial: vk.ImageLayout) !vk.RenderPass {
     const attachment = [_]vk.AttachmentDescription{.{
         .format = format,
         .samples = .{ .@"1" = true },

@@ -31,6 +31,8 @@ pub const Canvas = @import("Canvas.zig");
 pub const Rects = @import("Rects.zig");
 /// The textures of the groups `Rects` draws (N344).
 pub const Textures = @import("Textures.zig");
+/// `VkSurface`'s blurs on the device (N345).
+pub const Blur = @import("Blur.zig");
 /// A `VkSurface`'s ops in order on a canvas (N258).
 pub const Renderer = @import("Renderer.zig");
 
@@ -187,7 +189,8 @@ pub fn createPipelineWith(
     }};
 
     const vertex_input: vk.PipelineVertexInputStateCreateInfo = .{
-        .vertex_binding_description_count = binding_desc.len,
+        // no attributes, no buffer to bind (a full-target pass)
+        .vertex_binding_description_count = if (attrs.len == 0) 0 else binding_desc.len,
         .p_vertex_binding_descriptions = &binding_desc,
         .vertex_attribute_description_count = @intCast(attrs.len),
         .p_vertex_attribute_descriptions = attrs.ptr,

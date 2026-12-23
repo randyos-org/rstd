@@ -214,10 +214,28 @@ pub const RectOp = struct {
     count: u32,
 };
 
+/// A blur of what is under `area` (`rgl.blur`), in order (`gpu.Blur`).
+pub const BlurOp = struct {
+    area: rect_inst.Bounds,
+    clip: ?rect_inst.Bounds,
+    blur_size: f32,
+    corner_radii: [4]f32,
+};
+
 /// What the device draws, in order: `gpu.Renderer` records each.
 pub const Op = union(enum) {
     rects: RectOp,
+    blur: BlurOp,
 };
+
+/// The blur pipeline's push constants on the host (shaders/layout.zig).
+pub const BlurGlobals = layout.BlurGlobals([2]f32, [4]f32);
+
+/// Records a blur of `area` within `clip` and inside its corners of
+/// `corner_radii`, as `blur.blurPixels` blurs on the software surface.
+pub fn blur(surface: *VkSurface, area: rect_inst.Bounds, clip: ?rect_inst.Bounds, blur_size: f32, corner_radii: [4]f32) Allocator.Error!void {
+    try surface.ops.append(surface.alloc, .{ .blur = .{ .area = area, .clip = clip, .blur_size = blur_size, .corner_radii = corner_radii } });
+}
 
 /// The rect pipeline's push constants on the host (shaders/layout.zig).
 pub const RectGlobals = layout.RectGlobals([2]f32, [4]f32);
@@ -239,6 +257,7 @@ pub fn drawRects(surface: *VkSurface, group: rect_inst.Group, instances: []const
             last.count += count;
             return;
         },
+        .blur => {},
     };
     surface.ops.appendAssumeCapacity(.{ .rects = .{ .group = group, .first = first, .count = count } });
 }

@@ -56,6 +56,7 @@ pub fn prepare(t: *Textures, gpa: Allocator, ctx: Texture.Context, surface: *con
     t.frame += 1;
     for (surface.ops.items) |op| switch (op) {
         .rects => |o| if (o.group.texture) |img| try t.put(gpa, ctx, img, pipeline, samplers),
+        .blur => {},
     };
     var i: usize = 0;
     while (i < t.entries.items.len) {

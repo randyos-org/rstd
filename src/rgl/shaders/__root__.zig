@@ -19,6 +19,9 @@ pub const triangles_frag = if (has_shader_opts) null else spirv("rgl.triangles.f
 pub const rect_vert = if (has_shader_opts) null else spirv("rgl.rect.vert.spv");
 pub const rect_frag = if (has_shader_opts) null else spirv("rgl.rect.frag.spv");
 
+pub const blur_vert = if (has_shader_opts) null else spirv("rgl.blur.vert.spv");
+pub const blur_frag = if (has_shader_opts) null else spirv("rgl.blur.frag.spv");
+
 /// SPIR-V `name` on a word boundary: `vkCreateShaderModule` reads words, and
 /// `@embedFile` promises bytes only.
 fn spirv(comptime name: []const u8) []align(4) const u8 {

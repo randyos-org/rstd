@@ -1,4 +1,4 @@
-//! rgl's rectangle instances (`rgl.rect`, N258, textures N344) on the device, checked
+//! rgl's rectangle instances (`rgl.rect`, N258, textures N344, blurs N345) on the device, checked
 //! against the software surface, which is their reference: each case drawn
 //! by `rect.drawPixels` and by `gpu.Renderer` on a canvas, then compared
 //! pixel by pixel. A channel may differ by `tolerance`: the GPU encodes
@@ -52,6 +52,26 @@ pub const Case = struct {
     /// Draws with `pattern`, so filtered.
     texture: ?rgl.three.Filter = null,
     instances: []const rect.Instance,
+    /// Drawn after the instances, in order.
+    blurs: []const Blurred = &.{},
+    /// Drawn after the blurs, in the group.
+    after: []const rect.Instance = &.{},
+};
+
+/// A blur after the instances, as `blur.blurPixels` takes it.
+pub const Blurred = struct {
+    area: rect.Bounds,
+    clip: ?rect.Bounds = null,
+    blur_size: f32,
+    corner_radii: [4]f32 = @splat(0),
+};
+
+/// Something with edges to blur.
+const busy = [_]rect.Instance{
+    .{ .dst = box(0, 0, 128, 96), .colors = .{ red, blue, rgba(0.1, 0.9, 0.1, 1), rgba(1, 1, 0.2, 1) } },
+    .{ .dst = box(30, 20, 34, 80), .colors = solid(white) },
+    .{ .dst = box(60, 40, 110, 44), .colors = solid(rgba(0, 0, 0, 1)) },
+    .{ .dst = box(4, 70, 30, 92), .colors = solid(glass), .corner_radii = @splat(6) },
 };
 
 const c30 = @cos(@as(f32, 0.5236));
@@ -102,6 +122,21 @@ pub const cases = [_]Case{
     .{ .name = "over transparent", .background = .blank, .instances = &.{
         .{ .dst = box(4, 4, 80, 60), .colors = solid(glass) },
         .{ .dst = box(40, 30, 124, 92), .colors = solid(rgba(0.5, 0.2, 0.9, 0.7)), .corner_radii = @splat(9), .edge_softness = 1 },
+    } },
+    .{ .name = "blur", .instances = &busy, .blurs = &.{
+        .{ .area = box(20, 16, 100, 70), .blur_size = 12 },
+    } },
+    .{ .name = "blur rounded and clipped", .instances = &busy, .blurs = &.{
+        .{ .area = box(10.5, 8.3, 118, 90), .clip = box(14, 10, 90.6, 80.2), .blur_size = 24, .corner_radii = .{ 4, 8, 12, 16 } },
+    }, .after = &.{
+        .{ .dst = box(20, 20, 70, 50), .colors = solid(glass), .corner_radii = @splat(5), .border_thickness = 1 },
+    } },
+    .{ .name = "blurs at the edges", .instances = &busy, .blurs = &.{
+        .{ .area = box(-10, -10, 40, 40), .blur_size = 8 },
+        .{ .area = box(30, 30, 140, 100), .blur_size = 5, .corner_radii = @splat(10) },
+    } },
+    .{ .name = "blur widest", .instances = &busy, .blurs = &.{
+        .{ .area = box(8, 8, 120, 88), .blur_size = 64 },
     } },
     .{ .name = "texture nearest", .texture = .nearest, .instances = &.{
         .{ .dst = box(4, 4, 36, 36), .src = box(0, 0, 16, 16), .colors = solid(white) },
@@ -195,7 +230,7 @@ pub const Device = struct {
 
     /// Draws `surface` on the canvas and reads it back into `out`.
     pub fn draw(d: *Device, gpa: Allocator, surface: *const rgl.vulkan.VkSurface, out: []u8) !void {
-        try d.renderer.prepare(gpa, context(d.h), surface);
+        try d.renderer.prepare(gpa, context(d.h), d.canvas, surface);
         try d.h.submit(Frame{ .d = d, .surface = surface }, Frame.record);
         @memcpy(out, try d.buf.map(d.h));
         d.buf.unmap(d.h);
@@ -223,11 +258,15 @@ fn check(gpa: Allocator, device: *Device, case: Case, tex: *const RgbaImage, got
     var want = try RgbaImage.init(gpa, width, height, case.background);
     defer want.deinit(gpa);
     rect.drawPixels(&want, group, case.instances);
+    for (case.blurs) |b| try rgl.blur.blurPixels(gpa, &want, b.area, b.clip, b.blur_size, b.corner_radii);
+    rect.drawPixels(&want, group, case.after);
 
     var surface = try rgl.vulkan.VkSurface.init(gpa, width, height, .{});
     defer surface.deinit(gpa);
     rgl.vulkan.beginFrame(&surface, case.background);
     try rgl.vulkan.drawRects(&surface, group, case.instances);
+    for (case.blurs) |b| try rgl.vulkan.blur(&surface, b.area, b.clip, b.blur_size, b.corner_radii);
+    try rgl.vulkan.drawRects(&surface, group, case.after);
     try device.draw(gpa, &surface, got);
 
     const r = compare(got, want, case.name);

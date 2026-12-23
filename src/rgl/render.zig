@@ -108,12 +108,12 @@ pub fn drawRects(surface: *Surface, group: rect_inst.Group, instances: []const r
 }
 
 /// A Gaussian blur of what is under `area` (`blur.zig`), within `clip`
-/// and inside its corners of `corner_radii`; its scratch from `gpa`. sw
-/// only so far: vulkan fails with `error.BlurUnsupported` (N258).
+/// and inside its corners of `corner_radii`; its scratch from `gpa` on
+/// sw. On vulkan it is recorded for `gpu.Renderer` (N345).
 pub fn blur(gpa: zigstd.Allocator, surface: *Surface, area: rect_inst.Bounds, clip: ?rect_inst.Bounds, blur_size: f32, corner_radii: [4]f32) !void {
     switch (surface.impl) {
         .sw => |*s| try blur_mod.blurPixels(gpa, &s.target, area, clip, blur_size, corner_radii),
-        .vulkan => return error.BlurUnsupported,
+        .vulkan => |*v| try vulkan.blur(v, area, clip, blur_size, corner_radii),
     }
 }
 
