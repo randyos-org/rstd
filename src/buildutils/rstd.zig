@@ -23,6 +23,9 @@ pub const RstdOptions = struct {
     /// Unicode's character data for `rstd.vt`'s widths, which it needs;
     /// fetched (about 1 MB) only when set.
     unicode_data: bool = false,
+    /// libghostty-vt for `rstd.vt`, which needs it; fetched and built from
+    /// source only when set.
+    vt: bool = false,
 };
 
 pub fn addRstd(
@@ -39,6 +42,7 @@ pub fn addRstd(
         .@"blas-cores" = options.blas_cores,
         .renderdoc = options.renderdoc,
         .@"unicode-data" = options.unicode_data,
+        .vt = options.vt,
     });
     // rstd_mod already has its own "build_options" import, wired up by
     // rstd's own build.zig when it configured itself; don't re-add one

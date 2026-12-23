@@ -10,6 +10,7 @@ const wasmtest = @import("wasmtest.zig");
 const sshtest = @import("sshtest.zig");
 const testfonts = @import("testfonts.zig");
 const unicode = @import("unicode.zig");
+const vtbuild = @import("vt.zig");
 /// The debug-format tests' programs, for dependents' tests too:
 /// `testbins.module(dep.builder)`.
 pub const testbins = @import("testbins.zig");
@@ -28,6 +29,8 @@ const Optimize = rstdbuild.Optimize;
 /// What `addRstdModule` builds in beyond the library itself.
 pub const ModuleOptions = struct {
     vulkan: bool = false,
+    /// libghostty-vt for `rstd.vt` (`vt.zig`), where `-Dvt` is on.
+    vt: bool = false,
     /// RenderDoc's in-app API for `rgl.renderdoc`; desktop targets only.
     renderdoc: bool = false,
 };
@@ -60,6 +63,8 @@ pub fn addRstdModule(
     try blaskern.addBlasKernels(b, mod, target, blas_cores, null);
     // rstd.vt's width table, or a stand-in that says how to get it
     mod.addImport("rstd_unicode", unicode.module(b));
+    // libghostty-vt, which rstd.vt calls, or a stand-in that says how to get it
+    mod.addImport("rstd_ghostty", vtbuild.module(b, target, optimize, opts.vt));
     rstdbuild.addWin32ToModIfWinTgt(b, target, mod);
     if (has_renderdoc) {
         // null until its lazy dependencies are fetched; the build then reruns
@@ -130,6 +135,8 @@ pub fn build(b: *Build) !void {
     testfonts.enabled = b.option(bool, "test-fonts", "Fetch rgui's fonts and embed them in rstd's tests, for the font-backed tests and hint-refs") orelse false;
     // Unicode's character data for rstd.vt (about 1 MB to fetch), on for rstd's own builds
     unicode.enabled = b.option(bool, "unicode-data", "Fetch Unicode's character data and build rstd.vt's width table from it (default: on unless rstd is a dependency)") orelse b.isRoot();
+    // libghostty-vt for rstd.vt (fetched and built from source), on for rstd's own builds
+    vtbuild.enabled = b.option(bool, "vt", "Fetch libghostty-vt and build rstd.vt on it (default: on unless rstd is a dependency)") orelse b.isRoot();
 
     // Debug builds link only the target's BLAS kernels, which is far faster
     // to compile; `-Dblas-cores=all` builds every core to test dispatch.
@@ -141,7 +148,7 @@ pub fn build(b: *Build) !void {
     // compiling them only happens when asked for.
     const vulkan_opt = b.option(bool, "vulkan", "Compile rgl's Vulkan/SPIR-V shaders") orelse false;
     const renderdoc_opt = b.option(bool, "renderdoc", "Link RenderDoc's in-app capture API (fetches renderdoc and translate-c)") orelse false;
-    const rstd_mod = try addRstdModule(b, "rstd", target, optimize, blas_cores, .{ .vulkan = vulkan_opt, .renderdoc = renderdoc_opt });
+    const rstd_mod = try addRstdModule(b, "rstd", target, optimize, blas_cores, .{ .vulkan = vulkan_opt, .renderdoc = renderdoc_opt, .vt = vtbuild.enabled });
     // the BLAS core the target detects and runs, which CI's legs print (issue #619)
     const blas_core = b.addExecutable(.{ .name = "blas-core", .root_module = b.createModule(.{
         .root_source_file = b.path("tools/blas_core.zig"),
