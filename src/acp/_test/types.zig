@@ -21,9 +21,9 @@ test "acp types: message chunks, unknown kinds passed over" {
     try testing.expectEqualStrings("I'll analyze your code...", u.agent_message.content.text);
     try testing.expectEqualStrings("msg_agent_c42b9", u.agent_message.message_id orelse return error.Missing);
     const usage = try types.update(arena, try parse(arena,
-        \\{"sessionUpdate":"usage_update","used":53000,"size":200000}
+        \\{"sessionUpdate":"compaction_update","used":53000,"size":200000}
     ));
-    try testing.expectEqualStrings("usage_update", usage.other);
+    try testing.expectEqualStrings("compaction_update", usage.other);
     const img = try types.update(arena, try parse(arena,
         \\{"sessionUpdate":"user_message_chunk","content":{"type":"image","data":"AA==","mimeType":"image/png"}}
     ));
@@ -77,9 +77,9 @@ test "acp types: plans, permission options, the agent" {
         \\{"sessionUpdate":"plan","entries":[{"content":"Check for syntax errors","priority":"high","status":"pending"},
         \\ {"content":"Identify potential type issues","priority":"medium","status":"in_progress"}]}
     ));
-    try testing.expectEqual(@as(usize, 2), p.plan.len);
-    try testing.expectEqual(types.Priority.high, p.plan[0].priority);
-    try testing.expectEqual(types.PlanStatus.in_progress, p.plan[1].status);
+    try testing.expectEqual(@as(usize, 2), p.plan.content.items.len);
+    try testing.expectEqual(types.Priority.high, p.plan.content.items[0].priority);
+    try testing.expectEqual(types.PlanStatus.in_progress, p.plan.content.items[1].status);
 
     const opts = try types.options(arena, try parse(arena,
         \\[{"optionId":"allow-once","name":"Allow once","kind":"allow_once"},{"optionId":"reject-once","name":"Reject","kind":"reject_once"},{"optionId":"x","name":"X","kind":"maybe"}]

@@ -7,6 +7,7 @@
 
 pub const types = @import("types.zig");
 pub const options = @import("options.zig");
+pub const updates = @import("updates.zig");
 pub const Client = @import("Client.zig");
 pub const Session = @import("Session.zig");
 pub const Lines = @import("../mcp/Lines.zig");
@@ -14,6 +15,7 @@ pub const Lines = @import("../mcp/Lines.zig");
 test {
     _ = types;
     _ = options;
+    _ = updates;
     _ = Client;
     _ = Session;
     _ = @import("_test/fake_agent.zig");

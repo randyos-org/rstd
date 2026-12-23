@@ -1,7 +1,7 @@
 //! What a client shows of one session of the Agent Client Protocol, made
 //! from its updates: the transcript in order (the user's prompts, the
-//! agent's messages and thoughts, each joined from its chunks, and the
-//! tool calls), the plan, each tool call with its updates merged in, the
+//! agent's messages and thoughts, each joined from its chunks, the tool
+//! calls and the notices), the plans, the commands, the title, the usage, each tool call with its updates merged in, the
 //! permission requests not yet answered, and the turn. Everything is
 //! copied into the session's own memory.
 
@@ -9,6 +9,7 @@ const std = @import("std");
 const jsonrpc = @import("../lsp/jsonrpc.zig");
 const Client = @import("Client.zig");
 const types = @import("types.zig");
+const updates = @import("updates.zig");
 const config = @import("options.zig");
 
 const Allocator = std.mem.Allocator;
@@ -42,8 +43,13 @@ pub const Tool = struct {
     }
 };
 
-/// A place in the transcript: a message or a tool call, by index.
-pub const Entry = union(enum) { message: usize, tool: usize };
+/// A place in the transcript: a message, a tool call or a notice, by index.
+pub const Entry = union(enum) { message: usize, tool: usize, notice: usize };
+
+/// A value with its strings in an arena of its own.
+fn Kept(comptime T: type) type {
+    return struct { arena: std.heap.ArenaAllocator, value: T };
+}
 
 /// A permission request not yet answered, in its own arena.
 pub const Asked = struct {
@@ -59,8 +65,16 @@ id: []u8 = "",
 entries: std.ArrayList(Entry) = .empty,
 messages: std.ArrayList(Message) = .empty,
 tools: std.ArrayList(Tool) = .empty,
-plan_arena: std.heap.ArenaAllocator,
-plan: []const types.PlanEntry = &.{},
+notices: std.ArrayList(Kept(updates.Notice)) = .empty,
+/// The plans in the order they came, each with an ID of its own.
+plans: std.ArrayList(Kept(updates.Plan)) = .empty,
+commands_arena: std.heap.ArenaAllocator,
+commands: []const updates.Command = &.{},
+/// The title the agent gave the session; empty for none.
+title: []u8 = "",
+/// Its cost's currency in `currency`.
+usage: ?updates.Usage = null,
+currency: []u8 = "",
 options_arena: std.heap.ArenaAllocator,
 /// The session's options as the agent orders them; its modes, as the one
 /// option, where it gives modes only.
@@ -76,7 +90,7 @@ last_stop: ?types.StopReason = null,
 version: u64 = 0,
 
 pub fn init(gpa: Allocator) Session {
-    return .{ .gpa = gpa, .plan_arena = .init(gpa), .options_arena = .init(gpa) };
+    return .{ .gpa = gpa, .commands_arena = .init(gpa), .options_arena = .init(gpa) };
 }
 
 pub fn deinit(self: *Session) void {
@@ -90,7 +104,13 @@ pub fn deinit(self: *Session) void {
     for (self.tools.items) |*t| t.arena.deinit();
     self.tools.deinit(gpa);
     self.entries.deinit(gpa);
-    self.plan_arena.deinit();
+    for (self.notices.items) |*n| n.arena.deinit();
+    self.notices.deinit(gpa);
+    for (self.plans.items) |*p| p.arena.deinit();
+    self.plans.deinit(gpa);
+    self.commands_arena.deinit();
+    gpa.free(self.title);
+    gpa.free(self.currency);
     self.options_arena.deinit();
     for (self.asked.items) |*a| a.arena.deinit();
     self.asked.deinit(gpa);
@@ -129,16 +149,26 @@ pub fn apply(self: *Session, u: types.Update) Allocator.Error!void {
         .agent_message => |c| try self.chunk(.agent, c),
         .agent_thought => |c| try self.chunk(.thought, c),
         .tool_call, .tool_call_update => |t| try self.mergeTool(t),
-        .plan => |entries| {
-            var next: std.heap.ArenaAllocator = .init(self.gpa);
-            errdefer next.deinit();
-            const a = next.allocator();
-            const copy = try a.alloc(types.PlanEntry, entries.len);
-            for (entries, copy) |e, *c| c.* = .{ .content = try a.dupe(u8, e.content), .priority = e.priority, .status = e.status };
-            self.plan_arena.deinit();
-            self.plan_arena = next;
-            self.plan = copy;
+        .plan => |p| try self.setPlan(p),
+        .plan_removed => |id| for (self.plans.items, 0..) |*p, i| {
+            if (!std.mem.eql(u8, p.value.id, id)) continue;
+            p.arena.deinit();
+            _ = self.plans.orderedRemove(i);
+            break;
         },
+        .commands => |list| try self.setCommands(list),
+        .title => |t| {
+            const copy = try self.gpa.dupe(u8, t);
+            self.gpa.free(self.title);
+            self.title = copy;
+        },
+        .usage => |x| {
+            const copy = try self.gpa.dupe(u8, if (x.cost) |c| c.currency else "");
+            self.gpa.free(self.currency);
+            self.currency = copy;
+            self.usage = .{ .used = x.used, .size = x.size, .cost = if (x.cost) |c| .{ .amount = c.amount, .currency = copy } else null };
+        },
+        .notice => |n| try self.addNotice(n),
         .options => |o| try self.setOptions(o),
         .mode => |m| try self.setMode(m),
         .other => {},
@@ -176,6 +206,40 @@ pub fn setMode(self: *Session, mode: []const u8) Allocator.Error!void {
     self.version += 1;
 }
 
+/// The plan `p` in place of the one of its ID, or after the others.
+fn setPlan(self: *Session, p: updates.Plan) Allocator.Error!void {
+    var arena: std.heap.ArenaAllocator = .init(self.gpa);
+    errdefer arena.deinit();
+    const copy = try p.copy(arena.allocator());
+    for (self.plans.items) |*old| if (std.mem.eql(u8, old.value.id, p.id)) {
+        old.arena.deinit();
+        old.* = .{ .arena = arena, .value = copy };
+        return;
+    };
+    try self.plans.append(self.gpa, .{ .arena = arena, .value = copy });
+}
+
+fn setCommands(self: *Session, list: []const updates.Command) Allocator.Error!void {
+    var arena: std.heap.ArenaAllocator = .init(self.gpa);
+    errdefer arena.deinit();
+    const a = arena.allocator();
+    const copy = try a.alloc(updates.Command, list.len);
+    for (list, copy) |x, *c| c.* = .{ .name = try a.dupe(u8, x.name), .description = try a.dupe(u8, x.description), .hint = if (x.hint) |h| try a.dupe(u8, h) else null };
+    self.commands_arena.deinit();
+    self.commands_arena = arena;
+    self.commands = copy;
+}
+
+fn addNotice(self: *Session, n: updates.Notice) Allocator.Error!void {
+    var arena: std.heap.ArenaAllocator = .init(self.gpa);
+    errdefer arena.deinit();
+    const a = arena.allocator();
+    const copy: updates.Notice = .{ .severity = n.severity, .title = try a.dupe(u8, n.title), .description = try a.dupe(u8, n.description) };
+    try self.entries.ensureUnusedCapacity(self.gpa, 1);
+    try self.notices.append(self.gpa, .{ .arena = arena, .value = copy });
+    self.entries.appendAssumeCapacity(.{ .notice = self.notices.items.len - 1 });
+}
+
 fn chunk(self: *Session, role: Role, c: types.Chunk) Allocator.Error!void {
     const text = switch (c.content) {
         .text => |t| t,
@@ -204,7 +268,7 @@ fn messageFor(self: *Session, role: Role, id: []const u8) Allocator.Error!*Messa
             const m = &self.messages.items[i];
             if (m.role == role and m.id.len == 0) return m;
         },
-        .tool => {},
+        .tool, .notice => {},
     };
     return self.newMessage(role, id);
 }

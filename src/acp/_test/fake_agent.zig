@@ -217,7 +217,7 @@ test "acp client: a session with a fake agent" {
     try pump(&e, &a);
     try testing.expectEqualStrings("b\n", e.written orelse return error.NotWritten);
     try testing.expectEqual(types.ToolStatus.completed, (e.session.tool("t1") orelse return error.Missing).status);
-    try testing.expectEqual(@as(usize, 1), e.session.plan.len);
+    try testing.expectEqual(@as(usize, 1), e.session.plans.items[0].value.content.items.len);
     try testing.expect(!e.session.running);
     try testing.expectEqual(@as(?types.StopReason, .end_turn), e.session.last_stop);
 

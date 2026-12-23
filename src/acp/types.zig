@@ -9,6 +9,7 @@
 const std = @import("std");
 const lsp_types = @import("../lsp/types.zig");
 const config = @import("options.zig");
+const updates = @import("updates.zig");
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;
@@ -22,8 +23,8 @@ pub const StopReason = enum { end_turn, max_tokens, max_turn_requests, refusal, 
 pub const ToolKind = enum { read, edit, delete, move, search, execute, think, fetch, switch_mode, other };
 pub const ToolStatus = enum { pending, in_progress, completed, failed };
 pub const PermissionKind = enum { allow_once, allow_always, reject_once, reject_always, other };
-pub const Priority = enum { high, medium, low };
-pub const PlanStatus = enum { pending, in_progress, completed };
+pub const Priority = updates.Priority;
+pub const PlanStatus = updates.PlanStatus;
 /// An `agent` method logs in by `authenticate`; a `terminal` one by the
 /// client running the agent's program with its `args`.
 pub const AuthKind = enum { agent, terminal };
@@ -64,7 +65,7 @@ pub const ToolUpdate = struct {
     locations: ?[]const Location = null,
 };
 
-pub const PlanEntry = struct { content: []const u8, priority: Priority = .medium, status: PlanStatus = .pending };
+pub const PlanEntry = updates.PlanEntry;
 
 pub const PermissionOption = struct { id: []const u8, name: []const u8, kind: PermissionKind };
 
@@ -87,8 +88,16 @@ pub const Update = union(enum) {
     agent_thought: Chunk,
     tool_call: ToolUpdate,
     tool_call_update: ToolUpdate,
-    /// The whole plan, which replaces the one before.
-    plan: []const PlanEntry,
+    /// A plan, whole, which replaces the one of its ID.
+    plan: updates.Plan,
+    /// The plan of this ID is no more.
+    plan_removed: []const u8,
+    /// The agent's commands, which replace those before.
+    commands: []const updates.Command,
+    /// The session's title; empty for none.
+    title: []const u8,
+    usage: updates.Usage,
+    notice: updates.Notice,
     /// The session's options, which replace those before.
     options: []const config.Option,
     /// The mode the session is in now.
@@ -238,7 +247,7 @@ pub fn toolUpdate(arena: Allocator, v: Value) ReadError!ToolUpdate {
 /// The `update` of a `session/update`'s parameters, in `arena`.
 pub fn update(arena: Allocator, v: Value) ReadError!Update {
     const kind = try reqString(v, "sessionUpdate");
-    const Kind = enum { user_message_chunk, agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update, plan, config_option_update, current_mode_update };
+    const Kind = enum { user_message_chunk, agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update, plan, config_option_update, current_mode_update, plan_update, plan_removed, available_commands_update, session_info_update, usage_update, notice };
     const k = std.meta.stringToEnum(Kind, kind) orelse return .{ .other = kind };
     return switch (k) {
         .user_message_chunk => .{ .user_message = try chunk(v) },
@@ -246,7 +255,13 @@ pub fn update(arena: Allocator, v: Value) ReadError!Update {
         .agent_thought_chunk => .{ .agent_thought = try chunk(v) },
         .tool_call => .{ .tool_call = try toolUpdate(arena, v) },
         .tool_call_update => .{ .tool_call_update = try toolUpdate(arena, v) },
-        .plan => .{ .plan = try plan(arena, get(v, "entries") orelse return error.BadParams) },
+        .plan => .{ .plan = .{ .content = .{ .items = try updates.entries(arena, get(v, "entries") orelse return error.BadParams) } } },
+        .plan_update => .{ .plan = try updates.plan(arena, get(v, "plan") orelse return error.BadParams) },
+        .plan_removed => .{ .plan_removed = try reqString(v, "planId") },
+        .available_commands_update => .{ .commands = try updates.commands(arena, get(v, "availableCommands") orelse return error.BadParams) },
+        .session_info_update => if (updates.title(v)) |t| .{ .title = t } else .{ .other = kind },
+        .usage_update => .{ .usage = try updates.usage(v) },
+        .notice => .{ .notice = try updates.notice(v) },
         .config_option_update => .{ .options = try config.read(arena, get(v, "configOptions") orelse return error.BadParams) },
         .current_mode_update => .{ .mode = try reqString(v, "currentModeId") },
     };
@@ -254,17 +269,6 @@ pub fn update(arena: Allocator, v: Value) ReadError!Update {
 
 fn chunk(v: Value) ReadError!Chunk {
     return .{ .content = try content(get(v, "content") orelse return error.BadParams), .message_id = optString(v, "messageId") };
-}
-
-fn plan(arena: Allocator, v: Value) ReadError![]const PlanEntry {
-    const items = try lsp_types.array(v);
-    const out = try arena.alloc(PlanEntry, items.len);
-    for (items, out) |i, *o| o.* = .{
-        .content = try reqString(i, "content"),
-        .priority = enumOf(Priority, i, "priority", .medium),
-        .status = enumOf(PlanStatus, i, "status", .pending),
-    };
-    return out;
 }
 
 /// The permission options `v`, in `arena`.

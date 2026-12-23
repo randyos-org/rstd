@@ -48,6 +48,9 @@ pub const Capabilities = struct {
     terminal: bool = false,
     /// Options that are on or off, beside the selects every client takes.
     boolean_options: bool = false,
+    /// Plans by their IDs, as entries or Markdown.
+    plans: bool = false,
+    notices: bool = false,
 };
 
 /// What a message of the agent's means; its strings in the arena given to
@@ -133,13 +136,18 @@ pub fn initialize(self: *Client, gpa: Allocator, info: Info, caps: Capabilities)
         .clientCapabilities = .{
             .fs = .{ .readTextFile = caps.read_files, .writeTextFile = caps.write_files },
             .terminal = caps.terminal,
-            .session = if (caps.boolean_options) @as(?BooleanOptions, .{}) else null,
+            .plan = if (caps.plans) @as(?Offered, jsonrpc.empty) else null,
+            .session = .{
+                .configOptions = if (caps.boolean_options) @as(?BooleanOptions, .{}) else null,
+                .notices = if (caps.notices) @as(?Offered, jsonrpc.empty) else null,
+            },
         },
         .clientInfo = info,
     });
 }
 
-const BooleanOptions = struct { configOptions: struct { boolean: @TypeOf(jsonrpc.empty) = jsonrpc.empty } = .{} };
+const Offered = @TypeOf(jsonrpc.empty);
+const BooleanOptions = struct { boolean: Offered = jsonrpc.empty };
 
 /// `authenticate`'s body with the method `method_id`, in `gpa`.
 pub fn authenticate(self: *Client, gpa: Allocator, method_id: []const u8) Allocator.Error![]u8 {

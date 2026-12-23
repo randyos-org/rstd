@@ -62,10 +62,10 @@ test "acp session: tool calls merged, plans replaced" {
     try testing.expect(!done.open());
     try testing.expectEqual(@as(usize, 1), s.entries.items.len);
 
-    try s.apply(.{ .plan = &.{ .{ .content = "One" }, .{ .content = "Two", .status = .completed } } });
-    try s.apply(.{ .plan = &.{.{ .content = "Only", .priority = .high }} });
-    try testing.expectEqual(@as(usize, 1), s.plan.len);
-    try testing.expectEqualStrings("Only", s.plan[0].content);
+    try s.apply(.{ .plan = .{ .content = .{ .items = &.{ .{ .content = "One" }, .{ .content = "Two", .status = .completed } } } } });
+    try s.apply(.{ .plan = .{ .content = .{ .items = &.{.{ .content = "Only", .priority = .high }} } } });
+    try testing.expectEqual(@as(usize, 1), s.plans.items[0].value.content.items.len);
+    try testing.expectEqualStrings("Only", s.plans.items[0].value.content.items[0].content);
 }
 
 test "acp session: permissions answered and canceled" {
