@@ -15,13 +15,12 @@ const objects = @import("object.zig");
 const Object = objects.Object;
 const Request = @import("Request.zig");
 const Utf16 = @import("Utf16.zig");
+const answers = @import("answers.zig");
 const bodies = @import("bodies.zig");
 const calls = @import("calls.zig");
 const codepage = @import("codepage.zig");
 const ctrl = @import("ctrl.zig");
 const messages = @import("messages.zig");
-const queries = @import("queries.zig");
-const reads = @import("reads.zig");
 const Decoder = @import("Decoder.zig");
 const Input = @import("Input.zig");
 
@@ -37,10 +36,6 @@ handle: messages.PseudoConsole,
 console: Console,
 lock: *std.Io.Mutex,
 thread: ?std.Thread = null,
-/// The programs attached, in the order they came, with `clients_lock` held.
-clients: std.ArrayList(Client) = .empty,
-clients_lock: std.Io.Mutex = .init,
-last_client: usize = 0,
 /// Half a character between two writes, of each kind of text.
 utf16: Utf16 = .{},
 decoder: codepage.Decoder = .{},
@@ -55,12 +50,6 @@ ready: bool = false,
 spare: ?*Request = null,
 /// The last object opened.
 serial: Object.Serial = 0,
-
-const Client = struct {
-    /// The server's number for it.
-    number: usize,
-    process_id: u32,
-};
 
 /// A console with no programs yet, served from here on. `screen` is written
 /// with `lock` held, on a thread of the server's own; both stay where they
@@ -107,20 +96,16 @@ pub fn destroy(self: *Server) void {
     self.waits.deinit(self.gpa);
     self.keys.deinit(self.gpa);
     self.console.deinit(self.gpa);
-    self.clients.deinit(self.gpa);
     self.gpa.destroy(self);
 }
 
 /// Sends every program attached `event`; from any thread. How many Windows
 /// took it for.
 pub fn signal(self: *Server, event: ctrl.Event) usize {
-    self.clients_lock.lockUncancelable(self.io);
-    defer self.clients_lock.unlock(self.io);
-    var n: usize = 0;
-    for (self.clients.items) |client| {
-        if (ctrl.send(client.process_id, event)) n += 1;
-    }
-    return n;
+    self.lock.lockUncancelable(self.io);
+    var sending: Sending = .init(self, event, 0, null);
+    self.lock.unlock(self.io);
+    return sending.send(self.gpa);
 }
 
 /// What the terminal sends for keys, pasted text and the mouse (UTF-8,
@@ -135,12 +120,52 @@ pub fn input(self: *Server, bytes: []const u8) Allocator.Error!void {
 /// and for the programs is done first.
 fn leave(self: *Server) void {
     self.settle();
+    var sending: [3]Sending = undefined;
+    var n: usize = 0;
     const events = self.console.input.events;
     self.console.input.events = .{};
+    if (events.c) {
+        sending[n] = .init(self, .c, 0, null);
+        n += 1;
+    }
+    if (events.@"break") {
+        sending[n] = .init(self, .@"break", 0, null);
+        n += 1;
+    }
+    if (self.console.generated) |g| {
+        sending[n] = .init(self, g.event, g.group, g.process);
+        n += 1;
+    }
+    self.console.generated = null;
     self.lock.unlock(self.io);
-    if (events.c) _ = self.signal(.c);
-    if (events.@"break") _ = self.signal(.@"break");
+    for (sending[0..n]) |*s| _ = s.send(self.gpa);
 }
+
+/// An event and who gets it, sent without `lock` held: Windows may wait for
+/// a program that needs this server meanwhile.
+const Sending = struct {
+    event: ctrl.Event,
+    ids: []u32,
+
+    fn init(self: *Server, event: ctrl.Event, group: u32, other: ?u32) Sending {
+        const clients = &self.console.clients;
+        // with no memory it is lost
+        const ids = self.gpa.alloc(u32, clients.list.items.len + 1) catch return .{ .event = event, .ids = &.{} };
+        @memset(ids[clients.ids(group, ids)..], 0);
+        ids[ids.len - 1] = other orelse 0;
+        return .{ .event = event, .ids = ids };
+    }
+
+    /// How many Windows took it for.
+    fn send(self: *Sending, gpa: Allocator) usize {
+        defer gpa.free(self.ids);
+        var n: usize = 0;
+        for (self.ids) |id| {
+            if (id != 0 and ctrl.send(id, self.event)) n += 1;
+        }
+        return n;
+    }
+};
 
 fn settle(self: *Server) void {
     const in = &self.console.input;
@@ -212,6 +237,13 @@ fn end(self: *Server, gone: Gone) void {
         _ = self.waits.orderedRemove(i);
         self.answerLate(request, if (gone == .client) .thread_is_terminating else .alerted);
     }
+}
+
+/// The terminal is closed: every program is told (`CTRL_CLOSE_EVENT`), and
+/// Windows ends those that do not end by themselves, for which it waits some
+/// seconds each. Without `lock` held; `destroy` comes after it.
+pub fn hangUp(self: *Server) void {
+    _ = self.signal(.close);
 }
 
 fn serve(self: *Server) void {
@@ -291,7 +323,7 @@ fn first(self: *Server, request: *Request) messages.Status {
 /// Answers a call, or gives `pending` with nothing changed.
 fn attempt(self: *Server, request: *Request, held: bool) messages.Status {
     if (request.call == .write) return self.write(request, held);
-    return self.answer(request.call, request) catch |err| statusOf(err);
+    return answers.answer(&self.console, request, &self.driver) catch |err| statusOf(err);
 }
 
 fn nextSerial(self: *Server) Object.Serial {
@@ -304,19 +336,16 @@ fn connect(self: *Server, request: *Request, connection: *messages.Connection) m
     if (in.len < @sizeOf(messages.ConnectInfo)) return .invalid_parameter;
     const info: *const messages.ConnectInfo = @ptrCast(in);
     if (info.title_length / 2 >= info.title.len) return .invalid_parameter;
-    self.clients_lock.lockUncancelable(self.io);
-    defer self.clients_lock.unlock(self.io);
-    if (self.last_client == 0) {
-        self.lock.lockUncancelable(self.io);
-        defer self.lock.unlock(self.io);
+    self.lock.lockUncancelable(self.io);
+    defer self.lock.unlock(self.io);
+    if (self.console.clients.last == 0) {
         self.console.begin(self.gpa, info.title[0 .. info.title_length / 2]) catch return .no_memory;
     }
-    self.last_client += 1;
-    self.clients.append(self.gpa, .{ .number = self.last_client, .process_id = @truncate(request.message.descriptor.process) }) catch return .no_memory;
+    const number = self.console.clients.add(self.gpa, @truncate(request.message.descriptor.process), info.process_group) catch return .no_memory;
     const all = objects.generic_read | objects.generic_write;
     const input_object: Object = .with(.input, all, self.nextSerial());
     const output_object: Object = .with(.output, all, self.nextSerial());
-    connection.* = .{ .process = self.last_client, .input = input_object.id(), .output = output_object.id() };
+    connection.* = .{ .process = number, .input = input_object.id(), .output = output_object.id() };
     request.answer.information = @sizeOf(messages.Connection);
     request.answer.write = .{ .data = connection, .size = @sizeOf(messages.Connection) };
     return .success;
@@ -324,13 +353,9 @@ fn connect(self: *Server, request: *Request, connection: *messages.Connection) m
 
 fn disconnect(self: *Server, number: usize) messages.Status {
     self.giveUp(.{ .client = number });
-    self.clients_lock.lockUncancelable(self.io);
-    defer self.clients_lock.unlock(self.io);
-    for (self.clients.items, 0..) |client, i| {
-        if (client.number != number) continue;
-        _ = self.clients.orderedRemove(i);
-        break;
-    }
+    self.lock.lockUncancelable(self.io);
+    defer self.lock.unlock(self.io);
+    self.console.clients.remove(number);
     return .success;
 }
 
@@ -370,31 +395,6 @@ fn call(self: *Server, request: *Request) messages.Status {
     return self.first(request);
 }
 
-fn answer(self: *Server, which: calls.Call, request: *Request) Request.DataError!messages.Status {
-    const console = &self.console;
-    return switch (which) {
-        .get_mode => queries.getMode(console, request),
-        .set_mode => queries.setMode(console, request),
-        .get_code_page => queries.getCodePage(console, request),
-        .set_code_page => queries.setCodePage(console, request),
-        .get_lang_id => queries.getLangId(console, request),
-        .get_cursor => queries.getCursor(console, request),
-        .set_cursor => queries.setCursor(console, request),
-        .set_cursor_position => queries.setCursorPosition(console, request),
-        .set_text_attribute => queries.setTextAttribute(console, request),
-        .get_screen_buffer_info => queries.getScreenBufferInfo(console, request),
-        .get_largest_window_size => queries.getLargestWindowSize(console, request),
-        .get_title => try queries.getTitle(console, request, self.gpa),
-        .set_title => try queries.setTitle(console, request, self.gpa, &self.driver),
-        .get_event_count => reads.getEventCount(console, request),
-        .get_input => try reads.getInput(console, request, self.gpa),
-        .read => try reads.readText(console, request, self.gpa),
-        .flush_input => reads.flush(console, request),
-        .write_input => try reads.writeInput(console, request, self.gpa, &self.driver),
-        else => .not_implemented,
-    };
-}
-
 fn statusOf(err: Request.DataError) messages.Status {
     return switch (err) {
         error.OutOfMemory => .no_memory,
@@ -431,6 +431,7 @@ const ghostty = @import("../../../vt/ghostty.zig");
 test {
     if (ghostty.available) {
         _ = @import("_test/server.zig");
+        _ = @import("Clients.zig");
         _ = @import("_test/compare.zig");
     }
 }

@@ -82,7 +82,7 @@ const Run = struct {
         try expectEqual(0, try self.exitCode());
         self.server.release();
         self.server.join();
-        try expectEqual(0, self.server.clients.items.len);
+        try expectEqual(0, self.server.console.clients.list.items.len);
     }
 };
 
@@ -130,4 +130,16 @@ test "conserver server: ending it under a program that writes" {
     run.screen.deinit();
     ended = true;
     try expectEqual(9, try code);
+}
+
+test "conserver server: a program is told that the terminal closes" {
+    if (!has_child) return error.SkipZigTest;
+    var run: Run = undefined;
+    try run.start("close");
+    defer run.end();
+    try run.waitForRow(0, "ready");
+    run.server.hangUp();
+    try expectEqual(12, try run.exitCode());
+    // it could still write
+    try run.expectRows(&.{ "ready", "closing" });
 }

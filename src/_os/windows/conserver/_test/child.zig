@@ -6,6 +6,8 @@
 //! - `ctrl`: waits for Ctrl+C and says so
 //! - `flood`: writes until it no longer can, then ends with 9
 //! - `probe NAME FILE`: runs one of `probe/`
+//! - `member EVENT`: what the probe `ctrl` starts
+//! - `close`: waits for the console to close, writes and ends with 12
 const std = @import("std");
 const win32 = @import("win32");
 
@@ -78,6 +80,19 @@ fn ctrl(out: ?HANDLE) void {
     say(out, "got Ctrl+C\r\n");
 }
 
+fn onClose(event: u32) callconv(.winapi) i32 {
+    if (event != console.CTRL_CLOSE_EVENT) return 1;
+    say(kernel32.GetStdHandle(console.STD_OUTPUT_HANDLE), "closing\r\n");
+    fail(12);
+}
+
+fn closed(out: ?HANDLE) void {
+    if (kernel32.SetConsoleCtrlHandler(onClose, 1) == 0) fail(10);
+    say(out, "ready\r\n");
+    kernel32.Sleep(patience);
+    fail(11);
+}
+
 fn flood(out: ?HANDLE) void {
     var n: u32 = 0;
     while (kernel32.WriteFile(out, "ready\r\n", 7, &n, null) != 0) {}
@@ -90,6 +105,7 @@ const probes = .{
     .{ "queries", @import("probe/queries.zig") },
     .{ "text", @import("probe/text.zig") },
     .{ "input", @import("probe/input.zig") },
+    .{ "ctrl", @import("probe/ctrl.zig") },
 };
 
 var report: Report = undefined;
@@ -111,7 +127,8 @@ pub fn main() void {
     const line = std.mem.span(kernel32.GetCommandLineW() orelse return fail(1));
     const out = kernel32.GetStdHandle(console.STD_OUTPUT_HANDLE);
     if (std.mem.find(u16, line, L(" probe "))) |i| return probe(line[i + 7 ..]);
-    const modes = .{ .{ L(" output"), &output }, .{ L(" tree"), &tree }, .{ L(" ctrl"), &ctrl }, .{ L(" flood"), &flood } };
+    if (std.mem.find(u16, line, L(" member "))) |i| return @import("probe/ctrl.zig").member(line[i + 8 ..]);
+    const modes = .{ .{ L(" output"), &output }, .{ L(" tree"), &tree }, .{ L(" ctrl"), &ctrl }, .{ L(" flood"), &flood }, .{ L(" close"), &closed } };
     inline for (modes) |m| {
         if (std.mem.endsWith(u16, line, m[0])) return m[1](out);
     }

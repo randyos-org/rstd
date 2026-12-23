@@ -14,6 +14,8 @@ const underline = "the screen has one underline, which a sequence and the attrib
 const no_wrap = "without wrapping, text goes on over the last column as in a terminal; there the host's own cursor goes back to where the write began, unlike the terminal it draws in";
 const f3 = "a report of the cursor and F3 are the same bytes: the screen answers here and its reports do not come this way, so it is the key";
 const lone_escape = "that host waits for what follows an escape, however late; here an escape that ends what the terminal sent is the key";
+const no_process = "that host answers with the error it got looking for the process, whose number Windows takes for another";
+const ended = "that host keeps a process that an event was sent to after its end in the list for good";
 
 fn compare(name: []const u8, steps: []const input.Step, known: []const Difference) !void {
     if (!Hosted.available) return error.SkipZigTest;
@@ -95,5 +97,12 @@ test "conserver compare: input" {
     try compare("input", &input.steps, &.{
         .{ .under = "step 20, mode 98\n", .why = f3 },
         .{ .under = "step 23, mode 98\n", .why = lone_escape },
+    });
+}
+
+test "conserver compare: ctrl" {
+    try compare("ctrl", &.{}, &.{
+        .{ .ours = "to no group: error 87", .packaged = "to no group: error 34", .why = no_process },
+        .{ .under = "alone again: ", .why = ended },
     });
 }

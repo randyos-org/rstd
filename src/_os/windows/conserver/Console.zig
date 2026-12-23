@@ -8,14 +8,21 @@ const Screen = @import("../../../vt/Screen.zig");
 const host = @import("../../../vt/host.zig");
 const attributes = @import("attributes.zig");
 const codepage = @import("codepage.zig");
+const ctrl = @import("ctrl.zig");
 const output = @import("output.zig");
 
 const Console = @This();
+const Clients = @import("Clients.zig");
 const Input = @import("Input.zig");
 const Allocator = std.mem.Allocator;
 const console = win32.system.console;
 
+gpa: Allocator,
 screen: *Screen,
+clients: Clients = .{},
+/// The event a program had sent, once the lock is let go: to a group, and to
+/// a process not attached yet.
+generated: ?struct { event: ctrl.Event, group: u32, process: ?u32 } = null,
 /// `ENABLE_PROCESSED_OUTPUT` and `ENABLE_VIRTUAL_TERMINAL_PROCESSING`; the
 /// screen has the others.
 output_modes: output.Modes = .{ .vt = true },
@@ -37,11 +44,12 @@ first_title: std.ArrayList(u16) = .empty,
 pub fn init(gpa: Allocator, screen: *Screen) Console {
     const page = codepage.default();
     host.set(screen, host.newline, true);
-    return .{ .screen = screen, .input = .{ .gpa = gpa, .screen = screen, .page = page }, .output_page = page };
+    return .{ .gpa = gpa, .screen = screen, .input = .{ .gpa = gpa, .screen = screen, .page = page }, .output_page = page };
 }
 
 pub fn deinit(self: *Console, gpa: Allocator) void {
     self.input.deinit();
+    self.clients.deinit(gpa);
     self.title.deinit(gpa);
     self.first_title.deinit(gpa);
 }

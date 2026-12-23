@@ -1,0 +1,38 @@
+//! Which function answers which console call.
+const calls = @import("calls.zig");
+const messages = @import("messages.zig");
+const processes = @import("processes.zig");
+const queries = @import("queries.zig");
+const reads = @import("reads.zig");
+const Console = @import("Console.zig");
+const Driver = @import("Driver.zig");
+const Request = @import("Request.zig");
+
+/// The answer to `request.call`, any but a write; `pending` has changed
+/// nothing. With the screen's lock held.
+pub fn answer(console: *Console, request: *Request, driver: *const Driver) Request.DataError!messages.Status {
+    const gpa = console.gpa;
+    return switch (request.call) {
+        .get_mode => queries.getMode(console, request),
+        .set_mode => queries.setMode(console, request),
+        .get_code_page => queries.getCodePage(console, request),
+        .set_code_page => queries.setCodePage(console, request),
+        .get_lang_id => queries.getLangId(console, request),
+        .get_cursor => queries.getCursor(console, request),
+        .set_cursor => queries.setCursor(console, request),
+        .set_cursor_position => queries.setCursorPosition(console, request),
+        .set_text_attribute => queries.setTextAttribute(console, request),
+        .get_screen_buffer_info => queries.getScreenBufferInfo(console, request),
+        .get_largest_window_size => queries.getLargestWindowSize(console, request),
+        .get_title => try queries.getTitle(console, request, gpa),
+        .set_title => try queries.setTitle(console, request, gpa, driver),
+        .get_event_count => reads.getEventCount(console, request),
+        .get_input => try reads.getInput(console, request, gpa),
+        .read => try reads.readText(console, request, gpa),
+        .flush_input => reads.flush(console, request),
+        .write_input => try reads.writeInput(console, request, gpa, driver),
+        .get_process_list => try processes.getProcessList(console, request, gpa),
+        .generate_ctrl_event => processes.generateCtrlEvent(console, request),
+        else => .not_implemented,
+    };
+}
