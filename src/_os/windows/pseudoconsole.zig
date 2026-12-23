@@ -14,6 +14,16 @@ const HPCON = win32.system.console.HPCON;
 
 pub const Size = struct { columns: u16, rows: u16 };
 
+/// How the console measures text: the creation flags of microsoft/terminal's
+/// `src/inc/conpty-static.h` (`PSEUDOCONSOLE_GLYPH_WIDTH_*`), which its own
+/// console host reads. `host` passes none and leaves it to the host.
+pub const Widths = enum(u32) {
+    host = 0,
+    graphemes = 0x08,
+    wcswidth = 0x10,
+    console = 0x18,
+};
+
 pub const PseudoConsole = struct {
     handle: HPCON,
     /// The screen's text and VT sequences, to read; it ends once the console
@@ -22,8 +32,9 @@ pub const PseudoConsole = struct {
     /// The keys as VT sequences, to write.
     input: HANDLE,
 
-    /// A console of `size`.
-    pub fn create(size: Size) error{CannotCreate}!PseudoConsole {
+    /// A console of `size` that measures text as `widths` says, where the
+    /// host knows the flag; others ignore it.
+    pub fn create(size: Size, widths: Widths) error{CannotCreate}!PseudoConsole {
         var in_read: ?HANDLE = null;
         var in_write: ?HANDLE = null;
         if (kernel32.CreatePipe(&in_read, &in_write, null, 0) == 0) return error.CannotCreate;
@@ -36,7 +47,7 @@ pub const PseudoConsole = struct {
         defer _ = kernel32.CloseHandle(out_write);
         errdefer _ = kernel32.CloseHandle(out_read);
         var hpc: ?HPCON = null;
-        const hr = kernel32.CreatePseudoConsole(coord(size), in_read, out_write, 0, &hpc);
+        const hr = kernel32.CreatePseudoConsole(coord(size), in_read, out_write, @backingInt(widths), &hpc);
         if (hr.failed) return error.CannotCreate;
         return .{
             .handle = hpc orelse return error.CannotCreate,

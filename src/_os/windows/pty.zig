@@ -17,9 +17,19 @@ pub const Pty = struct {
     hung_up: bool = false,
 
     pub fn open(size: pty.Size) pty.OpenError!Pty {
+        return openWith(size, .{});
+    }
+
+    pub fn openWith(size: pty.Size, options: pty.Options) pty.OpenError!Pty {
         const job = Job.create() catch return error.CannotOpen;
         errdefer job.close();
-        const console = pc.PseudoConsole.create(.{ .columns = size.columns, .rows = size.rows }) catch return error.CannotOpen;
+        const widths: pc.Widths = switch (options.widths) {
+            .host => .host,
+            .graphemes => .graphemes,
+            .wcswidth => .wcswidth,
+            .console => .console,
+        };
+        const console = pc.PseudoConsole.create(.{ .columns = size.columns, .rows = size.rows }, widths) catch return error.CannotOpen;
         return .{ .console = console, .job = job };
     }
 

@@ -38,6 +38,12 @@ pub const Pty = struct {
     status: std.atomic.Value(i64) = .init(-1),
     hung_up: bool = false,
 
+    /// `options.widths` is the terminal's matter here.
+    pub fn openWith(size: pty.Size, options: pty.Options) pty.OpenError!Pty {
+        _ = options;
+        return open(size);
+    }
+
     pub fn open(size: pty.Size) pty.OpenError!Pty {
         var self: Pty = .{ .master = -1, .name = @splat(0) };
         if (is_linux) {

@@ -60,7 +60,6 @@ pub fn addRstdModule(
     const matrix = if (@hasField(std.lang.Type, "matrix")) "native" else "fallback";
     mod.addImport("rstd_matrix", b.createModule(.{ .root_source_file = b.path("src/math/linalg/_matrix/" ++ matrix ++ ".zig") }));
     try blaskern.addBlasKernels(b, mod, target, blas_cores, null);
-    // rstd.vt's width table, or a stand-in that says how to get it
     // libghostty-vt, which rstd.vt calls, or a stand-in that says how to get it
     mod.addImport("rstd_ghostty", vtbuild.module(b, target, optimize, opts.vt));
     rstdbuild.addWin32ToModIfWinTgt(b, target, mod);
@@ -93,6 +92,16 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
         const opts = b.addOptions();
         opts.addOptionPath("path", debuggee.getEmittedBin());
         test_mod.addImport("rstd_demon_debuggee", opts.createModule());
+        // the program the pseudo console's width test runs (src/vt/_test/conpty.zig)
+        const conpty_child = b.addExecutable(.{ .name = "conpty-child", .root_module = b.createModule(.{
+            .root_source_file = b.path("src/vt/_test/conpty_child.zig"),
+            .target = target,
+            .optimize = optimize,
+        }) });
+        rstdbuild.addWin32ToModIfWinTgt(b, target, conpty_child.root_module);
+        const child_opts = b.addOptions();
+        child_opts.addOptionPath("path", conpty_child.getEmittedBin());
+        test_mod.addImport("rstd_conpty_child", child_opts.createModule());
     }
     const t = b.addTest(.{ .root_module = test_mod, .filters = filters });
     // x86_64 ELF defaults to the self-hosted backend, which fails the MRRR
@@ -131,7 +140,6 @@ pub fn build(b: *Build) !void {
     tsan = b.option(bool, "rstd-tsan", "Build rstd's linux-gnu tests with ThreadSanitizer; the x86_64 and aarch64 Linux rigs then take glibc from Nix on -Dtest-host") orelse false;
     // the font-backed tests' fonts (about 300 MB of releases to fetch)
     testfonts.enabled = b.option(bool, "test-fonts", "Fetch rgui's fonts and embed them in rstd's tests, for the font-backed tests and hint-refs") orelse false;
-    // Unicode's character data for rstd.vt (about 1 MB to fetch), on for rstd's own builds
     // libghostty-vt for rstd.vt (fetched and built from source), on for rstd's own builds
     vtbuild.enabled = b.option(bool, "vt", "Fetch libghostty-vt and build rstd.vt on it (default: on unless rstd is a dependency)") orelse b.isRoot();
 

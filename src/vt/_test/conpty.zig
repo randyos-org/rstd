@@ -1,113 +1,120 @@
-//! Widths: Windows' pseudo console and the screen place the cursor alike
-//! after characters both take to be as wide. A PowerShell writes each
-//! sample between brackets and notes where the console's cursor is after
-//! it, then goes back to each line by its row and column (which the console
-//! sends as an absolute position) and writes over the closing bracket.
-//! Where the two disagree on a width (combining marks, emoji sequences,
-//! which the console counts code point by code point), the mark lands
-//! elsewhere: those are left out (chasingdaylight/riptide#522).
+//! Widths: where Windows' pseudo console host and the screen put text. A
+//! program built for this test (`conpty_child.zig`) writes each sample
+//! (`conpty_samples.zig`) on a row of its own, through `WriteConsoleW` and
+//! again as UTF-8 through `WriteFile`, then a marker, and prints the column
+//! its host has the marker at. The test reads what `rstd.pty` sends into a
+//! `Screen` (libghostty-vt, mode 2027 on) and finds the marker there. Where
+//! the two counts agree, both columns are the sample's width past the `[`;
+//! where they differ, the host's column is its own count, and the marker
+//! lands in the screen at libghostty-vt's (chasingdaylight/riptide#522).
 const std = @import("std");
 const sysinfo = @import("builtin");
-const win32 = @import("win32");
 const Screen = @import("../Screen.zig");
-const util = @import("util.zig");
-const pc = @import("../../_os/windows/pseudoconsole.zig");
-const Job = @import("../../_os/windows/job.zig").Job;
+const pty = @import("../../pty/__root__.zig");
+const samples = @import("conpty_samples.zig");
 
 const testing = std.testing;
 const gpa = testing.allocator;
 const io = testing.io;
-const kernel32 = win32.kernel32;
 
-/// Samples the two agree on: wide, emoji, ambiguous (one cell in both).
-const samples = [_][]const u21{
-    &.{ 0x4E2D, 0x6587 }, // CJK
-    &.{0xD55C}, // a Hangul syllable
-    &.{0xFF21}, // fullwidth A
-    &.{0x1F600}, // an emoji
-    &.{ 0x2764, 0xFE0F }, // heart and VS16
-    &.{0x00B7}, // ambiguous: middle dot
-    &.{0x2500}, // ambiguous: box drawing
-    &.{0x03B1}, // ambiguous: alpha
-    &.{0x2460}, // ambiguous: circled 1
+const has_child = sysinfo.target.os.tag == .windows and sysinfo.target.cpu.arch == .x86_64;
+const child = if (has_child) @import("rstd_conpty_child") else struct {
+    const path = "";
+};
+
+const columns = 80;
+const rows = samples.report_row + 3;
+const n = samples.all.len;
+
+/// Where each sample's marker is: the host's column and the screen's, for
+/// `WriteConsoleW` (`[0]`) and `WriteFile` (`[1]`); null where not found.
+const Measured = struct {
+    host: [2][n]?u16 = @splat(@splat(null)),
+    screen: [2][n]?u16 = @splat(@splat(null)),
+
+    fn expected(self: *const Measured) bool {
+        for (0..2) |k| for (samples.all, 0..) |s, i| {
+            if (self.host[k][i] != 1 + s.host or self.screen[k][i] != 1 + s.width) return false;
+        };
+        return true;
+    }
+
+    fn print(self: *const Measured) void {
+        std.debug.print("sample: host and screen through WriteConsoleW, then WriteFile; expected\n", .{});
+        for (samples.all, 0..) |s, i| {
+            std.debug.print("  {s}: {?d} {?d}, {?d} {?d}; {d} {d}\n", .{ s.name, self.host[0][i], self.screen[0][i], self.host[1][i], self.screen[1][i], 1 + s.host, 1 + s.width });
+        }
+    }
 };
 
 const Reader = struct {
+    p: *pty.Pty,
     out: std.ArrayList(u8) = .empty,
 
-    fn run(self: *Reader, h: win32.foundation.HANDLE) void {
+    fn run(self: *Reader) void {
         var buf: [4096]u8 = undefined;
         while (true) {
-            var n: u32 = 0;
-            if (kernel32.ReadFile(h, &buf, buf.len, &n, null) == 0 or n == 0) return;
-            self.out.appendSlice(gpa, buf[0..n]) catch return;
+            const got = self.p.read(&buf);
+            if (got == 0) return;
+            self.out.appendSlice(gpa, buf[0..got]) catch return;
         }
     }
 };
 
-fn letter(i: usize) u8 {
-    return @as(u8, 'A') + @as(u8, @intCast(i));
-}
-
-fn commandLine(out: *std.ArrayList(u8)) !void {
-    try out.appendSlice(gpa, "powershell.exe -NoLogo -NoProfile -NonInteractive -Command \"" ++
-        "[Console]::OutputEncoding=[Text.Encoding]::UTF8;$p=@();" ++
-        "function S($n,[int[]]$c){$s=-join($c|ForEach-Object{[char]::ConvertFromUtf32($_)});" ++
-        "[Console]::Write($n+'['+$s+']');$script:p+=,@([Console]::CursorLeft,[Console]::CursorTop);[Console]::WriteLine()};");
-    for (samples, 0..) |chars, i| {
-        try out.print(gpa, "S {c} ", .{letter(i)});
-        for (chars, 0..) |ch, j| try out.print(gpa, "{s}0x{X}", .{ if (j == 0) "" else ",", ch });
-        try out.append(gpa, ';');
+fn markerColumn(s: *const Screen, row: u16) ?u16 {
+    for (s.row(row), 0..) |c, col| {
+        if (c.char == samples.marker) return @intCast(col);
     }
-    // a frame of its own, so the console moves to each line by its position
-    try out.appendSlice(gpa, "Start-Sleep -Milliseconds 300;" ++
-        "foreach($q in $p){[Console]::SetCursorPosition($q[0]-1,$q[1]);[Console]::Write('<')};" ++
-        "[Console]::SetCursorPosition(0,$p.Count)\"");
+    return null;
 }
 
-test "vt conpty: the cursor is where the pseudo console puts it, after wide and ambiguous characters" {
-    if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
-    var cmd: std.ArrayList(u8) = .empty;
-    defer cmd.deinit(gpa);
-    try commandLine(&cmd);
-    const job = try Job.create();
-    defer job.close();
-    const console = try pc.PseudoConsole.create(.{ .columns = 40, .rows = 20 });
-    var reader: Reader = .{};
+fn hostColumns(s: *const Screen, row: u16, out: *[n]?u16) void {
+    var text: [columns]u8 = undefined;
+    for (s.row(row), 0..) |c, col| text[col] = if (c.char < 0x80) @intCast(c.char) else '?';
+    var it = std.mem.tokenizeScalar(u8, &text, ' ');
+    for (out) |*v| v.* = std.fmt.parseInt(u16, it.next() orelse return, 10) catch return;
+}
+
+fn measure(p: *pty.Pty) !Measured {
+    var reader: Reader = .{ .p = p };
     defer reader.out.deinit(gpa);
-    const thread = try std.Thread.spawn(.{}, Reader.run, .{ &reader, console.output });
-    var closed = false;
-    defer if (!closed) {
-        console.close();
+    const thread = try std.Thread.spawn(.{}, Reader.run, .{&reader});
+    var joined = false;
+    defer if (!joined) {
+        p.kill();
+        p.hangUp();
         thread.join();
     };
-    const p = try console.spawn(gpa, cmd.items, null, job, null);
-    defer p.close();
-    for (0..3000) |_| {
-        if (p.exitCode() != null) break;
-        try io.sleep(.fromMilliseconds(10), .awake);
-    } else p.kill();
-    // what the console still draws of the last output
-    try io.sleep(.fromMilliseconds(200), .awake);
-    console.close();
-    thread.join();
-    closed = true;
+    var cmd: std.ArrayList(u8) = .empty;
+    defer cmd.deinit(gpa);
+    try cmd.print(gpa, "\"{s}\"", .{child.path});
+    try p.spawn(gpa, cmd.items, null, null);
+    p.wait();
     try testing.expectEqual(@as(?u32, 0), p.exitCode());
+    // what the host still draws of the last output
+    try io.sleep(.fromMilliseconds(200), .awake);
+    p.hangUp();
+    thread.join();
+    joined = true;
 
-    var s = try Screen.init(gpa, 40, 20, 100);
+    var s = try Screen.init(gpa, columns, rows, 0);
     defer s.deinit();
     s.feed(reader.out.items);
-    var want: std.ArrayList(u8) = .empty;
-    defer want.deinit(gpa);
-    for (samples, 0..) |chars, i| {
-        try want.print(gpa, "{c}[", .{letter(i)});
-        for (chars) |ch| {
-            var b: [4]u8 = undefined;
-            try want.appendSlice(gpa, b[0..try std.unicode.utf8Encode(ch, &b)]);
-        }
-        try want.appendSlice(gpa, "<|");
+    var m: Measured = .{};
+    for (0..2) |k| {
+        hostColumns(&s, @intCast(samples.report_row + k), &m.host[k]);
+        for (0..n) |i| m.screen[k][i] = markerColumn(&s, @intCast(k * n + i));
     }
-    const got = try util.text(&s);
-    defer gpa.free(got);
-    try testing.expectStringStartsWith(got, want.items);
+    return m;
+}
+
+test "vt conpty: the host's columns and the screen's, sample by sample" {
+    if (!has_child) return error.SkipZigTest;
+    var p = pty.Pty.openWith(.{ .columns = columns, .rows = rows }, .{ .widths = .graphemes }) catch return error.SkipZigTest;
+    defer p.close();
+    const m = try measure(&p);
+    if (!m.expected()) {
+        m.print();
+        return error.TestUnexpectedResult;
+    }
 }

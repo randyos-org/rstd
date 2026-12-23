@@ -8,7 +8,7 @@
 //! The calls block; a terminal reads on a thread of its own, writes on
 //! another, and waits for the program on a third. Each back end has:
 //!
-//! - `open(size) OpenError!Pty`; `spawn(self, gpa, command_line, cwd, env)`
+//! - `open(size) OpenError!Pty`, or `openWith(size, options)`; `spawn(self, gpa, command_line, cwd, env)`
 //!   starts the program, once: a command line as Windows takes it, run by
 //!   `/bin/sh -c` on POSIX;
 //! - `read(self, buf) usize`, 0 once the terminal is hung up and its output
@@ -34,6 +34,15 @@ pub const Env = struct {
     base: *const std.process.Environ.Map,
     changes: []const Var = &.{},
 };
+
+/// How the terminal's host measures the program's text, where the system
+/// lets it be chosen (Windows' pseudo console, by its creation flags); the
+/// POSIX pseudo terminal leaves it to the terminal. `graphemes` counts as
+/// libghostty-vt does with mode 2027 on; `host` leaves it to the host;
+/// `wcswidth` and `console` are the host's older ways.
+pub const Widths = enum { host, graphemes, wcswidth, console };
+
+pub const Options = struct { widths: Widths = .graphemes };
 
 pub const OpenError = error{CannotOpen};
 
