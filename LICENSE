@@ -1035,7 +1035,8 @@ THE SOFTWARE.
 Fontello (https://github.com/fontello/fontello, commit
 71330f51d11b00fa75b6c516db2ea4d62da67330: what of an SVG file an icon font
 takes, after client/fontello/app/import/_svg_image_flatten.js, in
-src/rgl/svg/read.zig)
+src/rgl/svg/read.zig; a font's license list, after
+support/font-templates/LICENSE.ejs, in src/rgl/font/iconfont/license.zig)
 
 (The MIT License)
 
