@@ -152,7 +152,8 @@ fn drawInstance(dst: *RgbaImage, frame: Frame, inst: Instance) void {
     if (frame.opacity == 0 or clear(inst.colors)) return;
 
     // the pixels the transformed, sheared rectangle can reach
-    const box = reach(dst, frame, inst) orelse return;
+    const box = pixelBox(dst.width, dst.height, frame.group, inst) orelse return;
+    if (texelsOnly(frame, inst) and box.x1 - box.x0 <= max_texel_columns) return drawTexels(dst, frame, inst, box);
     const half: PointF32 = .{ .x = size.x / 2 * frame.scale.x, .y = size.y / 2 * frame.scale.y };
     const inside = interior(frame, inst, half, box);
 
@@ -176,7 +177,85 @@ fn drawInstance(dst: *RgbaImage, frame: Frame, inst: Instance) void {
     }
 }
 
-const PixelBox = struct { x0: u32, y0: u32, x1: u32, y1: u32 };
+/// Whole pixels from (`x0`, `y0`) up to (`x1`, `y1`), the ends excluded.
+pub const PixelBox = struct {
+    x0: u32,
+    y0: u32,
+    x1: u32,
+    y1: u32,
+
+    pub fn overlaps(a: PixelBox, b: PixelBox) bool {
+        return a.x0 < b.x1 and b.x0 < a.x1 and a.y0 < b.y1 and b.y0 < a.y1;
+    }
+
+    /// The overlap; null when there is none.
+    pub fn intersect(a: PixelBox, b: PixelBox) ?PixelBox {
+        if (!a.overlaps(b)) return null;
+        return .{ .x0 = @max(a.x0, b.x0), .y0 = @max(a.y0, b.y0), .x1 = @min(a.x1, b.x1), .y1 = @min(a.y1, b.y1) };
+    }
+
+    /// The box around both.
+    pub fn unite(a: PixelBox, b: PixelBox) PixelBox {
+        return .{ .x0 = @min(a.x0, b.x0), .y0 = @min(a.y0, b.y0), .x1 = @max(a.x1, b.x1), .y1 = @max(a.y1, b.y1) };
+    }
+
+    pub fn bounds(self: PixelBox) Bounds {
+        return .{ .min = .{ .x = @floatFromInt(self.x0), .y = @floatFromInt(self.y0) }, .max = .{ .x = @floatFromInt(self.x1), .y = @floatFromInt(self.y1) } };
+    }
+};
+
+/// The widest instance `drawTexels` takes.
+const max_texel_columns = 256;
+
+/// Whether the shader gives `inst`'s pixels as its nearest texels times
+/// one color: a texture sampled nearest, only moved, square, sharp, no
+/// border and one color, the case of a glyph.
+fn texelsOnly(frame: Frame, inst: Instance) bool {
+    const m = frame.group.xform;
+    if (m[0][0] != 1 or m[1][1] != 1 or m[0][1] != 0 or m[1][0] != 0) return false;
+    if (frame.group.texture == null or inst.omit_texture or frame.group.filter != .nearest) return false;
+    if (inst.shear != 0 or inst.border_thickness > 0 or inst.edge_softness > 0.75) return false;
+    for (inst.corner_radii) |r| if (r != 0) return false;
+    for (inst.colors[1..]) |c| if (!std.meta.eql(c, inst.colors[0])) return false;
+    // finite, so that the shader's terms that vanish here do vanish
+    for (inst.colors[0].toArray()) |c| if (!std.math.isFinite(c)) return false;
+    return std.math.isFinite(frame.opacity) and std.math.isFinite(m[0][2]) and std.math.isFinite(m[1][2]);
+}
+
+/// `shade` and `blend` for an instance `texelsOnly` takes: the same
+/// arithmetic, with the texel's column found once a column and its row
+/// once a row.
+fn drawTexels(dst: *RgbaImage, frame: Frame, inst: Instance, box: PixelBox) void {
+    // zwanzig-disable-next-line optional-unwrap -- texelsOnly checked it
+    const texture = frame.group.texture.?;
+    const m = frame.group.xform;
+    const tw: f32 = @floatFromInt(texture.width);
+    const th: f32 = @floatFromInt(texture.height);
+    const src_size = inst.src.size();
+    const tint = inst.colors[0].toArray();
+    var columns: [max_texel_columns]?u32 = undefined;
+    for (columns[0 .. box.x1 - box.x0], box.x0..) |*col, x| {
+        const px = @as(f32, @floatFromInt(x)) + 0.5 - m[0][2];
+        const u = (px - inst.dst.min.x) / (inst.dst.max.x - inst.dst.min.x);
+        col.* = if (u >= 0 and u < 1) sample.nearestIndex((inst.src.min.x + u * src_size.x) / tw, texture.width, .repeat) else null;
+    }
+    for (box.y0..box.y1) |y| {
+        const py = @as(f32, @floatFromInt(y)) + 0.5 - m[1][2];
+        const v = (py - inst.dst.min.y) / (inst.dst.max.y - inst.dst.min.y);
+        if (!(v >= 0 and v < 1)) continue;
+        const ty = sample.nearestIndex((inst.src.min.y + v * src_size.y) / th, texture.height, .repeat);
+        const texels = texture.row(ty);
+        for (columns[0 .. box.x1 - box.x0], box.x0..) |col, x| {
+            const t = texels[col orelse continue];
+            if (t.a == 0) continue;
+            const s = sample.unit(t);
+            var c: V4f32 = .{ srgb8.decode(t.r), srgb8.decode(t.g), srgb8.decode(t.b), s[3] };
+            c *= tint;
+            c[3] *= frame.opacity;
+            blend(dst, @intCast(x), @intCast(y), c);
+        }
+    }
+}
 
 /// The pixels well inside a rectangle that is only moved, untextured and of
 /// one color, where the shader would give that color (a fill) or nothing (a
@@ -212,8 +291,11 @@ fn interior(frame: Frame, inst: Instance, half: PointF32, box: PixelBox) ?Interi
     return .{ .x0 = @intFromFloat(x0), .y0 = @intFromFloat(y0), .x1 = @intFromFloat(x1), .y1 = @intFromFloat(y1), .fill = fill };
 }
 
-fn reach(dst: *const RgbaImage, frame: Frame, inst: Instance) ?PixelBox {
-    const m = frame.group.xform;
+/// The pixels of a `width` by `height` target that `inst`, in `group`,
+/// can reach: the box around it transformed, sheared and clipped; null
+/// when there are none.
+pub fn pixelBox(width: u32, height: u32, group: Group, inst: Instance) ?PixelBox {
+    const m = group.xform;
     const a = inst.dst.min;
     const b = inst.dst.max;
     const corners = [4]PointF32{
@@ -230,13 +312,13 @@ fn reach(dst: *const RgbaImage, frame: Frame, inst: Instance) ?PixelBox {
         lo = .{ .x = @min(lo.x, tx), .y = @min(lo.y, ty) };
         hi = .{ .x = @max(hi.x, tx), .y = @max(hi.y, ty) };
     }
-    if (frame.group.clip) |clip| {
+    if (group.clip) |clip| {
         // whole pixels, as a scissor rectangle
         lo = .{ .x = @max(lo.x, @trunc(clip.min.x)), .y = @max(lo.y, @trunc(clip.min.y)) };
         hi = .{ .x = @min(hi.x, @trunc(clip.max.x)), .y = @min(hi.y, @trunc(clip.max.y)) };
     }
-    const w: f32 = @floatFromInt(dst.width);
-    const h: f32 = @floatFromInt(dst.height);
+    const w: f32 = @floatFromInt(width);
+    const h: f32 = @floatFromInt(height);
     const x0 = @max(@floor(lo.x), 0);
     const y0 = @max(@floor(lo.y), 0);
     const x1 = @min(@ceil(hi.x), w);

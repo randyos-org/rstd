@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const RgbaImage = @import("../image.zig").RgbaImage;
+const RGBA = @import("../color/__root__.zig").RGBA;
 const vector = @import("../../math/linalg/__root__.zig").vector;
 
 const V2f32 = vector.V2f32;
@@ -24,7 +25,7 @@ pub fn sample(img: *const RgbaImage, uv: V2f32, s: Sampler) V4f32 {
     // texel centers at half-integers
     const x = uv[0] * w - 0.5;
     const y = uv[1] * h - 0.5;
-    if (s.filter == .nearest) return texel(img, @round(x), @round(y), s.wrap);
+    if (s.filter == .nearest) return unit(img.getPixel(nearestIndex(uv[0], img.width, s.wrap), nearestIndex(uv[1], img.height, s.wrap)));
     const x0 = @floor(x);
     const y0 = @floor(y);
     const fx: V4f32 = @splat(x - x0);
@@ -36,8 +37,18 @@ pub fn sample(img: *const RgbaImage, uv: V2f32, s: Sampler) V4f32 {
 
 /// The texel at whole coordinates `x`, `y`, wrapped onto `img`.
 fn texel(img: *const RgbaImage, x: f32, y: f32, wrap: Wrap) V4f32 {
-    const c = img.getPixel(index(x, img.width, wrap), index(y, img.height, wrap));
+    return unit(img.getPixel(index(x, img.width, wrap), index(y, img.height, wrap)));
+}
+
+/// A texel's channels in 0 to 1.
+pub fn unit(c: RGBA) V4f32 {
     return V4f32{ @floatFromInt(c.r), @floatFromInt(c.g), @floatFromInt(c.b), @floatFromInt(c.a) } / @as(V4f32, @splat(255));
+}
+
+/// The texel along an axis of `n` texels that a nearest sample at
+/// texture coordinate `t` takes, wrapped.
+pub fn nearestIndex(t: f32, n: u32, wrap: Wrap) u32 {
+    return index(@round(t * @as(f32, @floatFromInt(n)) - 0.5), n, wrap);
 }
 
 fn index(v: f32, n: u32, wrap: Wrap) u32 {

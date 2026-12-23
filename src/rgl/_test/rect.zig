@@ -266,3 +266,33 @@ test "rect: an instance with only transparent colors leaves every pixel alone" {
     rect.drawPixels(&img, .{ .transparency = 1 }, &.{box(0, 0, 16, 16, white)});
     for (img.data) |p| try testing.expect(p.equals(black));
 }
+
+test "rect: a glyph's texels drawn without the shader match the shader's" {
+    // a 5 by 4 texture of coverage, some texels empty, some partial
+    var texture = try RgbaImage.init(testing.allocator, 5, 4, .{ .r = 255, .g = 255, .b = 255, .a = 0 });
+    defer texture.deinit(testing.allocator);
+    for (0..4) |y| for (0..5) |x| {
+        const a: u8 = @intCast((x * 61 + y * 97) % 256);
+        texture.setPixel(@intCast(x), @intCast(y), .{ .r = 255, .g = @intCast(x * 40), .b = 200, .a = if (a < 60) 0 else a });
+    };
+    var glyph: Instance = .{ .dst = .{ .min = .{ .x = 3.3, .y = 2.6 }, .max = .{ .x = 12.1, .y = 13.9 } }, .src = .{ .min = .{ .x = 0.4, .y = 0.2 }, .max = .{ .x = 4.7, .y = 3.9 } }, .colors = @splat(.{ .r = 0.9, .g = 0.7, .b = 0.3, .a = 0.8 }) };
+    glyph.edge_softness = 0.5;
+    // moved only, it takes the shortcut; with a shear too small to move a
+    // pixel's center, the shader
+    const moved: rect.Transform = .{ .{ 1, 0, 0.25 }, .{ 0, 1, 0.5 }, .{ 0, 0, 1 } };
+    const sheared: rect.Transform = .{ .{ 1, 1e-30, 0.25 }, .{ 0, 1, 0.5 }, .{ 0, 0, 1 } };
+    var fast = try canvas();
+    defer fast.deinit(testing.allocator);
+    var shaded = try canvas();
+    defer shaded.deinit(testing.allocator);
+    for ([_]*RgbaImage{ &fast, &shaded }) |img| for (img.data, 0..) |*p, i| {
+        p.* = .{ .r = @intCast(i % 256), .g = @intCast(i * 7 % 256), .b = 90, .a = 255 };
+    };
+    rect.drawPixels(&fast, .{ .texture = &texture, .xform = moved, .transparency = 0.2 }, &.{glyph});
+    rect.drawPixels(&shaded, .{ .texture = &texture, .xform = sheared, .transparency = 0.2 }, &.{glyph});
+    try testing.expectEqualSlices(RGBA, shaded.data, fast.data);
+    // and something was drawn
+    var changed = false;
+    for (fast.data, 0..) |p, i| changed = changed or !p.equals(.{ .r = @intCast(i % 256), .g = @intCast(i * 7 % 256), .b = 90, .a = 255 });
+    try testing.expect(changed);
+}
