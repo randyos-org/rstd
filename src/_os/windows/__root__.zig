@@ -2,6 +2,8 @@ pub const clipboard = @import("clipboard.zig");
 pub const clipboard_image = @import("clipboard_image.zig");
 pub const commctrl = @import("commctrl.zig");
 pub const console = @import("console.zig");
+/// `void` elsewhere, as `rstd.demon.Demon` is.
+pub const conserver = if (sysinfo.target.os.tag == .windows) @import("conserver/__root__.zig") else void;
 pub const conpty = @import("conpty.zig");
 pub const conpty_host = @import("conpty_host.zig");
 pub const environment = @import("environment.zig");
@@ -17,6 +19,7 @@ pub const present = @import("present.zig");
 pub const process = @import("process.zig");
 pub const shell = @import("shell.zig");
 
+const sysinfo = @import("builtin");
 const zigstd = @import("../../zigstd.zig");
 
 test {
