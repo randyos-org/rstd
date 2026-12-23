@@ -11,8 +11,7 @@ const conpty = @import("../conpty.zig");
 const Job = @import("../job.zig").Job;
 const Driver = @import("Driver.zig");
 const Console = @import("Console.zig");
-const objects = @import("object.zig");
-const Object = objects.Object;
+const Wanted = @import("object.zig").Wanted;
 const Request = @import("Request.zig");
 const Utf16 = @import("Utf16.zig");
 const answers = @import("answers.zig");
@@ -20,10 +19,12 @@ const bodies = @import("bodies.zig");
 const calls = @import("calls.zig");
 const codepage = @import("codepage.zig");
 const ctrl = @import("ctrl.zig");
+const handles = @import("handles.zig");
 const messages = @import("messages.zig");
 const record = @import("record.zig");
 const Decoder = @import("Decoder.zig");
 const Input = @import("Input.zig");
+const Line = @import("Line.zig");
 
 const Server = @This();
 const Allocator = std.mem.Allocator;
@@ -49,8 +50,6 @@ waits: std.ArrayList(*Request) = .empty,
 ready: bool = false,
 /// Where the next message goes while the last one waits.
 spare: ?*Request = null,
-/// The last object opened.
-serial: Object.Serial = 0,
 
 /// A console with no programs yet, served from here on. `screen` is written
 /// with `lock` held, on a thread of the server's own; both stay where they
@@ -134,12 +133,17 @@ pub fn resize(self: *Server, columns: u16, rows: u16) Allocator.Error!void {
     const screen = self.console.screen;
     if (columns == screen.columns and rows == screen.rows) return;
     const in = &self.console.input;
-    for (self.waits.items) |request| if (request.line) |line| line.beforeResize(screen);
+    for (self.waits.items) |request| if (request.line) |line| line.beforeResize(self.screenOf(line));
     // what cannot be laid out again is as it was
-    defer for (self.waits.items) |request| if (request.line) |line| line.afterResize(self.gpa, in, screen) catch {};
+    defer for (self.waits.items) |request| if (request.line) |line| line.afterResize(self.gpa, in, self.screenOf(line)) catch {};
     try screen.resize(columns, rows);
+    try self.console.buffers.resize(columns, rows);
     const size = self.console.size();
     if (in.modes.window) _ = try in.write(&.{record.size(size.X, size.Y)});
+}
+
+fn screenOf(self: *Server, line: *const Line) *Screen {
+    return self.console.buffers.of(line.buffer).screen;
 }
 
 /// Lets go of `lock` after a change: what it means for the calls that wait
@@ -199,7 +203,7 @@ fn settle(self: *Server) void {
     if (in.events.c) self.end(.lines);
     while (true) {
         var buf: [Screen.max_replies]u8 = undefined;
-        const replies = self.console.screen.takeReplies(&buf);
+        const replies = self.console.takeReplies(&buf);
         // an answer that has no room is lost, as in a terminal
         in.writeText(replies) catch {};
         if (!self.wake() and replies.len == 0) break;
@@ -240,7 +244,7 @@ fn free(self: *Server, request: *Request) void {
 }
 
 /// Whose waits are over.
-const Gone = union(enum) { client: usize, object: usize, reads_of_text, lines };
+const Gone = union(enum) { client: usize, object: usize, reads_of_text, lines, lines_nowhere };
 
 fn giveUp(self: *Server, gone: Gone) void {
     self.lock.lockUncancelable(self.io);
@@ -257,6 +261,8 @@ fn end(self: *Server, gone: Gone) void {
             .object => |o| request.message.descriptor.object == o,
             .reads_of_text => request.call == .read,
             .lines => request.line != null,
+            // their buffer is gone
+            .lines_nowhere => if (request.line) |line| self.console.buffers.find(line.buffer) == null else false,
         };
         if (!theirs) {
             i += 1;
@@ -275,6 +281,7 @@ pub fn hangUp(self: *Server) void {
 }
 
 fn serve(self: *Server) void {
+    defer self.showFirst();
     var request = self.gpa.create(Request) catch return;
     request.* = .{};
     defer self.free(request);
@@ -304,17 +311,25 @@ fn serve(self: *Server) void {
     }
 }
 
+/// The terminal is left as the first program found it.
+fn showFirst(self: *Server) void {
+    self.lock.lockUncancelable(self.io);
+    defer self.lock.unlock(self.io);
+    self.console.buffers.activate(self.gpa, &self.console.buffers.first) catch {};
+}
+
 fn take(self: *Server, request: *Request, connection: *messages.Connection) messages.Status {
     const descriptor = &request.message.descriptor;
     switch (descriptor.kind) {
-        .connect => return self.connect(request, connection),
+        .connect => return self.locked(handles.connect, .{ request, &self.driver, connection }),
         .disconnect => return self.disconnect(descriptor.process),
-        .create_object => return self.createObject(request),
+        .create_object => return self.locked(handles.open, .{request}),
         .close_object => {
             self.giveUp(.{ .object = descriptor.object });
             self.lock.lockUncancelable(self.io);
-            defer self.lock.unlock(self.io);
-            self.console.rests.remove(self.gpa, descriptor.object);
+            defer self.leave();
+            handles.close(&self.console, descriptor.object);
+            self.end(.lines_nowhere);
             return .success;
         },
         .raw_read => {
@@ -357,61 +372,19 @@ fn attempt(self: *Server, request: *Request, held: bool) messages.Status {
     return answers.answer(&self.console, request, &self.driver) catch |err| statusOf(err);
 }
 
-fn nextSerial(self: *Server) Object.Serial {
-    self.serial +%= 1;
-    return self.serial;
-}
-
-fn connect(self: *Server, request: *Request, connection: *messages.Connection) messages.Status {
-    const in = request.input(self.gpa, &self.driver) catch |err| return statusOf(err);
-    if (in.len < @sizeOf(messages.ConnectInfo)) return .invalid_parameter;
-    const info: *const messages.ConnectInfo = @ptrCast(in);
-    if (info.title_length / 2 >= info.title.len) return .invalid_parameter;
+/// One of `handles`' functions, with `lock` held for it.
+fn locked(self: *Server, comptime function: anytype, arguments: anytype) messages.Status {
     self.lock.lockUncancelable(self.io);
-    defer self.lock.unlock(self.io);
-    if (self.console.clients.last == 0) {
-        self.console.begin(self.gpa, info.title[0 .. info.title_length / 2]) catch return .no_memory;
-    }
-    const exe = info.exe[0..@min(info.exe.len, info.exe_length / 2)];
-    const number = self.console.clients.add(self.gpa, @truncate(request.message.descriptor.process), info.process_group, exe) catch return .no_memory;
-    self.console.histories.add(self.gpa, exe, number) catch {
-        self.console.clients.remove(number);
-        return .no_memory;
-    };
-    const all = objects.generic_read | objects.generic_write;
-    const input_object: Object = .with(.input, all, self.nextSerial());
-    const output_object: Object = .with(.output, all, self.nextSerial());
-    connection.* = .{ .process = number, .input = input_object.id(), .output = output_object.id() };
-    request.answer.information = @sizeOf(messages.Connection);
-    request.answer.write = .{ .data = connection, .size = @sizeOf(messages.Connection) };
-    return .success;
+    defer self.leave();
+    return @call(.auto, function, .{&self.console} ++ arguments) catch |err| statusOf(err);
 }
 
 fn disconnect(self: *Server, number: usize) messages.Status {
     self.giveUp(.{ .client = number });
     self.lock.lockUncancelable(self.io);
-    defer self.lock.unlock(self.io);
-    self.console.clients.remove(number);
-    self.console.rests.removeClient(self.gpa, number);
-    self.console.histories.removeClient(number);
-    return .success;
-}
-
-fn createObject(self: *Server, request: *Request) messages.Status {
-    const wanted = request.message.u.create;
-    const kind: Object.Kind = switch (wanted.type) {
-        .input => .input,
-        .output => .output,
-        // read or write alone says which; both does not
-        .generic => switch (wanted.access >> 30) {
-            2 => .input,
-            1 => .output,
-            else => return .invalid_parameter,
-        },
-        .new_output => return .not_implemented,
-        _ => return .invalid_parameter,
-    };
-    request.answer.information = Object.with(kind, wanted.access, self.nextSerial()).id();
+    defer self.leave();
+    handles.disconnect(&self.console, number);
+    self.end(.lines_nowhere);
     return .success;
 }
 
@@ -443,7 +416,7 @@ fn statusOf(err: Request.DataError) messages.Status {
 /// Writes the request's input into the screen; without the lock `held`, it
 /// is taken for each piece.
 fn write(self: *Server, request: *Request, held: bool) messages.Status {
-    const allowed = objects.Wanted.output_write.check(request.object());
+    const allowed = Wanted.output_write.check(request.object());
     if (allowed != .success) return allowed;
     const in = request.input(self.gpa, &self.driver) catch |err| return statusOf(err);
     const unicode = request.body(bodies.Write).unicode != 0;
@@ -454,7 +427,7 @@ fn write(self: *Server, request: *Request, held: bool) messages.Status {
         if (self.console.input.suspended) return .pending;
         const piece = in[request.done..@min(in.len, request.done + codepage.Decoder.max_in)];
         request.done += piece.len;
-        self.console.write(if (unicode)
+        self.console.write(self.console.bufferOf(request.object()), if (unicode)
             self.utf16.next(std.mem.bytesAsSlice(u16, piece[0 .. piece.len & ~@as(usize, 1)]), &text)
         else
             self.decoder.next(self.console.output_page, piece, &text));
@@ -469,6 +442,7 @@ const ghostty = @import("../../../vt/ghostty.zig");
 test {
     if (ghostty.available) {
         _ = @import("_test/server.zig");
+        _ = @import("_test/buffers.zig");
         _ = @import("Clients.zig");
         _ = @import("Histories.zig");
         _ = @import("Aliases.zig");

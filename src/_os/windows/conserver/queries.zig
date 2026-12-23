@@ -21,7 +21,7 @@ const Status = messages.Status;
 pub fn getMode(console: *Console, request: *Request) Status {
     const object = request.object() orelse return .invalid_handle;
     if (!object.read) return .access_denied;
-    request.body(bodies.Mode).mode = if (object.kind == .input) reads.mode(console) else console.outputMode();
+    request.body(bodies.Mode).mode = if (object.kind == .input) reads.mode(console) else console.bufferOf(object).outputMode();
     return .success;
 }
 
@@ -29,7 +29,7 @@ pub fn setMode(console: *Console, request: *Request) Status {
     const object = request.object() orelse return .invalid_handle;
     if (!object.write) return .access_denied;
     if (object.kind == .input) return reads.setMode(console, request.body(bodies.Mode).mode);
-    return if (console.setOutputMode(request.body(bodies.Mode).mode)) .success else .invalid_parameter;
+    return if (console.bufferOf(object).setOutputMode(request.body(bodies.Mode).mode)) .success else .invalid_parameter;
 }
 
 pub fn getCodePage(console: *Console, request: *Request) Status {
@@ -61,8 +61,9 @@ pub fn getCursor(console: *Console, request: *Request) Status {
     const status = Wanted.output_write.check(request.object());
     if (status != .success) return status;
     const body = request.body(bodies.Cursor);
-    body.size = console.cursor_size;
-    body.visible = @intFromBool(console.screen.modes.cursor_visible);
+    const buffer = console.bufferOf(request.object());
+    body.size = buffer.cursor_size;
+    body.visible = @intFromBool(buffer.screen.modes.cursor_visible);
     return .success;
 }
 
@@ -71,8 +72,9 @@ pub fn setCursor(console: *Console, request: *Request) Status {
     if (status != .success) return status;
     const body = request.body(bodies.Cursor);
     if (body.size < 1 or body.size > 100) return .invalid_parameter;
-    console.cursor_size = body.size;
-    console.setCursorVisible(body.visible != 0);
+    const buffer = console.bufferOf(request.object());
+    buffer.cursor_size = body.size;
+    buffer.setCursorVisible(body.visible != 0);
     return .success;
 }
 
@@ -82,7 +84,7 @@ pub fn setCursorPosition(console: *Console, request: *Request) Status {
     const at = request.body(bodies.Size).size;
     const size = console.size();
     if (at.X < 0 or at.Y < 0 or at.X >= size.X or at.Y >= size.Y) return .invalid_parameter;
-    host.setCursor(console.screen, @intCast(at.X), @intCast(at.Y));
+    host.setCursor(console.bufferOf(request.object()).screen, @intCast(at.X), @intCast(at.Y));
     return .success;
 }
 
@@ -91,7 +93,7 @@ pub fn setTextAttribute(console: *Console, request: *Request) Status {
     if (status != .success) return status;
     const value = request.body(bodies.TextAttribute).attributes;
     if (value & ~attributes.valid != 0) return .invalid_parameter;
-    console.setAttributes(value);
+    console.bufferOf(request.object()).setAttributes(value);
     return .success;
 }
 
@@ -101,15 +103,16 @@ pub fn getScreenBufferInfo(console: *Console, request: *Request) Status {
     const status = Wanted.output_read.check(request.object());
     if (status != .success) return status;
     const body = request.body(bodies.ScreenBufferInfo);
+    const buffer = console.bufferOf(request.object());
     const size = console.size();
     body.* = .{
         .size = size,
-        .cursor = .{ .X = Console.coordinate(console.screen.cursor.column), .Y = Console.coordinate(console.screen.cursor.row) },
+        .cursor = .{ .X = Console.coordinate(buffer.screen.cursor.column), .Y = Console.coordinate(buffer.screen.cursor.row) },
         .scroll = .{ .X = 0, .Y = 0 },
-        .attributes = attributes.fromStyle(host.pen(console.screen)),
+        .attributes = attributes.fromStyle(host.pen(buffer.screen)),
         .window = size,
         .max_window = size,
-        .popup_attributes = console.popup_attributes,
+        .popup_attributes = buffer.popup_attributes,
         .fullscreen = 0,
         .colors = console.colors,
     };

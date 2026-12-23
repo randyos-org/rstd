@@ -68,7 +68,12 @@ pub const CreateObject = extern struct {
     type: ObjectType,
     share: u32,
     access: u32,
+    /// For a `new_output`.
+    buffer: CreateBuffer,
 };
+
+/// `CONSOLE_CREATESCREENBUFFER_MSG`.
+pub const CreateBuffer = extern struct { flags: u32, bitmap_length: u32, usage: u32 };
 
 /// The longest body kept with a message; the longest there is, that of
 /// `get_screen_buffer_info`, has 92 bytes.

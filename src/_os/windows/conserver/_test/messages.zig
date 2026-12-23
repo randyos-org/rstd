@@ -10,7 +10,7 @@ test "conserver messages: sizes and offsets" {
     try expectEqual(40, @sizeOf(messages.Descriptor));
     try expectEqual(24, @offsetOf(messages.Descriptor, "kind"));
     try expectEqual(8, @sizeOf(messages.CallHeader));
-    try expectEqual(12, @sizeOf(messages.CreateObject));
+    try expectEqual(24, @sizeOf(messages.CreateObject));
     try expectEqual(40, @offsetOf(messages.Message, "u"));
     try expectEqual(24, @sizeOf(messages.Connection));
     try expectEqual(40, @sizeOf(messages.Complete));

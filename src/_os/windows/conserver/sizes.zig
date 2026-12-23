@@ -42,7 +42,8 @@ pub fn setScreenBufferInfo(console: *Console, request: *Request) Status {
     const body = request.body(bodies.ScreenBufferInfo);
     for ([_]i16{ body.size.X, body.size.Y }) |v| if (v == 0 or v == max) return .invalid_parameter;
     console.colors = body.colors;
-    console.popup_attributes = body.popup_attributes;
-    console.setAttributes(body.attributes & attributes.valid);
+    const buffer = console.bufferOf(request.object());
+    buffer.popup_attributes = body.popup_attributes;
+    buffer.setAttributes(body.attributes & attributes.valid);
     return .success;
 }

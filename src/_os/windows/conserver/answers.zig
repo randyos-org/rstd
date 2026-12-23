@@ -1,6 +1,7 @@
 //! Which function answers which console call.
 const cells = @import("cells.zig");
 const calls = @import("calls.zig");
+const handles = @import("handles.zig");
 const messages = @import("messages.zig");
 const processes = @import("processes.zig");
 const queries = @import("queries.zig");
@@ -48,6 +49,7 @@ pub fn answer(console: *Console, request: *Request, driver: *const Driver) Reque
         .write_input => try reads.writeInput(console, request, gpa, driver),
         .get_process_list => try processes.getProcessList(console, request, gpa),
         .generate_ctrl_event => processes.generateCtrlEvent(console, request),
+        .set_active_screen_buffer => try handles.setActive(console, request),
         .fill => try cells.fill(console, request, gpa),
         .scroll => try cells.scroll(console, request, gpa),
         .read_cells => try cells.readRect(console, request, gpa),

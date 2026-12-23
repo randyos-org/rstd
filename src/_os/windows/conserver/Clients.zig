@@ -4,6 +4,7 @@
 const std = @import("std");
 
 const Clients = @This();
+const Buffer = @import("Buffer.zig");
 const Allocator = std.mem.Allocator;
 
 list: std.ArrayList(Client) = .empty,
@@ -16,6 +17,8 @@ const Client = struct {
     /// The group of processes it was started in; that of the first one's ID.
     group: u32,
     shim: Shim = .none,
+    /// The screen buffer its own output is.
+    buffer: Buffer.Number = Buffer.main,
 };
 
 /// Programs whose way to clear the screen is known by what they ask for.
@@ -43,12 +46,12 @@ pub fn shimOf(self: *const Clients, number: usize) Shim {
     return .none;
 }
 
-pub fn remove(self: *Clients, number: usize) void {
+pub fn remove(self: *Clients, number: usize) ?Client {
     for (self.list.items, 0..) |client, i| {
         if (client.number != number) continue;
-        _ = self.list.orderedRemove(i);
-        return;
+        return self.list.orderedRemove(i);
     }
+    return null;
 }
 
 pub fn hasGroup(self: *const Clients, group: u32) bool {
@@ -86,7 +89,7 @@ test "conserver clients: the newest first, and by group" {
     var out: [4]u32 = undefined;
     try std.testing.expectEqualSlices(u32, &.{ 12, 11, 10 }, out[0..c.ids(0, &out)]);
     try std.testing.expectEqualSlices(u32, &.{ 11, 10 }, out[0..c.ids(10, &out)]);
-    c.remove(first);
+    _ = c.remove(first);
     try std.testing.expect(!c.hasProcess(10) and c.hasGroup(10));
     try std.testing.expectEqual(2, c.ids(0, &out));
     try std.testing.expectEqual(4, try c.add(gpa, 13, 10, &.{}));

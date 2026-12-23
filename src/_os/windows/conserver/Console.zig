@@ -6,24 +6,28 @@ const std = @import("std");
 const win32 = @import("win32");
 const Screen = @import("../../../vt/Screen.zig");
 const host = @import("../../../vt/host.zig");
-const sgr = @import("../../../vt/sgr.zig");
 const attributes = @import("attributes.zig");
 const codepage = @import("codepage.zig");
 const ctrl = @import("ctrl.zig");
 const output = @import("output.zig");
 
 const Console = @This();
+const Buffer = @import("Buffer.zig");
+const Buffers = @import("Buffers.zig");
 const Aliases = @import("Aliases.zig");
 const Clients = @import("Clients.zig");
 const Histories = @import("Histories.zig");
 const Input = @import("Input.zig");
+const Object = @import("object.zig").Object;
 const PseudoWindow = @import("PseudoWindow.zig");
 const Rests = @import("Rests.zig");
 const Allocator = std.mem.Allocator;
 const console = win32.system.console;
 
 gpa: Allocator,
+/// The terminal's, which the active buffer is on.
 screen: *Screen,
+buffers: Buffers,
 clients: Clients = .{},
 rests: Rests = .{},
 histories: Histories = .{},
@@ -31,16 +35,10 @@ aliases: Aliases = .{},
 /// The event a program had sent, once the lock is let go: to a group, and to
 /// a process not attached yet.
 generated: ?struct { event: ctrl.Event, group: u32, process: ?u32 } = null,
-/// `ENABLE_PROCESSED_OUTPUT` and `ENABLE_VIRTUAL_TERMINAL_PROCESSING`; the
-/// screen has the others.
-output_modes: output.Modes = .{ .vt = true },
-/// `ENABLE_LVB_GRID_WORLDWIDE`, which changes nothing here.
-grid: bool = false,
 input: Input,
 output_page: u32,
-/// The cursor's height in hundredths of a cell; the screen shows its own.
-cursor_size: u32 = 25,
-popup_attributes: u16 = attributes.default_popup,
+/// Of the last handle opened.
+serial: Object.Serial = 0,
 colors: [16]u32 = attributes.colors,
 /// Made once a program asks for it.
 window: ?*PseudoWindow = null,
@@ -54,12 +52,13 @@ first_title: std.ArrayList(u16) = .empty,
 pub fn init(gpa: Allocator, screen: *Screen) Console {
     const page = codepage.default();
     host.set(screen, host.newline, true);
-    return .{ .gpa = gpa, .screen = screen, .input = .{ .gpa = gpa, .screen = screen, .page = page }, .output_page = page };
+    return .{ .gpa = gpa, .screen = screen, .buffers = .init(screen), .input = .{ .gpa = gpa, .screen = screen, .page = page }, .output_page = page };
 }
 
 pub fn deinit(self: *Console, gpa: Allocator) void {
     if (self.window) |w| w.destroy(gpa);
     self.input.deinit();
+    self.buffers.deinit(gpa);
     self.clients.deinit(gpa);
     self.rests.deinit(gpa);
     self.histories.deinit(gpa);
@@ -68,38 +67,32 @@ pub fn deinit(self: *Console, gpa: Allocator) void {
     self.first_title.deinit(gpa);
 }
 
+/// The buffer that a call's handle is one of; the active one for one of none.
+pub fn bufferOf(self: *Console, object: ?Object) *Buffer {
+    return self.buffers.of(if (object) |o| o.buffer else self.buffers.active);
+}
+
 /// Writes text (UTF-8, whole characters).
-pub fn write(self: *Console, text: []const u8) void {
-    output.write(self.screen, self.output_modes, self.output_page, text);
+pub fn write(self: *Console, buffer: *Buffer, text: []const u8) void {
+    const screen = buffer.screen;
+    const titles = screen.title_count;
+    output.write(screen, buffer.output_modes, self.output_page, text);
+    if (screen == self.screen) return;
+    // these are not the buffer's
+    if (screen.title_count != titles) host.setTitle(self.screen, screen.title());
+    if (screen.bell) self.screen.bell = true;
+    screen.bell = false;
 }
 
-const mode_processed: u32 = 0x1;
-const mode_wrap: u32 = 0x2;
-const mode_vt: u32 = 0x4;
-const mode_no_auto_return: u32 = 0x8;
-const mode_grid: u32 = 0x10;
-
-pub fn outputMode(self: *const Console) u32 {
-    var mode: u32 = 0;
-    if (self.output_modes.processed) mode |= mode_processed;
-    if (host.isSet(self.screen, host.autowrap)) mode |= mode_wrap;
-    if (self.output_modes.vt) mode |= mode_vt;
-    if (!host.isSet(self.screen, host.newline)) mode |= mode_no_auto_return;
-    if (self.grid) mode |= mode_grid;
-    return mode;
-}
-
-/// False for a mode there is not.
-pub fn setOutputMode(self: *Console, mode: u32) bool {
-    if (mode & ~@as(u32, 0x1F) != 0) return false;
-    const changed = mode ^ self.outputMode();
-    self.output_modes = .{ .processed = mode & mode_processed != 0, .vt = mode & mode_vt != 0 };
-    self.grid = mode & mode_grid != 0;
-    // half a sequence is not finished by text
-    if (changed & mode_vt != 0 and !self.output_modes.vt) host.send(self.screen, "");
-    if (changed & mode_wrap != 0) host.set(self.screen, host.autowrap, mode & mode_wrap != 0);
-    if (changed & mode_no_auto_return != 0) host.set(self.screen, host.newline, mode & mode_no_auto_return == 0);
-    return true;
+/// What a screen answered, the terminal's or a buffer's of its own.
+pub fn takeReplies(self: *Console, out: *[Screen.max_replies]u8) []const u8 {
+    const replies = self.screen.takeReplies(out);
+    if (replies.len != 0) return replies;
+    for (self.buffers.others.items) |b| {
+        const more = b.screen.takeReplies(out);
+        if (more.len != 0) return more;
+    }
+    return self.buffers.first.screen.takeReplies(out);
 }
 
 pub fn setTitle(self: *Console, gpa: Allocator, title: []const u16) Allocator.Error!void {
@@ -128,15 +121,6 @@ pub fn titleNow(self: *Console, gpa: Allocator, first: bool) Allocator.Error![]c
 pub fn begin(self: *Console, gpa: Allocator, title: []const u16) Allocator.Error!void {
     try self.first_title.appendSlice(gpa, title);
     try self.setTitle(gpa, title);
-}
-
-pub fn setAttributes(self: *Console, value: u16) void {
-    var buf: [sgr.max]u8 = undefined;
-    host.send(self.screen, sgr.sequence(&buf, attributes.toStyle(value)));
-}
-
-pub fn setCursorVisible(self: *Console, visible: bool) void {
-    if (self.screen.modes.cursor_visible != visible) host.send(self.screen, if (visible) "\x1b[?25h" else "\x1b[?25l");
 }
 
 pub fn size(self: *const Console) console.COORD {

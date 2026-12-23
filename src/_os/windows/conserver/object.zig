@@ -1,15 +1,18 @@
 //! The server's numbers for what clients open: what it is and how it may be
 //! used, all in the number.
+const Buffer = @import("Buffer.zig");
 const messages = @import("messages.zig");
 
 pub const Object = packed struct(usize) {
     kind: Kind,
     read: bool,
     write: bool,
+    /// The screen buffer, for an output.
+    buffer: Buffer.Number = Buffer.main,
     /// Tells one opened apart from another.
     serial: Serial = 0,
 
-    pub const Serial = @Int(.unsigned, @bitSizeOf(usize) - 4);
+    pub const Serial = @Int(.unsigned, @bitSizeOf(usize) - 4 - @bitSizeOf(Buffer.Number));
 
     pub const Kind = enum(u2) { none, input, output, _ };
 

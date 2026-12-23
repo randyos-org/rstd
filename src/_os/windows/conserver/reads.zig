@@ -88,11 +88,12 @@ pub fn readText(console: *Console, request: *Request, gpa: Allocator, driver: *c
         return .success;
     }
     const line = request.line orelse try startLine(console, request, gpa, driver);
+    const screen = console.buffers.of(line.buffer).screen;
     const suffix: []const u16 = if (console.input.modes.processed) &.{ '\r', '\n' } else &.{'\r'};
-    switch (try line.take(gpa, &console.input, console.screen)) {
+    switch (try line.take(gpa, &console.input, screen)) {
         .editing => return .pending,
         .entered => {
-            host.send(console.screen, if (suffix.len == 2) "\r\n" else "\r");
+            host.send(screen, if (suffix.len == 2) "\r\n" else "\r");
             const meant = if (console.input.modes.echo) try entered(console, request, gpa, driver, line.text.items) else null;
             if (meant) |text| {
                 defer gpa.free(text);
@@ -129,7 +130,7 @@ fn startLine(console: *Console, request: *Request, gpa: Allocator, driver: *cons
     const from = @min(in.len, @as(usize, body.exe_name_length) * 2);
     const to = @min(in.len, from + body.initial_bytes);
     const line = try gpa.create(Line);
-    line.* = .{ .insert = console.input.modes.insert, .history = console.histories.of(request.message.descriptor.process), .aliases = &console.aliases, .wakeup = body.ctrl_wakeup_mask };
+    line.* = .{ .buffer = console.buffers.active, .insert = console.input.modes.insert, .history = console.histories.of(request.message.descriptor.process), .aliases = &console.aliases, .wakeup = body.ctrl_wakeup_mask };
     request.line = line;
     try line.begin(gpa, console.screen, @ptrCast(@alignCast(in[from .. to - (to - from) % 2])));
     return line;

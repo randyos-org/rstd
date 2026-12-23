@@ -16,6 +16,7 @@ const Driver = @import("Driver.zig");
 const Painter = @import("Painter.zig");
 const Rect = @import("Rect.zig");
 const Request = @import("Request.zig");
+const Screen = @import("../../../vt/Screen.zig");
 const Wanted = @import("object.zig").Wanted;
 
 const Allocator = std.mem.Allocator;
@@ -27,8 +28,8 @@ const Error = Request.DataError;
 
 const halves = attributes.leading | attributes.trailing;
 
-fn wholeOf(console: *const Console) Rect {
-    return .{ .right = console.screen.columns, .bottom = console.screen.rows };
+fn wholeOf(screen: *const Screen) Rect {
+    return .{ .right = screen.columns, .bottom = screen.rows };
 }
 
 /// A character a program gives, whose controls are glyphs.
@@ -77,8 +78,7 @@ const Source = union(enum) {
 
 const Written = struct { elements: usize = 0, cells: usize = 0 };
 
-fn write(console: *Console, gpa: Allocator, at: COORD, source: Source, count: usize) Allocator.Error!Written {
-    const screen = console.screen;
+fn write(screen: *Screen, gpa: Allocator, at: COORD, source: Source, count: usize) Allocator.Error!Written {
     var out: Written = .{};
     if (at.X < 0 or at.Y < 0 or at.X >= screen.columns or at.Y >= screen.rows or count == 0) return out;
     const cells = try gpa.alloc(Cell, screen.columns);
@@ -133,6 +133,7 @@ pub fn fill(console: *Console, request: *Request, gpa: Allocator) Error!Status {
     body.length = 0;
     const status = Wanted.output_write.check(request.object());
     if (status != .success) return status;
+    const screen = console.bufferOf(request.object()).screen;
     var unit = body.element;
     switch (body.element_type) {
         .ascii => {
@@ -142,25 +143,25 @@ pub fn fill(console: *Console, request: *Request, gpa: Allocator) Error!Status {
         },
         .real_unicode, .false_unicode => {},
         .attribute => {
-            body.length = @intCast((try write(console, gpa, body.at, .{ .fill_attribute = body.element }, count)).cells);
+            body.length = @intCast((try write(screen, gpa, body.at, .{ .fill_attribute = body.element }, count)).cells);
             return .success;
         },
         _ => return .invalid_parameter,
     }
-    const whole = @as(usize, console.screen.columns) * console.screen.rows;
+    const whole = @as(usize, screen.columns) * screen.rows;
     if (console.clients.shimOf(request.message.descriptor.process) == .powershell and unit == ' ' and count == whole and body.at.X == 0 and body.at.Y == 0) {
-        clear(console);
+        clear(screen);
         body.length = count;
         return .success;
     }
-    body.length = @intCast((try write(console, gpa, body.at, .{ .fill_unit = unit }, count)).elements);
+    body.length = @intCast((try write(screen, gpa, body.at, .{ .fill_unit = unit }, count)).elements);
     return .success;
 }
 
 /// What `cls` and `Clear-Host` mean by filling all there is: the lines
 /// scrolled away go too.
-fn clear(console: *Console) void {
-    host.send(console.screen, "\x1b[H\x1b[2J\x1b[3J");
+fn clear(screen: *Screen) void {
+    host.send(screen, "\x1b[H\x1b[2J\x1b[3J");
 }
 
 pub fn writeString(console: *Console, request: *Request, gpa: Allocator, driver: *const Driver) Error!Status {
@@ -168,16 +169,17 @@ pub fn writeString(console: *Console, request: *Request, gpa: Allocator, driver:
     body.records = 0;
     const status = Wanted.output_write.check(request.object());
     if (status != .success) return status;
+    const screen = console.bufferOf(request.object()).screen;
     const in = try request.input(gpa, driver);
     const units: []const u16 = @ptrCast(in[0 .. in.len & ~@as(usize, 1)]);
     switch (body.element_type) {
-        .attribute => body.records = @intCast((try write(console, gpa, body.at, .{ .attributes = units }, units.len)).cells),
-        .real_unicode, .false_unicode => body.records = @intCast((try write(console, gpa, body.at, .{ .units = units }, units.len)).elements),
+        .attribute => body.records = @intCast((try write(screen, gpa, body.at, .{ .attributes = units }, units.len)).cells),
+        .real_unicode, .false_unicode => body.records = @intCast((try write(screen, gpa, body.at, .{ .units = units }, units.len)).elements),
         .ascii => {
             const wide = try gpa.alloc(u16, in.len);
             defer gpa.free(wide);
             const n = codepage.toWide(console.output_page, in, wide);
-            const written = try write(console, gpa, body.at, .{ .units = wide[0..n] }, n);
+            const written = try write(screen, gpa, body.at, .{ .units = wide[0..n] }, n);
             body.records = @intCast(codepage.fromWide(console.output_page, wide[0..written.elements], &.{}));
         },
         _ => return .invalid_parameter,
@@ -191,14 +193,15 @@ pub fn readString(console: *Console, request: *Request, gpa: Allocator) Error!St
     const out = try request.output(gpa);
     const status = Wanted.output_read.check(request.object());
     if (status != .success) return status;
+    const screen = console.bufferOf(request.object()).screen;
     const units: []u16 = @ptrCast(out[0 .. out.len & ~@as(usize, 1)]);
     switch (body.element_type) {
-        .attribute => body.records = @intCast(readCells(console, body.at, units.len, .attributes, units)),
-        .real_unicode, .false_unicode => body.records = @intCast(readCells(console, body.at, units.len, .units, units)),
+        .attribute => body.records = @intCast(readCells(screen, body.at, units.len, .attributes, units)),
+        .real_unicode, .false_unicode => body.records = @intCast(readCells(screen, body.at, units.len, .units, units)),
         .ascii => {
             const wide = try gpa.alloc(u16, out.len);
             defer gpa.free(wide);
-            const n = readCells(console, body.at, out.len, .units, wide);
+            const n = readCells(screen, body.at, out.len, .units, wide);
             // none are given where they do not all fit
             const need = codepage.fromWide(console.output_page, wide[0..n], &.{});
             if (need <= out.len) body.records = @intCast(codepage.fromWide(console.output_page, wide[0..n], out));
@@ -211,8 +214,7 @@ pub fn readString(console: *Console, request: *Request, gpa: Allocator) Error!St
 
 /// `count` cells from `at` on, over the rows' ends, as attributes or as
 /// text, in which a wide character is one: how many `out` got.
-fn readCells(console: *const Console, at: COORD, count: usize, what: enum { units, attributes }, out: []u16) usize {
-    const screen = console.screen;
+fn readCells(screen: *const Screen, at: COORD, count: usize, what: enum { units, attributes }, out: []u16) usize {
     if (at.X < 0 or at.Y < 0 or at.X >= screen.columns or at.Y >= screen.rows) return 0;
     const first = @as(usize, @intCast(at.Y)) * screen.columns + @as(usize, @intCast(at.X));
     const n = @min(count, @as(usize, screen.columns) * screen.rows - first);
@@ -237,13 +239,14 @@ pub fn readRect(console: *Console, request: *Request, gpa: Allocator) Error!Stat
     const out = try request.output(gpa);
     const status = Wanted.output_read.check(request.object());
     if (status != .success) return status;
+    const screen = console.bufferOf(request.object()).screen;
     const infos: []CHAR_INFO = @ptrCast(out[0 .. out.len - out.len % @sizeOf(CHAR_INFO)]);
     if (infos.len < wanted.area()) return .invalid_parameter;
     request.answer.information = out.len;
-    const got = wanted.within(wholeOf(console));
+    const got = wanted.within(wholeOf(screen));
     if (got.isEmpty()) return .success;
     for (@intCast(got.top)..@intCast(got.bottom)) |r| {
-        const cells = console.screen.row(@intCast(r))[@intCast(got.left)..@intCast(got.right)];
+        const cells = screen.row(@intCast(r))[@intCast(got.left)..@intCast(got.right)];
         for (cells, infos[wanted.offset(got.left, @intCast(r))..][0..cells.len]) |*c, *info| {
             info.* = .{ .Char = .{ .UnicodeChar = unitOf(c) }, .Attributes = attributesOf(c) };
             // the screen has the character in the first half alone
@@ -251,7 +254,7 @@ pub fn readRect(console: *Console, request: *Request, gpa: Allocator) Error!Stat
         }
         for (cells, 0..) |*c, i| {
             if (c.part != .right) continue;
-            const row = console.screen.row(@intCast(r));
+            const row = screen.row(@intCast(r));
             const column = @as(usize, @intCast(got.left)) + i;
             infos[wanted.offset(got.left, @intCast(r)) + i].Char.UnicodeChar = if (column == 0) ' ' else unitOf(&row[column - 1]);
         }
@@ -314,9 +317,10 @@ pub fn writeRect(console: *Console, request: *Request, gpa: Allocator, driver: *
     const in = try request.input(gpa, driver);
     const status = Wanted.output_write.check(request.object());
     if (status != .success) return status;
+    const screen = console.bufferOf(request.object()).screen;
     const infos: []CHAR_INFO = @ptrCast(in[0 .. in.len - in.len % @sizeOf(CHAR_INFO)]);
     if (wanted.right <= wanted.left or infos.len < wanted.area()) return .invalid_parameter;
-    const got = wanted.within(wholeOf(console));
+    const got = wanted.within(wholeOf(screen));
     if (got.isEmpty()) return .success;
     const cells = try gpa.alloc(Cell, @intCast(got.right - got.left));
     defer gpa.free(cells);
@@ -324,7 +328,7 @@ pub fn writeRect(console: *Console, request: *Request, gpa: Allocator, driver: *
         const w: usize = @intCast(wanted.right - wanted.left);
         widen(console.output_page, infos[r * w ..][0..w]);
     };
-    var painter: Painter = .begin(console.screen);
+    var painter: Painter = .begin(screen);
     defer painter.end();
     for (@intCast(got.top)..@intCast(got.bottom)) |r| {
         const line = infos[wanted.offset(got.left, @intCast(r))..][0..cells.len];
@@ -352,7 +356,8 @@ pub fn scroll(console: *Console, request: *Request, gpa: Allocator) Error!Status
     const body = request.body(bodies.Scroll);
     const status = Wanted.output_write.check(request.object());
     if (status != .success) return status;
-    const all = wholeOf(console);
+    const screen = console.bufferOf(request.object()).screen;
+    const all = wholeOf(screen);
     const from: Rect = .of(body.from);
     const dx = @as(i32, body.to.X) - from.left;
     const dy = @as(i32, body.to.Y) - from.top;
@@ -364,13 +369,13 @@ pub fn scroll(console: *Console, request: *Request, gpa: Allocator) Error!Status
         _ = codepage.toWide(console.output_page, &.{body.fill.Char.AsciiChar}, &units);
         unit = units[0];
     }
-    const now = attributes.fromStyle(host.pen(console.screen));
+    const now = attributes.fromStyle(host.pen(screen));
     const look = if (unit == 0 and body.fill.Attributes == 0) now else body.fill.Attributes;
     if (console.clients.shimOf(request.message.descriptor.process) == .cmd and body.clipped == 0 and
         from.left <= 0 and from.top <= 0 and from.right >= all.right and from.bottom >= all.bottom and
         dx == -from.left and body.to.Y <= -all.bottom and unit == ' ' and look == now)
     {
-        clear(console);
+        clear(screen);
         return .success;
     }
     // what stays on the screen and in the clip once moved
@@ -380,9 +385,9 @@ pub fn scroll(console: *Console, request: *Request, gpa: Allocator) Error!Status
     const cells = try gpa.alloc(Cell, source.area());
     defer gpa.free(cells);
     if (cells.len != 0) for (@intCast(source.top)..@intCast(source.bottom), 0..) |r, i| {
-        @memcpy(cells[i * w ..][0..w], console.screen.row(@intCast(r))[@intCast(source.left)..@intCast(source.right)]);
+        @memcpy(cells[i * w ..][0..w], screen.row(@intCast(r))[@intCast(source.left)..@intCast(source.right)]);
     };
-    var painter: Painter = .begin(console.screen);
+    var painter: Painter = .begin(screen);
     defer painter.end();
     if (!blank.isEmpty()) {
         const empty = try gpa.alloc(Cell, @intCast(blank.right - blank.left));

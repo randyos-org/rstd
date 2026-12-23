@@ -57,7 +57,12 @@ pub fn run(name: []const u8, host: Host, steps: []const input.Step) !Hosted {
         .ours => try runOurs(&screen, &lock, command, steps),
         .packaged => try runPackaged(&screen, &lock, command, steps),
     };
-    try std.testing.expectEqual(0, code);
+    if (code != 0) {
+        const shown = try dump(&screen);
+        defer gpa.free(shown);
+        std.debug.print("the probe ended with {?d}:\n{s}", .{ code, shown });
+        return error.TestUnexpectedResult;
+    }
     const report = try tmp.dir.readFileAlloc(io, "report", gpa, .unlimited);
     errdefer gpa.free(report);
     return .{ .report = report, .screen = try dump(&screen) };

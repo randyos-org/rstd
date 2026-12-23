@@ -7,14 +7,15 @@
 //! - `flood`: writes until it no longer can, then ends with 9
 //! - `probe NAME FILE`: runs one of `probe/`
 //! - `member EVENT`: what the probe `ctrl` starts
+//! - `leave`: what the probe `buffers` starts
 //! - `close`: waits for the console to close, writes and ends with 12
 const std = @import("std");
 const win32 = @import("win32");
+const starting = @import("probe/start.zig");
 
 const console = win32.system.console;
 const fs = win32.storage.file_system;
 const kernel32 = win32.kernel32;
-const threading = win32.system.threading;
 const HANDLE = win32.foundation.HANDLE;
 const L = std.unicode.utf8ToUtf16LeStringLiteral;
 
@@ -55,17 +56,7 @@ fn output(out: ?HANDLE) void {
 }
 
 fn tree(out: ?HANDLE) void {
-    var command: [1024]u16 = undefined;
-    command[0] = '"';
-    const n = kernel32.GetModuleFileNameW(null, @ptrCast(command[1..]), command.len - 16);
-    const tail = L("\" output");
-    @memcpy(command[1 + n ..][0 .. tail.len + 1], tail[0 .. tail.len + 1]);
-    var startup = std.mem.zeroes(threading.STARTUPINFOW);
-    startup.cb = @sizeOf(threading.STARTUPINFOW);
-    var info = std.mem.zeroes(threading.PROCESS_INFORMATION);
-    if (kernel32.CreateProcessW(null, @ptrCast(&command), null, null, 0, .{}, null, null, &startup, &info) == 0) fail(7);
-    var code: u32 = 0;
-    if (kernel32.WaitForSingleObject(info.hProcess, patience) != win32.foundation.WAIT_OBJECT_0 or kernel32.GetExitCodeProcess(info.hProcess, &code) == 0) fail(8);
+    const code = starting.start(" output", .{}).wait(patience) orelse fail(8);
     if (code != 0) fail(code);
     say(out, "tree done\r\n");
 }
@@ -93,6 +84,10 @@ fn closed(out: ?HANDLE) void {
     fail(11);
 }
 
+fn leave(_: ?HANDLE) void {
+    @import("probe/buffers.zig").leave();
+}
+
 fn flood(out: ?HANDLE) void {
     var n: u32 = 0;
     while (kernel32.WriteFile(out, "ready\r\n", 7, &n, null) != 0) {}
@@ -111,6 +106,7 @@ const probes = .{
     .{ "sizes", @import("probe/sizes.zig") },
     .{ "window", @import("probe/window.zig") },
     .{ "recall", @import("probe/recall.zig") },
+    .{ "buffers", @import("probe/buffers.zig") },
 };
 
 var report: Report = undefined;
@@ -133,7 +129,7 @@ pub fn main() void {
     const out = kernel32.GetStdHandle(console.STD_OUTPUT_HANDLE);
     if (std.mem.find(u16, line, L(" probe "))) |i| return probe(line[i + 7 ..]);
     if (std.mem.find(u16, line, L(" member "))) |i| return @import("probe/ctrl.zig").member(line[i + 8 ..]);
-    const modes = .{ .{ L(" output"), &output }, .{ L(" tree"), &tree }, .{ L(" ctrl"), &ctrl }, .{ L(" flood"), &flood }, .{ L(" close"), &closed } };
+    const modes = .{ .{ L(" output"), &output }, .{ L(" tree"), &tree }, .{ L(" ctrl"), &ctrl }, .{ L(" flood"), &flood }, .{ L(" close"), &closed }, .{ L(" leave"), &leave } };
     inline for (modes) |m| {
         if (std.mem.endsWith(u16, line, m[0])) return m[1](out);
     }

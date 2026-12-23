@@ -155,3 +155,7 @@ test "conserver compare: window" {
 test "conserver compare: recall" {
     try compare("recall", &recall.steps, &.{});
 }
+
+test "conserver compare: buffers" {
+    try compare("buffers", &.{}, &.{});
+}

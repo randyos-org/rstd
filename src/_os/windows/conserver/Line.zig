@@ -13,10 +13,13 @@ const record = @import("record.zig");
 const units = @import("units.zig");
 
 const Line = @This();
+const Buffer = @import("Buffer.zig");
 const Allocator = std.mem.Allocator;
 const vk = record.vk;
 
 text: std.ArrayList(u16) = .empty,
+/// The screen buffer it is on.
+buffer: Buffer.Number = Buffer.main,
 /// The unit the cursor is before.
 cursor: usize = 0,
 insert: bool,
