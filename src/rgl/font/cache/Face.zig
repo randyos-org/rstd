@@ -31,18 +31,6 @@ ascent: f32,
 descent: f32,
 line_gap: f32,
 capital_height: f32,
-/// The codepoints a composite face takes from other faces, by codepoint;
-/// empty for a font's own face, owned by the face.
-parts: []Part,
-
-/// A codepoint drawn with the glyph of `source` in another face, at the
-/// same em and `rise` ems higher.
-pub const Part = struct {
-    codepoint: u21,
-    face: *Face,
-    source: u21,
-    rise: f32,
-};
 
 pub const Error = Allocator.Error || error{FontInvalid};
 
@@ -77,30 +65,12 @@ pub fn create(gpa: Allocator, data: []const u8, owns_data: bool, path: []const u
         .descent = descent,
         .line_gap = @max(line_height - ascent - descent, 0),
         .capital_height = @floatFromInt(sfnt.capitalHeight()),
-        .parts = &.{},
     };
     self.hinter = .init(gpa, &self.sfnt);
     return self;
 }
 
-/// The part of `codepoint`, if it is one.
-pub fn partOf(self: *const Face, codepoint: u21) ?*const Part {
-    const i = std.sort.binarySearch(Part, self.parts, codepoint, orderPart) orelse return null;
-    return &self.parts[i];
-}
-
-fn orderPart(cp: u21, p: Part) std.math.Order {
-    return std.math.order(cp, p.codepoint);
-}
-
-/// The middle of the em box, between the ascent and the descent, in ems
-/// above the baseline.
-pub fn emMiddle(self: *const Face) f32 {
-    return (self.ascent - self.descent) / (2 * self.units_per_em);
-}
-
 pub fn destroy(self: *Face, gpa: Allocator) void {
-    gpa.free(self.parts);
     self.hinter.deinit();
     gpa.free(self.path);
     if (self.owns_data) gpa.free(self.data);
