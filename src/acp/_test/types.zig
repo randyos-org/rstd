@@ -3,6 +3,7 @@
 //! "Initialization"; schema 1.39.1).
 
 const std = @import("std");
+const jsonrpc = @import("../../lsp/jsonrpc.zig");
 const types = @import("../types.zig");
 
 const testing = std.testing;
@@ -126,4 +127,15 @@ test "acp types: a command's output kept from its end, by whole characters" {
     try testing.expect(!fits.truncated);
     try testing.expect(!types.keepEnd("abc", null).truncated);
     try testing.expectEqualStrings("", types.keepEnd("abc", 0).text);
+}
+
+test "acp types: a prompt's image and embedded file" {
+    const blocks = [_]types.PromptBlock{
+        .{ .image = .{ .data = "\x89PNG", .mime = "image/png" } },
+        .{ .resource = .{ .uri = "file:///C:/a.txt", .text = "a \"b\"\n", .mime = "text/plain" } },
+    };
+    const body = try jsonrpc.request(testing.allocator, .{ .number = 1 }, "x", &blocks);
+    defer testing.allocator.free(body);
+    try testing.expect(std.mem.find(u8, body, "{\"type\":\"image\",\"data\":\"iVBORw==\",\"mimeType\":\"image/png\"}") != null);
+    try testing.expect(std.mem.find(u8, body, "{\"type\":\"resource\",\"resource\":{\"uri\":\"file:///C:/a.txt\",\"text\":\"a \\\"b\\\"\\n\",\"mimeType\":\"text/plain\"}}") != null);
 }

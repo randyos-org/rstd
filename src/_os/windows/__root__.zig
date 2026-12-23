@@ -1,4 +1,5 @@
 pub const clipboard = @import("clipboard.zig");
+pub const clipboard_image = @import("clipboard_image.zig");
 pub const commctrl = @import("commctrl.zig");
 pub const console = @import("console.zig");
 pub const conpty = @import("conpty.zig");

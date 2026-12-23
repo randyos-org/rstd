@@ -131,15 +131,34 @@ pub const McpServer = struct {
     env: []const EnvVariable = &.{},
 };
 
-/// A block of a prompt: text, or a link to a file by its URI.
+/// Bytes written as a string in base64.
+const Base64 = struct {
+    bytes: []const u8,
+
+    pub fn jsonStringify(self: Base64, jw: anytype) !void {
+        try jw.beginWriteRaw();
+        try jw.writer.writeByte('"');
+        try std.base64.standard.Encoder.encodeWriter(jw.writer, self.bytes);
+        try jw.writer.writeByte('"');
+        jw.endWriteRaw();
+    }
+};
+
+/// A block of a prompt: text, a link to a file by its URI, an image by its
+/// file's bytes (only where the agent takes `image`), or a file's text
+/// (only where it takes `embedded_context`).
 pub const PromptBlock = union(enum) {
     text: []const u8,
     resource_link: struct { uri: []const u8, name: []const u8 },
+    image: struct { data: []const u8, mime: []const u8, uri: ?[]const u8 = null },
+    resource: struct { uri: []const u8, text: []const u8, mime: ?[]const u8 = null },
 
     pub fn jsonStringify(self: PromptBlock, jw: anytype) !void {
         switch (self) {
             .text => |t| try jw.write(.{ .type = "text", .text = t }),
             .resource_link => |l| try jw.write(.{ .type = "resource_link", .uri = l.uri, .name = l.name }),
+            .image => |i| try jw.write(.{ .type = "image", .data = Base64{ .bytes = i.data }, .mimeType = i.mime, .uri = i.uri }),
+            .resource => |r| try jw.write(.{ .type = "resource", .resource = .{ .uri = r.uri, .text = r.text, .mimeType = r.mime } }),
         }
     }
 };
