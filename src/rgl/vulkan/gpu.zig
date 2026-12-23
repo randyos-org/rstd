@@ -35,6 +35,8 @@ pub const Textures = @import("Textures.zig");
 pub const Blur = @import("Blur.zig");
 /// The loader, an instance, a device and its queue (N343).
 pub const Device = @import("Device.zig");
+/// A window's frames on its swap chain (N347).
+pub const Presenter = @import("Presenter.zig");
 /// A `VkSurface`'s ops in order on a canvas (N258).
 pub const Renderer = @import("Renderer.zig");
 
@@ -346,28 +348,57 @@ pub const InstanceBuffer = struct {
     /// `upload` for a buffer of `usage` (a texture's staging copy: `transfer_src`).
     pub fn uploadUsage(self: *InstanceBuffer, dev: vk.DeviceProxy, mem_props: vk.PhysicalDeviceMemoryProperties, bytes: []const u8, usage: vk.BufferUsageFlags) !void {
         if (bytes.len == 0) return;
-        if (bytes.len > self.capacity_bytes) {
-            self.deinit(dev);
-            self.buf = try dev.createBuffer(&.{
-                .size = bytes.len,
-                .usage = usage,
-                .sharing_mode = .exclusive,
-            }, null);
-            errdefer dev.destroyBuffer(self.buf, null);
-
-            const reqs = dev.getBufferMemoryRequirements(self.buf);
-            const mem_type = findMemoryType(mem_props, reqs, .{ .host_visible = true, .host_coherent = true }) orelse return error.NoSuitableMemoryType;
-            self.mem = try dev.allocateMemory(&.{ .allocation_size = reqs.size, .memory_type_index = mem_type }, null);
-            try dev.bindBufferMemory(self.buf, self.mem, 0);
-            self.capacity_bytes = bytes.len;
-        }
-
-        const mapped = try dev.mapMemory(self.mem, 0, vk.WHOLE_SIZE, .{});
-        defer dev.unmapMemory(self.mem);
-        const dst: [*]u8 = @ptrCast(mapped.?);
+        try self.reserve(dev, mem_props, bytes.len, usage);
+        const dst = try self.map(dev);
+        defer self.unmap(dev);
         @memcpy(dst[0..bytes.len], bytes);
     }
+
+    /// Makes the buffer of `usage` again if it holds fewer than `size`
+    /// bytes; what it held is not kept then.
+    pub fn reserve(self: *InstanceBuffer, dev: vk.DeviceProxy, mem_props: vk.PhysicalDeviceMemoryProperties, size: usize, usage: vk.BufferUsageFlags) !void {
+        if (size <= self.capacity_bytes) return;
+        self.deinit(dev);
+        self.buf = try dev.createBuffer(&.{
+            .size = size,
+            .usage = usage,
+            .sharing_mode = .exclusive,
+        }, null);
+        errdefer self.deinit(dev);
+
+        const reqs = dev.getBufferMemoryRequirements(self.buf);
+        const mem_type = findMemoryType(mem_props, reqs, .{ .host_visible = true, .host_coherent = true }) orelse return error.NoSuitableMemoryType;
+        self.mem = try dev.allocateMemory(&.{ .allocation_size = reqs.size, .memory_type_index = mem_type }, null);
+        try dev.bindBufferMemory(self.buf, self.mem, 0);
+        self.capacity_bytes = size;
+    }
+
+    /// The buffer's bytes, mapped until `unmap`.
+    pub fn map(self: *const InstanceBuffer, dev: vk.DeviceProxy) ![]u8 {
+        const mapped = try dev.mapMemory(self.mem, 0, vk.WHOLE_SIZE, .{});
+        const p: [*]u8 = @ptrCast(mapped orelse return error.MemoryMapFailed);
+        return p[0..self.capacity_bytes];
+    }
+
+    pub fn unmap(self: *const InstanceBuffer, dev: vk.DeviceProxy) void {
+        dev.unmapMemory(self.mem);
+    }
 };
+
+/// Records with `record(data, cmd)` into a one-time command buffer of
+/// `ctx`'s pool, submits it to its queue and waits for the queue.
+pub fn submitOnce(ctx: Texture.Context, data: anytype, comptime record: fn (@TypeOf(data), vk.CommandBuffer) void) !void {
+    const dev = ctx.dev;
+    var cmd: [1]vk.CommandBuffer = undefined;
+    try dev.allocateCommandBuffers(&.{ .command_pool = ctx.pool, .level = .primary, .command_buffer_count = 1 }, &cmd);
+    defer dev.freeCommandBuffers(ctx.pool, &cmd);
+    try dev.beginCommandBuffer(cmd[0], &.{ .flags = .{ .one_time_submit = true } });
+    record(data, cmd[0]);
+    try dev.endCommandBuffer(cmd[0]);
+    const info = [_]vk.SubmitInfo{.{ .command_buffer_count = 1, .p_command_buffers = &cmd }};
+    try dev.queueSubmit(ctx.queue, &info, .null);
+    try dev.queueWaitIdle(ctx.queue);
+}
 
 /// Per-pipeline, per-frame-in-flight instance buffers. `SurfaceDraws`
 /// records the built-in ones (rects, glyphs on the atlas, images on their
