@@ -36,6 +36,7 @@ pub const log = @import("log.zig");
 pub const lsp = @import("lsp/__root__.zig");
 pub const bootinfo = @import("bootinfo.zig");
 pub const math = @import("math/__root__.zig");
+pub const mcp = @import("mcp/__root__.zig");
 pub const metadesk = @import("metadesk/__root__.zig");
 pub const mem = @import("mem.zig");
 pub const msoffice = @import("msoffice/__root__.zig");
