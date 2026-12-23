@@ -1,0 +1,115 @@
+//! Tests: buckets drawn through `Damage` on a surface kept from frame to
+//! frame give the pixels a full `submit` gives on a cleared surface, and
+//! only the tiles that changed are drawn.
+
+const std = @import("std");
+const draw = @import("../__root__.zig");
+const rgl = @import("../../__root__.zig");
+
+const testing = std.testing;
+const Bounds = rgl.rect.Bounds;
+const Bucket = draw.Bucket;
+const Damage = draw.Damage;
+const RGBA = rgl.color.RGBA;
+const RGBAf32 = rgl.color.RGBAf32;
+
+const w = 100;
+const h = 70;
+const white: RGBAf32 = .{ .r = 1, .g = 1, .b = 1, .a = 1 };
+const glass: RGBAf32 = .{ .r = 0.2, .g = 0.5, .b = 0.9, .a = 0.5 };
+
+fn box(x0: f32, y0: f32, x1: f32, y1: f32) Bounds {
+    return .{ .min = .{ .x = x0, .y = y0 }, .max = .{ .x = x1, .y = y1 } };
+}
+
+/// Frame `i` of a scene where things move, change color, blur, clip and
+/// sample a texture whose texels change.
+fn scene(arena: std.mem.Allocator, i: usize, texture: *rgl.RgbaImage) !Bucket {
+    var b: Bucket = .empty;
+    const f: f32 = @floatFromInt(i);
+    _ = try b.rect(arena, box(0, 0, w, h), .{ .r = 0.1, .g = 0.1, .b = 0.12, .a = 1 }, 0, 0, 0);
+    // still, then moving
+    _ = try b.rect(arena, box(5, 5, 30, 20), glass, 4, 0, 1);
+    _ = try b.rect(arena, box(10 + f * 7.5, 30, 40 + f * 7.5, 50), white, 3, 1, 1);
+    // a color that changes every other frame
+    _ = try b.rect(arena, box(70, 5, 95, 25), if (i % 2 == 0) glass else white, 0, 0, 0);
+    // a texture whose texels change on frame 3, the same image
+    if (i == 3) texture.setPixel(1, 1, .{ .r = 255, .g = 0, .b = 0, .a = 255 });
+    _ = try b.img(arena, box(60, 40, 68, 48), box(0, 0, 4, 4), texture, white, 0, 0, 0);
+    // a clip that grows
+    _ = try b.pushClip(arena, box(0, 55, 20 + f * 10, 70));
+    _ = try b.rect(arena, box(0, 50, w, h), glass, 0, 0, 0);
+    _ = b.popClip();
+    // a blur over part of it from frame 2, then something sharp over it
+    if (i >= 2) {
+        const p = try b.blur(arena, box(20, 10, 60, 40), 6, 0);
+        p.corner_radii = @splat(4);
+        _ = try b.rect(arena, box(30, 15, 45, 25), white, 0, 0, 0);
+    }
+    return b;
+}
+
+test "drawlist damage: each frame's pixels as a full submit's, nothing drawn when nothing changed" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var texture = try rgl.RgbaImage.init(testing.allocator, 4, 4, .{ .r = 0, .g = 255, .b = 0, .a = 128 });
+    defer texture.deinit(testing.allocator);
+
+    var kept = try rgl.Surface.init(testing.allocator, w, h, .{ .sw = .{ .fill = RGBA.blank } });
+    defer kept.deinit(testing.allocator);
+    var damage: Damage = .empty;
+    defer damage.deinit(testing.allocator);
+    for (0..8) |i| {
+        // frames 6 and 7 are the same
+        var b = try scene(arena, @min(i, 6), &texture);
+        const drawn = try damage.submit(testing.allocator, arena, &kept, &b, .blank);
+        var fresh = try rgl.Surface.init(arena, w, h, .{ .sw = .{ .fill = RGBA.blank } });
+        try draw.submit(testing.allocator, &fresh, &b);
+        try testing.expectEqualSlices(RGBA, fresh.impl.sw.target.data, kept.impl.sw.target.data);
+        if (i == 0) try testing.expectEqual(rgl.rect.PixelBox{ .x0 = 0, .y0 = 0, .x1 = w, .y1 = h }, drawn.?);
+        if (i == 7) try testing.expectEqual(null, drawn);
+    }
+}
+
+test "drawlist damage: a change in one tile draws only that tile" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var kept = try rgl.Surface.init(testing.allocator, w, h, .{ .sw = .{ .fill = RGBA.blank } });
+    defer kept.deinit(testing.allocator);
+    var damage: Damage = .empty;
+    defer damage.deinit(testing.allocator);
+    for ([_]RGBAf32{ glass, white }) |c| {
+        var b: Bucket = .empty;
+        _ = try b.rect(arena, box(0, 0, w, h), glass, 0, 0, 0);
+        _ = try b.rect(arena, box(40, 40, 50, 50), c, 0, 0, 0);
+        _ = try damage.submit(testing.allocator, arena, &kept, &b, .blank);
+    }
+    // a pixel outside the tile, changed by hand, stays as it is
+    kept.impl.sw.target.setPixel(0, 0, .{ .r = 1, .g = 2, .b = 3, .a = 4 });
+    var b: Bucket = .empty;
+    _ = try b.rect(arena, box(0, 0, w, h), glass, 0, 0, 0);
+    _ = try b.rect(arena, box(40, 40, 50, 50), glass, 0, 0, 0);
+    const tile = Damage.tile;
+    try testing.expectEqual(rgl.rect.PixelBox{ .x0 = tile, .y0 = tile, .x1 = 2 * tile, .y1 = 2 * tile }, (try damage.submit(testing.allocator, arena, &kept, &b, .blank)).?);
+    try testing.expect(kept.impl.sw.target.getPixel(0, 0).equals(.{ .r = 1, .g = 2, .b = 3, .a = 4 }));
+    // until invalidated
+    damage.invalidate();
+    _ = try damage.submit(testing.allocator, arena, &kept, &b, .blank);
+    try testing.expect(!kept.impl.sw.target.getPixel(0, 0).equals(.{ .r = 1, .g = 2, .b = 3, .a = 4 }));
+}
+
+test "drawlist damage: a new size draws everything" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var damage: Damage = .empty;
+    defer damage.deinit(testing.allocator);
+    var b: Bucket = .empty;
+    _ = try b.rect(arena, box(0, 0, 200, 200), white, 0, 0, 0);
+    for ([_][2]u32{ .{ 40, 30 }, .{ 70, 50 } }) |dims| {
+        var s = try rgl.Surface.init(arena, dims[0], dims[1], .{ .sw = .{ .fill = RGBA.blank } });
+        try testing.expectEqual(rgl.rect.PixelBox{ .x0 = 0, .y0 = 0, .x1 = dims[0], .y1 = dims[1] }, (try damage.submit(testing.allocator, arena, &s, &b, .blank)).?);
+    }
+}

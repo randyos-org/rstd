@@ -13,6 +13,7 @@ const pass = @import("pass.zig");
 
 pub const Bucket = @import("Bucket.zig");
 pub const Context = @import("Context.zig");
+pub const Damage = @import("Damage.zig");
 pub const Stack = @import("stack.zig").Stack;
 pub const submit = @import("submit.zig").submit;
 pub const RangeU64 = @import("text.zig").RangeU64;
@@ -48,6 +49,7 @@ pub const dimFromFstrs = fancy.dimFromFstrs;
 test {
     _ = @import("_test/bucket.zig");
     _ = @import("_test/submit.zig");
+    _ = @import("Damage.zig");
     _ = @import("_test/fancy.zig");
     _ = @import("_test/text.zig");
     _ = @import("_test/fuzzy.zig");
