@@ -161,3 +161,39 @@ fn inSet(set: []const u8, c: u8) bool {
     }
     return found != negated;
 }
+
+/// Whether `rel` (names between `/`) under the folder `root` is ignored by
+/// the `.gitignore` files of `root` and of the folders between, as git
+/// reads them: the nearest that speaks of a path decides, and all under an
+/// ignored folder is ignored. Their rules are kept in `arena`; a file
+/// that cannot be read is taken as none.
+pub fn ignoredIn(arena: Allocator, io: std.Io, root: std.Io.Dir, rel: []const u8) Allocator.Error!bool {
+    const Scope = struct { ignore: Ignore, start: usize };
+    var scopes: std.ArrayList(Scope) = .empty;
+    try scopes.append(arena, .{ .ignore = try readAt(arena, io, root, ""), .start = 0 });
+    var i: usize = 0;
+    while (std.mem.findScalarPos(u8, rel, i, '/')) |slash| : (i = slash + 1) {
+        if (decide(scopes.items, rel[0..slash], true)) return true;
+        try scopes.append(arena, .{ .ignore = try readAt(arena, io, root, rel[0..slash]), .start = slash + 1 });
+    }
+    return decide(scopes.items, rel, false);
+}
+
+fn decide(scopes: anytype, rel: []const u8, is_dir: bool) bool {
+    var i = scopes.len;
+    while (i > 0) {
+        i -= 1;
+        if (scopes[i].ignore.match(rel[scopes[i].start..], is_dir)) |v| return v;
+    }
+    return false;
+}
+
+/// The `.gitignore` of the folder `dir` under `root`; none if unread.
+fn readAt(arena: Allocator, io: std.Io, root: std.Io.Dir, dir: []const u8) Allocator.Error!Ignore {
+    const file = if (dir.len == 0) ".gitignore" else try std.mem.concat(arena, u8, &.{ dir, "/.gitignore" });
+    const text = root.readFileAlloc(io, file, arena, .limited(1 << 20)) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return .{},
+    };
+    return .parse(arena, text);
+}

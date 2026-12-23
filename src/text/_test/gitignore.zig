@@ -49,3 +49,22 @@ test "text gitignore: a file's rules, the last that matches deciding" {
     try testing.expectEqual(@as(?bool, true), ig.match("trailing ", false));
     try testing.expectEqual(@as(?bool, null), ig.match("main.zig", false));
 }
+
+test "text gitignore: a path under a folder, its .gitignore files the nearest deciding" {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(io, .{ .sub_path = ".gitignore", .data = "*.log\nbuild/\n" });
+    try tmp.dir.createDirPath(io, "src/keep");
+    try tmp.dir.writeFile(io, .{ .sub_path = "src/.gitignore", .data = "!keep.log\nsecret.txt\n" });
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    try testing.expect(try gitignore.ignoredIn(a, io, tmp.dir, "x.log"));
+    try testing.expect(try gitignore.ignoredIn(a, io, tmp.dir, "build/out/main.c"));
+    try testing.expect(try gitignore.ignoredIn(a, io, tmp.dir, "src/secret.txt"));
+    try testing.expect(try gitignore.ignoredIn(a, io, tmp.dir, "src/keep/other.log"));
+    try testing.expect(!try gitignore.ignoredIn(a, io, tmp.dir, "src/keep.log"));
+    try testing.expect(!try gitignore.ignoredIn(a, io, tmp.dir, "src/main.c"));
+    try testing.expect(!try gitignore.ignoredIn(a, io, tmp.dir, "secret.txt"));
+}
