@@ -7,7 +7,6 @@ const std = @import("std");
 const emoji = @import("../shape/emoji.zig");
 const utf8 = @import("../shape/utf8.zig");
 const GlyphCache = @import("../render/GlyphCache.zig");
-const color = @import("../render/color/__root__.zig");
 const Sfnt = @import("../sfnt/Sfnt.zig");
 const GlyphIndex = @import("../sfnt/types.zig").GlyphIndex;
 const GsubTable = @import("../sfnt/tables/gsub/GsubTable.zig");
@@ -34,7 +33,9 @@ pub fn partsOf(self: *Cache, style: *Style, face: *Face, text: []const u8, prese
     var fonts = self.fontsFor(face, cps[0].value);
     while (try fonts.next()) |font| {
         const items = glyphsOf(&font.face.sfnt, cps, &buffers[spare]) orelse continue;
-        const choice: Choice = .{ .font = font, .items = items, .asked = color.has(&font.face.sfnt, items[0].glyph) == (presentation == .emoji) };
+        var source = font;
+        const asked = source.present(items[0].glyph, presentation);
+        const choice: Choice = .{ .font = source, .items = items, .asked = asked };
         if (best) |b| if (!choice.betterThan(b)) continue;
         best = choice;
         spare = 1 - spare;

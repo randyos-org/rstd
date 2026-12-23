@@ -92,7 +92,7 @@ pub fn deinit(self: *Cache) void {
 /// From now on a character a font has no glyph for is drawn with the first
 /// of `tags` that has one, instead of those set before. A character that is
 /// text unless a selector says otherwise (a heart, a check mark) takes a
-/// glyph in colors only where no font, the system's included, has another.
+/// glyph in colors only where no font, the system's included, has an outline.
 pub fn setFallbacks(self: *Cache, tags: []const Tag) Allocator.Error!void {
     const own = try self.gpa.dupe(Tag, tags);
     self.fallbacks.deinit(self.gpa);
@@ -200,8 +200,24 @@ fn systemFallbackOf(self: *Cache, codepoint: u21) Allocator.Error!?Scaled {
     return s;
 }
 
-/// A font a glyph may come from, and what the text's size is multiplied by for it.
-pub const Source = struct { face: *Face, scale: f32 = 1 };
+/// A font a glyph may come from.
+pub const Source = struct {
+    face: *Face,
+    /// What the text's size is multiplied by for it.
+    scale: f32 = 1,
+    /// Draw its glyph by its outline though the font has colors for it.
+    plain: bool = false,
+
+    /// Whether `glyph` can be drawn `as` asked, set to do so: as an emoji
+    /// where the font has colors for it, as text where it has none or an
+    /// outline as well.
+    pub fn present(self: *Source, glyph: GlyphIndex, as: emoji.Presentation) bool {
+        const colored = color.has(&self.face.sfnt, glyph);
+        if (as == .emoji) return colored;
+        self.plain = colored and self.face.sfnt.getGlyphBoundingBox(glyph) != null;
+        return !colored or self.plain;
+    }
+};
 
 /// The fonts to look for a character's glyph in, in order.
 pub const Fonts = struct {
@@ -261,6 +277,7 @@ pub const dimFromString = measure.dimFromString;
 pub const dimFromStrings = measure.dimFromStrings;
 pub const columnSize = measure.columnSize;
 pub const charPosFromX = measure.charPosFromX;
+pub const placeOf = measure.placeOf;
 pub const wrappedLines = measure.wrappedLines;
 
 /// Panics on a tag this cache did not make: a caller's broken invariant.
@@ -295,10 +312,11 @@ pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!
         const as_text = !emoji.isEmojiByDefault(cp);
         while (try fonts.next()) |font| {
             const own = font.face.sfnt.getGlyphIndex(cp) orelse continue;
-            const unasked = as_text and font.face != face and color.has(&font.face.sfnt, own);
-            // the first in colors stands until one that is not is found
+            var source = font;
+            const unasked = as_text and font.face != face and !source.present(own, .text);
+            // the first in colors only stands until one that is not is found
             if (unasked and gid != .notdef) continue;
-            from = font;
+            from = source;
             gid = own;
             if (!unasked) break;
         }
@@ -315,7 +333,7 @@ pub fn rasterize(self: *Cache, style: *const Style, from: Source, gid: GlyphInde
     if (style.em_px <= 0) return .{};
     var em_px = style.em_px * from.scale;
     // an emoji as high as its font's line may be higher than the text's
-    if (color.has(&from.face.sfnt, gid)) {
+    if (!from.plain and color.has(&from.face.sfnt, gid)) {
         const line = (from.face.ascent + from.face.descent) * em_px / from.face.units_per_em;
         const own = style.metrics.ascent + style.metrics.descent;
         if (own > 0 and line > own) em_px *= own / line;
@@ -333,7 +351,8 @@ pub fn rasterize(self: *Cache, style: *const Style, from: Source, gid: GlyphInde
         .size = @intFromFloat(std.math.clamp(@round(em_px * 64), 64, 0xFFFF << 6)),
         .opts = .{ .target = if (style.flags.smooth) .light else .normal },
     } else null;
-    var g = try self.atlas.addWith(self.gpa, from.face.sfnt, gid, scale, hinting, coverageOf(style.flags));
+    const cov = coverageOf(style.flags);
+    var g = if (from.plain) try self.atlas.addPlain(self.gpa, from.face.sfnt, gid, scale, hinting, cov) else try self.atlas.addWith(self.gpa, from.face.sfnt, gid, scale, hinting, cov);
     g.advance = @round(g.advance);
     return g;
 }

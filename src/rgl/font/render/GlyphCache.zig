@@ -151,6 +151,12 @@ pub fn add(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f3
 /// colors is, unhinted, its edges by exact area.
 pub fn addWith(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f32, hinting: ?Hinting, cov: rasterize.coverage.Options) Error!Glyph {
     if (try self.addColored(gpa, sfnt, glyph, scale)) |g| return g;
+    return self.addPlain(gpa, sfnt, glyph, scale, hinting, cov);
+}
+
+/// As `addWith`, by the glyph's own outline also where the font draws it in
+/// colors.
+pub fn addPlain(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f32, hinting: ?Hinting, cov: rasterize.coverage.Options) Error!Glyph {
     self.scratch.clearRetainingCapacity();
     hinted: {
         const hn = hinting orelse break :hinted;

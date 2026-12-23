@@ -15,6 +15,7 @@ pub const RasterFlags = types.RasterFlags;
 pub const Piece = types.Piece;
 pub const Run = types.Run;
 pub const Metrics = types.Metrics;
+pub const Place = @import("measure.zig").Place;
 pub const emPixels = types.emPixels;
 pub const decode = @import("../shape/utf8.zig").decode;
 

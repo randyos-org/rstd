@@ -60,6 +60,30 @@ pub fn charPosFromX(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab_s
     return best_bytes;
 }
 
+/// Where a place in a string is drawn.
+pub const Place = struct {
+    /// In pixels from the string's start.
+    x: f32,
+    /// Within a character drawn as one of several codepoints (an emoji), at
+    /// whose start `x` is.
+    inside: bool = false,
+};
+
+/// Where the byte offset `pos` of `string` is, the reverse of
+/// `charPosFromX`. Beyond the reference, which measures the string cut there.
+pub fn placeOf(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab_size_px: f32, string: []const u8, pos: usize) Cache.Error!Place {
+    const r = try self.runFromString(tag, size, base_align_px, tab_size_px, .{}, string);
+    var at: usize = 0;
+    var x: f32 = 0;
+    for (r.pieces) |p| {
+        if (at >= pos) break;
+        at += p.decode_size;
+        if (at > pos) return .{ .x = x, .inside = true };
+        x += p.advance;
+    }
+    return .{ .x = x };
+}
+
 /// `string` broken into lines narrower than `max` pixels, at spaces where
 /// it can and inside a word wider than a line; each line is a slice of
 /// `string` without its outer whitespace, the list allocated from `arena`

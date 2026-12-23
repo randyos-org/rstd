@@ -28,7 +28,8 @@ const glyphs = [_]write.Glyph{
     // and a heart, text unless asked for as an emoji
     glyph("boy", &.{}, &.{ 0x1F466, 0x2764 }),
     glyph("zwj", &.{}, &.{0x200D}),
-    glyph("tone", &.{}, &.{0x1F3FD}),
+    // and a card's heart, text with an outline as well as its colors
+    glyph("tone", &.{&half}, &.{ 0x1F3FD, 0x2665 }),
     glyph("ri_a", &.{}, &.{0x1F1E6}),
     glyph("ri_b", &.{}, &.{0x1F1E7}),
     glyph("one", &.{&half}, &.{'1'}),

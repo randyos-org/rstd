@@ -91,6 +91,10 @@ test "font cache: fallback fonts in the order set, the text's own first" {
     }
     try cache.setFallbacks(&.{e});
     try testing.expect((try cache.runFromString(tag, 75, 0, 0, .{}, "\u{2764}")).pieces[0].colored);
+    // by its outline where the emoji font has one
+    for ([_][]const u8{ "\u{2665}", "\u{2665}\u{FE0E}", "\u{2665}\u{FE0F}" }, [_]bool{ false, false, true }) |s, colored| {
+        try testing.expectEqual(colored, (try cache.runFromString(tag, 75, 0, 0, .{}, s)).pieces[0].colored);
+    }
     try cache.setFallbacks(&.{});
     try testing.expectEqual(30, try Advances.of(&cache, tag, "\u{1F468}"));
 }
