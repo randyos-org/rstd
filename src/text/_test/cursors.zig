@@ -41,3 +41,52 @@ test "text: aligning the cursors puts spaces before the ones further left" {
     try testing.expect(try buf.undo());
     try expectText(&buf, "a = 1;\nlong = 2;\nab = 3;\n");
 }
+
+test "text: cursors added above and below keep their columns" {
+    var buf: Buffer = try .initText(testing.allocator, "abcdef\nab\nabcdef\nabcdef");
+    defer buf.deinit();
+    // after "abcd" on the third line
+    try buf.setSelections(&.{.at(14)}, 0);
+    try testing.expect(try cursors.addCursors(testing.allocator, &buf, false, 4));
+    // the short line takes it at its end, keeping the column as its goal
+    try testing.expectEqual(@as(usize, 2), buf.selections.items.len);
+    try testing.expectEqual(@as(u64, 9), buf.selections.items[0].cursor);
+    try testing.expectEqual(@as(usize, 1), buf.primary);
+    try testing.expect(try cursors.addCursors(testing.allocator, &buf, false, 4));
+    try testing.expectEqual(@as(usize, 3), buf.selections.items.len);
+    try testing.expectEqual(@as(u64, 4), buf.selections.items[0].cursor);
+    // none above the first line
+    try testing.expect(!try cursors.addCursors(testing.allocator, &buf, false, 4));
+    try testing.expect(try cursors.addCursors(testing.allocator, &buf, true, 4));
+    try testing.expectEqual(@as(usize, 4), buf.selections.items.len);
+    try testing.expectEqual(@as(u64, 21), buf.selections.items[3].cursor);
+    try testing.expect(!try cursors.addCursors(testing.allocator, &buf, true, 4));
+}
+
+test "text: a column selection grows from the keyboard" {
+    var buf: Buffer = try .initText(testing.allocator, "abcdef\nab\nabcdef");
+    defer buf.deinit();
+    try buf.setSelections(&.{.at(1)}, 0);
+    var mode: cursors.ColumnMode = .start(&buf, 4);
+    try testing.expect(!mode.holds(&buf));
+    try mode.step(testing.allocator, &buf, .right, 4);
+    try mode.step(testing.allocator, &buf, .down, 4);
+    try mode.step(testing.allocator, &buf, .down, 4);
+    try testing.expect(mode.holds(&buf));
+    try testing.expectEqual(@as(usize, 3), buf.selections.items.len);
+    try testing.expectEqual(text.Selection{ .mark = 1, .cursor = 2 }, buf.selections.items[0]);
+    // "ab" holds columns 1 to 2
+    try testing.expectEqual(text.Selection{ .mark = 8, .cursor = 9 }, buf.selections.items[1]);
+    try testing.expectEqual(text.Selection{ .mark = 11, .cursor = 12 }, buf.selections.items[2]);
+    try testing.expectEqual(@as(usize, 2), buf.primary);
+    // no further down than the last line, nor right past the longest
+    try mode.step(testing.allocator, &buf, .down, 4);
+    try testing.expectEqual(@as(usize, 3), buf.selections.items.len);
+    for (0..10) |_| try mode.step(testing.allocator, &buf, .right, 4);
+    try testing.expectEqual(@as(u64, 6), mode.to.column);
+    try mode.step(testing.allocator, &buf, .up, 4);
+    try mode.step(testing.allocator, &buf, .up, 4);
+    try testing.expectEqual(@as(usize, 1), buf.selections.items.len);
+    try buf.setSelections(&.{.at(0)}, 0);
+    try testing.expect(!mode.holds(&buf));
+}
