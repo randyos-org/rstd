@@ -5,6 +5,7 @@ const std = @import("std");
 const Parser = @import("Parser.zig");
 const Screen = @import("Screen.zig");
 const charset = @import("charset.zig");
+const mouse = @import("mouse.zig");
 const sgr = @import("sgr.zig");
 
 pub fn act(s: *Screen, action: Parser.Action) void {
@@ -147,10 +148,20 @@ fn privateMode(s: *Screen, c: Parser.Csi) void {
         25 => s.modes.cursor_visible = on,
         47, 1047 => s.useAlternate(on, false),
         1049 => s.useAlternate(on, true),
+        9 => track(s, .x10, on),
+        1000 => track(s, .normal, on),
+        1002 => track(s, .button, on),
+        1003 => track(s, .any, on),
+        1006 => s.modes.mouse_sgr = on,
         1004 => s.modes.focus_events = on,
         2004 => s.modes.bracketed_paste = on,
         else => {},
     };
+}
+
+/// Mouse tracking `t` on, or off if it is the one on.
+fn track(s: *Screen, t: mouse.Tracking, on: bool) void {
+    if (on) s.modes.mouse = t else if (s.modes.mouse == t) s.modes.mouse = .off;
 }
 
 /// DECSCUSR: 1 to 6 a blinking or steady block, underline or bar; 0 the defaults.

@@ -5,6 +5,7 @@
 const std = @import("std");
 const cell = @import("cell.zig");
 const charset = @import("charset.zig");
+const mouse = @import("mouse.zig");
 const Parser = @import("Parser.zig");
 const History = @import("History.zig");
 const dispatch = @import("dispatch.zig");
@@ -39,6 +40,10 @@ pub const Modes = struct {
     application_cursor: bool = false,
     bracketed_paste: bool = false,
     focus_events: bool = false,
+    /// What of the mouse the program asked to be told (9, 1000, 1002, 1003).
+    mouse: mouse.Tracking = .off,
+    /// Mouse reports in the SGR encoding (1006).
+    mouse_sgr: bool = false,
 };
 
 pub const max_title = Parser.max_osc;

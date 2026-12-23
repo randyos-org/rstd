@@ -10,6 +10,7 @@ pub const Screen = @import("Screen.zig");
 pub const Selection = @import("Selection.zig");
 pub const charset = @import("charset.zig");
 pub const keys = @import("keys.zig");
+pub const mouse = @import("mouse.zig");
 pub const sgr = @import("sgr.zig");
 
 pub const Cell = cell.Cell;
