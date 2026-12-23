@@ -46,3 +46,8 @@ test "emoji: a sequence without end is cut at a bound" {
     for (0..100) |_| try s.appendSlice(testing.allocator, "\u{1F3FD}");
     try testing.expectEqual(32 * 4, (emoji.sequence(s.items) orelse return error.TestUnexpectedResult).len);
 }
+
+test "emoji: drawn as text or as an emoji without a selector" {
+    for ([_]u21{ 0x1F600, 0x1F1E6, 0x2705, 0x2B50, 0x231A }) |cp| try testing.expect(emoji.isEmojiByDefault(cp));
+    for ([_]u21{ '1', 0xA9, 0x2714, 0x2764, 0x26A0, 0x4E00, 0x20000 }) |cp| try testing.expect(!emoji.isEmojiByDefault(cp));
+}

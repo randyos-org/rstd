@@ -1,8 +1,9 @@
 //! The font cache: the fonts opened by path or from memory, each font's
 //! glyphs per size and raster flags, placed on the pages of one
 //! `GlyphCache`, and the runs of text made this frame. No state outside the value.
-//! With `useSystemFallback`, beyond the reference, a character a font has no
-//! glyph for is drawn with the font the system draws it with.
+//! Beyond the reference, a character a font has no glyph for is drawn with
+//! the first of `setFallbacks`' fonts that has one, then, with
+//! `useSystemFallback`, with the font the system draws it with.
 //!
 //! After `FNT_State`, the font tags, `fnt_hash2style_from_tag_size_flags`,
 //! `fnt_metrics_from_tag_size`, `fnt_init`, `fnt_reset` and `fnt_frame`
@@ -16,6 +17,8 @@ const run = @import("run.zig");
 const measure = @import("measure.zig");
 const GlyphCache = @import("../render/GlyphCache.zig");
 const coverage = @import("../render/coverage.zig");
+const color = @import("../render/color/__root__.zig");
+const emoji = @import("../shape/emoji.zig");
 const Face = @import("Face.zig");
 const Style = @import("Style.zig");
 const FontFallback = if (sysinfo.target.os.tag == .windows) @import("../../../_os/windows/FontFallback.zig") else struct {};
@@ -38,11 +41,13 @@ paths: std.StringHashMapUnmanaged(Tag) = .empty,
 datas: std.AutoHashMapUnmanaged(DataKey, Tag) = .empty,
 styles: std.AutoHashMapUnmanaged(Style.Key, *Style) = .empty,
 atlas: GlyphCache = .init(atlas_options),
-fallback: ?Fallback = null,
+/// Looked in, in order, for what a font lacks (`setFallbacks`).
+fallbacks: std.ArrayList(Tag) = .empty,
+system: ?SystemFallback = null,
 
-const Fallback = struct {
+const SystemFallback = struct {
     io: std.Io,
-    system: FontFallback,
+    fonts: FontFallback,
     /// Codepoints a font lacked to the font that has them; null for none.
     found: std.AutoHashMapUnmanaged(u21, ?Scaled) = .empty,
 };
@@ -76,20 +81,33 @@ pub fn deinit(self: *Cache) void {
     self.paths.deinit(self.gpa);
     self.datas.deinit(self.gpa);
     self.frame_arena.deinit();
-    if (sysinfo.target.os.tag == .windows) if (self.fallback) |*f| {
+    self.fallbacks.deinit(self.gpa);
+    if (sysinfo.target.os.tag == .windows) if (self.system) |*f| {
         f.found.deinit(self.gpa);
-        f.system.close();
+        f.fonts.close();
     };
     self.* = undefined;
 }
 
-/// From now on a character a font has no glyph for is drawn with the font
-/// the system draws it with (DirectWrite's on Windows), read through `io`,
-/// which must outlive the cache; where the system gives none, the missing
-/// glyph stays. `NoFontFallback` where the system has no such answer.
+/// From now on a character a font has no glyph for is drawn with the first
+/// of `tags` that has one, instead of those set before. A character that is
+/// text unless a selector says otherwise (a heart, a check mark) takes a
+/// glyph in colors only where no font, the system's included, has another.
+pub fn setFallbacks(self: *Cache, tags: []const Tag) Allocator.Error!void {
+    const own = try self.gpa.dupe(Tag, tags);
+    self.fallbacks.deinit(self.gpa);
+    self.fallbacks = .fromOwnedSlice(own);
+    self.reset();
+}
+
+/// From now on a character neither a font nor `setFallbacks`' have a glyph
+/// for is drawn with the font the system draws it with (DirectWrite's on
+/// Windows), read through `io`, which must outlive the cache; where the
+/// system gives none, the missing glyph stays. `NoFontFallback` where the
+/// system has no such answer.
 pub fn useSystemFallback(self: *Cache, io: std.Io) error{NoFontFallback}!void {
     if (sysinfo.target.os.tag != .windows) return error.NoFontFallback;
-    if (self.fallback == null) self.fallback = .{ .io = io, .system = try .open() };
+    if (self.system == null) self.system = .{ .io = io, .fonts = try .open() };
     self.reset();
 }
 
@@ -162,13 +180,13 @@ fn tagFromCollection(self: *Cache, io: std.Io, path: []const u8, index: u32) Ope
 }
 
 /// The font the system draws `codepoint` with, if it has a glyph for it.
-fn fallbackOf(self: *Cache, codepoint: u21) Allocator.Error!?Scaled {
+fn systemFallbackOf(self: *Cache, codepoint: u21) Allocator.Error!?Scaled {
     if (sysinfo.target.os.tag != .windows) return null;
-    const f = if (self.fallback) |*f| f else return null;
+    const f = if (self.system) |*f| f else return null;
     if (f.found.get(codepoint)) |s| return s;
     try f.found.ensureUnusedCapacity(self.gpa, 1);
     const s: ?Scaled = s: {
-        const named = try f.system.find(self.gpa, codepoint) orelse break :s null;
+        const named = try f.fonts.find(self.gpa, codepoint) orelse break :s null;
         defer self.gpa.free(named.path);
         const tag = self.tagFromCollection(f.io, named.path, named.index) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -194,18 +212,17 @@ pub const Fonts = struct {
 
     pub fn next(self: *Fonts) Allocator.Error!?Source {
         defer self.at += 1;
-        switch (self.at) {
-            0 => return .{ .face = self.face },
-            1 => {
-                const s = try self.cache.fallbackOf(self.codepoint) orelse return null;
-                return .{ .face = self.cache.faceOf(s.tag), .scale = s.scale };
-            },
-            else => return null,
-        }
+        if (self.at == 0) return .{ .face = self.face };
+        const tags = self.cache.fallbacks.items;
+        if (self.at <= tags.len) return .{ .face = self.cache.faceOf(tags[self.at - 1]) };
+        if (self.at > tags.len + 1) return null;
+        const s = try self.cache.systemFallbackOf(self.codepoint) orelse return null;
+        return .{ .face = self.cache.faceOf(s.tag), .scale = s.scale };
     }
 };
 
-/// The text's own font `face`, then the fallback for `codepoint`.
+/// The text's own font `face`, then the fallbacks, the system's for
+/// `codepoint` last.
 pub fn fontsFor(self: *Cache, face: *Face, codepoint: u21) Fonts {
     return .{ .cache = self, .face = face, .codepoint = codepoint };
 }
@@ -275,10 +292,15 @@ pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!
     var gid: GlyphIndex = .notdef;
     if (codepoint) |cp| {
         var fonts = self.fontsFor(face, cp);
+        const as_text = !emoji.isEmojiByDefault(cp);
         while (try fonts.next()) |font| {
-            gid = font.face.sfnt.getGlyphIndex(cp) orelse continue;
+            const own = font.face.sfnt.getGlyphIndex(cp) orelse continue;
+            const unasked = as_text and font.face != face and color.has(&font.face.sfnt, own);
+            // the first in colors stands until one that is not is found
+            if (unasked and gid != .notdef) continue;
             from = font;
-            break;
+            gid = own;
+            if (!unasked) break;
         }
     }
     const g = try self.rasterize(style, from, gid, 1);
@@ -292,6 +314,12 @@ pub fn rasterize(self: *Cache, style: *const Style, from: Source, gid: GlyphInde
     // the reference rasterizes nothing at a size of 0 or less
     if (style.em_px <= 0) return .{};
     var em_px = style.em_px * from.scale;
+    // an emoji as high as its font's line may be higher than the text's
+    if (color.has(&from.face.sfnt, gid)) {
+        const line = (from.face.ascent + from.face.descent) * em_px / from.face.units_per_em;
+        const own = style.metrics.ascent + style.metrics.descent;
+        if (own > 0 and line > own) em_px *= own / line;
+    }
     if (style.flags.max_advance > 0) {
         const max = @as(f32, @floatFromInt(style.flags.max_advance)) / @as(f32, @floatFromInt(share));
         const advance = @as(f32, @floatFromInt(from.face.sfnt.getGlyphMetrics(gid).advance_width)) * em_px / from.face.units_per_em;

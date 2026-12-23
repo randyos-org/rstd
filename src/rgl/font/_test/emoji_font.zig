@@ -25,7 +25,8 @@ const glyphs = [_]write.Glyph{
     glyph("half", &.{&half}, &.{}),
     glyph("grin", &.{}, &.{0x1F600}),
     glyph("man", &.{}, &.{0x1F468}),
-    glyph("boy", &.{}, &.{0x1F466}),
+    // and a heart, text unless asked for as an emoji
+    glyph("boy", &.{}, &.{ 0x1F466, 0x2764 }),
     glyph("zwj", &.{}, &.{0x200D}),
     glyph("tone", &.{}, &.{0x1F3FD}),
     glyph("ri_a", &.{}, &.{0x1F1E6}),
