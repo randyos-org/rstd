@@ -139,3 +139,16 @@ test "acp types: a prompt's image and embedded file" {
     try testing.expect(std.mem.find(u8, body, "{\"type\":\"image\",\"data\":\"iVBORw==\",\"mimeType\":\"image/png\"}") != null);
     try testing.expect(std.mem.find(u8, body, "{\"type\":\"resource\",\"resource\":{\"uri\":\"file:///C:/a.txt\",\"text\":\"a \\\"b\\\"\\n\",\"mimeType\":\"text/plain\"}}") != null);
 }
+
+test "acp types: a terminal login's arguments and variables" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const a = try types.agent(arena, try parse(arena,
+        \\{"protocolVersion":1,"authMethods":[{"id":"t","name":"Log In","type":"terminal","args":["--setup"],"env":{"MODE":"login"}}]}
+    ));
+    const m = a.auth_methods[0];
+    try testing.expectEqual(.terminal, m.kind);
+    try testing.expectEqualStrings("--setup", m.args[0]);
+    try testing.expectEqualDeep(types.EnvVariable{ .name = "MODE", .value = "login" }, m.env[0]);
+}

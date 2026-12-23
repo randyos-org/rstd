@@ -51,6 +51,9 @@ pub const Capabilities = struct {
     /// Plans by their IDs, as entries or Markdown.
     plans: bool = false,
     notices: bool = false,
+    /// Logins the user makes in a terminal, by the agent's command line
+    /// with the method's arguments and variables.
+    terminal_login: bool = false,
 };
 
 /// What a message of the agent's means; its strings in the arena given to
@@ -136,6 +139,7 @@ pub fn initialize(self: *Client, gpa: Allocator, info: Info, caps: Capabilities)
         .clientCapabilities = .{
             .fs = .{ .readTextFile = caps.read_files, .writeTextFile = caps.write_files },
             .terminal = caps.terminal,
+            .auth = if (caps.terminal_login) @as(?TerminalLogin, .{}) else null,
             .plan = if (caps.plans) @as(?Offered, jsonrpc.empty) else null,
             .session = .{
                 .configOptions = if (caps.boolean_options) @as(?BooleanOptions, .{}) else null,
@@ -147,6 +151,7 @@ pub fn initialize(self: *Client, gpa: Allocator, info: Info, caps: Capabilities)
 }
 
 const Offered = @TypeOf(jsonrpc.empty);
+const TerminalLogin = struct { terminal: bool = true };
 const BooleanOptions = struct { boolean: Offered = jsonrpc.empty };
 
 /// `authenticate`'s body with the method `method_id`, in `gpa`.

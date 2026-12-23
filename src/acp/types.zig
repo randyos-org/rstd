@@ -76,6 +76,8 @@ pub const AuthMethod = struct {
     kind: AuthKind = .agent,
     /// A terminal method's arguments after the agent's command line.
     args: []const []const u8 = &.{},
+    /// And the variables it adds.
+    env: []const EnvVariable = &.{},
 };
 
 /// A chunk of a message; chunks of one `message_id` are one message.
@@ -170,6 +172,21 @@ pub const get = lsp_types.get;
 pub const optString = lsp_types.optString;
 pub const reqString = lsp_types.reqString;
 pub const enumOf = lsp_types.enumOf;
+
+/// The variables of the object `v`, each a name and a string.
+fn envMap(arena: Allocator, v: ?Value) Allocator.Error![]const EnvVariable {
+    const map = switch (v orelse return &.{}) {
+        .object => |o| o,
+        else => return &.{},
+    };
+    var out: std.ArrayList(EnvVariable) = .empty;
+    var it = map.iterator();
+    while (it.next()) |e| switch (e.value_ptr.*) {
+        .string => |s| try out.append(arena, .{ .name = e.key_ptr.*, .value = s }),
+        else => {},
+    };
+    return out.items;
+}
 
 /// Whether `v` offers `name` by an object, which may be empty.
 fn has(v: ?Value, name: []const u8) bool {
@@ -331,6 +348,7 @@ pub fn agent(arena: Allocator, v: Value) ReadError!Agent {
                 .description = optString(i, "description") orelse "",
                 .kind = enumOf(AuthKind, i, "type", .agent),
                 .args = try strings(arena, get(i, "args")),
+                .env = try envMap(arena, get(i, "env")),
             };
         }
     }
