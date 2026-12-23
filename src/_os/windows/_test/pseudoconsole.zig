@@ -3,6 +3,7 @@ const sysinfo = @import("builtin");
 const win32 = @import("win32");
 const pc = @import("../pseudoconsole.zig");
 const Job = @import("../job.zig").Job;
+const environment = @import("../environment.zig");
 
 const kernel32 = win32.kernel32;
 const gpa = std.testing.allocator;
@@ -37,7 +38,7 @@ const Reader = struct {
 
 /// Runs `command_line` in a console, writing `input` to it, until its
 /// output holds `want`; whether it did within a few seconds.
-fn expectOutput(command_line: []const u8, input: []const u8, want: []const u8) !void {
+fn expectOutput(command_line: []const u8, input: []const u8, want: []const u8, env: ?[:0]const u16) !void {
     const job = try Job.create();
     defer job.close();
     const console = try pc.PseudoConsole.create(.{ .columns = 80, .rows = 25 });
@@ -49,7 +50,7 @@ fn expectOutput(command_line: []const u8, input: []const u8, want: []const u8) !
         console.close();
         thread.join();
     };
-    const p = try console.spawn(gpa, command_line, null, job);
+    const p = try console.spawn(gpa, command_line, null, job, env);
     defer p.close();
     if (input.len != 0) {
         var n: u32 = 0;
@@ -77,10 +78,19 @@ fn expectOutput(command_line: []const u8, input: []const u8, want: []const u8) !
 
 test "pseudo console: a program's output comes out of it" {
     if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
-    try expectOutput("cmd.exe /d /c echo riptide-pty", "", "riptide-pty");
+    try expectOutput("cmd.exe /d /c echo riptide-pty", "", "riptide-pty", null);
 }
 
 test "pseudo console: a line typed into it reaches the program" {
     if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
-    try expectOutput("cmd.exe /d /v:on /c set /p x=? & echo got-!x!", "yes\r", "got-yes");
+    try expectOutput("cmd.exe /d /v:on /c set /p x=? & echo got-!x!", "yes\r", "got-yes", null);
+}
+
+test "pseudo console: a program sees the environment given" {
+    if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
+    var base = try std.testing.environ.createMap(gpa);
+    defer base.deinit();
+    const block = try environment.block(gpa, &base, &.{.{ .name = "RSTD_PTY_TEST", .value = "env-given" }});
+    defer gpa.free(block);
+    try expectOutput("cmd.exe /d /c echo got-%RSTD_PTY_TEST%", "", "got-env-given", block);
 }

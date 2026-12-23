@@ -52,8 +52,9 @@ pub const PseudoConsole = struct {
 
     /// Starts `command_line`, a whole command line as `CreateProcessW` takes
     /// it, in the console, in the folder `cwd` if given, in `job` if given
-    /// (assigned before it runs).
-    pub fn spawn(self: PseudoConsole, gpa: std.mem.Allocator, command_line: []const u8, cwd: ?[]const u8, job: ?Job) (std.mem.Allocator.Error || error{ InvalidUtf8, CannotStart })!Process {
+    /// (assigned before it runs), with the environment `env` if given (a
+    /// block of `environment.block`), else this process's.
+    pub fn spawn(self: PseudoConsole, gpa: std.mem.Allocator, command_line: []const u8, cwd: ?[]const u8, job: ?Job, env: ?[:0]const u16) (std.mem.Allocator.Error || error{ InvalidUtf8, CannotStart })!Process {
         const cmd16 = std.unicode.utf8ToUtf16LeAllocZ(gpa, command_line) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return error.InvalidUtf8,
@@ -82,8 +83,10 @@ pub const PseudoConsole = struct {
         startup.lpAttributeList = list;
         var flags: threading.PROCESS_CREATION_FLAGS = .{ .EXTENDED_STARTUPINFO_PRESENT = 1 };
         if (job != null) flags.CREATE_SUSPENDED = 1;
+        if (env != null) flags.CREATE_UNICODE_ENVIRONMENT = 1;
+        const env_ptr: ?*anyopaque = if (env) |e| @constCast(@ptrCast(e.ptr)) else null;
         var info = std.mem.zeroes(threading.PROCESS_INFORMATION);
-        if (kernel32.CreateProcessW(null, cmd16.ptr, null, null, 0, flags, null, if (dir16) |d| d.ptr else null, &startup.StartupInfo, &info) == 0) return error.CannotStart;
+        if (kernel32.CreateProcessW(null, cmd16.ptr, null, null, 0, flags, env_ptr, if (dir16) |d| d.ptr else null, &startup.StartupInfo, &info) == 0) return error.CannotStart;
         const thread = info.hThread orelse return error.CannotStart;
         defer _ = kernel32.CloseHandle(thread);
         const process = info.hProcess orelse return error.CannotStart;
