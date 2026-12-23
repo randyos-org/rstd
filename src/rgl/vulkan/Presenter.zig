@@ -168,31 +168,7 @@ pub fn readback(p: *Presenter, gpa: Allocator) !RgbaImage {
     const canvas = p.canvas orelse return error.NothingDrawn;
     const d = &p.device;
     _ = try d.dev.waitForFences(&.{p.done}, .true, std.math.maxInt(u64));
-    var out: gpu.InstanceBuffer = .{};
-    defer out.deinit(d.dev);
-    const n = @as(usize, canvas.width) * canvas.height;
-    try out.reserve(d.dev, d.mem_props, n * 4, .{ .transfer_dst = true });
-    const Copy = struct {
-        canvas: Canvas,
-        dev: vk.DeviceProxy,
-        buf: vk.Buffer,
-
-        fn record(c: @This(), cmd: vk.CommandBuffer) void {
-            c.canvas.copyToBuffer(c.dev, cmd, c.buf);
-            c.canvas.barrier(c.dev, cmd, .transfer_src_optimal, .color_attachment_optimal);
-        }
-    };
-    try gpu.submitOnce(d.context(), Copy{ .canvas = canvas, .dev = d.dev, .buf = out.buf }, Copy.record);
-    var img = try RgbaImage.init(gpa, canvas.width, canvas.height, .blank);
-    errdefer img.deinit(gpa);
-    const bytes = try out.map(d.dev);
-    defer out.unmap(d.dev);
-    const blue_first = p.format.format == .b8g8r8a8_srgb;
-    for (img.data, 0..) |*px, i| {
-        const b = bytes[i * 4 ..][0..4];
-        px.* = if (blue_first) .{ .r = b[2], .g = b[1], .b = b[0], .a = b[3] } else .{ .r = b[0], .g = b[1], .b = b[2], .a = b[3] };
-    }
-    return img;
+    return canvas.read(d.context(), gpa);
 }
 
 /// The swap chain and the canvas for a window of `width` by `height`, made

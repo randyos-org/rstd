@@ -21,7 +21,7 @@ pub fn main(init: std.process.Init) !void {
     std.debug.print("draws: {d} mismatches\n", .{draw_failures});
     const triangle_failures = try triangles.run(&h, gpa);
     std.debug.print("triangles: {d} mismatches\n", .{triangle_failures});
-    const rect_failures = try rects.run(&h, gpa);
+    const rect_failures = try rects.run(gpa);
     std.debug.print("rects: {d} cases failed\n", .{rect_failures});
     if (probe_failures + draw_failures + triangle_failures + rect_failures != 0) std.process.exit(1);
 }

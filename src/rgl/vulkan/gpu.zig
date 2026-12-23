@@ -35,6 +35,8 @@ pub const Textures = @import("Textures.zig");
 pub const Blur = @import("Blur.zig");
 /// The loader, an instance, a device and its queue (N343).
 pub const Device = @import("Device.zig");
+/// Frames drawn with no window, read back (N349).
+pub const Offscreen = @import("Offscreen.zig");
 /// A window's frames on its swap chain (N347).
 pub const Presenter = @import("Presenter.zig");
 /// A `VkSurface`'s ops in order on a canvas (N258).

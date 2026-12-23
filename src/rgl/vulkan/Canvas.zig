@@ -4,9 +4,11 @@
 //! and one that keeps it, both ending in `color_attachment_optimal`.
 //! Analyzed only with `-Dvulkan`, as `gpu.zig`.
 
+const std = @import("std");
 const vk = @import("vulkan");
 const gpu = @import("gpu.zig");
 const Texture = @import("Texture.zig");
+const RgbaImage = @import("../image.zig").RgbaImage;
 
 const Canvas = @This();
 
@@ -136,4 +138,34 @@ pub fn copyToBuffer(c: Canvas, dev: vk.DeviceProxy, cmd: vk.CommandBuffer, out: 
         .image_extent = .{ .width = c.width, .height = c.height, .depth = 1 },
     }};
     dev.cmdCopyImageToBuffer(cmd, c.image, .transfer_src_optimal, out, &region);
+}
+
+/// What the canvas holds, read back in RGBA once the queue has drawn it
+/// (the caller waits for its frame first); left in `color_attachment_optimal`.
+pub fn read(c: Canvas, ctx: Texture.Context, gpa: std.mem.Allocator) !RgbaImage {
+    var out: gpu.InstanceBuffer = .{};
+    defer out.deinit(ctx.dev);
+    const n = @as(usize, c.width) * c.height;
+    try out.reserve(ctx.dev, ctx.mem_props, n * 4, .{ .transfer_dst = true });
+    const Copy = struct {
+        canvas: Canvas,
+        dev: vk.DeviceProxy,
+        buf: vk.Buffer,
+
+        fn record(k: @This(), cmd: vk.CommandBuffer) void {
+            k.canvas.copyToBuffer(k.dev, cmd, k.buf);
+            k.canvas.barrier(k.dev, cmd, .transfer_src_optimal, .color_attachment_optimal);
+        }
+    };
+    try gpu.submitOnce(ctx, Copy{ .canvas = c, .dev = ctx.dev, .buf = out.buf }, Copy.record);
+    var img = try RgbaImage.init(gpa, c.width, c.height, .blank);
+    errdefer img.deinit(gpa);
+    const bytes = try out.map(ctx.dev);
+    defer out.unmap(ctx.dev);
+    const blue_first = c.format == .b8g8r8a8_srgb or c.format == .b8g8r8a8_unorm;
+    for (img.data, 0..) |*px, i| {
+        const b = bytes[i * 4 ..][0..4];
+        px.* = if (blue_first) .{ .r = b[2], .g = b[1], .b = b[0], .a = b[3] } else .{ .r = b[0], .g = b[1], .b = b[2], .a = b[3] };
+    }
+    return img;
 }

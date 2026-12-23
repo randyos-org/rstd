@@ -1,6 +1,6 @@
 //! rgl's rectangle instances (`rgl.rect`, N258, textures N344, blurs N345) on the device, checked
 //! against the software surface, which is their reference: each case drawn
-//! by `rect.drawPixels` and by `gpu.Renderer` on a canvas, then compared
+//! by `rect.drawPixels` and by `gpu.Offscreen`, then compared
 //! pixel by pixel. A channel may differ by `tolerance`: the GPU encodes
 //! sRGB in hardware and decodes texels by a power where the software path
 //! uses tables, and orders its float operations its own way. A pixel whose
@@ -8,9 +8,7 @@
 //! them a case may differ by more.
 
 const std = @import("std");
-const vk = @import("vulkan");
 const rstd = @import("rstd");
-const Headless = @import("Headless.zig");
 
 const rgl = rstd.rgl;
 const gpu = rgl.vulkan.gpu;
@@ -181,18 +179,17 @@ pub const Result = struct {
     worst: u8 = 0,
 };
 
-/// `got` (the device's RGBA8 rows) against `want`.
-pub fn compare(got: []const u8, want: RgbaImage, name: []const u8) Result {
+/// `got` against `want`.
+pub fn compare(got: RgbaImage, want: RgbaImage, name: []const u8) Result {
     var r: Result = .{};
-    for (want.data, 0..) |w, i| {
-        const g = got[i * 4 ..][0..4];
-        const diff = @max(@max(absDiff(g[0], w.r), absDiff(g[1], w.g)), @max(absDiff(g[2], w.b), absDiff(g[3], w.a)));
+    for (want.data, got.data, 0..) |w, g, i| {
+        const diff = @max(@max(absDiff(g.r, w.r), absDiff(g.g, w.g)), @max(absDiff(g.b, w.b), absDiff(g.a, w.a)));
         if (diff == 0) continue;
         r.differing += 1;
         r.worst = @max(r.worst, diff);
         if (diff <= tolerance) continue;
         r.failures += 1;
-        if (r.failures <= 8) std.debug.print("{s} ({d},{d}): got {d} {d} {d} {d}, want {d} {d} {d} {d}\n", .{ name, i % want.width, i / want.width, g[0], g[1], g[2], g[3], w.r, w.g, w.b, w.a });
+        if (r.failures <= 8) std.debug.print("{s} ({d},{d}): got {d} {d} {d} {d}, want {d} {d} {d} {d}\n", .{ name, i % want.width, i / want.width, g.r, g.g, g.b, g.a, w.r, w.g, w.b, w.a });
     }
     return r;
 }
@@ -201,55 +198,8 @@ fn absDiff(a: u8, b: u8) u8 {
     return if (a > b) a - b else b - a;
 }
 
-fn context(h: *const Headless) gpu.Texture.Context {
-    return .{ .dev = h.dev, .mem_props = h.mem_props, .queue = h.queue, .pool = h.pool };
-}
-
-/// A canvas of the device with a renderer, kept from one draw to the next
-/// as a window keeps them, and a buffer to read the canvas back.
-pub const Device = struct {
-    h: *const Headless,
-    canvas: gpu.Canvas,
-    renderer: gpu.Renderer,
-    buf: Headless.Buffer,
-
-    pub fn init(h: *const Headless, gpa: Allocator, w: u32, ht: u32) !Device {
-        const canvas = try gpu.Canvas.init(h.dev, h.mem_props, .r8g8b8a8_srgb, w, ht);
-        errdefer canvas.deinit(h.dev);
-        var renderer = try gpu.Renderer.init(gpa, context(h), canvas);
-        errdefer renderer.deinit(gpa, h.dev);
-        const buf = try h.buffer(@as(usize, w) * ht * 4, .{ .transfer_dst = true });
-        return .{ .h = h, .canvas = canvas, .renderer = renderer, .buf = buf };
-    }
-
-    pub fn deinit(d: *Device, gpa: Allocator) void {
-        d.buf.deinit(d.h);
-        d.renderer.deinit(gpa, d.h.dev);
-        d.canvas.deinit(d.h.dev);
-    }
-
-    /// Draws `surface` on the canvas and reads it back into `out`.
-    pub fn draw(d: *Device, gpa: Allocator, surface: *const rgl.vulkan.VkSurface, out: []u8) !void {
-        try d.renderer.prepare(gpa, context(d.h), d.canvas, surface);
-        try d.h.submit(Frame{ .d = d, .surface = surface }, Frame.record);
-        @memcpy(out, try d.buf.map(d.h));
-        d.buf.unmap(d.h);
-    }
-
-    const Frame = struct {
-        d: *const Device,
-        surface: *const rgl.vulkan.VkSurface,
-
-        fn record(f: Frame, cmd: vk.CommandBuffer) !void {
-            const d = f.d;
-            try d.renderer.record(d.h.dev, cmd, d.canvas, f.surface);
-            d.canvas.copyToBuffer(d.h.dev, cmd, d.buf.buf);
-        }
-    };
-};
-
 /// Draws `case` with `tex` both ways and compares; whether it passed.
-fn check(gpa: Allocator, device: *Device, case: Case, tex: *const RgbaImage, got: []u8) !bool {
+fn check(gpa: Allocator, device: *gpu.Offscreen, case: Case, tex: *const RgbaImage) !bool {
     var group = case.group;
     if (case.texture) |filter| {
         group.texture = tex;
@@ -267,30 +217,32 @@ fn check(gpa: Allocator, device: *Device, case: Case, tex: *const RgbaImage, got
     try rgl.vulkan.drawRects(&surface, group, case.instances);
     for (case.blurs) |b| try rgl.vulkan.blur(&surface, b.area, b.clip, b.blur_size, b.corner_radii);
     try rgl.vulkan.drawRects(&surface, group, case.after);
-    try device.draw(gpa, &surface, got);
+    try device.draw(gpa, &surface, width, height);
+    var got = try device.readback(gpa);
+    defer got.deinit(gpa);
 
     const r = compare(got, want, case.name);
     std.debug.print("rects {s}: {d} pixels differ, by {d} at most, {d} by more than {d}\n", .{ case.name, r.differing, r.worst, r.failures, tolerance });
     return r.failures <= ties;
 }
 
-/// Each case both ways on one device, then a textured case again once its
-/// texture's pixels changed (drawn from the new pixels, N344); the count of
-/// cases that failed.
-pub fn run(h: *Headless, gpa: Allocator) !u32 {
+/// Each case both ways on one device of `gpu.Offscreen` (N349), which keeps
+/// its canvas and textures from one draw to the next as a window does, then
+/// a textured case again once its texture's pixels changed (drawn from the
+/// new pixels, N344); the count of cases that failed.
+pub fn run(gpa: Allocator) !u32 {
     var failed: u32 = 0;
-    const got = try gpa.alloc(u8, width * height * 4);
-    defer gpa.free(got);
     var tex = try pattern(gpa);
     defer tex.deinit(gpa);
-    var device = try Device.init(h, gpa, width, height);
+    var device: gpu.Offscreen = undefined;
+    try device.init(gpa, "rstd-shader-run");
     defer device.deinit(gpa);
     for (cases) |case| {
-        if (!try check(gpa, &device, case, &tex, got)) failed += 1;
+        if (!try check(gpa, &device, case, &tex)) failed += 1;
     }
     for (tex.data) |*p| p.* = .{ .r = p.b, .g = p.r, .b = p.g, .a = 255 -| p.a };
     var again = cases[cases.len - 4];
     again.name = "texture changed";
-    if (!try check(gpa, &device, again, &tex, got)) failed += 1;
+    if (!try check(gpa, &device, again, &tex)) failed += 1;
     return failed;
 }
