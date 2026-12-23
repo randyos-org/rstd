@@ -89,6 +89,7 @@ const Report = @import("probe/Report.zig");
 const probes = .{
     .{ "queries", @import("probe/queries.zig") },
     .{ "text", @import("probe/text.zig") },
+    .{ "input", @import("probe/input.zig") },
 };
 
 var report: Report = undefined;

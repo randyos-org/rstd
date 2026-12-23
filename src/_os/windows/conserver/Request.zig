@@ -4,6 +4,7 @@
 const std = @import("std");
 const Driver = @import("Driver.zig");
 const Object = @import("object.zig").Object;
+const Call = @import("calls.zig").Call;
 const messages = @import("messages.zig");
 
 const Request = @This();
@@ -19,6 +20,10 @@ answer: messages.Complete = undefined,
 /// or write by a file function.
 input_offset: u32 = 0,
 output_offset: u32 = 0,
+/// What is asked, for a read, write or flush by a file function too.
+call: Call = undefined,
+/// Bytes of the input a write has written.
+done: usize = 0,
 in: std.ArrayListAligned(u8, .@"8") = .empty,
 has_input: bool = false,
 out: std.ArrayListAligned(u8, .@"8") = .empty,
@@ -34,6 +39,7 @@ pub fn begin(self: *Request, gpa: Allocator) void {
     self.answer = .{ .id = self.message.descriptor.id };
     self.input_offset = 0;
     self.output_offset = 0;
+    self.done = 0;
     self.has_input = false;
     self.has_output = false;
     if (self.in.capacity > keep) self.in.clearAndFree(gpa) else self.in.clearRetainingCapacity();

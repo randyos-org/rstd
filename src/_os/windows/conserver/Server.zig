@@ -21,6 +21,9 @@ const codepage = @import("codepage.zig");
 const ctrl = @import("ctrl.zig");
 const messages = @import("messages.zig");
 const queries = @import("queries.zig");
+const reads = @import("reads.zig");
+const Decoder = @import("Decoder.zig");
+const Input = @import("Input.zig");
 
 const Server = @This();
 const Allocator = std.mem.Allocator;
@@ -41,6 +44,17 @@ last_client: usize = 0,
 /// Half a character between two writes, of each kind of text.
 utf16: Utf16 = .{},
 decoder: codepage.Decoder = .{},
+/// What the terminal sends, on its way to records.
+keys: Decoder = .{},
+/// The calls that wait, in the order they came: reads for input, writes for
+/// the output to go on.
+waits: std.ArrayList(*Request) = .empty,
+/// Whether programs were told that there is input.
+ready: bool = false,
+/// Where the next message goes while the last one waits.
+spare: ?*Request = null,
+/// The last object opened.
+serial: Object.Serial = 0,
 
 const Client = struct {
     /// The server's number for it.
@@ -58,7 +72,7 @@ pub fn create(gpa: Allocator, io: std.Io, screen: *Screen, lock: *std.Io.Mutex) 
     errdefer driver.close();
     lock.lockUncancelable(io);
     defer lock.unlock(io);
-    self.* = .{ .gpa = gpa, .io = io, .driver = driver, .handle = .{ .reference = driver.reference }, .console = .init(screen), .lock = lock };
+    self.* = .{ .gpa = gpa, .io = io, .driver = driver, .handle = .{ .reference = driver.reference }, .console = .init(gpa, screen), .lock = lock };
     self.thread = std.Thread.spawn(.{}, serve, .{self}) catch return error.CannotCreate;
     return self;
 }
@@ -89,6 +103,9 @@ pub fn destroy(self: *Server) void {
     self.driver.stop();
     self.join();
     self.driver.close();
+    for (self.waits.items) |request| self.free(request);
+    self.waits.deinit(self.gpa);
+    self.keys.deinit(self.gpa);
     self.console.deinit(self.gpa);
     self.clients.deinit(self.gpa);
     self.gpa.destroy(self);
@@ -106,9 +123,101 @@ pub fn signal(self: *Server, event: ctrl.Event) usize {
     return n;
 }
 
+/// What the terminal sends for keys, pasted text and the mouse (UTF-8,
+/// whole characters and sequences), without `lock` held; from any thread.
+pub fn input(self: *Server, bytes: []const u8) Allocator.Error!void {
+    self.lock.lockUncancelable(self.io);
+    defer self.leave();
+    return self.keys.feed(&self.console.input, bytes);
+}
+
+/// Lets go of `lock` after a change: what it means for the calls that wait
+/// and for the programs is done first.
+fn leave(self: *Server) void {
+    self.settle();
+    const events = self.console.input.events;
+    self.console.input.events = .{};
+    self.lock.unlock(self.io);
+    if (events.c) _ = self.signal(.c);
+    if (events.@"break") _ = self.signal(.@"break");
+}
+
+fn settle(self: *Server) void {
+    const in = &self.console.input;
+    if (in.events.@"break") self.end(.reads_of_text);
+    while (true) {
+        var buf: [Screen.max_replies]u8 = undefined;
+        const replies = self.console.screen.takeReplies(&buf);
+        // an answer that has no room is lost, as in a terminal
+        in.writeText(replies) catch {};
+        if (!self.wake() and replies.len == 0) break;
+    }
+    const ready = in.waiting().len != 0;
+    if (ready != self.ready) self.driver.setReady(ready);
+    self.ready = ready;
+}
+
+/// Tries the calls that wait again; whether one went on.
+fn wake(self: *Server) bool {
+    var any = false;
+    var i: usize = 0;
+    while (i < self.waits.items.len) {
+        const request = self.waits.items[i];
+        const status = self.attempt(request, true);
+        if (status == .pending) {
+            i += 1;
+            continue;
+        }
+        any = true;
+        _ = self.waits.orderedRemove(i);
+        self.answerLate(request, status);
+    }
+    return any;
+}
+
+fn answerLate(self: *Server, request: *Request, status: messages.Status) void {
+    request.answer.status = status;
+    request.sendOutput(&self.driver, .late);
+    self.driver.complete(&request.answer);
+    self.free(request);
+}
+
+fn free(self: *Server, request: *Request) void {
+    request.deinit(self.gpa);
+    self.gpa.destroy(request);
+}
+
+/// Whose waits are over.
+const Gone = union(enum) { client: usize, object: usize, reads_of_text };
+
+fn giveUp(self: *Server, gone: Gone) void {
+    self.lock.lockUncancelable(self.io);
+    defer self.leave();
+    self.end(gone);
+}
+
+fn end(self: *Server, gone: Gone) void {
+    var i: usize = 0;
+    while (i < self.waits.items.len) {
+        const request = self.waits.items[i];
+        const theirs = switch (gone) {
+            .client => |c| request.message.descriptor.process == c,
+            .object => |o| request.message.descriptor.object == o,
+            .reads_of_text => request.call == .read,
+        };
+        if (!theirs) {
+            i += 1;
+            continue;
+        }
+        _ = self.waits.orderedRemove(i);
+        self.answerLate(request, if (gone == .client) .thread_is_terminating else .alerted);
+    }
+}
+
 fn serve(self: *Server) void {
-    var request: Request = .{};
-    defer request.deinit(self.gpa);
+    var request = self.gpa.create(Request) catch return;
+    request.* = .{};
+    defer self.free(request);
     var connection: messages.Connection = undefined;
     var answered = false;
     while (true) {
@@ -122,23 +231,72 @@ fn serve(self: *Server) void {
             },
         };
         request.begin(self.gpa);
-        answered = true;
-        request.answer.status = self.take(&request, &connection);
-        request.sendOutput(&self.driver, .serving);
+        const status = self.take(request, &connection);
+        answered = status != .pending;
+        if (answered) {
+            request.answer.status = status;
+            request.sendOutput(&self.driver, .serving);
+        } else {
+            // `first` made this one, and the other waits
+            request = self.spare.?;
+            self.spare = null;
+        }
     }
 }
 
 fn take(self: *Server, request: *Request, connection: *messages.Connection) messages.Status {
-    return switch (request.message.descriptor.kind) {
-        .connect => self.connect(request, connection),
-        .disconnect => self.disconnect(request.message.descriptor.process),
-        .create_object => createObject(request),
-        .close_object, .raw_flush => .success,
-        .raw_write => self.write(request, false),
-        .raw_read => .not_implemented,
-        .call => self.call(request),
-        _ => .unsuccessful,
-    };
+    const descriptor = &request.message.descriptor;
+    switch (descriptor.kind) {
+        .connect => return self.connect(request, connection),
+        .disconnect => return self.disconnect(descriptor.process),
+        .create_object => return self.createObject(request),
+        .close_object => {
+            self.giveUp(.{ .object = descriptor.object });
+            return .success;
+        },
+        .raw_read => {
+            request.call = .read;
+            request.body(bodies.Read).* = std.mem.zeroInit(bodies.Read, .{ .ctrl_z = 1 });
+        },
+        .raw_write => {
+            request.call = .write;
+            request.body(bodies.Write).* = .{ .bytes = 0, .unicode = 0 };
+        },
+        .raw_flush => request.call = .flush_input,
+        .call => return self.call(request),
+        _ => return .unsuccessful,
+    }
+    return self.first(request);
+}
+
+/// Answers a call as it comes. One that must wait is kept in `waits`, and
+/// `spare` is there for the next.
+fn first(self: *Server, request: *Request) messages.Status {
+    if (request.call == .write) {
+        const status = self.write(request, false);
+        if (status != .pending) return status;
+    }
+    self.lock.lockUncancelable(self.io);
+    defer self.leave();
+    const status = self.attempt(request, true);
+    if (status != .pending) return status;
+    self.waits.ensureUnusedCapacity(self.gpa, 1) catch return .no_memory;
+    const next = self.gpa.create(Request) catch return .no_memory;
+    next.* = .{};
+    self.spare = next;
+    self.waits.appendAssumeCapacity(request);
+    return .pending;
+}
+
+/// Answers a call, or gives `pending` with nothing changed.
+fn attempt(self: *Server, request: *Request, held: bool) messages.Status {
+    if (request.call == .write) return self.write(request, held);
+    return self.answer(request.call, request) catch |err| statusOf(err);
+}
+
+fn nextSerial(self: *Server) Object.Serial {
+    self.serial +%= 1;
+    return self.serial;
 }
 
 fn connect(self: *Server, request: *Request, connection: *messages.Connection) messages.Status {
@@ -155,15 +313,17 @@ fn connect(self: *Server, request: *Request, connection: *messages.Connection) m
     }
     self.last_client += 1;
     self.clients.append(self.gpa, .{ .number = self.last_client, .process_id = @truncate(request.message.descriptor.process) }) catch return .no_memory;
-    const input: Object = .{ .kind = .input, .read = true, .write = true };
-    const output: Object = .{ .kind = .output, .read = true, .write = true };
-    connection.* = .{ .process = self.last_client, .input = input.id(), .output = output.id() };
+    const all = objects.generic_read | objects.generic_write;
+    const input_object: Object = .with(.input, all, self.nextSerial());
+    const output_object: Object = .with(.output, all, self.nextSerial());
+    connection.* = .{ .process = self.last_client, .input = input_object.id(), .output = output_object.id() };
     request.answer.information = @sizeOf(messages.Connection);
     request.answer.write = .{ .data = connection, .size = @sizeOf(messages.Connection) };
     return .success;
 }
 
 fn disconnect(self: *Server, number: usize) messages.Status {
+    self.giveUp(.{ .client = number });
     self.clients_lock.lockUncancelable(self.io);
     defer self.clients_lock.unlock(self.io);
     for (self.clients.items, 0..) |client, i| {
@@ -174,7 +334,7 @@ fn disconnect(self: *Server, number: usize) messages.Status {
     return .success;
 }
 
-fn createObject(request: *Request) messages.Status {
+fn createObject(self: *Server, request: *Request) messages.Status {
     const wanted = request.message.u.create;
     const kind: Object.Kind = switch (wanted.type) {
         .input => .input,
@@ -188,7 +348,7 @@ fn createObject(request: *Request) messages.Status {
         .new_output => return .not_implemented,
         _ => return .invalid_parameter,
     };
-    request.answer.information = Object.with(kind, wanted.access).id();
+    request.answer.information = Object.with(kind, wanted.access, self.nextSerial()).id();
     return .success;
 }
 
@@ -200,16 +360,14 @@ fn call(self: *Server, request: *Request) messages.Status {
         .deprecated => return .not_implemented,
         .unknown => return .illegal_function,
     };
-    const input = request.message.descriptor.input_size;
-    if (input < head or header.body_size > messages.max_body or header.body_size > input - head or header.body_size < which.bodySize()) return .illegal_function;
+    const size = request.message.descriptor.input_size;
+    if (size < head or header.body_size > messages.max_body or header.body_size > size - head or header.body_size < which.bodySize()) return .illegal_function;
     request.input_offset = head + header.body_size;
     request.output_offset = header.body_size;
     // the body goes back to the client, changed or not
     request.answer.write = .{ .data = &request.message.u.call.body, .size = header.body_size };
-    if (which == .write) return self.write(request, request.body(bodies.Write).unicode != 0);
-    self.lock.lockUncancelable(self.io);
-    defer self.lock.unlock(self.io);
-    return self.answer(which, request) catch |err| statusOf(err);
+    request.call = which;
+    return self.first(request);
 }
 
 fn answer(self: *Server, which: calls.Call, request: *Request) Request.DataError!messages.Status {
@@ -228,6 +386,11 @@ fn answer(self: *Server, which: calls.Call, request: *Request) Request.DataError
         .get_largest_window_size => queries.getLargestWindowSize(console, request),
         .get_title => try queries.getTitle(console, request, self.gpa),
         .set_title => try queries.setTitle(console, request, self.gpa, &self.driver),
+        .get_event_count => reads.getEventCount(console, request),
+        .get_input => try reads.getInput(console, request, self.gpa),
+        .read => try reads.readText(console, request, self.gpa),
+        .flush_input => reads.flush(console, request),
+        .write_input => try reads.writeInput(console, request, self.gpa, &self.driver),
         else => .not_implemented,
     };
 }
@@ -239,26 +402,26 @@ fn statusOf(err: Request.DataError) messages.Status {
     };
 }
 
-/// Writes the request's input into the screen, taking the lock for each
-/// piece.
-fn write(self: *Server, request: *Request, unicode: bool) messages.Status {
-    const object = request.object() orelse return .invalid_handle;
-    const allowed = objects.Wanted.output_write.check(object);
+/// Writes the request's input into the screen; without the lock `held`, it
+/// is taken for each piece.
+fn write(self: *Server, request: *Request, held: bool) messages.Status {
+    const allowed = objects.Wanted.output_write.check(request.object());
     if (allowed != .success) return allowed;
     const in = request.input(self.gpa, &self.driver) catch |err| return statusOf(err);
+    const unicode = request.body(bodies.Write).unicode != 0;
     var text: [codepage.Decoder.max_out]u8 = undefined;
-    var at: usize = 0;
-    while (at < in.len) {
-        const piece = in[at..@min(in.len, at + codepage.Decoder.max_in)];
-        at += piece.len;
-        self.lock.lockUncancelable(self.io);
-        defer self.lock.unlock(self.io);
+    while (request.done < in.len) {
+        if (!held) self.lock.lockUncancelable(self.io);
+        defer if (!held) self.leave();
+        if (self.console.input.suspended) return .pending;
+        const piece = in[request.done..@min(in.len, request.done + codepage.Decoder.max_in)];
+        request.done += piece.len;
         self.console.write(if (unicode)
             self.utf16.next(std.mem.bytesAsSlice(u16, piece[0 .. piece.len & ~@as(usize, 1)]), &text)
         else
             self.decoder.next(self.console.output_page, piece, &text));
     }
-    if (request.output_offset != 0) request.body(bodies.Write).bytes = @intCast(in.len);
+    request.body(bodies.Write).bytes = @intCast(in.len);
     request.answer.information = in.len;
     return .success;
 }

@@ -10,6 +10,8 @@ const pty = @import("../../../../pty/__root__.zig");
 const Job = @import("../../job.zig").Job;
 const Server = @import("../Server.zig");
 
+const input = @import("probe/input.zig");
+
 const Hosted = @This();
 const gpa = std.testing.allocator;
 const io = std.testing.io;
@@ -39,8 +41,9 @@ pub fn deinit(self: *Hosted) void {
 
 pub const Host = enum { ours, packaged };
 
-/// Runs probe `name` in a console of `host`.
-pub fn run(name: []const u8, host: Host) !Hosted {
+/// Runs probe `name` in a console of `host`, sending what each of `steps`
+/// has once the screen says its number.
+pub fn run(name: []const u8, host: Host, steps: []const input.Step) !Hosted {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const folder = try tmp.dir.realPathFileAlloc(io, ".", gpa);
@@ -51,8 +54,8 @@ pub fn run(name: []const u8, host: Host) !Hosted {
     defer screen.deinit();
     var lock: std.Io.Mutex = .init;
     const code = switch (host) {
-        .ours => try runOurs(&screen, &lock, command),
-        .packaged => try runPackaged(&screen, &lock, command),
+        .ours => try runOurs(&screen, &lock, command, steps),
+        .packaged => try runPackaged(&screen, &lock, command, steps),
     };
     try std.testing.expectEqual(0, code);
     const report = try tmp.dir.readFileAlloc(io, "report", gpa, .unlimited);
@@ -60,7 +63,46 @@ pub fn run(name: []const u8, host: Host) !Hosted {
     return .{ .report = report, .screen = try dump(&screen) };
 }
 
-fn runOurs(screen: *Screen, lock: *std.Io.Mutex, command: []const u8) !?u32 {
+/// The terminal's end of the input.
+const Sender = struct {
+    screen: *Screen,
+    lock: *std.Io.Mutex,
+    steps: []const input.Step,
+    to: union(Host) { ours: *Server, packaged: *pty.Pty },
+
+    fn send(self: Sender) !void {
+        for (self.steps, 0..) |s, i| {
+            try self.waitFor(i);
+            for (s.send) |bytes| {
+                switch (self.to) {
+                    .ours => |server| try server.input(bytes),
+                    .packaged => |p| if (bytes.len != 0) try p.write(bytes),
+                }
+                try io.sleep(.fromMilliseconds(60), .awake);
+            }
+        }
+    }
+
+    fn waitFor(self: Sender, i: usize) !void {
+        var buf: [16]u8 = undefined;
+        const want = try std.fmt.bufPrint(&buf, "step {d};", .{i});
+        for (0..1000) |_| {
+            if (self.says(want)) return;
+            try io.sleep(.fromMilliseconds(10), .awake);
+        }
+        std.debug.print("no {s}\n", .{want});
+        return error.TestTimedOut;
+    }
+
+    fn says(self: Sender, want: []const u8) bool {
+        self.lock.lockUncancelable(io);
+        defer self.lock.unlock(io);
+        for (want, self.screen.row(0)[0..want.len]) |w, cell| if (cell.char != w) return false;
+        return true;
+    }
+};
+
+fn runOurs(screen: *Screen, lock: *std.Io.Mutex, command: []const u8, steps: []const input.Step) !?u32 {
     const job = try Job.create();
     defer job.close();
     const server = try Server.create(gpa, io, screen, lock);
@@ -68,6 +110,8 @@ fn runOurs(screen: *Screen, lock: *std.Io.Mutex, command: []const u8) !?u32 {
     var process = try server.spawn(gpa, command, null, job, null);
     defer process.close();
     server.release();
+    const sender: Sender = .{ .screen = screen, .lock = lock, .steps = steps, .to = .{ .ours = server } };
+    try sender.send();
     if (win32.kernel32.WaitForSingleObject(process.handle, 20_000) != win32.foundation.WAIT_OBJECT_0) return error.TestTimedOut;
     server.join();
     return process.exitCode();
@@ -94,7 +138,7 @@ const Reader = struct {
     }
 };
 
-fn runPackaged(screen: *Screen, lock: *std.Io.Mutex, command: []const u8) !?u32 {
+fn runPackaged(screen: *Screen, lock: *std.Io.Mutex, command: []const u8, steps: []const input.Step) !?u32 {
     if (!available) return error.SkipZigTest;
     var p = try pty.Pty.openWith(.{ .columns = columns, .rows = rows }, .{ .host = .packaged, .host_folder = conpty_child.host_folder });
     defer p.close();
@@ -106,6 +150,8 @@ fn runPackaged(screen: *Screen, lock: *std.Io.Mutex, command: []const u8) !?u32 
         p.hangUp();
         thread.join();
     };
+    const sender: Sender = .{ .screen = screen, .lock = lock, .steps = steps, .to = .{ .packaged = &p } };
+    try sender.send();
     for (0..2000) |_| {
         if (p.exitCode() != null) break;
         try io.sleep(.fromMilliseconds(10), .awake);

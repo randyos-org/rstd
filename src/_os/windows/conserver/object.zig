@@ -6,7 +6,10 @@ pub const Object = packed struct(usize) {
     kind: Kind,
     read: bool,
     write: bool,
-    unused: @Int(.unsigned, @bitSizeOf(usize) - 4) = 0,
+    /// Tells one opened apart from another.
+    serial: Serial = 0,
+
+    pub const Serial = @Int(.unsigned, @bitSizeOf(usize) - 4);
 
     pub const Kind = enum(u2) { none, input, output, _ };
 
@@ -22,8 +25,8 @@ pub const Object = packed struct(usize) {
 
     /// The object of `kind` with the access asked for (`GENERIC_READ` and
     /// `GENERIC_WRITE`).
-    pub fn with(kind: Kind, access: u32) Object {
-        return .{ .kind = kind, .read = access & generic_read != 0, .write = access & generic_write != 0 };
+    pub fn with(kind: Kind, access: u32, serial: Serial) Object {
+        return .{ .kind = kind, .read = access & generic_read != 0, .write = access & generic_write != 0, .serial = serial };
     }
 };
 

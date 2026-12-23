@@ -9,6 +9,7 @@ const bodies = @import("bodies.zig");
 const codepage = @import("codepage.zig");
 const host = @import("../../../vt/host.zig");
 const messages = @import("messages.zig");
+const reads = @import("reads.zig");
 const Console = @import("Console.zig");
 const Driver = @import("Driver.zig");
 const Request = @import("Request.zig");
@@ -20,28 +21,27 @@ const Status = messages.Status;
 pub fn getMode(console: *Console, request: *Request) Status {
     const object = request.object() orelse return .invalid_handle;
     if (!object.read) return .access_denied;
-    if (object.kind == .input) return .not_implemented;
-    request.body(bodies.Mode).mode = console.outputMode();
+    request.body(bodies.Mode).mode = if (object.kind == .input) reads.mode(console) else console.outputMode();
     return .success;
 }
 
 pub fn setMode(console: *Console, request: *Request) Status {
     const object = request.object() orelse return .invalid_handle;
     if (!object.write) return .access_denied;
-    if (object.kind == .input) return .not_implemented;
+    if (object.kind == .input) return reads.setMode(console, request.body(bodies.Mode).mode);
     return if (console.setOutputMode(request.body(bodies.Mode).mode)) .success else .invalid_parameter;
 }
 
 pub fn getCodePage(console: *Console, request: *Request) Status {
     const body = request.body(bodies.GetCodePage);
-    body.code_page = if (body.output != 0) console.output_page else console.input_page;
+    body.code_page = if (body.output != 0) console.output_page else console.input.page;
     return .success;
 }
 
 pub fn setCodePage(console: *Console, request: *Request) Status {
     const body = request.body(bodies.SetCodePage);
     if (!codepage.isValid(body.code_page)) return .invalid_parameter;
-    if (body.output != 0) console.output_page = body.code_page else console.input_page = body.code_page;
+    if (body.output != 0) console.output_page = body.code_page else console.input.page = body.code_page;
     return .success;
 }
 
@@ -136,11 +136,11 @@ pub fn getTitle(console: *Console, request: *Request, gpa: Allocator) Request.Da
         request.answer.information = n * 2;
         return .success;
     }
-    const need = codepage.fromWide(console.input_page, title, &.{});
+    const need = codepage.fromWide(console.input.page, title, &.{});
     // no length is given where it does not fit
     body.length = 0;
     if (need != 0 and need <= out.len) {
-        _ = codepage.fromWide(console.input_page, title, out);
+        _ = codepage.fromWide(console.input.page, title, out);
         body.length = @intCast(need);
         request.answer.information = @min(out.len, need + 1);
     } else if (out.len != 0) {
@@ -156,7 +156,7 @@ pub fn setTitle(console: *Console, request: *Request, gpa: Allocator, driver: *c
     } else {
         const units = try gpa.alloc(u16, in.len);
         defer gpa.free(units);
-        try console.setTitle(gpa, units[0..codepage.toWide(console.input_page, in, units)]);
+        try console.setTitle(gpa, units[0..codepage.toWide(console.input.page, in, units)]);
     }
     return .success;
 }

@@ -11,6 +11,7 @@ const codepage = @import("codepage.zig");
 const output = @import("output.zig");
 
 const Console = @This();
+const Input = @import("Input.zig");
 const Allocator = std.mem.Allocator;
 const console = win32.system.console;
 
@@ -20,7 +21,7 @@ screen: *Screen,
 output_modes: output.Modes = .{ .vt = true },
 /// `ENABLE_LVB_GRID_WORLDWIDE`, which changes nothing here.
 grid: bool = false,
-input_page: u32,
+input: Input,
 output_page: u32,
 /// The cursor's height in hundredths of a cell; the screen shows its own.
 cursor_size: u32 = 25,
@@ -33,13 +34,14 @@ title_count: ?u64 = null,
 /// The title of the console's first program.
 first_title: std.ArrayList(u16) = .empty,
 
-pub fn init(screen: *Screen) Console {
+pub fn init(gpa: Allocator, screen: *Screen) Console {
     const page = codepage.default();
     host.set(screen, host.newline, true);
-    return .{ .screen = screen, .input_page = page, .output_page = page };
+    return .{ .screen = screen, .input = .{ .gpa = gpa, .screen = screen, .page = page }, .output_page = page };
 }
 
 pub fn deinit(self: *Console, gpa: Allocator) void {
+    self.input.deinit();
     self.title.deinit(gpa);
     self.first_title.deinit(gpa);
 }

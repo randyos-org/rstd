@@ -138,12 +138,18 @@ pub const Complete = extern struct {
 /// last error.
 pub const Status = enum(u32) {
     success = 0,
+    /// Its thread was alerted: a wait given up as its handle is closed.
+    alerted = 0x101,
+    /// No answer yet (kept here, never sent).
+    pending = 0x103,
     unsuccessful = 0xC0000001,
     not_implemented = 0xC0000002,
     invalid_handle = 0xC0000008,
     invalid_parameter = 0xC000000D,
     no_memory = 0xC0000017,
     access_denied = 0xC0000022,
+    buffer_too_small = 0xC0000023,
+    thread_is_terminating = 0xC000004B,
     illegal_function = 0xC00000AF,
     not_supported = 0xC00000BB,
     _,

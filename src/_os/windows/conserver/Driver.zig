@@ -94,6 +94,12 @@ pub fn readInput(self: *const Driver, message: *const messages.Message, offset: 
     self.control(.serving, .read_input, std.mem.asBytes(&op), &.{}) catch return error.Failed;
 }
 
+/// Whether there is input, which a program that waits on its input handle
+/// is told.
+pub fn setReady(self: *const Driver, ready: bool) void {
+    _ = if (ready) kernel32.SetEvent(self.input_event) else kernel32.ResetEvent(self.input_event);
+}
+
 /// Writes `bytes` into the client's output for `message` at `offset`, before
 /// its answer.
 pub fn writeOutput(self: *const Driver, from: From, message: *const messages.Message, offset: u32, bytes: []u8) error{Failed}!void {

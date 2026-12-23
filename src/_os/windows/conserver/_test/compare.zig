@@ -3,51 +3,79 @@
 //! differences listed here, each with its reason.
 const std = @import("std");
 const Hosted = @import("Hosted.zig");
+const input = @import("probe/input.zig");
 
-/// A line of a report, or of the screen, that is not the same.
-const Difference = struct { ours: []const u8, packaged: []const u8, why: []const u8 };
+/// A line of a report, or of the screen, that is not the same; or all under a
+/// heading.
+const Difference = struct { ours: []const u8 = "", packaged: []const u8 = "", under: []const u8 = "", why: []const u8 };
 
 const older = "the packaged build is older than the commit read: LNM by a sequence sets no mode there yet";
 const underline = "the screen has one underline, which a sequence and the attribute both mean";
 const no_wrap = "without wrapping, text goes on over the last column as in a terminal; there the host's own cursor goes back to where the write began, unlike the terminal it draws in";
+const f3 = "a report of the cursor and F3 are the same bytes: the screen answers here and its reports do not come this way, so it is the key";
+const lone_escape = "that host waits for what follows an escape, however late; here an escape that ends what the terminal sent is the key";
 
-fn compare(name: []const u8, known: []const Difference) !void {
+fn compare(name: []const u8, steps: []const input.Step, known: []const Difference) !void {
     if (!Hosted.available) return error.SkipZigTest;
-    var ours = try Hosted.run(name, .ours);
+    var ours = try Hosted.run(name, .ours, steps);
     defer ours.deinit();
-    var packaged = try Hosted.run(name, .packaged);
+    var packaged = try Hosted.run(name, .packaged, steps);
     defer packaged.deinit();
     const report = try same(name, "report", ours.report, packaged.report, known);
     const screen = try same(name, "screen", ours.screen, packaged.screen, known);
     if (!report or !screen) return error.TestUnexpectedResult;
 }
 
-/// Line by line; says on what line, under what heading, they part.
+/// Heading by heading (a line with no blank before it, and those under it);
+/// says under which they part.
 fn same(name: []const u8, what: []const u8, ours: []const u8, packaged: []const u8, known: []const Difference) !bool {
+    var a = ours;
+    var b = packaged;
+    var good = true;
+    while (a.len != 0 or b.len != 0) {
+        const x = section(&a);
+        const y = section(&b);
+        if (std.mem.eql(u8, x, y) or isKnown(x, y, known)) continue;
+        std.debug.print("{s} {s}, ours:\n{s}{s} {s}, packaged:\n{s}", .{ name, what, x, name, what, y });
+        good = false;
+    }
+    return good;
+}
+
+/// Takes the first heading and what is under it off `rest`.
+fn section(rest: *[]const u8) []const u8 {
+    const all = rest.*;
+    var i: usize = 0;
+    while (std.mem.findScalarPos(u8, all, i, '\n')) |end| {
+        i = end + 1;
+        if (i == all.len or all[i] != ' ') break;
+    } else i = all.len;
+    rest.* = all[i..];
+    return all[0..i];
+}
+
+/// Whether the lines that are not the same are all known.
+fn isKnown(ours: []const u8, packaged: []const u8, known: []const Difference) bool {
+    for (known) |k| {
+        if (k.under.len != 0 and std.mem.startsWith(u8, ours, k.under) and std.mem.startsWith(u8, packaged, k.under)) return true;
+    }
     var a = std.mem.splitScalar(u8, ours, '\n');
     var b = std.mem.splitScalar(u8, packaged, '\n');
-    var heading: []const u8 = "";
-    var good = true;
     while (true) {
         const x = a.next();
         const y = b.next();
-        if (x == null and y == null) return good;
-        const left = x orelse "(no more)";
-        const right = y orelse "(no more)";
-        if (!std.mem.startsWith(u8, left, " ")) heading = left;
+        if (x == null and y == null) return true;
+        const left = x orelse return false;
+        const right = y orelse return false;
         if (std.mem.eql(u8, left, right)) continue;
         for (known) |k| {
             if (std.mem.eql(u8, k.ours, left) and std.mem.eql(u8, k.packaged, right)) break;
-        } else {
-            std.debug.print("{s} {s}, {s}:\n  ours     {s}\n  packaged {s}\n", .{ name, what, heading, left, right });
-            good = false;
-        }
-        if (x == null or y == null) return good;
+        } else return false;
     }
 }
 
 test "conserver compare: queries" {
-    try compare("queries", &.{
+    try compare("queries", &.{}, &.{
         .{ .ours = "  = f", .packaged = "  = 7", .why = older },
         .{ .ours = "  now 8007", .packaged = "  now 7", .why = underline },
         .{ .ours = "  now c00f", .packaged = "  now 400f", .why = underline },
@@ -55,10 +83,17 @@ test "conserver compare: queries" {
 }
 
 test "conserver compare: text" {
-    try compare("text", &.{
+    try compare("text", &.{}, &.{
         .{ .ours = "  cursor: at 39,0", .packaged = "  cursor: at 0,0", .why = no_wrap },
         .{ .ours = "  after: at 39,0", .packaged = "  after: at 1,0", .why = no_wrap },
         .{ .ours = "  cursor: at 39,0", .packaged = "  cursor: at 6,0", .why = no_wrap },
         .{ .ours = "  after: at 39,0", .packaged = "  after: at 7,0", .why = no_wrap },
+    });
+}
+
+test "conserver compare: input" {
+    try compare("input", &input.steps, &.{
+        .{ .under = "step 20, mode 98\n", .why = f3 },
+        .{ .under = "step 23, mode 98\n", .why = lone_escape },
     });
 }
