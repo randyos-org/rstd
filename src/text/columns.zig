@@ -1,7 +1,8 @@
 //! Columns of a text as a fixed-width font shows it: a character is one
-//! column, and a tab goes to the next stop of `tab_width` columns from where
-//! the count starts.
+//! column, a character of several code points one for each, and a tab goes to
+//! the next stop of `tab_width` columns from where the count starts.
 
+const clusters = @import("clusters.zig");
 const Buffer = @import("Buffer.zig");
 const Range = @import("Range.zig");
 
@@ -27,13 +28,18 @@ pub fn of(buf: *const Buffer, offset: u64, tab_width: u64) u64 {
 }
 
 /// The offset in `r` nearest column `col`, counted from 0 at `r.min`, or
-/// `r.max` when the columns end before it.
+/// `r.max` when the columns end before it; never within a character of
+/// several code points.
 pub fn offsetIn(buf: *const Buffer, r: Range, col: u64, tab_width: u64) u64 {
     var c: u64 = 0;
     var o = r.min;
-    while (o < r.max) : (o = buf.nextChar(o)) {
-        const n = next(buf.byteAt(o), c, tab_width);
-        if (n > col) return if (n - col <= col - c) buf.nextChar(o) else o;
+    while (o < r.max) {
+        const end = @min(clusters.endOf(buf, o), r.max);
+        const start = o;
+        var n = c;
+        while (o < end) : (o = buf.nextChar(o)) n = next(buf.byteAt(o), n, tab_width);
+        if (n > col) return if (n - col <= col - c) end else start;
+        o = end;
         c = n;
     }
     return r.max;

@@ -4,6 +4,7 @@
 //! same column by spaces put before them.
 
 const std = @import("std");
+const clusters = @import("clusters.zig");
 const Buffer = @import("Buffer.zig");
 const columns = @import("columns.zig");
 const edit_mod = @import("edit.zig");
@@ -93,21 +94,21 @@ pub const ColumnMode = struct {
     }
 
     /// Moves the corner by `move`, a row up or down within the text or a
-    /// column left or right, not past the end of the longest line between
+    /// column (past a whole character of several code points) left or right, not past the end of the longest line between
     /// the corners' rows, and makes the column selection the buffer's.
     pub fn step(self: *ColumnMode, gpa: Allocator, buf: *Buffer, move: ColumnMove, tab_width: u64) Allocator.Error!void {
         const last = buf.lineCount() - 1;
         switch (move) {
             .up => self.to.row -|= 1,
             .down => self.to.row = @min(self.to.row + 1, last),
-            .left => self.to.column -|= 1,
+            .left => self.to.column = beside(buf, self.to, false, tab_width),
             .right => {
                 var widest: u64 = 0;
                 var row = @min(self.from.row, self.to.row);
                 while (row <= @min(@max(self.from.row, self.to.row), last)) : (row += 1) {
                     widest = @max(widest, columns.of(buf, buf.lineRange(row).max, tab_width));
                 }
-                if (self.to.column < widest) self.to.column += 1;
+                if (self.to.column < widest) self.to.column = beside(buf, self.to, true, tab_width);
             },
         }
         const c = try column(gpa, buf, self.from, self.to, tab_width);
@@ -119,6 +120,19 @@ pub const ColumnMode = struct {
         self.last = sels[sels.len - 1];
     }
 };
+
+/// The column one right or left of `at`'s, or at the other side of a
+/// character of several code points that ends or begins at it on its row.
+fn beside(buf: *const Buffer, at: Point, right: bool, tab_width: u64) u64 {
+    const line = buf.lineRange(@min(at.row, buf.lineCount() - 1));
+    const from = columns.offsetIn(buf, line, at.column, tab_width);
+    const to = if (right) clusters.next(buf, from) else clusters.prev(buf, from);
+    const lo = @min(from, to);
+    const hi = @max(from, to);
+    if (lo >= line.min and hi <= line.max and buf.nextChar(lo) < hi and columns.of(buf, from, tab_width) == at.column)
+        return columns.of(buf, to, tab_width);
+    return if (right) at.column + 1 else at.column -| 1;
+}
 
 /// Puts spaces before the first selection of each line so that they all
 /// begin at the same column, the furthest one's, as one step of the

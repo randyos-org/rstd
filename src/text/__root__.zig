@@ -10,6 +10,7 @@ pub const History = @import("History.zig");
 pub const Range = @import("Range.zig");
 pub const Selection = @import("Selection.zig");
 pub const Snapshot = @import("Snapshot.zig");
+pub const clusters = @import("clusters.zig");
 pub const columns = @import("columns.zig");
 pub const cursors = @import("cursors.zig");
 pub const diff = @import("diff.zig");
@@ -31,6 +32,7 @@ pub const EditError = edit_mod.EditError;
 
 test {
     _ = @import("_test/buffer.zig");
+    _ = @import("_test/clusters.zig");
     _ = @import("_test/cursors.zig");
     _ = @import("_test/diff.zig");
     _ = @import("_test/file.zig");
