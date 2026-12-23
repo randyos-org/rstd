@@ -1,4 +1,5 @@
-//! What a view drawing a screen's cells asks of one code point: its cells
+//! What a view drawing a screen's cells asks of one code point, and a host
+//! that lays out text of a character (`cluster`): its cells
 //! as libghostty-vt measures it alone (`ghostty_unicode_codepoint_width`;
 //! a character of several code points takes the cells the screen gives
 //! it), and whether it is default ignorable (a variation selector, a
@@ -18,6 +19,22 @@ pub const Props = struct {
 pub fn props(cp: u21) Props {
     ghostty.require();
     return .{ .width = @intCast(@min(c.ghostty_unicode_codepoint_width(cp), 2)), .ignorable = ignorable(cp) };
+}
+
+pub const Cluster = struct {
+    /// Its code points, 1 at least.
+    len: usize,
+    /// 0, 1 or 2 cells.
+    width: u2,
+};
+
+/// The first character of `text`, which has one: of several code points
+/// where the screen makes them one (mode 2027, which `Screen` sets).
+pub fn cluster(text: []const u32) Cluster {
+    ghostty.require();
+    var width: u8 = 0;
+    const len = c.ghostty_unicode_grapheme_width(text.ptr, text.len, &width);
+    return .{ .len = @max(len, 1), .width = @intCast(@min(width, 2)) };
 }
 
 /// Default_Ignorable_Code_Point of Unicode 18.0.0's DerivedCoreProperties.txt

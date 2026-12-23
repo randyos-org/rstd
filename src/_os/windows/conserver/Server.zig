@@ -113,7 +113,16 @@ pub fn signal(self: *Server, event: ctrl.Event) usize {
 pub fn input(self: *Server, bytes: []const u8) Allocator.Error!void {
     self.lock.lockUncancelable(self.io);
     defer self.leave();
-    return self.keys.feed(&self.console.input, bytes);
+    var rest = bytes;
+    // what was typed before Ctrl+C belongs to the read that it ends
+    while (std.mem.findScalar(u8, rest, 3)) |i| {
+        if (i != 0) try self.keys.feed(&self.console.input, rest[0..i]);
+        self.settle();
+        try self.keys.feed(&self.console.input, rest[i..][0..1]);
+        self.settle();
+        rest = rest[i + 1 ..];
+    }
+    if (rest.len != 0) try self.keys.feed(&self.console.input, rest);
 }
 
 /// Lets go of `lock` after a change: what it means for the calls that wait
@@ -170,6 +179,7 @@ const Sending = struct {
 fn settle(self: *Server) void {
     const in = &self.console.input;
     if (in.events.@"break") self.end(.reads_of_text);
+    if (in.events.c) self.end(.lines);
     while (true) {
         var buf: [Screen.max_replies]u8 = undefined;
         const replies = self.console.screen.takeReplies(&buf);
@@ -213,7 +223,7 @@ fn free(self: *Server, request: *Request) void {
 }
 
 /// Whose waits are over.
-const Gone = union(enum) { client: usize, object: usize, reads_of_text };
+const Gone = union(enum) { client: usize, object: usize, reads_of_text, lines };
 
 fn giveUp(self: *Server, gone: Gone) void {
     self.lock.lockUncancelable(self.io);
@@ -229,6 +239,7 @@ fn end(self: *Server, gone: Gone) void {
             .client => |c| request.message.descriptor.process == c,
             .object => |o| request.message.descriptor.object == o,
             .reads_of_text => request.call == .read,
+            .lines => request.line != null,
         };
         if (!theirs) {
             i += 1;
@@ -284,6 +295,9 @@ fn take(self: *Server, request: *Request, connection: *messages.Connection) mess
         .create_object => return self.createObject(request),
         .close_object => {
             self.giveUp(.{ .object = descriptor.object });
+            self.lock.lockUncancelable(self.io);
+            defer self.lock.unlock(self.io);
+            self.console.rests.remove(self.gpa, descriptor.object);
             return .success;
         },
         .raw_read => {
@@ -356,6 +370,7 @@ fn disconnect(self: *Server, number: usize) messages.Status {
     self.lock.lockUncancelable(self.io);
     defer self.lock.unlock(self.io);
     self.console.clients.remove(number);
+    self.console.rests.removeClient(self.gpa, number);
     return .success;
 }
 
@@ -432,6 +447,8 @@ test {
     if (ghostty.available) {
         _ = @import("_test/server.zig");
         _ = @import("Clients.zig");
+        _ = @import("Layout.zig");
+        _ = @import("units.zig");
         _ = @import("_test/compare.zig");
     }
 }

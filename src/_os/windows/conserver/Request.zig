@@ -3,6 +3,7 @@
 //! is answered. It stays while its call waits.
 const std = @import("std");
 const Driver = @import("Driver.zig");
+const Line = @import("Line.zig");
 const Object = @import("object.zig").Object;
 const Call = @import("calls.zig").Call;
 const messages = @import("messages.zig");
@@ -24,14 +25,24 @@ output_offset: u32 = 0,
 call: Call = undefined,
 /// Bytes of the input a write has written.
 done: usize = 0,
+/// The line a read in line mode edits.
+line: ?*Line = null,
 in: std.ArrayListAligned(u8, .@"8") = .empty,
 has_input: bool = false,
 out: std.ArrayListAligned(u8, .@"8") = .empty,
 has_output: bool = false,
 
 pub fn deinit(self: *Request, gpa: Allocator) void {
+    self.dropLine(gpa);
     self.in.deinit(gpa);
     self.out.deinit(gpa);
+}
+
+fn dropLine(self: *Request, gpa: Allocator) void {
+    const line = self.line orelse return;
+    line.deinit(gpa);
+    gpa.destroy(line);
+    self.line = null;
 }
 
 /// Ready for the message just taken.
@@ -40,6 +51,7 @@ pub fn begin(self: *Request, gpa: Allocator) void {
     self.input_offset = 0;
     self.output_offset = 0;
     self.done = 0;
+    self.dropLine(gpa);
     self.has_input = false;
     self.has_output = false;
     if (self.in.capacity > keep) self.in.clearAndFree(gpa) else self.in.clearRetainingCapacity();

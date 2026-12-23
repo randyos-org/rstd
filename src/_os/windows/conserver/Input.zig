@@ -39,7 +39,8 @@ pub const Modes = packed struct(u32) {
     echo: bool = true,
     window: bool = false,
     mouse: bool = true,
-    insert: bool = false,
+    /// Typed over what is there where not set; kept while not `extended`.
+    insert: bool = true,
     quick_edit: bool = false,
     extended: bool = false,
     auto_position: bool = false,
@@ -323,16 +324,26 @@ fn isEditingKey(code: u16, state: u32) bool {
 /// null when there are none.
 pub fn readText(self: *Input, out: []u8, unicode: bool) ?usize {
     self.rest_records.clearRetainingCapacity();
-    var n: usize = if (unicode) blk: {
-        self.rest_len = 0;
-        break :blk 0;
-    } else self.takeRest(out);
+    if (unicode) self.rest_len = 0;
+    var n: usize = if (unicode) 0 else self.takeRest(out);
     const step: usize = if (unicode) 2 else 1;
     while (out.len - n >= step) {
         const c = self.nextChar(false) orelse break;
-        n += self.put(out[n..], c.unit, unicode);
+        var pair = [2]u16{ c.unit, 0 };
+        var len: usize = 1;
+        // both halves are one character in bytes
+        if (!unicode and std.unicode.utf16IsHighSurrogate(c.unit)) if (self.nextChar(false)) |low| {
+            pair[1] = low.unit;
+            len = 2;
+        };
+        n += self.put(out[n..], pair[0..len], unicode);
     }
     return if (n == 0) null else n;
+}
+
+/// How many of `units` are one character, as `put` takes them.
+pub fn characterLen(units: []const u16, unicode: bool) usize {
+    return if (!unicode and units.len > 1 and std.unicode.utf16IsHighSurrogate(units[0]) and std.unicode.utf16IsLowSurrogate(units[1])) 2 else 1;
 }
 
 /// The bytes kept of a character that had no room.
@@ -344,18 +355,17 @@ pub fn takeRest(self: *Input, out: []u8) usize {
     return n;
 }
 
-/// One unit into `out`, which has room for it as a unit or for its first
-/// byte; the bytes it has no room for are kept.
-pub fn put(self: *Input, out: []u8, unit: u16, unicode: bool) usize {
+/// One character (`characterLen`) into `out`, which has room for it as a
+/// unit or for its first byte; the bytes it has no room for are kept.
+pub fn put(self: *Input, out: []u8, character: []const u16, unicode: bool) usize {
     if (unicode) {
-        std.mem.writeInt(u16, out[0..2], unit, .little);
+        std.mem.writeInt(u16, out[0..2], character[0], .little);
         return 2;
     }
     var bytes: [8]u8 = undefined;
-    const len = codepage.fromWide(self.page, &.{unit}, &bytes);
+    const len = codepage.fromWide(self.page, character, &bytes);
     const n = @min(len, out.len);
     @memcpy(out[0..n], bytes[0..n]);
-    self.rest_len = 0;
     self.rest_len = len - n;
     @memcpy(self.rest_bytes[0..self.rest_len], bytes[n..len]);
     return n;

@@ -4,6 +4,7 @@
 const std = @import("std");
 const Hosted = @import("Hosted.zig");
 const input = @import("probe/input.zig");
+const line = @import("probe/line.zig");
 
 /// A line of a report, or of the screen, that is not the same; or all under a
 /// heading.
@@ -16,6 +17,7 @@ const f3 = "a report of the cursor and F3 are the same bytes: the screen answers
 const lone_escape = "that host waits for what follows an escape, however late; here an escape that ends what the terminal sent is the key";
 const no_process = "that host answers with the error it got looking for the process, whose number Windows takes for another";
 const ended = "that host keeps a process that an event was sent to after its end in the list for good";
+const halves = "in reads too small for it, that host gives a character past U+FFFF whole and then its second half again as another";
 
 fn compare(name: []const u8, steps: []const input.Step, known: []const Difference) !void {
     if (!Hosted.available) return error.SkipZigTest;
@@ -104,5 +106,11 @@ test "conserver compare: ctrl" {
     try compare("ctrl", &.{}, &.{
         .{ .ours = "to no group: error 87", .packaged = "to no group: error 34", .why = no_process },
         .{ .under = "alone again: ", .why = ended },
+    });
+}
+
+test "conserver compare: line" {
+    try compare("line", &line.steps, &.{
+        .{ .under = "step 18, mode 87\n", .why = halves },
     });
 }

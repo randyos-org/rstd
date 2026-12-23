@@ -28,7 +28,7 @@ pub fn answer(console: *Console, request: *Request, driver: *const Driver) Reque
         .set_title => try queries.setTitle(console, request, gpa, driver),
         .get_event_count => reads.getEventCount(console, request),
         .get_input => try reads.getInput(console, request, gpa),
-        .read => try reads.readText(console, request, gpa),
+        .read => try reads.readText(console, request, gpa, driver),
         .flush_input => reads.flush(console, request),
         .write_input => try reads.writeInput(console, request, gpa, driver),
         .get_process_list => try processes.getProcessList(console, request, gpa),

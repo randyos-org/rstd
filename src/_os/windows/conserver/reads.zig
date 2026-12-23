@@ -10,6 +10,7 @@ const host = @import("../../../vt/host.zig");
 const Console = @import("Console.zig");
 const Driver = @import("Driver.zig");
 const Input = @import("Input.zig");
+const Line = @import("Line.zig");
 const Request = @import("Request.zig");
 const Record = @import("record.zig").Record;
 const Wanted = @import("object.zig").Wanted;
@@ -64,8 +65,9 @@ pub fn writeInput(console: *Console, request: *Request, gpa: Allocator, driver: 
     return .success;
 }
 
-/// `ReadConsole` and `ReadFile`: characters as they are typed, or a line.
-pub fn readText(console: *Console, request: *Request, gpa: Allocator) Error!Status {
+/// `ReadConsole` and `ReadFile`: characters as they are typed, or a line,
+/// which is edited in `request.line` while the read waits.
+pub fn readText(console: *Console, request: *Request, gpa: Allocator, driver: *const Driver) Error!Status {
     const body = request.body(bodies.Read);
     body.bytes = 0;
     const status = Wanted.input_read.check(request.object());
@@ -74,10 +76,44 @@ pub fn readText(console: *Console, request: *Request, gpa: Allocator) Error!Stat
     const unicode = body.unicode != 0;
     if (body.initial_bytes > out.len or (body.initial_bytes != 0 and !unicode)) return .invalid_parameter;
     if (out.len < @as(usize, if (unicode) 2 else 1)) return .buffer_too_small;
-    if (console.input.modes.line) return .not_implemented;
-    const n = console.input.readText(out, unicode) orelse return .pending;
-    finish(console, request, out[0..n]);
+    const object = request.message.descriptor.object;
+    if (console.rests.of(object)) |rest| {
+        finish(console, request, out[0..rest.take(&console.input, out, unicode)]);
+        if (rest.units.items.len == 0) console.rests.remove(gpa, object);
+        return .success;
+    }
+    if (!console.input.modes.line and request.line == null) {
+        const n = console.input.readText(out, unicode) orelse return .pending;
+        finish(console, request, out[0..n]);
+        return .success;
+    }
+    const line = request.line orelse try startLine(console, request, gpa, driver);
+    const suffix: []const u16 = if (console.input.modes.processed) &.{ '\r', '\n' } else &.{'\r'};
+    switch (try line.take(gpa, &console.input, console.screen)) {
+        .editing => return .pending,
+        .entered => {
+            host.send(console.screen, if (suffix.len == 2) "\r\n" else "\r");
+            try line.text.appendSlice(gpa, suffix);
+        },
+        .woken => |state| body.control_keys = state,
+    }
+    // what the program has no room for is what it reads next
+    const rest = try console.rests.add(gpa, object, request.message.descriptor.process, line.text.items);
+    finish(console, request, out[0..rest.take(&console.input, out, unicode)]);
+    if (rest.units.items.len == 0) console.rests.remove(gpa, object);
     return .success;
+}
+
+fn startLine(console: *Console, request: *Request, gpa: Allocator, driver: *const Driver) Error!*Line {
+    const body = request.body(bodies.Read);
+    const in = try request.input(gpa, driver);
+    const from = @min(in.len, @as(usize, body.exe_name_length) * 2);
+    const to = @min(in.len, from + body.initial_bytes);
+    const line = try gpa.create(Line);
+    line.* = .{ .insert = console.input.modes.insert, .wakeup = body.ctrl_wakeup_mask };
+    request.line = line;
+    try line.begin(gpa, console.screen, @ptrCast(@alignCast(in[from .. to - (to - from) % 2])));
+    return line;
 }
 
 /// The answer with `out` read. A Ctrl+Z that comes first is the end of the

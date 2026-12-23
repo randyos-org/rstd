@@ -14,12 +14,14 @@ const output = @import("output.zig");
 const Console = @This();
 const Clients = @import("Clients.zig");
 const Input = @import("Input.zig");
+const Rests = @import("Rests.zig");
 const Allocator = std.mem.Allocator;
 const console = win32.system.console;
 
 gpa: Allocator,
 screen: *Screen,
 clients: Clients = .{},
+rests: Rests = .{},
 /// The event a program had sent, once the lock is let go: to a group, and to
 /// a process not attached yet.
 generated: ?struct { event: ctrl.Event, group: u32, process: ?u32 } = null,
@@ -50,6 +52,7 @@ pub fn init(gpa: Allocator, screen: *Screen) Console {
 pub fn deinit(self: *Console, gpa: Allocator) void {
     self.input.deinit();
     self.clients.deinit(gpa);
+    self.rests.deinit(gpa);
     self.title.deinit(gpa);
     self.first_title.deinit(gpa);
 }

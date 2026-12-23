@@ -106,6 +106,7 @@ const probes = .{
     .{ "text", @import("probe/text.zig") },
     .{ "input", @import("probe/input.zig") },
     .{ "ctrl", @import("probe/ctrl.zig") },
+    .{ "line", @import("probe/line.zig") },
 };
 
 var report: Report = undefined;
