@@ -130,28 +130,10 @@ pub const PromptBlock = union(enum) {
     }
 };
 
-/// The member `name` of the object `v`; null where `v` is no object or
-/// has no such member, or it is null.
-pub fn get(v: ?Value, name: []const u8) ?Value {
-    const o = v orelse return null;
-    const m = switch (o) {
-        .object => |m| m,
-        else => return null,
-    };
-    const got = m.get(name) orelse return null;
-    return if (got == .null) null else got;
-}
-
-/// The string member `name` of `v`, or null.
-pub fn optString(v: ?Value, name: []const u8) ?[]const u8 {
-    const s = get(v, name) orelse return null;
-    return if (s == .string) s.string else null;
-}
-
-/// The string member `name` of `v`.
-pub fn reqString(v: ?Value, name: []const u8) ReadError![]const u8 {
-    return optString(v, name) orelse error.BadParams;
-}
+pub const get = lsp_types.get;
+pub const optString = lsp_types.optString;
+pub const reqString = lsp_types.reqString;
+pub const enumOf = lsp_types.enumOf;
 
 fn optBool(v: ?Value, name: []const u8) bool {
     const b = get(v, name) orelse return false;
@@ -161,13 +143,6 @@ fn optBool(v: ?Value, name: []const u8) bool {
 fn optLine(v: ?Value, name: []const u8) ?u32 {
     const n = get(v, name) orelse return null;
     return lsp_types.number(n) catch null;
-}
-
-/// The enumeration `E`'s value named by the string member `name` of `v`;
-/// `default` where it is missing or not known.
-pub fn enumOf(comptime E: type, v: ?Value, name: []const u8, default: E) E {
-    const s = optString(v, name) orelse return default;
-    return std.meta.stringToEnum(E, s) orelse default;
 }
 
 fn optEnum(comptime E: type, v: ?Value, name: []const u8, default: E) ?E {
