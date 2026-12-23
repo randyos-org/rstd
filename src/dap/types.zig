@@ -33,6 +33,8 @@ pub const Capabilities = struct {
     terminate: bool = false,
     restart: bool = false,
     set_variable: bool = false,
+    set_expression: bool = false,
+    goto_targets: bool = false,
     stepping_granularity: bool = false,
     single_thread: bool = false,
     disassemble: bool = false,
@@ -131,6 +133,21 @@ pub const Evaluated = struct {
     memory: ?[]const u8 = null,
 };
 
+/// What `setVariable` and `setExpression` give.
+pub const ValueSet = struct {
+    value: []const u8,
+    type: ?[]const u8 = null,
+    variables: i64 = 0,
+};
+
+/// A place a thread can go to (`goto`).
+pub const GotoTarget = struct {
+    id: i64,
+    label: []const u8,
+    line: u64,
+    instruction_pointer: ?[]const u8 = null,
+};
+
 fn optBool(v: ?Value, name: []const u8) bool {
     const b = get(v, name) orelse return false;
     return b == .bool and b.bool;
@@ -167,6 +184,8 @@ pub fn capabilities(v: ?Value) Capabilities {
         .terminate = optBool(v, "supportsTerminateRequest"),
         .restart = optBool(v, "supportsRestartRequest"),
         .set_variable = optBool(v, "supportsSetVariable"),
+        .set_expression = optBool(v, "supportsSetExpression"),
+        .goto_targets = optBool(v, "supportsGotoTargetsRequest"),
         .stepping_granularity = optBool(v, "supportsSteppingGranularity"),
         .single_thread = optBool(v, "supportsSingleThreadExecutionRequests"),
         .disassemble = optBool(v, "supportsDisassembleRequest"),
@@ -263,7 +282,8 @@ fn variable(v: Value) ReadError!Variable {
     };
 }
 
-/// `setBreakpoints`' and `setFunctionBreakpoints`' bodies, and a
+/// `setBreakpoints`', `setFunctionBreakpoints`' and
+/// `setInstructionBreakpoints`' bodies, and a
 /// `breakpoint` event's single one.
 pub fn breakpoints(arena: Allocator, body: ?Value) ReadError![]const Breakpoint {
     return each(Breakpoint, arena, body, "breakpoints", breakpoint);
@@ -334,6 +354,34 @@ pub fn evaluated(body: ?Value) ReadError!Evaluated {
         .variables = optInt(body, "variablesReference") orelse 0,
         .memory = optString(body, "memoryReference"),
     };
+}
+
+/// `setVariable`'s and `setExpression`'s bodies.
+pub fn valueSet(body: ?Value) ReadError!ValueSet {
+    return .{
+        .value = try reqString(body, "value"),
+        .type = optString(body, "type"),
+        .variables = optInt(body, "variablesReference") orelse 0,
+    };
+}
+
+/// `gotoTargets`' body.
+pub fn gotoTargets(arena: Allocator, body: ?Value) ReadError![]const GotoTarget {
+    return each(GotoTarget, arena, body, "targets", gotoTarget);
+}
+
+fn gotoTarget(v: Value) ReadError!GotoTarget {
+    return .{
+        .id = try reqInt(v, "id"),
+        .label = try reqString(v, "label"),
+        .line = optU64(v, "line") orelse 0,
+        .instruction_pointer = optString(v, "instructionPointerReference"),
+    };
+}
+
+/// `writeMemory`'s body, which an adapter may leave out.
+pub fn bytesWritten(body: ?Value) ?u64 {
+    return optU64(body, "bytesWritten");
 }
 
 /// The address an adapter writes (`0x...`, or decimal), or null.

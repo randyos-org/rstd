@@ -36,6 +36,12 @@ pub const Asked = enum {
     evaluate,
     disassemble,
     read_memory,
+    set_instruction_breakpoints,
+    set_variable,
+    set_expression,
+    goto_targets,
+    goto,
+    write_memory,
     terminate,
     disconnect,
 };
@@ -55,6 +61,11 @@ pub const Result = union(enum) {
     evaluated: types.Evaluated,
     instructions: []const types.Instruction,
     memory: types.Memory,
+    /// What a variable or an expression set is now.
+    set: types.ValueSet,
+    goto_targets: []const types.GotoTarget,
+    /// The bytes `writeMemory` wrote, where the adapter says how many.
+    written: ?u64,
 };
 
 /// What a message of the adapter's means; its strings in the arena given
@@ -86,6 +97,9 @@ pub const SourceBreakpoint = struct {
 };
 
 pub const FunctionBreakpoint = struct { name: []const u8, condition: ?[]const u8 = null };
+
+/// A breakpoint at the address `instructionReference`.
+pub const InstructionBreakpoint = struct { instructionReference: []const u8, condition: ?[]const u8 = null };
 
 /// Where `evaluate`'s expression comes from.
 pub const Context = enum { watch, repl, hover, clipboard, variables };
@@ -168,6 +182,11 @@ pub fn setFunctionBreakpoints(self: *Client, gpa: Allocator, bps: []const Functi
     return self.ask(gpa, .set_function_breakpoints, "setFunctionBreakpoints", .{ .breakpoints = bps });
 }
 
+/// `setInstructionBreakpoints`' body: every breakpoint at an address.
+pub fn setInstructionBreakpoints(self: *Client, gpa: Allocator, bps: []const InstructionBreakpoint) Allocator.Error![]u8 {
+    return self.ask(gpa, .set_instruction_breakpoints, "setInstructionBreakpoints", .{ .breakpoints = bps });
+}
+
 pub fn configurationDone(self: *Client, gpa: Allocator) Allocator.Error![]u8 {
     return self.ask(gpa, .configuration_done, "configurationDone", null);
 }
@@ -228,6 +247,36 @@ pub fn readMemory(self: *Client, gpa: Allocator, memory: []const u8, offset: i64
     return self.ask(gpa, .read_memory, "readMemory", .{ .memoryReference = memory, .offset = offset, .count = count });
 }
 
+/// `writeMemory`'s body: `data` at `offset` after `memory`, all of it or
+/// nothing.
+pub fn writeMemory(self: *Client, gpa: Allocator, memory: []const u8, offset: i64, data: []const u8) Allocator.Error![]u8 {
+    const enc = std.base64.standard.Encoder;
+    const text = try gpa.alloc(u8, enc.calcSize(data.len));
+    defer gpa.free(text);
+    return self.ask(gpa, .write_memory, "writeMemory", .{ .memoryReference = memory, .offset = offset, .allowPartial = false, .data = enc.encode(text, data) });
+}
+
+/// `setVariable`'s body: the child `name` of `reference` given `value`.
+pub fn setVariable(self: *Client, gpa: Allocator, reference: i64, name: []const u8, value: []const u8) Allocator.Error![]u8 {
+    return self.ask(gpa, .set_variable, "setVariable", .{ .variablesReference = reference, .name = name, .value = value });
+}
+
+/// `setExpression`'s body: what `expression` names in `frame` given `value`.
+pub fn setExpression(self: *Client, gpa: Allocator, expression: []const u8, value: []const u8, frame: ?i64) Allocator.Error![]u8 {
+    return self.ask(gpa, .set_expression, "setExpression", .{ .expression = expression, .value = value, .frameId = frame });
+}
+
+/// `gotoTargets`' body: the places a thread can go to at line `line` of
+/// the file `path`.
+pub fn gotoTargets(self: *Client, gpa: Allocator, path: []const u8, line: u64) Allocator.Error![]u8 {
+    return self.ask(gpa, .goto_targets, "gotoTargets", .{ .source = .{ .path = path }, .line = line });
+}
+
+/// `goto`'s body: `thread` goes on from `target`, running nothing between.
+pub fn goto(self: *Client, gpa: Allocator, thread: i64, target: i64) Allocator.Error![]u8 {
+    return self.ask(gpa, .goto, "goto", .{ .threadId = thread, .targetId = target });
+}
+
 pub fn terminate(self: *Client, gpa: Allocator) Allocator.Error![]u8 {
     return self.ask(gpa, .terminate, "terminate", null);
 }
@@ -280,7 +329,7 @@ fn failure(message: ?[]const u8, body: ?Value) []const u8 {
 fn answer(arena: Allocator, asked: Asked, body: ?Value) types.ReadError!Result {
     return switch (asked) {
         .initialize => .{ .capabilities = types.capabilities(body) },
-        .set_breakpoints, .set_function_breakpoints => .{ .breakpoints = try types.breakpoints(arena, body) },
+        .set_breakpoints, .set_function_breakpoints, .set_instruction_breakpoints => .{ .breakpoints = try types.breakpoints(arena, body) },
         .@"continue" => .{ .continued = if (types.get(body, "allThreadsContinued")) |b| b != .bool or b.bool else true },
         .threads => .{ .threads = try types.threads(arena, body) },
         .stack_trace => .{ .stack = try types.stackTrace(arena, body) },
@@ -289,7 +338,10 @@ fn answer(arena: Allocator, asked: Asked, body: ?Value) types.ReadError!Result {
         .evaluate => .{ .evaluated = try types.evaluated(body) },
         .disassemble => .{ .instructions = try types.instructions(arena, body) },
         .read_memory => .{ .memory = try types.memory(arena, body) },
-        .launch, .attach, .configuration_done, .next, .step_in, .step_out, .pause, .terminate, .disconnect => .done,
+        .set_variable, .set_expression => .{ .set = try types.valueSet(body) },
+        .goto_targets => .{ .goto_targets = try types.gotoTargets(arena, body) },
+        .write_memory => .{ .written = types.bytesWritten(body) },
+        .launch, .attach, .configuration_done, .next, .step_in, .step_out, .pause, .goto, .terminate, .disconnect => .done,
     };
 }
 

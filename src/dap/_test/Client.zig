@@ -100,6 +100,46 @@ test "dap client: each request written, each answer read" {
     try testing.expectEqual(21, c.nextSeq());
 }
 
+test "dap client: values, memory and the next statement set" {
+    const gpa = testing.allocator;
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var c: Client = .init(gpa);
+    defer c.deinit();
+
+    const ib = try checkRequest(a, try c.setInstructionBreakpoints(a, &.{.{ .instructionReference = "0x1000", .condition = "x" }}), 1, "setInstructionBreakpoints");
+    try testing.expectEqualStrings("0x1000", (try member((try member(ib, &.{"breakpoints"})).array.items[0], &.{"instructionReference"})).string);
+    const got = try c.handle(a, try ok(a, 1, "setInstructionBreakpoints", .{ .breakpoints = &[_]struct { id: i64, verified: bool }{.{ .id = 7, .verified = true }} }));
+    try testing.expectEqual(7, got.answered.result.breakpoints[0].id);
+
+    const sv = try checkRequest(a, try c.setVariable(a, 10, "x", "5"), 2, "setVariable");
+    try testing.expectEqual(10, (try member(sv, &.{"variablesReference"})).integer);
+    try testing.expectEqualStrings("x", (try member(sv, &.{"name"})).string);
+    const set = try c.handle(a, try ok(a, 2, "setVariable", .{ .value = "5", .type = "int" }));
+    try testing.expectEqualStrings("5", set.answered.result.set.value);
+    const se = try checkRequest(a, try c.setExpression(a, "p->x", "6", 1000), 3, "setExpression");
+    try testing.expectEqualStrings("p->x", (try member(se, &.{"expression"})).string);
+    try testing.expectEqual(1000, (try member(se, &.{"frameId"})).integer);
+    // an answer without the value it now has cannot be read
+    try testing.expect(try c.handle(a, try ok(a, 3, "setExpression", null)) == .failed);
+
+    const gt = try checkRequest(a, try c.gotoTargets(a, "C:\\p\\m.c", 14), 4, "gotoTargets");
+    try testing.expectEqualStrings("C:\\p\\m.c", (try member(gt, &.{ "source", "path" })).string);
+    const targets = try c.handle(a, try ok(a, 4, "gotoTargets", .{ .targets = &[_]struct { id: i64, label: []const u8, line: u64 }{.{ .id = 3, .label = "main", .line = 14 }} }));
+    try testing.expectEqual(3, targets.answered.result.goto_targets[0].id);
+    const go = try checkRequest(a, try c.goto(a, 1, 3), 5, "goto");
+    try testing.expectEqual(3, (try member(go, &.{"targetId"})).integer);
+    try testing.expect((try c.handle(a, try ok(a, 5, "goto", null))).answered.result == .done);
+
+    const wm = try checkRequest(a, try c.writeMemory(a, "0x1000", 2, &.{ 0, 1 }), 6, "writeMemory");
+    try testing.expectEqualStrings("AAE=", (try member(wm, &.{"data"})).string);
+    try testing.expectEqual(2, (try member(wm, &.{"offset"})).integer);
+    try testing.expectEqual(2, (try c.handle(a, try ok(a, 6, "writeMemory", .{ .bytesWritten = 2 }))).answered.result.written);
+    _ = try c.writeMemory(a, "0x1000", 0, &.{1});
+    try testing.expectEqual(null, (try c.handle(a, try ok(a, 7, "writeMemory", null))).answered.result.written);
+}
+
 test "dap client: failures, events, and the adapter's requests" {
     const gpa = testing.allocator;
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
