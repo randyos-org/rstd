@@ -35,6 +35,15 @@ const Measured = struct {
     host: [2][n]?u16 = @splat(@splat(null)),
     screen: [2][n]?u16 = @splat(@splat(null)),
 
+    fn of(s: *const Screen) Measured {
+        var m: Measured = .{};
+        for (0..2) |k| {
+            hostColumns(s, @intCast(samples.report_row + k), &m.host[k]);
+            for (0..n) |i| m.screen[k][i] = markerColumn(s, @intCast(k * n + i));
+        }
+        return m;
+    }
+
     fn expected(self: *const Measured, on: pty.Host) bool {
         for (0..2) |k| for (samples.all, 0..) |s, i| {
             if (self.host[k][i] != 1 + hostWidth(s, on) or self.screen[k][i] != 1 + s.width) return false;
@@ -54,7 +63,7 @@ const Measured = struct {
 fn hostWidth(s: samples.Sample, on: pty.Host) u16 {
     return switch (on) {
         .system => s.host,
-        .packaged => s.width,
+        .packaged, .server => s.width,
     };
 }
 
@@ -111,12 +120,7 @@ fn measure(p: *pty.Pty) !Measured {
     var s = try Screen.init(gpa, columns, rows, 0);
     defer s.deinit();
     s.feed(reader.out.items);
-    var m: Measured = .{};
-    for (0..2) |k| {
-        hostColumns(&s, @intCast(samples.report_row + k), &m.host[k]);
-        for (0..n) |i| m.screen[k][i] = markerColumn(&s, @intCast(k * n + i));
-    }
-    return m;
+    return .of(&s);
 }
 
 fn check(p: *pty.Pty, on: pty.Host) !void {
@@ -140,4 +144,25 @@ test "vt conpty: the packaged host's columns are the screen's on every sample" {
     var p = try pty.Pty.openWith(.{ .columns = columns, .rows = rows }, .{ .host = .packaged, .host_folder = child.host_folder });
     defer p.close();
     try check(&p, .packaged);
+}
+
+test "vt conpty: rstd's own server's columns are the screen's on every sample" {
+    if (!has_child) return error.SkipZigTest;
+    var s = try Screen.init(gpa, columns, rows, 0);
+    defer s.deinit();
+    var lock: std.Io.Mutex = .init;
+    var p = try pty.Pty.openWith(.{ .columns = columns, .rows = rows }, .{ .host = .server, .shared = .{ .io = io, .screen = &s, .lock = &lock } });
+    var open = true;
+    defer if (open) p.close();
+    try p.spawn(gpa, "\"" ++ child.path ++ "\"", null, null);
+    p.wait();
+    try testing.expectEqual(@as(?u32, 0), p.exitCode());
+    // nothing writes into the screen after it
+    p.close();
+    open = false;
+    const m: Measured = .of(&s);
+    if (!m.expected(.server)) {
+        m.print(.server);
+        return error.TestUnexpectedResult;
+    }
 }

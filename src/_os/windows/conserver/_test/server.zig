@@ -34,7 +34,7 @@ const Run = struct {
         errdefer self.screen.deinit();
         self.job = try Job.create();
         errdefer self.job.close();
-        self.server = try Server.create(gpa, io, &self.screen, &self.lock);
+        self.server = try Server.create(gpa, .{ .io = io, .screen = &self.screen, .lock = &self.lock });
         errdefer self.server.destroy();
         self.process = try self.server.spawn(gpa, "\"" ++ child.path ++ "\" " ++ mode, null, self.job, null);
     }

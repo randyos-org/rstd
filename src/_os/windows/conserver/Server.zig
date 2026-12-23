@@ -9,6 +9,7 @@ const std = @import("std");
 const Screen = @import("../../../vt/Screen.zig");
 const conpty = @import("../conpty.zig");
 const Job = @import("../job.zig").Job;
+const Shared = @import("../../../pty/Shared.zig");
 const Driver = @import("Driver.zig");
 const Console = @import("Console.zig");
 const Wanted = @import("object.zig").Wanted;
@@ -37,6 +38,9 @@ handle: messages.PseudoConsole,
 /// Used with `lock` held, as the screen in it is.
 console: Console,
 lock: *std.Io.Mutex,
+changed: ?*Shared.Changed,
+/// The screen's version when `changed` was last told.
+seen: u64,
 thread: ?std.Thread = null,
 /// Half a character between two writes, of each kind of text.
 utf16: Utf16 = .{},
@@ -51,17 +55,17 @@ ready: bool = false,
 /// Where the next message goes while the last one waits.
 spare: ?*Request = null,
 
-/// A console with no programs yet, served from here on. `screen` is written
-/// with `lock` held, on a thread of the server's own; both stay where they
-/// are until `destroy`.
-pub fn create(gpa: Allocator, io: std.Io, screen: *Screen, lock: *std.Io.Mutex) (Allocator.Error || error{CannotCreate})!*Server {
+/// A console with no programs yet, served from here on, which writes into the
+/// screen of `shared` until `destroy`.
+pub fn create(gpa: Allocator, shared: Shared) (Allocator.Error || error{CannotCreate})!*Server {
     const self = try gpa.create(Server);
     errdefer gpa.destroy(self);
     var driver = try Driver.open();
     errdefer driver.close();
-    lock.lockUncancelable(io);
-    defer lock.unlock(io);
-    self.* = .{ .gpa = gpa, .io = io, .driver = driver, .handle = .{ .reference = driver.reference }, .console = .init(gpa, screen), .lock = lock };
+    const io = shared.io;
+    shared.lock.lockUncancelable(io);
+    defer shared.lock.unlock(io);
+    self.* = .{ .gpa = gpa, .io = io, .driver = driver, .handle = .{ .reference = driver.reference }, .console = .init(gpa, shared.screen), .lock = shared.lock, .changed = shared.changed, .seen = shared.screen.version };
     self.thread = std.Thread.spawn(.{}, serve, .{self}) catch return error.CannotCreate;
     return self;
 }
@@ -167,7 +171,11 @@ fn leave(self: *Server) void {
         n += 1;
     }
     self.console.generated = null;
+    const version = self.console.screen.version;
+    const changed = version != self.seen;
+    self.seen = version;
     self.lock.unlock(self.io);
+    if (changed) self.tell();
     for (sending[0..n]) |*s| _ = s.send(self.gpa);
 }
 
@@ -281,7 +289,7 @@ pub fn hangUp(self: *Server) void {
 }
 
 fn serve(self: *Server) void {
-    defer self.showFirst();
+    defer self.finish();
     var request = self.gpa.create(Request) catch return;
     request.* = .{};
     defer self.free(request);
@@ -311,8 +319,13 @@ fn serve(self: *Server) void {
     }
 }
 
-/// The terminal is left as the first program found it.
-fn showFirst(self: *Server) void {
+fn tell(self: *Server) void {
+    if (self.changed) |c| c.tell();
+}
+
+/// The last program has left: the terminal is as the first one found it.
+fn finish(self: *Server) void {
+    defer self.tell();
     self.lock.lockUncancelable(self.io);
     defer self.lock.unlock(self.io);
     self.console.buffers.activate(self.gpa, &self.console.buffers.first) catch {};

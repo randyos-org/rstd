@@ -132,7 +132,7 @@ const Sender = struct {
 fn runOurs(screen: *Screen, lock: *std.Io.Mutex, command: []const u8, steps: []const input.Step) !?u32 {
     const job = try Job.create();
     defer job.close();
-    const server = try Server.create(gpa, io, screen, lock);
+    const server = try Server.create(gpa, .{ .io = io, .screen = screen, .lock = lock });
     defer server.destroy();
     var process = try server.spawn(gpa, command, null, job, null);
     defer process.close();

@@ -20,6 +20,11 @@
 //! - `hangUp(self)`, which ends the output once what is left is read (on
 //!   Windows 10 it waits for the reader, so a thread must be reading);
 //! - `close(self)`, which kills, hangs up if not done, and frees it all.
+//!
+//! The host `server` has no bytes to read: it writes what programs write into
+//! the caller's screen (`Shared`), answers from it, and gives it its size in
+//! `resize`; `read` is 0 at once, and what the screen answers (`takeReplies`)
+//! is taken by the host. `write` is as for the others.
 
 const std = @import("std");
 const sysinfo = @import("builtin");
@@ -47,7 +52,11 @@ pub const Widths = enum { host, graphemes, wcswidth, console };
 /// (`system`; on POSIX the system's pseudo terminal), or Microsoft's newer
 /// one shipped with the program (`packaged`; rstd's `build/conpty`). Windows'
 /// own ignores `Widths`, as of build 26300; the newer one honors it.
-pub const Host = enum { packaged, system };
+/// `server` is rstd's own on Windows (`rstd.windows.conserver`), a thread of
+/// this process: it is used only where asked for, with `Options.shared`.
+pub const Host = enum { packaged, system, server };
+
+pub const Shared = @import("Shared.zig");
 
 pub const Options = struct {
     widths: Widths = .graphemes,
@@ -57,6 +66,8 @@ pub const Options = struct {
     /// Where the packaged host's files are; null is the folder `conpty`
     /// beside the program.
     host_folder: ?[]const u8 = null,
+    /// The screen the host `server` writes into; the others take none.
+    shared: ?Shared = null,
 };
 
 pub const OpenError = error{CannotOpen};
@@ -90,5 +101,7 @@ pub const Pty = switch (sysinfo.target.os.tag) {
 };
 
 test {
+    _ = Shared;
     _ = @import("_test/pty.zig");
+    _ = @import("_test/server.zig");
 }

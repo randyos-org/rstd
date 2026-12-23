@@ -40,7 +40,7 @@ pub const Pty = struct {
 
     /// The widths are the terminal's matter here, and there is no host to choose.
     pub fn openWith(size: pty.Size, options: pty.Options) pty.OpenError!Pty {
-        _ = options;
+        if (options.host == .server) return error.CannotOpen;
         return open(size);
     }
 

@@ -1,5 +1,6 @@
-//! `rstd.pty` on Windows: a pseudo console (`conpty.zig`) and a job
-//! (`job.zig`) that ends what its program starts.
+//! `rstd.pty` on Windows: a pseudo console (`conpty.zig`), or rstd's own
+//! console server (`conserver`), and a job (`job.zig`) that ends what its
+//! program starts.
 const std = @import("std");
 const win32 = @import("win32");
 const pty = @import("../../pty/__root__.zig");
@@ -7,12 +8,16 @@ const pc = @import("conpty.zig");
 const Api = @import("conpty_host.zig").Api;
 const environment = @import("environment.zig");
 const Job = @import("job.zig").Job;
+const Server = @import("conserver/Server.zig");
+const ghostty = @import("../../vt/ghostty.zig");
 
 const kernel32 = win32.kernel32;
 const Allocator = std.mem.Allocator;
 
+const Console = union(enum) { pipes: pc.PseudoConsole, server: *Server };
+
 pub const Pty = struct {
-    console: pc.PseudoConsole,
+    console: Console,
     job: Job,
     process: ?pc.Process = null,
     hung_up: bool = false,
@@ -22,9 +27,11 @@ pub const Pty = struct {
     }
 
     pub fn openWith(size: pty.Size, options: pty.Options) pty.OpenError!Pty {
+        if (options.host == .server) return openServer(size, options.shared orelse return error.CannotOpen);
         const api: Api = switch (options.host orelse .packaged) {
             .packaged => Api.packaged(options.host_folder) orelse if (options.host == null) .system else return error.CannotOpen,
             .system => .system,
+            .server => unreachable,
         };
         const job = Job.create() catch return error.CannotOpen;
         errdefer job.close();
@@ -35,12 +42,26 @@ pub const Pty = struct {
             .console => .console,
         };
         const console = pc.PseudoConsole.create(.{ .columns = size.columns, .rows = size.rows }, widths, api) catch return error.CannotOpen;
-        return .{ .console = console, .job = job };
+        return .{ .console = .{ .pipes = console }, .job = job };
+    }
+
+    fn openServer(size: pty.Size, shared: pty.Shared) pty.OpenError!Pty {
+        if (!ghostty.available) return error.CannotOpen;
+        const gpa = shared.screen.gpa;
+        const job = Job.create() catch return error.CannotOpen;
+        errdefer job.close();
+        const server = Server.create(gpa, shared) catch return error.CannotOpen;
+        errdefer server.destroy();
+        server.resize(size.columns, size.rows) catch return error.CannotOpen;
+        return .{ .console = .{ .server = server }, .job = job };
     }
 
     /// The console host in use.
     pub fn host(self: *const Pty) pty.Host {
-        return self.console.api.host;
+        return switch (self.console) {
+            .pipes => |c| c.api.host,
+            .server => .server,
+        };
     }
 
     /// Starts `command_line` (as `CreateProcessW` takes it) in the folder
@@ -53,32 +74,45 @@ pub const Pty = struct {
             error.InvalidName => return error.InvalidName,
         } else null;
         defer if (block) |b| gpa.free(b);
-        self.process = self.console.spawn(gpa, command_line, cwd, self.job, block) catch |err| switch (err) {
+        const started = switch (self.console) {
+            .pipes => |c| c.spawn(gpa, command_line, cwd, self.job, block),
+            .server => |s| s.spawn(gpa, command_line, cwd, self.job, block),
+        };
+        self.process = started catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.InvalidUtf8 => return error.InvalidText,
             error.CannotStart => return error.CannotStart,
         };
+        // it ends with the last program
+        if (self.console == .server) self.console.server.release();
     }
 
     pub fn read(self: *const Pty, buf: []u8) usize {
+        if (self.console == .server) return 0;
         var n: u32 = 0;
         const len: u32 = @intCast(@min(buf.len, std.math.maxInt(u32)));
-        if (kernel32.ReadFile(self.console.output, buf.ptr, len, &n, null) == 0) return 0;
+        if (kernel32.ReadFile(self.console.pipes.output, buf.ptr, len, &n, null) == 0) return 0;
         return n;
     }
 
     pub fn write(self: *const Pty, bytes: []const u8) pty.WriteError!void {
+        if (self.console == .server) return self.console.server.input(bytes) catch error.Closed;
         var rest = bytes;
         while (rest.len != 0) {
             var n: u32 = 0;
             const chunk: u32 = @intCast(@min(rest.len, 1 << 16));
-            if (kernel32.WriteFile(self.console.input, rest.ptr, chunk, &n, null) == 0 or n == 0) return error.Closed;
+            if (kernel32.WriteFile(self.console.pipes.input, rest.ptr, chunk, &n, null) == 0 or n == 0) return error.Closed;
             rest = rest[n..];
         }
     }
 
     pub fn resize(self: *const Pty, size: pty.Size) void {
-        if (!self.hung_up) self.console.resize(.{ .columns = size.columns, .rows = size.rows });
+        if (self.hung_up) return;
+        switch (self.console) {
+            .pipes => |c| c.resize(.{ .columns = size.columns, .rows = size.rows }),
+            // with no memory it stays as it was
+            .server => |s| s.resize(size.columns, size.rows) catch {},
+        }
     }
 
     pub fn wait(self: *const Pty) void {
@@ -98,15 +132,26 @@ pub const Pty = struct {
     pub fn hangUp(self: *Pty) void {
         if (self.hung_up) return;
         self.hung_up = true;
-        self.console.api.close(self.console.handle);
+        switch (self.console) {
+            .pipes => |c| c.api.close(c.handle),
+            .server => |s| {
+                s.release();
+                s.hangUp();
+            },
+        }
     }
 
     pub fn close(self: *Pty) void {
         self.kill();
         self.hangUp();
+        switch (self.console) {
+            .pipes => |c| {
+                _ = kernel32.CloseHandle(c.input);
+                _ = kernel32.CloseHandle(c.output);
+            },
+            .server => |s| s.destroy(),
+        }
         self.job.close();
-        _ = kernel32.CloseHandle(self.console.input);
-        _ = kernel32.CloseHandle(self.console.output);
         if (self.process) |p| p.close();
         self.process = null;
     }

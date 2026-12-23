@@ -7,7 +7,7 @@
 //! microsoft/terminal, whose files and commit are in `upstream.txt` and
 //! watched by `tools/conserver-upstream.sh`; none of its code is here.
 //!
-//! Not finished, and nothing in rstd uses it yet; the design and the steps
+//! `rstd.pty` has it as the host `server`. The design and the steps
 //! are RIPTIDE's (chasingdaylight/riptide#572, `docs/design.md`, "The console
 //! server").
 
