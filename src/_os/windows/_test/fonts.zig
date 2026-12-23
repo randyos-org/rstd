@@ -1,21 +1,25 @@
 const std = @import("std");
+const sysinfo = @import("builtin");
 const fonts = @import("../fonts.zig");
 
 const testing = std.testing;
 
 test "fonts: a file's name is found in the Windows fonts folder" {
+    if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
     const path = try fonts.find(testing.allocator, "consola.ttf") orelse return error.TestUnexpectedResult;
     defer testing.allocator.free(path);
     try testing.expect(std.ascii.endsWithIgnoreCase(path, "\\Fonts\\consola.ttf"));
 }
 
 test "fonts: a family is found by its name, case ignored" {
+    if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
     const path = try fonts.find(testing.allocator, "consolas") orelse return error.TestUnexpectedResult;
     defer testing.allocator.free(path);
     try testing.expect(std.ascii.endsWithIgnoreCase(path, "\\consola.ttf"));
 }
 
 test "fonts: a missing font, and a path, are not found" {
+    if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
     try testing.expect(try fonts.find(testing.allocator, "No Such Font Family") == null);
     try testing.expect(try fonts.find(testing.allocator, "C:\\Windows\\Fonts\\consola.ttf") == null);
     try testing.expect(try fonts.find(testing.allocator, "") == null);

@@ -1,4 +1,5 @@
 const std = @import("std");
+const sysinfo = @import("builtin");
 const http = @import("../http.zig");
 
 const testing = std.testing;
@@ -88,6 +89,7 @@ const Seen = struct {
 };
 
 test "http: a body, a redirect, a status, a limit, a stop" {
+    if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
     const s = try startServer(6);
     const thread = try std.Thread.spawn(.{}, Server.run, .{s});
     defer stopServer(s, thread);
@@ -130,6 +132,7 @@ test "http: a body, a redirect, a status, a limit, a stop" {
 }
 
 test "http: addresses it does not take" {
+    if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
     const gpa = testing.allocator;
     var out: std.Io.Writer.Allocating = .init(gpa);
     defer out.deinit();

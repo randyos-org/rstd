@@ -1,9 +1,11 @@
 const std = @import("std");
+const sysinfo = @import("builtin");
 const job_mod = @import("../job.zig");
 
 const testing = std.testing;
 
 test "job: a process started suspended in a job runs, and ends with the job" {
+    if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
     const io = testing.io;
     var child = try std.process.spawn(io, .{
         .argv = &.{ "cmd.exe", "/c", "ping -n 30 127.0.0.1" },
