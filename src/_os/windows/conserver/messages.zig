@@ -6,6 +6,7 @@ const win32 = @import("win32");
 
 const HANDLE = win32.foundation.HANDLE;
 const LUID = win32.foundation.LUID;
+const COORD = win32.system.console.COORD;
 
 /// What a message is.
 pub const Kind = enum(u32) {
@@ -85,6 +86,28 @@ pub const Message = extern struct {
     },
 };
 
+/// What a program that connects says of itself, its call's whole input
+/// (`CONSOLE_SERVER_MSG`). Lengths are in bytes, without the 0 after each text.
+pub const ConnectInfo = extern struct {
+    icon_id: u32,
+    hot_key: u32,
+    startup_flags: u32,
+    fill_attribute: u16,
+    show_window: u16,
+    buffer_size: COORD,
+    window_size: COORD,
+    window_origin: COORD,
+    process_group: u32,
+    console_app: u8,
+    window_visible: u8,
+    title_length: u16,
+    title: [261]u16,
+    exe_length: u16,
+    exe: [128]u16,
+    folder_length: u16,
+    folder: [261]u16,
+};
+
 /// The answer to `connect`: the server's numbers for the client and for the
 /// input and output it starts with (`CD_CONNECTION_INFORMATION`).
 pub const Connection = extern struct {
@@ -117,8 +140,10 @@ pub const Status = enum(u32) {
     success = 0,
     unsuccessful = 0xC0000001,
     not_implemented = 0xC0000002,
+    invalid_handle = 0xC0000008,
     invalid_parameter = 0xC000000D,
     no_memory = 0xC0000017,
+    access_denied = 0xC0000022,
     illegal_function = 0xC00000AF,
     not_supported = 0xC00000BB,
     _,

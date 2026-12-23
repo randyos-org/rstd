@@ -11,6 +11,7 @@ const ghostty = @import("ghostty.zig");
 pub const History = @import("History.zig");
 pub const Screen = @import("Screen.zig");
 pub const Selection = @import("Selection.zig");
+pub const host = @import("host.zig");
 pub const keys = @import("keys.zig");
 pub const mouse = @import("mouse.zig");
 pub const width = @import("width.zig");

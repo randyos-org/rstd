@@ -22,8 +22,10 @@ server: HANDLE,
 reference: ?HANDLE,
 /// Set while there is input; the driver has clients wait on it.
 input_event: HANDLE,
-/// Signaled as a control call of the serving thread ends.
+/// Signaled as a control call of the serving thread ends, and as one of
+/// whoever answers a call that waited (`From`).
 io_event: HANDLE,
+late_event: HANDLE,
 /// Signaled by `stop`.
 stop_event: HANDLE,
 
@@ -37,11 +39,13 @@ pub fn open() error{CannotCreate}!Driver {
     errdefer _ = kernel32.CloseHandle(input_event);
     const io_event = try event();
     errdefer _ = kernel32.CloseHandle(io_event);
+    const late_event = try event();
+    errdefer _ = kernel32.CloseHandle(late_event);
     const stop_event = try event();
     errdefer _ = kernel32.CloseHandle(stop_event);
-    const self: Driver = .{ .server = server, .reference = reference, .input_event = input_event, .io_event = io_event, .stop_event = stop_event };
+    const self: Driver = .{ .server = server, .reference = reference, .input_event = input_event, .io_event = io_event, .late_event = late_event, .stop_event = stop_event };
     var info: messages.ServerInformation = .{ .input_event = input_event };
-    self.control(.set_server_information, std.mem.asBytes(&info), &.{}) catch return error.CannotCreate;
+    self.control(.serving, .set_server_information, std.mem.asBytes(&info), &.{}) catch return error.CannotCreate;
     return self;
 }
 
@@ -58,6 +62,7 @@ pub fn close(self: *Driver) void {
     _ = kernel32.CloseHandle(self.server);
     _ = kernel32.CloseHandle(self.input_event);
     _ = kernel32.CloseHandle(self.io_event);
+    _ = kernel32.CloseHandle(self.late_event);
     _ = kernel32.CloseHandle(self.stop_event);
 }
 
@@ -75,7 +80,7 @@ pub const NextError = error{
 pub fn next(self: *const Driver, answer: ?*messages.Complete, message: *messages.Message) NextError!void {
     // a client that never lets it wait must not keep it from ending
     if (kernel32.WaitForSingleObject(self.stop_event, 0) == foundation.WAIT_OBJECT_0) return error.Stopped;
-    return self.control(.read_io, if (answer) |a| std.mem.asBytes(a) else &.{}, std.mem.asBytes(message));
+    return self.control(.serving, .read_io, if (answer) |a| std.mem.asBytes(a) else &.{}, std.mem.asBytes(message));
 }
 
 /// Makes a waiting `next` end, and later ones; from any thread.
@@ -86,16 +91,34 @@ pub fn stop(self: *const Driver) void {
 /// Reads the client's input for `message` from `offset` into `out`, whole.
 pub fn readInput(self: *const Driver, message: *const messages.Message, offset: u32, out: []u8) error{Failed}!void {
     var op: messages.Operation = .{ .id = message.descriptor.id, .buffer = .{ .data = out.ptr, .size = @intCast(out.len), .offset = offset } };
-    self.control(.read_input, std.mem.asBytes(&op), &.{}) catch return error.Failed;
+    self.control(.serving, .read_input, std.mem.asBytes(&op), &.{}) catch return error.Failed;
 }
 
-/// One control call of the serving thread, waited for.
-fn control(self: *const Driver, code: messages.Control, in: []u8, out: []u8) NextError!void {
+/// Writes `bytes` into the client's output for `message` at `offset`, before
+/// its answer.
+pub fn writeOutput(self: *const Driver, from: From, message: *const messages.Message, offset: u32, bytes: []u8) error{Failed}!void {
+    var op: messages.Operation = .{ .id = message.descriptor.id, .buffer = .{ .data = bytes.ptr, .size = @intCast(bytes.len), .offset = offset } };
+    self.control(from, .write_output, std.mem.asBytes(&op), &.{}) catch return error.Failed;
+}
+
+/// Gives `answer` to a call that waited, outside `next`.
+pub fn complete(self: *const Driver, answer: *messages.Complete) void {
+    // a client that is gone needs none
+    self.control(.late, .complete_io, std.mem.asBytes(answer), &.{}) catch {};
+}
+
+/// Who makes a control call: the serving thread, or one that answers a call
+/// that waited, one at a time (the screen's lock).
+pub const From = enum { serving, late };
+
+/// One control call, waited for.
+fn control(self: *const Driver, from: From, code: messages.Control, in: []u8, out: []u8) NextError!void {
     var ov = std.mem.zeroes(OVERLAPPED);
-    ov.hEvent = self.io_event;
+    const done_event = if (from == .serving) self.io_event else self.late_event;
+    ov.hEvent = done_event;
     if (kernel32.DeviceIoControl(self.server, @backingInt(code), if (in.len != 0) in.ptr else null, @intCast(in.len), if (out.len != 0) out.ptr else null, @intCast(out.len), null, &ov) != 0) return;
     if (kernel32.GetLastError() == .ERROR_IO_PENDING) {
-        const both = [2]?HANDLE{ self.io_event, self.stop_event };
+        const both = [2]?HANDLE{ done_event, self.stop_event };
         const stopped = kernel32.WaitForMultipleObjects(2, &both, 0, INFINITE) != foundation.WAIT_OBJECT_0;
         if (stopped) _ = kernel32.CancelIoEx(self.server, &ov);
         var n: u32 = 0;

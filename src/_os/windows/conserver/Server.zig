@@ -3,20 +3,24 @@
 //! driver's (`Driver`) and writes what they write into an `rstd.vt` screen.
 //! No host process and no pipes; no window.
 //!
-//! So far it takes output alone, `WriteConsole` and `WriteFile`, as text with
-//! VT sequences, bytes as UTF-8; every other call is answered as not
-//! implemented (chasingdaylight/riptide#572 has the steps to come).
+//! Not all calls are answered yet (chasingdaylight/riptide#572 has the steps
+//! to come).
 const std = @import("std");
-const win32 = @import("win32");
 const Screen = @import("../../../vt/Screen.zig");
 const conpty = @import("../conpty.zig");
 const Job = @import("../job.zig").Job;
 const Driver = @import("Driver.zig");
+const Console = @import("Console.zig");
+const objects = @import("object.zig");
+const Object = objects.Object;
+const Request = @import("Request.zig");
 const Utf16 = @import("Utf16.zig");
 const bodies = @import("bodies.zig");
 const calls = @import("calls.zig");
+const codepage = @import("codepage.zig");
 const ctrl = @import("ctrl.zig");
 const messages = @import("messages.zig");
+const queries = @import("queries.zig");
 
 const Server = @This();
 const Allocator = std.mem.Allocator;
@@ -26,25 +30,23 @@ io: std.Io,
 driver: Driver,
 /// What `spawn` hands Windows as the pseudo console.
 handle: messages.PseudoConsole,
-/// Written on the serving thread, with `lock` held.
-screen: *Screen,
+/// Used with `lock` held, as the screen in it is.
+console: Console,
 lock: *std.Io.Mutex,
 thread: ?std.Thread = null,
 /// The programs attached, in the order they came, with `clients_lock` held.
 clients: std.ArrayList(Client) = .empty,
 clients_lock: std.Io.Mutex = .init,
 last_client: usize = 0,
-/// Half a character between two writes.
+/// Half a character between two writes, of each kind of text.
 utf16: Utf16 = .{},
+decoder: codepage.Decoder = .{},
 
 const Client = struct {
     /// The server's number for it.
     number: usize,
     process_id: u32,
 };
-
-/// The server's numbers for the objects clients open.
-const Object = enum(usize) { input = 1, output = 2, _ };
 
 /// A console with no programs yet, served from here on. `screen` is written
 /// with `lock` held, on a thread of the server's own; both stay where they
@@ -54,7 +56,9 @@ pub fn create(gpa: Allocator, io: std.Io, screen: *Screen, lock: *std.Io.Mutex) 
     errdefer gpa.destroy(self);
     var driver = try Driver.open();
     errdefer driver.close();
-    self.* = .{ .gpa = gpa, .io = io, .driver = driver, .handle = .{ .reference = driver.reference }, .screen = screen, .lock = lock };
+    lock.lockUncancelable(io);
+    defer lock.unlock(io);
+    self.* = .{ .gpa = gpa, .io = io, .driver = driver, .handle = .{ .reference = driver.reference }, .console = .init(screen), .lock = lock };
     self.thread = std.Thread.spawn(.{}, serve, .{self}) catch return error.CannotCreate;
     return self;
 }
@@ -85,6 +89,7 @@ pub fn destroy(self: *Server) void {
     self.driver.stop();
     self.join();
     self.driver.close();
+    self.console.deinit(self.gpa);
     self.clients.deinit(self.gpa);
     self.gpa.destroy(self);
 }
@@ -102,12 +107,12 @@ pub fn signal(self: *Server, event: ctrl.Event) usize {
 }
 
 fn serve(self: *Server) void {
-    var message: messages.Message = undefined;
+    var request: Request = .{};
+    defer request.deinit(self.gpa);
     var connection: messages.Connection = undefined;
-    var answer: messages.Complete = undefined;
     var answered = false;
     while (true) {
-        self.driver.next(if (answered) &answer else null, &message) catch |err| switch (err) {
+        self.driver.next(if (answered) &request.answer else null, &request.message) catch |err| switch (err) {
             error.Ended, error.Stopped => return,
             // the client of the last answer is gone; without one, the driver is
             error.Failed => {
@@ -116,113 +121,152 @@ fn serve(self: *Server) void {
                 continue;
             },
         };
-        answer = .{ .id = message.descriptor.id };
+        request.begin(self.gpa);
         answered = true;
-        switch (message.descriptor.kind) {
-            .connect => self.connect(&message, &connection, &answer),
-            .disconnect => self.disconnect(message.descriptor.process),
-            .create_object => createObject(&message, &answer),
-            .close_object, .raw_flush => {},
-            .raw_write => answer.status = if (self.write(&message, 0, false)) .success else .unsuccessful,
-            .raw_read => answer.status = .not_implemented,
-            .call => self.call(&message, &answer),
-            _ => answer.status = .unsuccessful,
-        }
-        if (message.descriptor.kind == .raw_write and answer.status == .success) answer.information = message.descriptor.input_size;
+        request.answer.status = self.take(&request, &connection);
+        request.sendOutput(&self.driver, .serving);
     }
 }
 
-fn connect(self: *Server, message: *const messages.Message, connection: *messages.Connection, answer: *messages.Complete) void {
-    self.clients_lock.lockUncancelable(self.io);
-    defer self.clients_lock.unlock(self.io);
-    self.last_client += 1;
-    self.clients.append(self.gpa, .{ .number = self.last_client, .process_id = @truncate(message.descriptor.process) }) catch {
-        answer.status = .no_memory;
-        return;
+fn take(self: *Server, request: *Request, connection: *messages.Connection) messages.Status {
+    return switch (request.message.descriptor.kind) {
+        .connect => self.connect(request, connection),
+        .disconnect => self.disconnect(request.message.descriptor.process),
+        .create_object => createObject(request),
+        .close_object, .raw_flush => .success,
+        .raw_write => self.write(request, false),
+        .raw_read => .not_implemented,
+        .call => self.call(request),
+        _ => .unsuccessful,
     };
-    connection.* = .{ .process = self.last_client, .input = @backingInt(Object.input), .output = @backingInt(Object.output) };
-    answer.information = @sizeOf(messages.Connection);
-    answer.write = .{ .data = connection, .size = @sizeOf(messages.Connection) };
 }
 
-fn disconnect(self: *Server, number: usize) void {
+fn connect(self: *Server, request: *Request, connection: *messages.Connection) messages.Status {
+    const in = request.input(self.gpa, &self.driver) catch |err| return statusOf(err);
+    if (in.len < @sizeOf(messages.ConnectInfo)) return .invalid_parameter;
+    const info: *const messages.ConnectInfo = @ptrCast(in);
+    if (info.title_length / 2 >= info.title.len) return .invalid_parameter;
+    self.clients_lock.lockUncancelable(self.io);
+    defer self.clients_lock.unlock(self.io);
+    if (self.last_client == 0) {
+        self.lock.lockUncancelable(self.io);
+        defer self.lock.unlock(self.io);
+        self.console.begin(self.gpa, info.title[0 .. info.title_length / 2]) catch return .no_memory;
+    }
+    self.last_client += 1;
+    self.clients.append(self.gpa, .{ .number = self.last_client, .process_id = @truncate(request.message.descriptor.process) }) catch return .no_memory;
+    const input: Object = .{ .kind = .input, .read = true, .write = true };
+    const output: Object = .{ .kind = .output, .read = true, .write = true };
+    connection.* = .{ .process = self.last_client, .input = input.id(), .output = output.id() };
+    request.answer.information = @sizeOf(messages.Connection);
+    request.answer.write = .{ .data = connection, .size = @sizeOf(messages.Connection) };
+    return .success;
+}
+
+fn disconnect(self: *Server, number: usize) messages.Status {
     self.clients_lock.lockUncancelable(self.io);
     defer self.clients_lock.unlock(self.io);
     for (self.clients.items, 0..) |client, i| {
         if (client.number != number) continue;
         _ = self.clients.orderedRemove(i);
-        return;
+        break;
     }
+    return .success;
 }
 
-fn createObject(message: *const messages.Message, answer: *messages.Complete) void {
-    const wanted = message.u.create;
-    const object: Object = switch (wanted.type) {
+fn createObject(request: *Request) messages.Status {
+    const wanted = request.message.u.create;
+    const kind: Object.Kind = switch (wanted.type) {
         .input => .input,
         .output => .output,
         // read or write alone says which; both does not
         .generic => switch (wanted.access >> 30) {
             2 => .input,
             1 => .output,
-            else => return refuse(answer, .invalid_parameter),
+            else => return .invalid_parameter,
         },
-        .new_output => return refuse(answer, .not_implemented),
-        _ => return refuse(answer, .invalid_parameter),
+        .new_output => return .not_implemented,
+        _ => return .invalid_parameter,
     };
-    answer.information = @backingInt(object);
+    request.answer.information = Object.with(kind, wanted.access).id();
+    return .success;
 }
 
-fn refuse(answer: *messages.Complete, status: messages.Status) void {
-    answer.status = status;
-}
-
-fn call(self: *Server, message: *messages.Message, answer: *messages.Complete) void {
+fn call(self: *Server, request: *Request) messages.Status {
     const head = @sizeOf(messages.CallHeader);
-    const header = message.u.call.header;
+    const header = request.message.u.call.header;
     const which = switch (calls.lookup(header.number)) {
         .call => |c| c,
-        .deprecated => return refuse(answer, .not_implemented),
-        .unknown => return refuse(answer, .illegal_function),
+        .deprecated => return .not_implemented,
+        .unknown => return .illegal_function,
     };
-    const input = message.descriptor.input_size;
-    if (input < head or header.body_size > messages.max_body or header.body_size > input - head or header.body_size < which.bodySize()) return refuse(answer, .illegal_function);
+    const input = request.message.descriptor.input_size;
+    if (input < head or header.body_size > messages.max_body or header.body_size > input - head or header.body_size < which.bodySize()) return .illegal_function;
+    request.input_offset = head + header.body_size;
+    request.output_offset = header.body_size;
     // the body goes back to the client, changed or not
-    answer.write = .{ .data = &message.u.call.body, .size = header.body_size };
-    switch (which) {
-        .write => {
-            const body: *bodies.Write = @ptrCast(&message.u.call.body);
-            const offset = head + header.body_size;
-            if (self.write(message, offset, body.unicode != 0)) {
-                body.bytes = input - offset;
-                answer.information = body.bytes;
-            } else answer.status = .unsuccessful;
-        },
-        // what Windows' host answers where the code page is not an East Asian one
-        .get_lang_id => answer.status = .not_supported,
-        else => answer.status = .not_implemented,
-    }
+    request.answer.write = .{ .data = &request.message.u.call.body, .size = header.body_size };
+    if (which == .write) return self.write(request, request.body(bodies.Write).unicode != 0);
+    self.lock.lockUncancelable(self.io);
+    defer self.lock.unlock(self.io);
+    return self.answer(which, request) catch |err| statusOf(err);
 }
 
-/// Writes the message's input from `offset` on into the screen; false where
-/// it could not be read, its client gone.
-fn write(self: *Server, message: *const messages.Message, offset: u32, unicode: bool) bool {
-    var bytes: [8192]u8 align(2) = undefined;
-    var text: [Utf16.maxBytes(bytes.len / 2)]u8 = undefined;
-    var at = offset;
-    while (at < message.descriptor.input_size) {
-        const piece = bytes[0..@min(message.descriptor.input_size - at, bytes.len)];
-        self.driver.readInput(message, at, piece) catch return false;
-        at += @intCast(piece.len);
-        const utf8 = if (unicode) self.utf16.next(std.mem.bytesAsSlice(u16, piece[0 .. piece.len & ~@as(usize, 1)]), &text) else piece;
+fn answer(self: *Server, which: calls.Call, request: *Request) Request.DataError!messages.Status {
+    const console = &self.console;
+    return switch (which) {
+        .get_mode => queries.getMode(console, request),
+        .set_mode => queries.setMode(console, request),
+        .get_code_page => queries.getCodePage(console, request),
+        .set_code_page => queries.setCodePage(console, request),
+        .get_lang_id => queries.getLangId(console, request),
+        .get_cursor => queries.getCursor(console, request),
+        .set_cursor => queries.setCursor(console, request),
+        .set_cursor_position => queries.setCursorPosition(console, request),
+        .set_text_attribute => queries.setTextAttribute(console, request),
+        .get_screen_buffer_info => queries.getScreenBufferInfo(console, request),
+        .get_largest_window_size => queries.getLargestWindowSize(console, request),
+        .get_title => try queries.getTitle(console, request, self.gpa),
+        .set_title => try queries.setTitle(console, request, self.gpa, &self.driver),
+        else => .not_implemented,
+    };
+}
+
+fn statusOf(err: Request.DataError) messages.Status {
+    return switch (err) {
+        error.OutOfMemory => .no_memory,
+        error.Failed => .unsuccessful,
+    };
+}
+
+/// Writes the request's input into the screen, taking the lock for each
+/// piece.
+fn write(self: *Server, request: *Request, unicode: bool) messages.Status {
+    const object = request.object() orelse return .invalid_handle;
+    const allowed = objects.Wanted.output_write.check(object);
+    if (allowed != .success) return allowed;
+    const in = request.input(self.gpa, &self.driver) catch |err| return statusOf(err);
+    var text: [codepage.Decoder.max_out]u8 = undefined;
+    var at: usize = 0;
+    while (at < in.len) {
+        const piece = in[at..@min(in.len, at + codepage.Decoder.max_in)];
+        at += piece.len;
         self.lock.lockUncancelable(self.io);
         defer self.lock.unlock(self.io);
-        self.screen.feed(utf8);
+        self.console.write(if (unicode)
+            self.utf16.next(std.mem.bytesAsSlice(u16, piece[0 .. piece.len & ~@as(usize, 1)]), &text)
+        else
+            self.decoder.next(self.console.output_page, piece, &text));
     }
-    return true;
+    if (request.output_offset != 0) request.body(bodies.Write).bytes = @intCast(in.len);
+    request.answer.information = in.len;
+    return .success;
 }
 
 const ghostty = @import("../../../vt/ghostty.zig");
 
 test {
-    if (ghostty.available) _ = @import("_test/server.zig");
+    if (ghostty.available) {
+        _ = @import("_test/server.zig");
+    }
 }

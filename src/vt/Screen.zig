@@ -103,6 +103,8 @@ rendered: bool = false,
 kept: usize = 0,
 title_buf: [max_title]u8 = undefined,
 title_len: usize = 0,
+/// Counts the titles set, the same again included.
+title_count: u64 = 0,
 
 /// A screen of `columns` by `rows` (each at least 1) keeping up to
 /// `history_limit` lines scrolled off its top. Panics if libghostty-vt
@@ -155,7 +157,7 @@ pub fn deinit(self: *Screen) void {
 /// Reads a program's output.
 pub fn feed(self: *Screen, bytes: []const u8) void {
     c.ghostty_terminal_vt_write(self.terminal, bytes.ptr, bytes.len);
-    self.changed();
+    self.refresh();
 }
 
 /// The window title the program set.
@@ -280,7 +282,7 @@ fn screenY(self: *const Screen, i: usize) u32 {
 /// Back to the state of a new screen, keeping its size; the history goes.
 pub fn reset(self: *Screen) void {
     c.ghostty_terminal_reset(self.terminal);
-    self.changed();
+    self.refresh();
 }
 
 /// A new size (each at least 1). The main screen's lines wrap again at
@@ -296,10 +298,11 @@ pub fn resize(self: *Screen, columns: u16, rows: u16) Allocator.Error!void {
     // lines wrapped again move the anchor without any going into the history
     self.resized = true;
     defer self.resized = false;
-    self.changed();
+    self.refresh();
 }
 
-fn changed(self: *Screen) void {
+/// Reads what a change outside `feed` left (`host.zig`).
+pub fn refresh(self: *Screen) void {
     self.version +%= 1;
     const before: Before = .{ .count = self.history.count, .total = self.history.total, .alternate = self.on_alternate };
     self.sync();
@@ -356,6 +359,7 @@ fn sync(self: *Screen) void {
     self.syncModes();
     if (e.title_changed) {
         e.title_changed = false;
+        self.title_count +%= 1;
         var s: c.GhosttyString = .{};
         _ = c.ghostty_terminal_get(t, c.GHOSTTY_TERMINAL_DATA_TITLE, &s);
         self.title_len = @min(s.len, max_title);
@@ -401,16 +405,16 @@ fn syncModes(self: *Screen) void {
     const t = self.terminal;
     const m = &self.modes;
     _ = c.ghostty_terminal_get(t, c.GHOSTTY_TERMINAL_DATA_CURSOR_VISIBLE, &m.cursor_visible);
-    m.autowrap = mode(t, 7, false);
-    m.insert = mode(t, 4, true);
-    m.application_cursor = mode(t, 1, false);
-    m.bracketed_paste = mode(t, 2004, false);
-    m.focus_events = mode(t, 1004, false);
-    m.mouse_sgr = mode(t, 1006, false);
-    m.win32_input = mode(t, 9001, false);
+    m.autowrap = modeOf(t, 7, false);
+    m.insert = modeOf(t, 4, true);
+    m.application_cursor = modeOf(t, 1, false);
+    m.bracketed_paste = modeOf(t, 2004, false);
+    m.focus_events = modeOf(t, 1004, false);
+    m.mouse_sgr = modeOf(t, 1006, false);
+    m.win32_input = modeOf(t, 9001, false);
     _ = c.ghostty_terminal_get(t, c.GHOSTTY_TERMINAL_DATA_KITTY_KEYBOARD_FLAGS, &m.kitty_keys);
     _ = c.ghostty_terminal_get(t, c.GHOSTTY_TERMINAL_DATA_MODIFY_OTHER_KEYS_STATE_2, &m.modify_other_keys);
-    m.mouse = if (mode(t, 1003, false)) .any else if (mode(t, 1002, false)) .button else if (mode(t, 1000, false)) .normal else if (mode(t, 9, false)) .x10 else .off;
+    m.mouse = if (modeOf(t, 1003, false)) .any else if (modeOf(t, 1002, false)) .button else if (modeOf(t, 1000, false)) .normal else if (modeOf(t, 9, false)) .x10 else .off;
     // the cursor's look, as the render state resolves it
     self.rendered = c.ghostty_render_state_update(self.render, t) == c.GHOSTTY_SUCCESS;
     if (!self.rendered) return;
@@ -425,7 +429,7 @@ fn syncModes(self: *Screen) void {
 }
 
 /// Whether mode `n` (ANSI's if `ansi`, else DEC's) is set.
-fn mode(t: c.GhosttyTerminal, n: u16, ansi: bool) bool {
+pub fn modeOf(t: c.GhosttyTerminal, n: u16, ansi: bool) bool {
     var q: c.GhosttyTerminalModeConfig = .{ .mode = c.ghostty_mode_new(n, ansi) };
     if (c.ghostty_terminal_get(t, c.GHOSTTY_TERMINAL_DATA_MODE, &q) != c.GHOSTTY_SUCCESS) return false;
     return q.value;

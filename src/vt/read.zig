@@ -37,20 +37,30 @@ pub fn wrapped(t: c.GhosttyTerminal, y: u32) bool {
     return wrap;
 }
 
+/// Which part of a character the cell at `r` holds.
+pub fn partOf(r: *const c.GhosttyGridRef) cell.Part {
+    var raw: c.GhosttyCell = 0;
+    return if (c.ghostty_grid_ref_cell(r, &raw) == c.GHOSTTY_SUCCESS) part(raw) else .whole;
+}
+
+fn part(raw: c.GhosttyCell) cell.Part {
+    var wide: c.GhosttyCellWide = c.GHOSTTY_CELL_WIDE_NARROW;
+    _ = c.ghostty_cell_get(raw, c.GHOSTTY_CELL_DATA_WIDE, &wide);
+    return switch (wide) {
+        c.GHOSTTY_CELL_WIDE_WIDE => .left,
+        c.GHOSTTY_CELL_WIDE_SPACER_TAIL => .right,
+        c.GHOSTTY_CELL_WIDE_SPACER_HEAD => .pad,
+        else => .whole,
+    };
+}
+
 fn cellOf(r: *const c.GhosttyGridRef) Cell {
     var raw: c.GhosttyCell = 0;
     if (c.ghostty_grid_ref_cell(r, &raw) != c.GHOSTTY_SUCCESS) return .{};
     var out: Cell = .{};
     var tag: c.GhosttyCellContentTag = c.GHOSTTY_CELL_CONTENT_CODEPOINT;
     _ = c.ghostty_cell_get(raw, c.GHOSTTY_CELL_DATA_CONTENT_TAG, &tag);
-    var wide: c.GhosttyCellWide = c.GHOSTTY_CELL_WIDE_NARROW;
-    _ = c.ghostty_cell_get(raw, c.GHOSTTY_CELL_DATA_WIDE, &wide);
-    out.part = switch (wide) {
-        c.GHOSTTY_CELL_WIDE_WIDE => .left,
-        c.GHOSTTY_CELL_WIDE_SPACER_TAIL => .right,
-        c.GHOSTTY_CELL_WIDE_SPACER_HEAD => .pad,
-        else => .whole,
-    };
+    out.part = part(raw);
     _ = c.ghostty_cell_get(raw, c.GHOSTTY_CELL_DATA_HAS_HYPERLINK, &out.link);
     var styled = false;
     _ = c.ghostty_cell_get(raw, c.GHOSTTY_CELL_DATA_HAS_STYLING, &styled);

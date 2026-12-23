@@ -1,7 +1,7 @@
 //! The program that `server.zig`'s tests run in a console of `Server`, by
 //! its argument:
 //! - `output`: writes a line each through `WriteFile`, `WriteConsoleW` and
-//!   `CONOUT$`, and what the window and a call not answered give
+//!   `CONOUT$`, and asks for the window and the output mode
 //! - `tree`: starts itself with `output` as any program does, in its console
 //! - `ctrl`: waits for Ctrl+C and says so
 //! - `flood`: writes until it no longer can, then ends with 9
@@ -35,6 +35,7 @@ fn onCtrl(event: u32) callconv(.winapi) i32 {
 }
 
 fn output(out: ?HANDLE) void {
+    if (kernel32.SetConsoleOutputCP(65001) == 0) fail(12);
     say(out, "\x1b[2;3Hraw \u{E9}\r\n");
     const wide = L("wide \u{1F600}\u{20AC}|\r\n");
     var n: u32 = 0;
@@ -47,7 +48,7 @@ fn output(out: ?HANDLE) void {
     _ = kernel32.CloseHandle(opened);
     if (kernel32.GetConsoleWindow() != null) fail(5);
     var mode: console.CONSOLE_MODE = undefined;
-    if (kernel32.GetConsoleMode(out, &mode) != 0) fail(6);
+    if (kernel32.GetConsoleMode(out, &mode) == 0) fail(6);
 }
 
 fn tree(out: ?HANDLE) void {
