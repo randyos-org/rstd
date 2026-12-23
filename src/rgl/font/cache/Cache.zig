@@ -12,6 +12,7 @@ const sysinfo = @import("builtin");
 const types = @import("types.zig");
 const run = @import("run.zig");
 const measure = @import("measure.zig");
+const composite = @import("composite.zig");
 const GlyphCache = @import("../render/GlyphCache.zig");
 const coverage = @import("../render/coverage.zig");
 const Face = @import("Face.zig");
@@ -139,6 +140,7 @@ pub fn metrics(self: *const Cache, tag: Tag, size: f32) types.Metrics {
     return self.faceOf(tag).metrics(size);
 }
 
+pub const tagFromComposite = composite.fromMappings;
 pub const runFromString = run.fromString;
 pub const dimFromString = measure.dimFromString;
 pub const dimFromStrings = measure.dimFromStrings;
@@ -166,7 +168,7 @@ pub fn styleOf(self: *Cache, tag: Tag, size: f32, flags: types.RasterFlags) Allo
 
 /// `codepoint`'s glyph in `style`, or the font's missing glyph when it has
 /// none or `codepoint` is null (bytes that are not UTF-8), rasterized and
-/// placed on first use.
+/// placed on first use. A part of a composite face is its source's glyph.
 pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!GlyphCache.Glyph {
     const key: u32 = codepoint orelse Style.invalid_key;
     if (style.glyphs.get(key)) |g| return g;
@@ -174,16 +176,20 @@ pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!
     var g: GlyphCache.Glyph = .{};
     // the reference rasterizes nothing at a size of 0 or less
     if (style.em_px > 0) {
-        const gid: GlyphIndex = if (codepoint) |cp| face.sfnt.getGlyphIndex(cp) orelse .notdef else .notdef;
-        const scale = style.em_px / face.units_per_em;
+        const part = if (codepoint) |cp| face.partOf(cp) else null;
+        const src: *Face = if (part) |p| p.face else face;
+        const src_cp: ?u21 = if (part) |p| p.source else codepoint;
+        const gid: GlyphIndex = if (src_cp) |cp| src.sfnt.getGlyphIndex(cp) orelse .notdef else .notdef;
+        const scale = style.em_px / src.units_per_em;
         const hinting: ?GlyphCache.Hinting = if (style.flags.hinted) .{
-            .font = &face.hinter,
+            .font = &src.hinter,
             // the size itself, as the reference's provider hints
             .size = @intFromFloat(std.math.clamp(@round(style.em_px * 64), 64, 0xFFFF << 6)),
             .opts = .{ .target = if (style.flags.smooth) .light else .normal },
         } else null;
-        g = try self.atlas.addWith(self.gpa, face.sfnt, gid, scale, hinting, coverageOf(style.flags));
+        g = try self.atlas.addWith(self.gpa, src.sfnt, gid, scale, hinting, coverageOf(style.flags));
         g.advance = @round(g.advance);
+        if (part) |p| g.bearing_y -= @intFromFloat(@round(p.rise * style.em_px));
     }
     style.glyphs.putAssumeCapacityNoClobber(key, g);
     return g;
@@ -201,7 +207,8 @@ fn coverageOf(flags: types.RasterFlags) coverage.Options {
     return .{ .antialias = .horizontal, .gamma = 1.2 };
 }
 
-fn addFace(self: *Cache, face: *Face) Allocator.Error!Tag {
+/// A tag for `face`, which the cache takes.
+pub fn addFace(self: *Cache, face: *Face) Allocator.Error!Tag {
     const tag: Tag = @fromBackingInt(@intCast(self.faces.items.len));
     try self.faces.append(self.gpa, face);
     return tag;
