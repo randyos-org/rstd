@@ -15,6 +15,7 @@ const output = @import("output.zig");
 const Console = @This();
 const Clients = @import("Clients.zig");
 const Input = @import("Input.zig");
+const PseudoWindow = @import("PseudoWindow.zig");
 const Rests = @import("Rests.zig");
 const Allocator = std.mem.Allocator;
 const console = win32.system.console;
@@ -37,6 +38,8 @@ output_page: u32,
 cursor_size: u32 = 25,
 popup_attributes: u16 = attributes.default_popup,
 colors: [16]u32 = attributes.colors,
+/// Made once a program asks for it.
+window: ?*PseudoWindow = null,
 /// The title as a console function set it, while no sequence has set
 /// another since (`title_count`).
 title: std.ArrayList(u16) = .empty,
@@ -51,6 +54,7 @@ pub fn init(gpa: Allocator, screen: *Screen) Console {
 }
 
 pub fn deinit(self: *Console, gpa: Allocator) void {
+    if (self.window) |w| w.destroy(gpa);
     self.input.deinit();
     self.clients.deinit(gpa);
     self.rests.deinit(gpa);

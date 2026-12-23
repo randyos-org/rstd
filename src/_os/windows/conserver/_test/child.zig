@@ -49,7 +49,7 @@ fn output(out: ?HANDLE) void {
     if (opened == win32.foundation.INVALID_HANDLE_VALUE) fail(4);
     say(opened, "opened\r\n");
     _ = kernel32.CloseHandle(opened);
-    if (kernel32.GetConsoleWindow() != null) fail(5);
+    if (kernel32.GetConsoleWindow() == null) fail(5);
     var mode: console.CONSOLE_MODE = undefined;
     if (kernel32.GetConsoleMode(out, &mode) == 0) fail(6);
 }
@@ -108,6 +108,8 @@ const probes = .{
     .{ "ctrl", @import("probe/ctrl.zig") },
     .{ "line", @import("probe/line.zig") },
     .{ "cells", @import("probe/cells.zig") },
+    .{ "sizes", @import("probe/sizes.zig") },
+    .{ "window", @import("probe/window.zig") },
 };
 
 var report: Report = undefined;

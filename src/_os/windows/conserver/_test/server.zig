@@ -143,3 +143,17 @@ test "conserver server: a program is told that the terminal closes" {
     // it could still write
     try run.expectRows(&.{ "ready", "closing" });
 }
+
+test "conserver server: its size changes under a program that writes" {
+    if (!has_child) return error.SkipZigTest;
+    var run: Run = undefined;
+    try run.start("flood");
+    defer run.end();
+    try run.waitForRow(0, "ready");
+    for (0..100) |i| try run.server.resize(@intCast(20 + i % 23), @intCast(4 + i % 7));
+    try run.server.resize(columns, 5);
+    run.lock.lockUncancelable(io);
+    defer run.lock.unlock(io);
+    try expectEqual(5, run.screen.rows);
+    try expectEqual(columns, run.screen.row(0).len);
+}

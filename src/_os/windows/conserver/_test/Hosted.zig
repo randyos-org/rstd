@@ -73,6 +73,7 @@ const Sender = struct {
     fn send(self: Sender) !void {
         for (self.steps, 0..) |s, i| {
             try self.waitFor(i);
+            if (s.size) |size| try self.resize(size);
             for (s.send) |bytes| {
                 switch (self.to) {
                     .ours => |server| try server.input(bytes),
@@ -81,6 +82,19 @@ const Sender = struct {
                 try io.sleep(.fromMilliseconds(60), .awake);
             }
         }
+    }
+
+    fn resize(self: Sender, size: [2]u16) !void {
+        switch (self.to) {
+            .ours => |server| try server.resize(size[0], size[1]),
+            .packaged => |p| {
+                self.lock.lockUncancelable(io);
+                defer self.lock.unlock(io);
+                try self.screen.resize(size[0], size[1]);
+                p.resize(.{ .columns = size[0], .rows = size[1] });
+            },
+        }
+        try io.sleep(.fromMilliseconds(60), .awake);
     }
 
     fn waitFor(self: Sender, i: usize) !void {

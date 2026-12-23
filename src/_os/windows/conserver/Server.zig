@@ -21,6 +21,7 @@ const calls = @import("calls.zig");
 const codepage = @import("codepage.zig");
 const ctrl = @import("ctrl.zig");
 const messages = @import("messages.zig");
+const record = @import("record.zig");
 const Decoder = @import("Decoder.zig");
 const Input = @import("Input.zig");
 
@@ -123,6 +124,22 @@ pub fn input(self: *Server, bytes: []const u8) Allocator.Error!void {
         rest = rest[i + 1 ..];
     }
     if (rest.len != 0) try self.keys.feed(&self.console.input, rest);
+}
+
+/// Gives the screen another size and tells the programs, without `lock`
+/// held; from any thread. A line that is typed is drawn again.
+pub fn resize(self: *Server, columns: u16, rows: u16) Allocator.Error!void {
+    self.lock.lockUncancelable(self.io);
+    defer self.leave();
+    const screen = self.console.screen;
+    if (columns == screen.columns and rows == screen.rows) return;
+    const in = &self.console.input;
+    for (self.waits.items) |request| if (request.line) |line| line.beforeResize(screen);
+    // what cannot be laid out again is as it was
+    defer for (self.waits.items) |request| if (request.line) |line| line.afterResize(self.gpa, in, screen) catch {};
+    try screen.resize(columns, rows);
+    const size = self.console.size();
+    if (in.modes.window) _ = try in.write(&.{record.size(size.X, size.Y)});
 }
 
 /// Lets go of `lock` after a change: what it means for the calls that wait

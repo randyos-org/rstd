@@ -5,6 +5,7 @@ const std = @import("std");
 const Hosted = @import("Hosted.zig");
 const input = @import("probe/input.zig");
 const line = @import("probe/line.zig");
+const window = @import("probe/window.zig");
 
 /// A line of a report, or of the screen, that is not the same; or all under a
 /// heading.
@@ -134,4 +135,18 @@ test "conserver compare: cells" {
         .{ .under = "scrolled 7\n", .why = own_half },
         .{ .under = "scrolled 10\n", .why = wide_fill },
     });
+}
+
+const asked = "that host takes the size a program asks for, which its terminal does not; here the terminal has the say";
+const unsaid = "that host does not tell its terminal of attributes set so";
+
+test "conserver compare: sizes" {
+    try compare("sizes", &.{}, &.{
+        .{ .under = "got: ok\n", .why = asked },
+        .{ .ours = "0: <2e>in its look<7> ", .packaged = "0: in its look", .why = unsaid },
+    });
+}
+
+test "conserver compare: window" {
+    try compare("window", &window.steps, &.{});
 }

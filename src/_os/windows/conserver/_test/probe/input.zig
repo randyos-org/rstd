@@ -23,6 +23,8 @@ pub const Step = struct {
     page: u32 = 65001,
     /// What the program writes first.
     say: []const u8 = "",
+    /// The terminal's size before it sends.
+    size: ?[2]u16 = null,
     /// Sent one after the other, with a pause between.
     send: []const []const u8,
 };
