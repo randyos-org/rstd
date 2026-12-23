@@ -7,6 +7,7 @@ pub const http = @import("http.zig");
 pub const constants = @import("constants.zig");
 pub const job = @import("job.zig");
 pub const menu = @import("menu.zig");
+pub const pipe = @import("pipe.zig");
 pub const pseudoconsole = @import("pseudoconsole.zig");
 pub const messages = @import("messages.zig");
 pub const present = @import("present.zig");
