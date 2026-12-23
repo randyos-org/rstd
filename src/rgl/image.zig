@@ -1,4 +1,5 @@
 // const std = @import("std");
+const atomic = @import("std").atomic;
 
 const color = @import("color/__root__.zig");
 const Point = @import("geometry.zig").Point;
@@ -9,6 +10,10 @@ const zigstd = @import("../zigstd.zig");
 const Allocator = zigstd.Allocator;
 const StdIo = zigstd.StdIo;
 
+/// The last stamp `Image.touch` gave, for every image of the process, so
+/// that no two changes share one.
+var last_stamp: atomic.Value(u64) = .init(0);
+
 /// A `width` x `height` grid of `Pixel`s, row-major with no row padding.
 /// Channels belong in `Pixel` itself (`u8`, `[3]f64`, `RGBA`, ...).
 pub fn Image(comptime Pixel: type) type {
@@ -18,11 +23,20 @@ pub fn Image(comptime Pixel: type) type {
         width: u32,
         height: u32,
         data: []Pixel,
+        /// Where its owner says when its pixels change (`touch`), a stamp
+        /// unique to their last change, so that a user may tell a change
+        /// without hashing them; null where it does not.
+        stamp: ?u64 = null,
 
         pub fn init(alloc: Allocator, width: u32, height: u32, fill: ?Pixel) Allocator.Error!Self {
             const data = try alloc.alloc(Pixel, @as(usize, width) * height);
             if (fill) |f| @memset(data, f);
             return .{ .width = width, .height = height, .data = data };
+        }
+
+        /// Says its pixels changed: a new stamp, unique in the process.
+        pub fn touch(self: *Self) void {
+            self.stamp = last_stamp.fetchAdd(1, .monotonic) + 1;
         }
 
         pub fn deinit(self: *Self, alloc: Allocator) void {
@@ -138,6 +152,21 @@ test "init/setPixel/getPixel round-trip by (x,y) and by Point" {
     const p: Point = .{ .x = 2, .y = 1 };
     img.setPixelPoint(p, .{ .r = 1, .g = 2, .b = 3, .a = 4 });
     try zigstd.testExpectTrue(img.getPixelPoint(p).equals(.{ .r = 1, .g = 2, .b = 3, .a = 4 }));
+}
+
+test "touch gives each change of any image a stamp of its own" {
+    const alloc = zigstd.testAllocator;
+    var a = try RgbaImage.init(alloc, 1, 1, null);
+    defer a.deinit(alloc);
+    var b = try RgbaImage.init(alloc, 1, 1, null);
+    defer b.deinit(alloc);
+    try zigstd.testExpectEqual(@as(?u64, null), a.stamp);
+    a.touch();
+    b.touch();
+    const first = a.stamp orelse return error.TestUnexpectedResult;
+    try zigstd.testExpectTrue(b.stamp != first);
+    a.touch();
+    try zigstd.testExpectTrue(a.stamp != first and a.stamp != b.stamp);
 }
 
 test "init fills every pixel when given a fill color" {

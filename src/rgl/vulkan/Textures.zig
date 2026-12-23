@@ -1,7 +1,8 @@
 //! The textures a `VkSurface`'s groups draw with, on the device (N344): one
 //! per `RgbaImage`, found by its address, uploaded again when its size or
 //! its pixels' hash change, and dropped once no frame has used it for
-//! `keep_frames`. The pixels go up as they are, sRGB-encoded, and the rect
+//! `keep_frames`; an image with a stamp (`RgbaImage.touch`) is uploaded again
+//! when its stamp changes, without the hash. The pixels go up as they are, sRGB-encoded, and the rect
 //! shader decodes them, as `rect.zig` filters encoded texels. Analyzed only
 //! with `-Dvulkan`, as `gpu.zig`.
 
@@ -45,8 +46,9 @@ fn drop(dev: vk.DeviceProxy, e: Entry) void {
     e.texture.deinit(dev);
 }
 
+/// Its stamp where its owner keeps one, else its pixels' hash.
 fn hashOf(img: *const RgbaImage) u64 {
-    return std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(img.data));
+    return img.stamp orelse std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(img.data));
 }
 
 /// Puts every texture `surface`'s ops draw with on the device, for

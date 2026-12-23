@@ -169,6 +169,7 @@ fn store(self: *Self, gpa: Allocator, placed: Glyph, w: u32, h: u32) Allocator.E
         const py: u32 = @intCast(i / w);
         at.page.image.setPixel(at.x + px, at.y + py, .{ .r = 255, .g = 255, .b = 255, .a = a });
     }
+    at.page.image.touch();
     g.page = &at.page.image;
     g.rect.x = at.x;
     g.rect.y = at.y;
@@ -195,6 +196,7 @@ fn place(self: *Self, gpa: Allocator, w: u32, h: u32) Allocator.Error!?Placement
     errdefer gpa.destroy(page);
     const size = self.options.page_size;
     var image: RgbaImage = try .init(gpa, size, size, clear);
+    image.touch();
     errdefer image.deinit(gpa);
     page.* = .{ .image = image, .packer = try .init(gpa, size, size, .{}) };
     self.pages.appendAssumeCapacity(page);
@@ -235,6 +237,7 @@ fn grow(self: *Self, gpa: Allocator, page: *Page) Allocator.Error!bool {
     const new_height: u32 = if (grow_width) height else height * 2;
 
     var grown: RgbaImage = try .init(gpa, new_width, new_height, clear);
+    grown.touch();
     for (0..height) |y| @memcpy(grown.row(@intCast(y))[0..width], page.image.row(@intCast(y)));
     const new_area: pack.Rect = if (grow_width)
         .{ .x = @intCast(width), .y = 0, .w = @intCast(width), .h = @intCast(height) }
@@ -298,6 +301,7 @@ test "GlyphCache grows the canvas to fit a glyph larger than the initial size, p
 
     const glyph: GlyphIndex = @fromBackingInt(@intCast(1));
     const rect = (try cache.getOrAdd(alloc, sfnt, glyph, 1.0)).rect;
+    const stamp = cache.pages.items[0].image.stamp orelse return error.TestUnexpectedResult;
     try zigstd.testExpectEqual(@as(u32, 200), rect.w);
     try zigstd.testExpectEqual(@as(u32, 300), rect.h);
     const atlas = cache.pages.items[0].image;
@@ -309,6 +313,10 @@ test "GlyphCache grows the canvas to fit a glyph larger than the initial size, p
     const mid_x = rect.x + rect.w / 2;
     const mid_y = rect.y + rect.h / 2;
     try zigstd.testExpectTrue(atlas.getPixel(mid_x, mid_y).a > 0);
+
+    // another glyph placed changes the page's stamp, for the textures made of it
+    _ = try cache.add(alloc, sfnt, glyph, 0.5, null);
+    try zigstd.testExpectTrue(cache.pages.items[0].image.stamp != stamp);
 }
 
 test "GlyphCache with pages of a fixed size opens another, up to its most" {
