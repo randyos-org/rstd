@@ -113,3 +113,27 @@ test "drawlist damage: a new size draws everything" {
         try testing.expectEqual(rgl.rect.PixelBox{ .x0 = 0, .y0 = 0, .x1 = dims[0], .y1 = dims[1] }, (try damage.submit(testing.allocator, arena, &s, &b, .blank)).?);
     }
 }
+
+test "drawlist damage: changed says when a frame differs, nothing drawn (N346)" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var texture = try rgl.RgbaImage.init(testing.allocator, 4, 4, .{ .r = 0, .g = 255, .b = 0, .a = 128 });
+    defer texture.deinit(testing.allocator);
+    var damage: Damage = .empty;
+    defer damage.deinit(testing.allocator);
+    // frames 6 and 7 are the same; every other one moves something
+    for (0..8) |i| {
+        var b = try scene(arena, @min(i, 6), &texture);
+        try testing.expectEqual(i != 7, try damage.changed(testing.allocator, arena, w, h, &b));
+    }
+    var same = try scene(arena, 6, &texture);
+    // a new size, then the texture's texels
+    try testing.expect(try damage.changed(testing.allocator, arena, w + 1, h, &same));
+    try testing.expect(!try damage.changed(testing.allocator, arena, w + 1, h, &same));
+    texture.setPixel(2, 2, .{ .r = 1, .g = 2, .b = 3, .a = 255 });
+    try testing.expect(try damage.changed(testing.allocator, arena, w + 1, h, &same));
+    damage.invalidate();
+    try testing.expect(try damage.changed(testing.allocator, arena, w + 1, h, &same));
+    try testing.expect(!try damage.changed(testing.allocator, arena, 0, h, &same));
+}

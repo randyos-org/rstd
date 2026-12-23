@@ -81,6 +81,95 @@ pub fn submit(self: *Damage, gpa: Allocator, arena: Allocator, surface: *Surface
     const w = surface.width;
     const h = surface.height;
     if (w == 0 or h == 0) return null;
+    const frame = try self.hashFrame(gpa, arena, w, h, bucket);
+    const next = frame.next;
+    const boxes = frame.boxes;
+    const planned = frame.planned;
+    const passes = bucket.passes.items.items;
+
+    const dirty = try arena.alloc(bool, next.len);
+    for (dirty, next, self.hashes) |*d, a, b| d.* = !self.valid or a != b;
+    // a blur that reads what changed blurs again, all it reads drawn again first
+    for (planned.items, 0..) |*p, i| {
+        p.again = !self.valid or i >= self.blurs.items.len or self.blurs.items[i].key != p.key or !std.meta.eql(self.blurs.items[i].box, p.box);
+        if (p.again) self.setDirty(dirty, p.reads);
+    }
+    const parts = try self.rectsOf(arena, dirty);
+    // what is kept is right only once all is drawn
+    self.valid = false;
+    if (parts.len == 0) {
+        @memcpy(self.hashes, next);
+        self.valid = true;
+        return null;
+    }
+
+    for (parts) |part| for (part.y0..part.y1) |y| @memset(surface.impl.sw.target.row(@intCast(y))[part.x0..part.x1], fill);
+    var scratch: std.ArrayList(Instance) = .empty;
+    var gi: usize = 0;
+    var bi: usize = 0;
+    for (passes) |pass| switch (pass) {
+        .ui => |ui| for (ui.rects.items) |group| {
+            const list = boxes[gi];
+            gi += 1;
+            for (parts) |part| {
+                scratch.clearRetainingCapacity();
+                var k: usize = 0;
+                for (group.batches.batches.items) |b| for (b.items()) |inst| {
+                    if (list[k]) |box| if (box.overlaps(part)) try scratch.append(arena, inst);
+                    k += 1;
+                };
+                if (scratch.items.len == 0) continue;
+                var params = group.params;
+                const pb = part.bounds();
+                params.clip = if (params.clip) |c| c.intersect(pb) else pb;
+                try render.drawRects(surface, params, scratch.items);
+            }
+        },
+        .blur => |b| if (blur_mod.pixelBox(w, h, b.rect, b.clip, b.blur_size) != null) {
+            const p = planned.items[bi];
+            if (p.again) {
+                try render.blur(gpa, surface, b.rect, b.clip, b.blur_size, b.corner_radii);
+                try self.keep(gpa, bi, p, surface);
+            } else {
+                self.putBack(bi, parts, surface);
+            }
+            bi += 1;
+        },
+        .geo3d => {},
+    };
+    for (self.blurs.items[planned.items.len..]) |old| gpa.free(old.pixels);
+    self.blurs.shrinkRetainingCapacity(planned.items.len);
+    @memcpy(self.hashes, next);
+    self.valid = true;
+    var out = parts[0];
+    for (parts[1..]) |p| out = out.unite(p);
+    return out;
+}
+
+/// Whether `bucket` differs from the last one `submit` or this saw on a
+/// `width` by `height` surface, which this then takes as drawn: for a
+/// surface drawn again whole when anything changed (a GPU's, N346). Its
+/// scratch from `arena`. `invalidate` before a `submit` that follows it.
+pub fn changed(self: *Damage, gpa: Allocator, arena: Allocator, width: u32, height: u32, bucket: *const Bucket) !bool {
+    if (width == 0 or height == 0) return false;
+    const frame = try self.hashFrame(gpa, arena, width, height, bucket);
+    const any = !self.valid or !std.mem.eql(u64, frame.next, self.hashes);
+    @memcpy(self.hashes, frame.next);
+    self.valid = true;
+    return any;
+}
+
+/// A frame's tile hashes, each group's instances' pixel boxes (null where
+/// nothing is drawn), and its blurs.
+const Frame = struct {
+    next: []u64,
+    boxes: [][]?PixelBox,
+    planned: std.ArrayList(Planned),
+};
+
+/// `bucket`'s `Frame` on a `w` by `h` surface, the tiles made again for a
+/// new size; all of it from `arena` but the tiles.
+fn hashFrame(self: *Damage, gpa: Allocator, arena: Allocator, w: u32, h: u32, bucket: *const Bucket) !Frame {
     if (w != self.width or h != self.height) {
         const cols = (w + tile - 1) / tile;
         const rows = (h + tile - 1) / tile;
@@ -120,64 +209,7 @@ pub fn submit(self: *Damage, gpa: Allocator, arena: Allocator, surface: *Surface
         },
         .geo3d => {},
     };
-
-    const dirty = try arena.alloc(bool, next.len);
-    for (dirty, next, self.hashes) |*d, a, b| d.* = !self.valid or a != b;
-    // a blur that reads what changed blurs again, all it reads drawn again first
-    for (planned.items, 0..) |*p, i| {
-        p.again = !self.valid or i >= self.blurs.items.len or self.blurs.items[i].key != p.key or !std.meta.eql(self.blurs.items[i].box, p.box);
-        if (p.again) self.setDirty(dirty, p.reads);
-    }
-    const parts = try self.rectsOf(arena, dirty);
-    // what is kept is right only once all is drawn
-    self.valid = false;
-    if (parts.len == 0) {
-        @memcpy(self.hashes, next);
-        self.valid = true;
-        return null;
-    }
-
-    for (parts) |part| for (part.y0..part.y1) |y| @memset(surface.impl.sw.target.row(@intCast(y))[part.x0..part.x1], fill);
-    var scratch: std.ArrayList(Instance) = .empty;
-    gi = 0;
-    var bi: usize = 0;
-    for (passes) |pass| switch (pass) {
-        .ui => |ui| for (ui.rects.items) |group| {
-            const list = boxes[gi];
-            gi += 1;
-            for (parts) |part| {
-                scratch.clearRetainingCapacity();
-                var k: usize = 0;
-                for (group.batches.batches.items) |b| for (b.items()) |inst| {
-                    if (list[k]) |box| if (box.overlaps(part)) try scratch.append(arena, inst);
-                    k += 1;
-                };
-                if (scratch.items.len == 0) continue;
-                var params = group.params;
-                const pb = part.bounds();
-                params.clip = if (params.clip) |c| c.intersect(pb) else pb;
-                try render.drawRects(surface, params, scratch.items);
-            }
-        },
-        .blur => |b| if (blur_mod.pixelBox(w, h, b.rect, b.clip, b.blur_size) != null) {
-            const p = planned.items[bi];
-            if (p.again) {
-                try render.blur(gpa, surface, b.rect, b.clip, b.blur_size, b.corner_radii);
-                try self.keep(gpa, bi, p, surface);
-            } else {
-                self.putBack(bi, parts, surface);
-            }
-            bi += 1;
-        },
-        .geo3d => {},
-    };
-    for (self.blurs.items[planned.items.len..]) |old| gpa.free(old.pixels);
-    self.blurs.shrinkRetainingCapacity(planned.items.len);
-    @memcpy(self.hashes, next);
-    self.valid = true;
-    var out = parts[0];
-    for (parts[1..]) |p| out = out.unite(p);
-    return out;
+    return .{ .next = next, .boxes = boxes, .planned = planned };
 }
 
 /// Keeps blur `i`'s result, `p`, as drawn on `surface`.
