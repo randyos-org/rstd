@@ -1,5 +1,7 @@
 //! A cell of a terminal's grid and the look of its character.
 
+const std = @import("std");
+
 pub const Color = union(enum) {
     default,
     /// 0 to 15 the terminal's own colors, 16 to 255 xterm's palette.
@@ -20,9 +22,35 @@ pub const Style = struct {
     strike: bool = false,
 };
 
+pub const max_marks = 3;
+
+/// Which part of a character a cell holds.
+pub const Part = enum(u8) {
+    /// A character of one cell.
+    whole,
+    /// The first of a wide character's two cells, which holds it.
+    left,
+    /// The second, which holds nothing.
+    right,
+    /// A blank at the end of a line where a wide character did not fit,
+    /// which copies as nothing.
+    pad,
+};
+
 pub const Cell = struct {
     char: u21 = ' ',
+    /// The code points joined to `char` into one character (combining
+    /// marks, a variation selector, the rest of an emoji sequence), 0 after
+    /// the last; those past `max_marks` are dropped.
+    marks: [max_marks]u21 = @splat(0),
     style: Style = .{},
+    part: Part = .whole,
+
+    /// The marks joined to `char`.
+    pub fn joined(self: *const Cell) []const u21 {
+        const n = std.mem.findScalar(u21, &self.marks, 0) orelse max_marks;
+        return self.marks[0..n];
+    }
 };
 
 /// xterm's default colors 0 to 15.

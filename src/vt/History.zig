@@ -78,9 +78,11 @@ fn slot(self: *const History, i: usize) []Cell {
     return self.cells[self.index(i) * self.columns ..][0..self.columns];
 }
 
-/// Copies `from` into `to`, cut or padded with blank cells.
+/// Copies `from` into `to`, cut (a wide character cut in half is blanked)
+/// or padded with blank cells.
 pub fn copyLine(to: []Cell, from: []const Cell) void {
     const n = @min(to.len, from.len);
     @memcpy(to[0..n], from[0..n]);
     @memset(to[n..], .{});
+    if (n > 0 and to[n - 1].part == .left and n < from.len) to[n - 1] = .{ .style = to[n - 1].style };
 }

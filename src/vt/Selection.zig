@@ -35,15 +35,17 @@ pub fn empty(self: Selection) bool {
     return self.anchor.line == self.head.line and self.anchor.column == self.head.column;
 }
 
-/// The columns of line `i` selected, as a start and an end past the last;
-/// null if none.
-pub fn columnsOf(self: Selection, i: usize, width: usize) ?[2]usize {
+/// The columns of line `i`, of `cells`, selected, as a start and an end past
+/// the last, each wide character whole; null if none.
+pub fn columnsOf(self: Selection, i: usize, cells: []const Cell) ?[2]usize {
     const p = self.ordered();
     if (i < p[0].line or i > p[1].line) return null;
-    const from: usize = if (i == p[0].line) p[0].column else 0;
-    const to: usize = if (i == p[1].line) @as(usize, p[1].column) + 1 else width;
-    if (from >= @min(to, width)) return null;
-    return .{ from, @min(to, width) };
+    var from: usize = if (i == p[0].line) p[0].column else 0;
+    var to: usize = @min(cells.len, if (i == p[1].line) @as(usize, p[1].column) + 1 else cells.len);
+    if (from >= to) return null;
+    if (cells[from].part == .right and from > 0) from -= 1;
+    if (cells[to - 1].part == .left and to < cells.len) to += 1;
+    return .{ from, to };
 }
 
 /// The selected text of `screen` as UTF-8, with the blanks at the ends of
@@ -58,7 +60,7 @@ pub fn text(self: Selection, gpa: std.mem.Allocator, screen: *const Screen) std.
     while (i <= last) : (i += 1) {
         const cells = screen.line(i);
         const runs_on = i < last and screen.wrapped(i);
-        if (self.columnsOf(i, cells.len)) |c| try appendCells(gpa, &out, if (runs_on) cells[c[0]..c[1]] else trimEnd(cells[c[0]..c[1]]));
+        if (self.columnsOf(i, cells)) |c| try appendCells(gpa, &out, if (runs_on) cells[c[0]..c[1]] else trimEnd(cells[c[0]..c[1]]));
         if (i < last and !runs_on) try out.append(gpa, '\n');
     }
     return out.toOwnedSlice(gpa);
@@ -113,9 +115,12 @@ fn lastOf(screen: *const Screen, l: usize) Point {
     return .{ .line = l, .column = @intCast(screen.line(l).len -| 1) };
 }
 
+/// The cell at `p`; for the right half of a wide character, its left.
 fn cellAt(screen: *const Screen, p: Point) Cell {
     const cells = screen.line(p.line);
-    return if (p.column < cells.len) cells[p.column] else .{};
+    if (p.column >= cells.len) return .{};
+    if (cells[p.column].part == .right and p.column > 0) return cells[p.column - 1];
+    return cells[p.column];
 }
 
 /// The cell before `p`, on the line before if that one wrapped into it.
@@ -141,19 +146,25 @@ fn classOf(c: u21) u2 {
 
 fn trimEnd(cells: []const Cell) []const Cell {
     var end = cells.len;
-    while (end > 0 and cells[end - 1].char == ' ') end -= 1;
+    while (end > 0 and cells[end - 1].char == ' ' and cells[end - 1].joined().len == 0) end -= 1;
     return cells[0..end];
 }
 
 fn appendCells(gpa: std.mem.Allocator, out: *std.ArrayList(u8), cells: []const Cell) std.mem.Allocator.Error!void {
-    for (cells) |c| {
-        var buf: [4]u8 = undefined;
+    for (cells) |*c| {
+        // the right half of a wide character, and a line's padding, hold nothing
+        if (c.part == .right or c.part == .pad) continue;
         // a control character drawn as a blank copies as one
-        const char: u21 = if (c.char < 0x20) ' ' else c.char;
-        const n = std.unicode.utf8Encode(char, &buf) catch blk: {
-            buf[0] = '?';
-            break :blk 1;
-        };
-        try out.appendSlice(gpa, buf[0..n]);
+        try appendChar(gpa, out, if (c.char < 0x20) ' ' else c.char);
+        for (c.joined()) |m| try appendChar(gpa, out, m);
     }
+}
+
+fn appendChar(gpa: std.mem.Allocator, out: *std.ArrayList(u8), char: u21) std.mem.Allocator.Error!void {
+    var buf: [4]u8 = undefined;
+    const n = std.unicode.utf8Encode(char, &buf) catch blk: {
+        buf[0] = '?';
+        break :blk 1;
+    };
+    try out.appendSlice(gpa, buf[0..n]);
 }

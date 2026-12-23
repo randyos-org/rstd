@@ -30,8 +30,8 @@ test "vt selection: blanks at the ends of lines are left out, empty lines kept" 
     s.feed("a b\r\n\r\n  c");
     const sel: Selection = .{ .anchor = .{ .line = 0, .column = 0 }, .head = .{ .line = 2, .column = 7 } };
     try expectSelected(&s, sel, "a b\n\n  c");
-    try testing.expectEqual([2]usize{ 0, 8 }, sel.columnsOf(1, 8).?);
-    try testing.expectEqual(@as(?[2]usize, null), sel.columnsOf(3, 8));
+    try testing.expectEqual([2]usize{ 0, 8 }, sel.columnsOf(1, s.line(1)).?);
+    try testing.expectEqual(@as(?[2]usize, null), sel.columnsOf(3, s.line(2)));
     try testing.expect(!sel.empty());
 }
 

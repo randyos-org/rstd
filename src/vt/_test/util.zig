@@ -19,11 +19,17 @@ pub fn text(s: *const Screen) ![]u8 {
 fn lineText(out: *std.ArrayList(u8), cells: []const Cell) !void {
     var end = cells.len;
     while (end > 0 and cells[end - 1].char == ' ') end -= 1;
-    for (cells[0..end]) |c| {
-        var buf: [4]u8 = undefined;
-        const n = try std.unicode.utf8Encode(c.char, &buf);
-        try out.appendSlice(testing.allocator, buf[0..n]);
+    for (cells[0..end]) |*c| {
+        if (c.part == .right or c.part == .pad) continue;
+        try appendChar(out, c.char);
+        for (c.joined()) |m| try appendChar(out, m);
     }
+}
+
+fn appendChar(out: *std.ArrayList(u8), c: u21) !void {
+    var buf: [4]u8 = undefined;
+    const n = try std.unicode.utf8Encode(c, &buf);
+    try out.appendSlice(testing.allocator, buf[0..n]);
 }
 
 pub fn expectText(s: *const Screen, want: []const u8) !void {

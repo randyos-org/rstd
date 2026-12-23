@@ -1,7 +1,8 @@
 //! A terminal's screen: a grid of cells written by a program's output
 //! (`feed`), with a cursor, a scrolling region, an alternate screen for
 //! full-screen programs and a history of the lines scrolled off the top.
-//! Every character takes one cell.
+//! A wide character takes two cells, and one of several code points (a
+//! letter and its combining marks, an emoji sequence) one cell (`write.zig`).
 const std = @import("std");
 const cell = @import("cell.zig");
 const charset = @import("charset.zig");
@@ -9,6 +10,7 @@ const mouse = @import("mouse.zig");
 const Parser = @import("Parser.zig");
 const History = @import("History.zig");
 const dispatch = @import("dispatch.zig");
+const write = @import("write.zig");
 
 const Screen = @This();
 const Cell = cell.Cell;
@@ -175,37 +177,21 @@ fn grid(self: *const Screen) []Cell {
     return if (self.on_alternate) self.alternate else self.main;
 }
 
-fn gridWraps(self: *const Screen) []bool {
+pub fn gridWraps(self: *const Screen) []bool {
     return if (self.on_alternate) self.wraps[self.rows..] else self.wraps[0..self.rows];
 }
 
-fn rowMut(self: *Screen, r: u16) []Cell {
+pub fn rowMut(self: *Screen, r: u16) []Cell {
     return self.grid()[@as(usize, r) * self.columns ..][0..self.columns];
 }
 
 /// What erasing leaves: a blank in the current background (as xterm).
-fn blank(self: *const Screen) Cell {
+pub fn blank(self: *const Screen) Cell {
     return .{ .style = .{ .bg = self.cursor.style.bg } };
 }
 
 pub fn print(self: *Screen, char: u21) void {
-    if (self.cursor.pending_wrap and self.modes.autowrap) {
-        self.gridWraps()[self.cursor.row] = true;
-        self.cursor.column = 0;
-        self.lineFeed();
-    }
-    const r = self.rowMut(self.cursor.row);
-    if (self.modes.insert) {
-        std.mem.copyBackwards(Cell, r[self.cursor.column + 1 ..], r[self.cursor.column .. r.len - 1]);
-    }
-    const set = self.cursor.charsets[@intFromBool(self.cursor.shifted_out)];
-    r[self.cursor.column] = .{ .char = charset.map(set, char), .style = self.cursor.style };
-    if (self.cursor.column + 1 < self.columns) {
-        self.cursor.column += 1;
-        self.cursor.pending_wrap = false;
-    } else {
-        self.cursor.pending_wrap = self.modes.autowrap;
-    }
+    write.print(self, char);
 }
 
 pub fn carriageReturn(self: *Screen) void {
@@ -324,6 +310,7 @@ pub fn insertChars(self: *Screen, n: u16) void {
     const k = @min(n, self.columns - at);
     std.mem.copyBackwards(Cell, r[at + k ..], r[at .. r.len - k]);
     @memset(r[at..][0..k], self.blank());
+    write.repair(r);
     self.cursor.pending_wrap = false;
 }
 
@@ -334,6 +321,7 @@ pub fn deleteChars(self: *Screen, n: u16) void {
     const k = @min(n, self.columns - at);
     std.mem.copyForwards(Cell, r[at .. r.len - k], r[at + k ..]);
     @memset(r[r.len - k ..], self.blank());
+    write.repair(r);
     self.cursor.pending_wrap = false;
 }
 
@@ -341,7 +329,9 @@ pub fn deleteChars(self: *Screen, n: u16) void {
 pub fn eraseChars(self: *Screen, n: u16) void {
     const r = self.rowMut(self.cursor.row);
     const at = self.cursor.column;
-    @memset(r[at..][0..@min(n, self.columns - at)], self.blank());
+    const k = @min(n, self.columns - at);
+    if (k > 0) write.blankHalves(r, at, k);
+    @memset(r[at..][0..k], self.blank());
     self.cursor.pending_wrap = false;
 }
 
@@ -350,6 +340,7 @@ pub const Erase = enum { after, before, all };
 pub fn eraseInLine(self: *Screen, what: Erase) void {
     const r = self.rowMut(self.cursor.row);
     const at = self.cursor.column;
+    self.eraseHalves(what);
     const b = self.blank();
     switch (what) {
         .after => @memset(r[at..], b),
@@ -361,11 +352,24 @@ pub fn eraseInLine(self: *Screen, what: Erase) void {
     self.cursor.pending_wrap = false;
 }
 
+/// Blanks the halves of wide characters that erasing `what` of the
+/// cursor's line would cut off.
+fn eraseHalves(self: *Screen, what: Erase) void {
+    const r = self.rowMut(self.cursor.row);
+    const at = self.cursor.column;
+    switch (what) {
+        .after => write.blankHalves(r, at, r.len - at),
+        .before => write.blankHalves(r, 0, @as(usize, at) + 1),
+        .all => {},
+    }
+}
+
 pub fn eraseInDisplay(self: *Screen, what: Erase) void {
     const w: usize = self.columns;
     const at = @as(usize, self.cursor.row) * w + self.cursor.column;
     const g = self.grid();
     const b = self.blank();
+    self.eraseHalves(what);
     switch (what) {
         .after => @memset(g[at..], b),
         .before => @memset(g[0 .. at + 1], b),
@@ -511,5 +515,6 @@ test {
     _ = @import("_test/selection.zig");
     _ = @import("_test/wrap.zig");
     _ = @import("_test/xterm.zig");
+    _ = @import("_test/wide.zig");
     _ = @import("_test/width.zig");
 }
