@@ -2915,3 +2915,10 @@ wcswidth
 ConDrv
 nupkg
 winconpty
+CONIN
+conmsgl
+libuv
+srvinit
+conserver
+ntdll
+conhost

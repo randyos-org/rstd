@@ -372,7 +372,12 @@ fn connect(self: *Server, request: *Request, connection: *messages.Connection) m
     if (self.console.clients.last == 0) {
         self.console.begin(self.gpa, info.title[0 .. info.title_length / 2]) catch return .no_memory;
     }
-    const number = self.console.clients.add(self.gpa, @truncate(request.message.descriptor.process), info.process_group, info.exe[0..@min(info.exe.len, info.exe_length / 2)]) catch return .no_memory;
+    const exe = info.exe[0..@min(info.exe.len, info.exe_length / 2)];
+    const number = self.console.clients.add(self.gpa, @truncate(request.message.descriptor.process), info.process_group, exe) catch return .no_memory;
+    self.console.histories.add(self.gpa, exe, number) catch {
+        self.console.clients.remove(number);
+        return .no_memory;
+    };
     const all = objects.generic_read | objects.generic_write;
     const input_object: Object = .with(.input, all, self.nextSerial());
     const output_object: Object = .with(.output, all, self.nextSerial());
@@ -388,6 +393,7 @@ fn disconnect(self: *Server, number: usize) messages.Status {
     defer self.lock.unlock(self.io);
     self.console.clients.remove(number);
     self.console.rests.removeClient(self.gpa, number);
+    self.console.histories.removeClient(number);
     return .success;
 }
 
@@ -464,6 +470,8 @@ test {
     if (ghostty.available) {
         _ = @import("_test/server.zig");
         _ = @import("Clients.zig");
+        _ = @import("Histories.zig");
+        _ = @import("Aliases.zig");
         _ = @import("Layout.zig");
         _ = @import("units.zig");
         _ = @import("_test/compare.zig");

@@ -13,7 +13,9 @@ const ctrl = @import("ctrl.zig");
 const output = @import("output.zig");
 
 const Console = @This();
+const Aliases = @import("Aliases.zig");
 const Clients = @import("Clients.zig");
+const Histories = @import("Histories.zig");
 const Input = @import("Input.zig");
 const PseudoWindow = @import("PseudoWindow.zig");
 const Rests = @import("Rests.zig");
@@ -24,6 +26,8 @@ gpa: Allocator,
 screen: *Screen,
 clients: Clients = .{},
 rests: Rests = .{},
+histories: Histories = .{},
+aliases: Aliases = .{},
 /// The event a program had sent, once the lock is let go: to a group, and to
 /// a process not attached yet.
 generated: ?struct { event: ctrl.Event, group: u32, process: ?u32 } = null,
@@ -58,6 +62,8 @@ pub fn deinit(self: *Console, gpa: Allocator) void {
     self.input.deinit();
     self.clients.deinit(gpa);
     self.rests.deinit(gpa);
+    self.histories.deinit(gpa);
+    self.aliases.deinit(gpa);
     self.title.deinit(gpa);
     self.first_title.deinit(gpa);
 }

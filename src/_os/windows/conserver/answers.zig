@@ -5,6 +5,7 @@ const messages = @import("messages.zig");
 const processes = @import("processes.zig");
 const queries = @import("queries.zig");
 const reads = @import("reads.zig");
+const recall = @import("recall.zig");
 const sizes = @import("sizes.zig");
 const window = @import("window.zig");
 const Console = @import("Console.zig");
@@ -53,6 +54,18 @@ pub fn answer(console: *Console, request: *Request, driver: *const Driver) Reque
         .write_cells => try cells.writeRect(console, request, gpa, driver),
         .read_cell_string => try cells.readString(console, request, gpa),
         .write_cell_string => try cells.writeString(console, request, gpa, driver),
+        .expunge_command_history => try recall.expungeHistory(console, request, gpa, driver),
+        .set_number_of_commands => try recall.setNumberOfCommands(console, request, gpa, driver),
+        .get_command_history_length => try recall.getHistoryLength(console, request, gpa, driver),
+        .get_command_history => try recall.getHistory(console, request, gpa, driver),
+        .get_history => recall.getHistoryInfo(console, request),
+        .set_history => recall.setHistoryInfo(console, request, gpa),
+        .add_alias => try recall.addAlias(console, request, gpa, driver),
+        .get_alias => try recall.getAlias(console, request, gpa, driver),
+        .get_aliases_length => try recall.getAliasesLength(console, request, gpa, driver),
+        .get_aliases => try recall.getAliases(console, request, gpa, driver),
+        .get_alias_exes_length => try recall.getAliasExesLength(console, request, gpa),
+        .get_alias_exes => try recall.getAliasExes(console, request, gpa),
         else => .not_implemented,
     };
 }

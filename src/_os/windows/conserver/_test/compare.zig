@@ -5,6 +5,7 @@ const std = @import("std");
 const Hosted = @import("Hosted.zig");
 const input = @import("probe/input.zig");
 const line = @import("probe/line.zig");
+const recall = @import("probe/recall.zig");
 const window = @import("probe/window.zig");
 
 /// A line of a report, or of the screen, that is not the same; or all under a
@@ -149,4 +150,8 @@ test "conserver compare: sizes" {
 
 test "conserver compare: window" {
     try compare("window", &window.steps, &.{});
+}
+
+test "conserver compare: recall" {
+    try compare("recall", &recall.steps, &.{});
 }

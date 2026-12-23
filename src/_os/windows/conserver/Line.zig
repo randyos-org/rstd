@@ -5,6 +5,8 @@
 const std = @import("std");
 const Screen = @import("../../../vt/Screen.zig");
 const host = @import("../../../vt/host.zig");
+const Aliases = @import("Aliases.zig");
+const History = @import("History.zig");
 const Input = @import("Input.zig");
 const Layout = @import("Layout.zig");
 const record = @import("record.zig");
@@ -18,6 +20,9 @@ text: std.ArrayList(u16) = .empty,
 /// The unit the cursor is before.
 cursor: usize = 0,
 insert: bool,
+/// Whose lines the keys bring back; none for a program without.
+history: ?*History = null,
+aliases: ?*Aliases = null,
 /// The control characters that end the read, a bit each.
 wakeup: u32 = 0,
 /// Whether the screen no longer shows it as it is.
@@ -130,12 +135,50 @@ fn key(self: *Line, gpa: Allocator, code: u16, state: u32) Allocator.Error!void 
             self.move(self.text.items.len);
         },
         vk.left => self.move(if (ctrl) units.previousWord(text, self.cursor) else units.previous(text, self.cursor)),
-        vk.right, vk.f1 => self.move(if (ctrl and code == vk.right) units.nextWord(text, self.cursor) else units.next(text, self.cursor)),
+        vk.right, vk.f1 => if (self.cursor == text.len) try self.copyNext(gpa) else self.move(if (ctrl and code == vk.right) units.nextWord(text, self.cursor) else units.next(text, self.cursor)),
         vk.insert => self.insert = !self.insert,
         vk.delete => try self.replace(gpa, self.cursor, units.next(text, self.cursor), &.{}),
         vk.f1 + 5 => try self.replace(gpa, self.cursor, if (self.insert) self.cursor else units.next(text, self.cursor), &.{0x1A}),
-        else => {},
+        vk.f1 + 9 => if (self.aliases) |a| a.clearOfCmd(gpa),
+        else => if (self.history) |h| try self.recall(gpa, h, code, state),
     }
+}
+
+/// The next character of the line brought back last, past as many as there
+/// are here.
+fn copyNext(self: *Line, gpa: Allocator) Allocator.Error!void {
+    const line = (self.history orelse return).current();
+    var i: usize = 0;
+    var here: usize = 0;
+    while (i < line.len and here < self.text.items.len) : (here = units.next(self.text.items, here)) i = units.next(line, i);
+    if (i < line.len) try self.replace(gpa, self.cursor, self.cursor, line[i..units.next(line, i)]);
+}
+
+fn recall(self: *Line, gpa: Allocator, h: *History, code: u16, state: u32) Allocator.Error!void {
+    const line = switch (code) {
+        vk.up, vk.f1 + 4 => if (h.atFirst()) return else h.previous(),
+        vk.down => if (h.atLast()) return else h.next(),
+        vk.prior => if (h.atFirst()) return else h.go(0),
+        vk.next => if (h.atLast()) return else h.go(std.math.maxInt(i32)),
+        // the rest of the last one
+        vk.f1 + 2 => {
+            const line = h.current();
+            if (line.len > self.cursor) try self.replace(gpa, self.cursor, self.text.items.len, line[self.cursor..]);
+            return;
+        },
+        // the one that starts with what is before the cursor
+        vk.f1 + 7 => {
+            const cursor = self.cursor;
+            const i = h.find(self.text.items[0..cursor], false) orelse return;
+            try self.replace(gpa, 0, self.text.items.len, h.go(@intCast(i)));
+            self.cursor = @min(cursor, self.text.items.len);
+            return;
+        },
+        // the list of them is a pop-up window
+        vk.f1 + 6 => return if (state & record.any_alt != 0) h.empty(gpa),
+        else => return,
+    };
+    try self.replace(gpa, 0, self.text.items.len, line);
 }
 
 fn move(self: *Line, to: usize) void {

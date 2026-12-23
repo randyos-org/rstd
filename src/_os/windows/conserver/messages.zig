@@ -149,6 +149,9 @@ pub const Status = enum(u32) {
     no_memory = 0xC0000017,
     access_denied = 0xC0000022,
     buffer_too_small = 0xC0000023,
+    /// `ERROR_GEN_FAILURE` and `ERROR_BUFFER_OVERFLOW` as statuses.
+    general_failure = 0xC007001F,
+    buffer_overflow = 0xC007006F,
     thread_is_terminating = 0xC000004B,
     illegal_function = 0xC00000AF,
     not_supported = 0xC00000BB,

@@ -110,6 +110,7 @@ const probes = .{
     .{ "cells", @import("probe/cells.zig") },
     .{ "sizes", @import("probe/sizes.zig") },
     .{ "window", @import("probe/window.zig") },
+    .{ "recall", @import("probe/recall.zig") },
 };
 
 var report: Report = undefined;

@@ -93,7 +93,11 @@ pub fn readText(console: *Console, request: *Request, gpa: Allocator, driver: *c
         .editing => return .pending,
         .entered => {
             host.send(console.screen, if (suffix.len == 2) "\r\n" else "\r");
-            try line.text.appendSlice(gpa, suffix);
+            const meant = if (console.input.modes.echo) try entered(console, request, gpa, driver, line.text.items) else null;
+            if (meant) |text| {
+                defer gpa.free(text);
+                try line.text.replaceRange(gpa, 0, line.text.items.len, text);
+            } else try line.text.appendSlice(gpa, suffix);
         },
         .woken => |state| body.control_keys = state,
     }
@@ -104,13 +108,28 @@ pub fn readText(console: *Console, request: *Request, gpa: Allocator, driver: *c
     return .success;
 }
 
+/// A line was: it goes into the program's history, and what a macro makes
+/// of it is the program's.
+fn entered(console: *Console, request: *Request, gpa: Allocator, driver: *const Driver, text: []const u16) Error!?[]u16 {
+    const histories = &console.histories;
+    if (histories.of(request.message.descriptor.process)) |h| try h.add(gpa, text, histories.once);
+    return console.aliases.expand(gpa, try exeOf(request, gpa, driver), text);
+}
+
+/// The program's name, which comes with a read.
+fn exeOf(request: *Request, gpa: Allocator, driver: *const Driver) Error![]const u16 {
+    const in = try request.input(gpa, driver);
+    const units: []const u16 = @ptrCast(in[0 .. in.len - in.len % 2]);
+    return units[0..@min(units.len, request.body(bodies.Read).exe_name_length)];
+}
+
 fn startLine(console: *Console, request: *Request, gpa: Allocator, driver: *const Driver) Error!*Line {
     const body = request.body(bodies.Read);
     const in = try request.input(gpa, driver);
     const from = @min(in.len, @as(usize, body.exe_name_length) * 2);
     const to = @min(in.len, from + body.initial_bytes);
     const line = try gpa.create(Line);
-    line.* = .{ .insert = console.input.modes.insert, .wakeup = body.ctrl_wakeup_mask };
+    line.* = .{ .insert = console.input.modes.insert, .history = console.histories.of(request.message.descriptor.process), .aliases = &console.aliases, .wakeup = body.ctrl_wakeup_mask };
     request.line = line;
     try line.begin(gpa, console.screen, @ptrCast(@alignCast(in[from .. to - (to - from) % 2])));
     return line;
