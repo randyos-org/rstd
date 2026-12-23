@@ -39,7 +39,7 @@ const Reader = struct {
 fn expectOutput(command_line: []const u8, input: []const u8, want: []const u8, env: ?[:0]const u16) !void {
     const job = try Job.create();
     defer job.close();
-    const console = try pc.PseudoConsole.create(.{ .columns = 80, .rows = 25 }, .graphemes);
+    const console = try pc.PseudoConsole.create(.{ .columns = 80, .rows = 25 }, .graphemes, .system);
     var reader: Reader = .{};
     defer reader.out.deinit(gpa);
     const thread = try std.Thread.spawn(.{}, Reader.run, .{ &reader, console.output });

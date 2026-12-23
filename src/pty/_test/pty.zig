@@ -1,6 +1,7 @@
 //! Tests: programs in the system's pseudo terminal, each printing and ending
-//! or waiting for a line until it is ended. On Windows only so far; the
-//! POSIX back end is compile-checked.
+//! or waiting for a line until it is ended, on Windows' own console host and
+//! the packaged one. On Windows only so far; the POSIX back end is
+//! compile-checked.
 const std = @import("std");
 const sysinfo = @import("builtin");
 const pty = @import("../__root__.zig");
@@ -8,6 +9,17 @@ const pty = @import("../__root__.zig");
 const testing = std.testing;
 const gpa = testing.allocator;
 const io = testing.io;
+
+const child = if (sysinfo.target.os.tag == .windows and sysinfo.target.cpu.arch == .x86_64) @import("rstd_conpty_child") else struct {
+    const has_host = false;
+};
+
+/// The hosts there are here: Windows' own, and the packaged one where the
+/// build fetched it.
+const hosts: []const pty.Options = if (child.has_host)
+    &.{ .{ .host = .system }, .{ .host = .packaged, .host_folder = child.host_folder } }
+else
+    &.{.{ .host = .system }};
 
 const Reader = struct {
     p: *pty.Pty,
@@ -46,8 +58,8 @@ const Running = struct {
     reader: Reader,
     thread: std.Thread,
 
-    fn start(self: *Running, command_line: []const u8, env: ?pty.Env) !void {
-        self.p = try .open(.{ .columns = 60, .rows = 10 });
+    fn start(self: *Running, options: pty.Options, command_line: []const u8, env: ?pty.Env) !void {
+        self.p = try .openWith(.{ .columns = 60, .rows = 10 }, options);
         errdefer self.p.close();
         try self.p.spawn(gpa, command_line, null, env);
         self.reader = .{ .p = &self.p };
@@ -66,44 +78,62 @@ const Running = struct {
 
 test "pty: a program's output, then its exit code" {
     if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
-    var r: Running = undefined;
-    try r.start("cmd.exe /d /c echo rstd-pty & exit 3", null);
-    defer r.stop();
-    try testing.expect(try r.reader.waitFor("rstd-pty"));
-    r.p.wait();
-    try testing.expectEqual(@as(?u32, 3), r.p.exitCode());
+    for (hosts) |options| {
+        var r: Running = undefined;
+        try r.start(options, "cmd.exe /d /c echo rstd-pty & exit 3", null);
+        defer r.stop();
+        try testing.expect(try r.reader.waitFor("rstd-pty"));
+        r.p.wait();
+        try testing.expectEqual(@as(?u32, 3), r.p.exitCode());
+    }
 }
 
 test "pty: a line written reaches the program; a resize; kill ends one that waits" {
     if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
-    var r: Running = undefined;
-    try r.start("cmd.exe /d /v:on /c set /p x=? & echo got-!x! & set /p y=?", null);
-    defer r.stop();
-    r.p.resize(.{ .columns = 80, .rows = 20 });
-    try r.p.write("yes\r");
-    try testing.expect(try r.reader.waitFor("got-yes"));
-    try testing.expectEqual(@as(?u32, null), r.p.exitCode());
-    r.p.kill();
-    r.p.wait();
-    try testing.expect(r.p.exitCode() != null);
+    for (hosts) |options| {
+        var r: Running = undefined;
+        try r.start(options, "cmd.exe /d /v:on /c set /p x=? & echo got-!x! & set /p y=?", null);
+        defer r.stop();
+        r.p.resize(.{ .columns = 80, .rows = 20 });
+        try r.p.write("yes\r");
+        try testing.expect(try r.reader.waitFor("got-yes"));
+        try testing.expectEqual(@as(?u32, null), r.p.exitCode());
+        r.p.kill();
+        r.p.wait();
+        try testing.expect(r.p.exitCode() != null);
+    }
 }
 
 test "pty: the environment given" {
     if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
     var base = try testing.environ.createMap(gpa);
     defer base.deinit();
-    var r: Running = undefined;
-    try r.start("cmd.exe /d /c echo got-%RSTD_PTY_VAR%", .{ .base = &base, .changes = &.{.{ .name = "RSTD_PTY_VAR", .value = "given" }} });
-    defer r.stop();
-    try testing.expect(try r.reader.waitFor("got-given"));
+    for (hosts) |options| {
+        var r: Running = undefined;
+        try r.start(options, "cmd.exe /d /c echo got-%RSTD_PTY_VAR%", .{ .base = &base, .changes = &.{.{ .name = "RSTD_PTY_VAR", .value = "given" }} });
+        defer r.stop();
+        try testing.expect(try r.reader.waitFor("got-given"));
+    }
 }
 
 test "pty: a second program on one terminal is refused" {
     if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
-    var r: Running = undefined;
-    try r.start("cmd.exe /d /c echo once", null);
-    defer r.stop();
-    try testing.expectError(error.AlreadyStarted, r.p.spawn(gpa, "cmd.exe /d /c echo twice", null, null));
+    for (hosts) |options| {
+        var r: Running = undefined;
+        try r.start(options, "cmd.exe /d /c echo once", null);
+        defer r.stop();
+        try testing.expectError(error.AlreadyStarted, r.p.spawn(gpa, "cmd.exe /d /c echo twice", null, null));
+    }
+}
+
+test "pty: the packaged host is refused without its files, and not needed" {
+    if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
+    const size: pty.Size = .{ .columns = 60, .rows = 10 };
+    const nowhere = "rstd-no-such-folder";
+    try testing.expectError(error.CannotOpen, pty.Pty.openWith(size, .{ .host = .packaged, .host_folder = nowhere }));
+    var p = try pty.Pty.openWith(size, .{ .host_folder = nowhere });
+    defer p.close();
+    try testing.expectEqual(pty.Host.system, p.host());
 }
 
 test "pty: every call compiles" {

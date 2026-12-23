@@ -4,6 +4,7 @@ const std = @import("std");
 const win32 = @import("win32");
 const pty = @import("../../pty/__root__.zig");
 const pc = @import("pseudoconsole.zig");
+const Api = @import("conpty.zig").Api;
 const environment = @import("environment.zig");
 const Job = @import("job.zig").Job;
 
@@ -21,6 +22,10 @@ pub const Pty = struct {
     }
 
     pub fn openWith(size: pty.Size, options: pty.Options) pty.OpenError!Pty {
+        const api: Api = switch (options.host orelse .packaged) {
+            .packaged => Api.packaged(options.host_folder) orelse if (options.host == null) .system else return error.CannotOpen,
+            .system => .system,
+        };
         const job = Job.create() catch return error.CannotOpen;
         errdefer job.close();
         const widths: pc.Widths = switch (options.widths) {
@@ -29,8 +34,13 @@ pub const Pty = struct {
             .wcswidth => .wcswidth,
             .console => .console,
         };
-        const console = pc.PseudoConsole.create(.{ .columns = size.columns, .rows = size.rows }, widths) catch return error.CannotOpen;
+        const console = pc.PseudoConsole.create(.{ .columns = size.columns, .rows = size.rows }, widths, api) catch return error.CannotOpen;
         return .{ .console = console, .job = job };
+    }
+
+    /// The console host in use.
+    pub fn host(self: *const Pty) pty.Host {
+        return self.console.api.host;
     }
 
     /// Starts `command_line` (as `CreateProcessW` takes it) in the folder
@@ -88,7 +98,7 @@ pub const Pty = struct {
     pub fn hangUp(self: *Pty) void {
         if (self.hung_up) return;
         self.hung_up = true;
-        kernel32.ClosePseudoConsole(self.console.handle);
+        self.console.api.close(self.console.handle);
     }
 
     pub fn close(self: *Pty) void {
