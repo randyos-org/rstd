@@ -1,5 +1,5 @@
-//! A string as a run of pieces: one per codepoint, each its glyph's part
-//! of a page and its advance; cached per style for the frame unless it
+//! A string as a run of pieces: one per codepoint, or per emoji of several,
+//! each its glyph's part of a page and its advance; cached per style for the frame unless it
 //! holds a tab, whose advance depends on where the run starts.
 //!
 //! After `fnt_run_from_string` (`src/font_cache/font_cache.c`), commit
@@ -8,7 +8,9 @@
 const std = @import("std");
 const types = @import("types.zig");
 const Cache = @import("Cache.zig");
-
+const sequence = @import("sequence.zig");
+const emoji = @import("../shape/emoji.zig");
+const utf8 = @import("../shape/utf8.zig");
 const GlyphCache = @import("../render/GlyphCache.zig");
 
 const Bounds = @import("../../rect.zig").Bounds;
@@ -36,7 +38,19 @@ pub fn fromString(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32, t
     var cacheable = true;
     var i: usize = 0;
     while (i < string.len) {
-        const d = decode(string[i..]);
+        const d = utf8.decode(string[i..]);
+        // the selectors, joiners and the like that make one emoji of several
+        // characters all start with such a byte
+        if (i + d.size < string.len and string[i + d.size] >= 0xE2) if (emoji.sequence(string[i..])) |seq| {
+            for (try sequence.partsOf(self, style, face, string[i..][0..seq.len], seq.presentation)) |part| {
+                pieces.appendAssumeCapacity(pieceOf(part.glyph, part.glyph.advance, part.len));
+                align_px += part.glyph.advance;
+                dim.x += part.glyph.advance;
+                if (part.glyph.rect.w > 0) dim.y = @max(dim.y, style.lineRasterHeight());
+            }
+            i += seq.len;
+            continue;
+        };
         i += d.size;
         const is_tab = d.codepoint == '\t';
         if (is_tab) cacheable = false;
@@ -47,14 +61,7 @@ pub fn fromString(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32, t
             // the reference divides by a tab size of 0; here a tab is a space then
             if (tab > 0) advance = tab - @rem(@floor(align_px), tab);
         }
-        pieces.appendAssumeCapacity(.{
-            .texture = g.page,
-            .subrect = if (g.page == null) .{} else subrect(g.rect),
-            .offset = .{ .x = @floatFromInt(g.bearing_x), .y = @floatFromInt(g.bearing_y) },
-            .advance = advance,
-            .decode_size = d.size,
-            .colored = g.colored,
-        });
+        pieces.appendAssumeCapacity(pieceOf(g, advance, d.size));
         align_px += advance;
         dim.x += advance;
         if (g.rect.w > 0) dim.y = @max(dim.y, style.lineRasterHeight());
@@ -69,19 +76,15 @@ pub fn fromString(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32, t
     return r;
 }
 
-pub const Decoded = struct {
-    /// Null for a byte that does not start valid UTF-8.
-    codepoint: ?u21,
-    size: u16,
-};
-
-/// The first codepoint of `s`, which is not empty.
-pub fn decode(s: []const u8) Decoded {
-    const invalid: Decoded = .{ .codepoint = null, .size = 1 };
-    const n = std.unicode.utf8ByteSequenceLength(s[0]) catch return invalid;
-    if (n > s.len) return invalid;
-    const cp = std.unicode.utf8Decode(s[0..n]) catch return invalid;
-    return .{ .codepoint = cp, .size = n };
+fn pieceOf(g: GlyphCache.Glyph, advance: f32, decode_size: u16) types.Piece {
+    return .{
+        .texture = g.page,
+        .subrect = if (g.page == null) .{} else subrect(g.rect),
+        .offset = .{ .x = @floatFromInt(g.bearing_x), .y = @floatFromInt(g.bearing_y) },
+        .advance = advance,
+        .decode_size = decode_size,
+        .colored = g.colored,
+    };
 }
 
 fn subrect(r: GlyphCache.PixelRect) Bounds {

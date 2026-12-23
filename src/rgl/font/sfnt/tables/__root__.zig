@@ -36,6 +36,9 @@ pub const CharstringError = cff.CharstringError;
 const gpos = @import("gpos/__root__.zig");
 pub const GposTable = gpos.GposTable;
 
+/// `GSUB`'s ligatures.
+pub const GsubTable = @import("gsub/GsubTable.zig");
+
 const colr = @import("colr/__root__.zig");
 pub const ColrTable = colr.ColrTable;
 /// `COLR`'s paints as plain data.

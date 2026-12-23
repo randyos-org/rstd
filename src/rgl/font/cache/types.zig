@@ -17,13 +17,17 @@ pub const RasterFlags = struct {
     smooth: bool = false,
     /// Fitted to the pixel grid by the font's hints or the autohinter.
     hinted: bool = false,
+    /// In pixels; a glyph that advances further, or an emoji's glyphs
+    /// together, is drawn smaller to fit. None at 0. Beyond the reference:
+    /// a terminal's cells do not grow with a fallback font's glyphs.
+    max_advance: u16 = 0,
 };
 
 /// A font a `Cache` opened; valid for that cache's whole life
 /// (`FNT_Tag`; the reference's zero tag is `null` here).
 pub const Tag = enum(u32) { _ };
 
-/// One codepoint's glyph in a run (`FNT_Piece`).
+/// One codepoint's glyph in a run, or one emoji's of several (`FNT_Piece`).
 pub const Piece = struct {
     /// A `GlyphCache` page, sRGB-encoded white with the coverage in alpha,
     /// or the colors of a `colored` glyph; null for a glyph that draws

@@ -4,7 +4,7 @@
 
 const std = @import("std");
 const types = @import("../../types.zig");
-const Reader = @import("Reader.zig");
+const Reader = @import("../Reader.zig");
 const Affine = @import("../../../outline/transform.zig").Affine;
 
 const GlyphIndex = types.GlyphIndex;

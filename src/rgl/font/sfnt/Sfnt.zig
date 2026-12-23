@@ -54,6 +54,7 @@ cff2: ?tables.CffTable = null,
 /// Legacy pair kerning, the fallback for GPOS.
 kern: ?tables.KernTable = null,
 gpos: ?tables.GposTable = null,
+gsub: ?tables.GsubTable = null,
 /// Glyphs drawn in colors, with the palettes of `cpal`.
 colr: ?tables.ColrTable = null,
 cpal: ?tables.CpalTable = null,
@@ -167,6 +168,7 @@ pub fn init(alloc: Allocator, font_data: []const u8, options: InitOptions) SfntE
             .glyf => self.glyf = tables.GlyfTable.init(table_data),
             .kern => self.kern = try tables.KernTable.init(table_data, options.check),
             .GPOS => self.gpos = try tables.GposTable.init(table_data, options.check),
+            .GSUB => self.gsub = try tables.GsubTable.init(table_data, options.check),
             .COLR => self.colr = try tables.ColrTable.init(table_data, options.check),
             .CPAL => self.cpal = try tables.CpalTable.init(table_data, options.check),
             .CFF => self.cff = try tables.CffTable.init(table_data, options.check),

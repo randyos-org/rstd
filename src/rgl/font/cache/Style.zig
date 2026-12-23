@@ -8,6 +8,7 @@
 
 const std = @import("std");
 const types = @import("types.zig");
+const sequence = @import("sequence.zig");
 const GlyphCache = @import("../render/GlyphCache.zig");
 
 const Allocator = std.mem.Allocator;
@@ -30,6 +31,8 @@ flags: types.RasterFlags,
 /// Codepoints, or `invalid_key`, to their glyphs (`FNT_RasterCacheInfo`),
 /// with advances in whole pixels.
 glyphs: std.AutoHashMapUnmanaged(u32, GlyphCache.Glyph) = .empty,
+/// Emoji of several characters to their glyphs; keys and values are owned.
+sequences: std.StringHashMapUnmanaged([]const sequence.Part) = .empty,
 /// In the cache's frame arena, valid while `run_frame` is the cache's frame.
 runs: std.StringHashMapUnmanaged(types.Run) = .empty,
 run_frame: u64 = 0,
@@ -42,6 +45,12 @@ pub fn create(gpa: Allocator, em_px: f32, metrics: types.Metrics, flags: types.R
 
 pub fn destroy(self: *Style, gpa: Allocator) void {
     self.glyphs.deinit(gpa);
+    var it = self.sequences.iterator();
+    while (it.next()) |e| {
+        gpa.free(e.key_ptr.*);
+        gpa.free(e.value_ptr.*);
+    }
+    self.sequences.deinit(gpa);
     gpa.destroy(self);
 }
 

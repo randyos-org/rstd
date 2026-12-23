@@ -1,6 +1,6 @@
 //! Checked big-endian reads of a table whose offsets a font may give wrong.
 
-const bytes = @import("../../../../../bytes.zig");
+const bytes = @import("../../../../bytes.zig");
 
 const Reader = @This();
 

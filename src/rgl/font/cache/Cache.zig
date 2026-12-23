@@ -182,6 +182,34 @@ fn fallbackOf(self: *Cache, codepoint: u21) Allocator.Error!?Scaled {
     return s;
 }
 
+/// A font a glyph may come from, and what the text's size is multiplied by for it.
+pub const Source = struct { face: *Face, scale: f32 = 1 };
+
+/// The fonts to look for a character's glyph in, in order.
+pub const Fonts = struct {
+    cache: *Cache,
+    face: *Face,
+    codepoint: u21,
+    at: usize = 0,
+
+    pub fn next(self: *Fonts) Allocator.Error!?Source {
+        defer self.at += 1;
+        switch (self.at) {
+            0 => return .{ .face = self.face },
+            1 => {
+                const s = try self.cache.fallbackOf(self.codepoint) orelse return null;
+                return .{ .face = self.cache.faceOf(s.tag), .scale = s.scale };
+            },
+            else => return null,
+        }
+    }
+};
+
+/// The text's own font `face`, then the fallback for `codepoint`.
+pub fn fontsFor(self: *Cache, face: *Face, codepoint: u21) Fonts {
+    return .{ .cache = self, .face = face, .codepoint = codepoint };
+}
+
 /// Whether the font itself has a glyph for `codepoint`, not a fallback.
 pub fn hasGlyph(self: *const Cache, tag: Tag, codepoint: u21) bool {
     return self.faceOf(tag).sfnt.getGlyphIndex(codepoint) != null;
@@ -243,28 +271,42 @@ pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!
     const key: u32 = codepoint orelse Style.invalid_key;
     if (style.glyphs.get(key)) |g| return g;
     try style.glyphs.ensureUnusedCapacity(self.gpa, 1);
-    var g: GlyphCache.Glyph = .{};
-    // the reference rasterizes nothing at a size of 0 or less
-    if (style.em_px > 0) {
-        var from = face;
-        var em_px = style.em_px;
-        const gid: GlyphIndex = if (codepoint) |cp| face.sfnt.getGlyphIndex(cp) orelse other: {
-            const s = try self.fallbackOf(cp) orelse break :other .notdef;
-            from = self.faceOf(s.tag);
-            em_px *= s.scale;
-            break :other from.sfnt.getGlyphIndex(cp) orelse .notdef;
-        } else .notdef;
-        const scale = em_px / from.units_per_em;
-        const hinting: ?GlyphCache.Hinting = if (style.flags.hinted) .{
-            .font = &from.hinter,
-            // the size itself, as the reference's provider hints
-            .size = @intFromFloat(std.math.clamp(@round(em_px * 64), 64, 0xFFFF << 6)),
-            .opts = .{ .target = if (style.flags.smooth) .light else .normal },
-        } else null;
-        g = try self.atlas.addWith(self.gpa, from.sfnt, gid, scale, hinting, coverageOf(style.flags));
-        g.advance = @round(g.advance);
+    var from: Source = .{ .face = face };
+    var gid: GlyphIndex = .notdef;
+    if (codepoint) |cp| {
+        var fonts = self.fontsFor(face, cp);
+        while (try fonts.next()) |font| {
+            gid = font.face.sfnt.getGlyphIndex(cp) orelse continue;
+            from = font;
+            break;
+        }
     }
+    const g = try self.rasterize(style, from, gid, 1);
     style.glyphs.putAssumeCapacityNoClobber(key, g);
+    return g;
+}
+
+/// The glyph `gid` of `from` in `style`, one of `share` that stand in the
+/// place of one, placed on the pages; its advance is in whole pixels.
+pub fn rasterize(self: *Cache, style: *const Style, from: Source, gid: GlyphIndex, share: usize) Error!GlyphCache.Glyph {
+    // the reference rasterizes nothing at a size of 0 or less
+    if (style.em_px <= 0) return .{};
+    var em_px = style.em_px * from.scale;
+    if (style.flags.max_advance > 0) {
+        const max = @as(f32, @floatFromInt(style.flags.max_advance)) / @as(f32, @floatFromInt(share));
+        const advance = @as(f32, @floatFromInt(from.face.sfnt.getGlyphMetrics(gid).advance_width)) * em_px / from.face.units_per_em;
+        // half a pixel more rounds to it
+        if (advance >= max + 0.5) em_px *= max / advance;
+    }
+    const scale = em_px / from.face.units_per_em;
+    const hinting: ?GlyphCache.Hinting = if (style.flags.hinted) .{
+        .font = &from.face.hinter,
+        // the size itself, as the reference's provider hints
+        .size = @intFromFloat(std.math.clamp(@round(em_px * 64), 64, 0xFFFF << 6)),
+        .opts = .{ .target = if (style.flags.smooth) .light else .normal },
+    } else null;
+    var g = try self.atlas.addWith(self.gpa, from.face.sfnt, gid, scale, hinting, coverageOf(style.flags));
+    g.advance = @round(g.advance);
     return g;
 }
 

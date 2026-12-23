@@ -6,7 +6,6 @@
 //! EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
 
 const types = @import("types.zig");
-const run = @import("run.zig");
 
 pub const Cache = @import("Cache.zig");
 pub const Face = @import("Face.zig");
@@ -17,7 +16,7 @@ pub const Piece = types.Piece;
 pub const Run = types.Run;
 pub const Metrics = types.Metrics;
 pub const emPixels = types.emPixels;
-pub const decode = run.decode;
+pub const decode = @import("../shape/utf8.zig").decode;
 
 pub const OpenError = Cache.OpenError;
 pub const Error = Cache.Error;
@@ -27,4 +26,5 @@ test {
     _ = @import("_test/fallback.zig");
     _ = @import("_test/measure.zig");
     _ = @import("_test/hinting.zig");
+    _ = @import("_test/sequence.zig");
 }
