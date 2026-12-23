@@ -123,9 +123,18 @@ test "vt wide: U+FE0F makes the character wide, a ZWJ sequence one character" {
     s.feed("\r\x1b[K\xf0\x9f\x87\xaf\xf0\x9f\x87\xb5\xf0\x9f\x87\xba\xf0\x9f\x87\xb8");
     try expectParts(&s, 0, "<><>....");
     // more marks than a cell keeps are dropped, the character stays one
-    s.feed("\r\x1b[Ka\xcc\x81\xcc\x82\xcc\x83\xcc\x84b");
+    s.feed("\r\x1b[Ka" ++ "\xcc\x81\xcc\x82\xcc\x83\xcc\x84" ++ "\xcc\x81\xcc\x82\xcc\x83\xcc\x84" ++ "\xcc\x81\xcc\x82" ++ "b");
     try testing.expectEqual(@as(usize, cell.max_marks), s.row(0)[0].joined().len);
     try util.expectCursor(&s, 0, 2);
+}
+
+test "vt wide: an emoji of ten code points is whole in one character" {
+    var s = try Screen.init(testing.allocator, 8, 1, 0);
+    defer s.deinit();
+    const kiss = "\u{1F469}\u{1F3FB}\u{200D}\u{2764}\u{FE0F}\u{200D}\u{1F48B}\u{200D}\u{1F469}\u{1F3FF}";
+    s.feed(kiss ++ "a");
+    try testing.expectEqual(@as(usize, 9), s.row(0)[0].joined().len);
+    try testing.expectEqual(@as(u21, 'a'), s.row(0)[2].char);
 }
 
 test "vt wide: selection takes wide characters whole, and their marks" {

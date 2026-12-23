@@ -22,7 +22,9 @@ pub const Style = struct {
     strike: bool = false,
 };
 
-pub const max_marks = 3;
+/// As many as Unicode's longest emoji has after its first (a couple's kiss
+/// with both skin tones).
+pub const max_marks = 9;
 
 /// Which part of a character a cell holds.
 pub const Part = enum(u8) {
