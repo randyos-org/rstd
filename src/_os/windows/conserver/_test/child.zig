@@ -1,0 +1,93 @@
+//! The program that `server.zig`'s tests run in a console of `Server`, by
+//! its argument:
+//! - `output`: writes a line each through `WriteFile`, `WriteConsoleW` and
+//!   `CONOUT$`, and what the window and a call not answered give
+//! - `tree`: starts itself with `output` as any program does, in its console
+//! - `ctrl`: waits for Ctrl+C and says so
+//! - `flood`: writes until it no longer can, then ends with 9
+const std = @import("std");
+const win32 = @import("win32");
+
+const console = win32.system.console;
+const fs = win32.storage.file_system;
+const kernel32 = win32.kernel32;
+const threading = win32.system.threading;
+const HANDLE = win32.foundation.HANDLE;
+const L = std.unicode.utf8ToUtf16LeStringLiteral;
+
+/// What each wait gives up after, in milliseconds.
+const patience = 10_000;
+
+fn fail(code: u32) noreturn {
+    kernel32.ExitProcess(code);
+}
+
+fn say(out: ?HANDLE, text: []const u8) void {
+    var n: u32 = 0;
+    if (kernel32.WriteFile(out, text.ptr, @intCast(text.len), &n, null) == 0 or n != text.len) fail(2);
+}
+
+var got_ctrl: ?HANDLE = null;
+
+fn onCtrl(event: u32) callconv(.winapi) i32 {
+    if (event == console.CTRL_C_EVENT) _ = kernel32.SetEvent(got_ctrl);
+    return 1;
+}
+
+fn output(out: ?HANDLE) void {
+    say(out, "\x1b[2;3Hraw \u{E9}\r\n");
+    const wide = L("wide \u{1F600}\u{20AC}|\r\n");
+    var n: u32 = 0;
+    // the first call ends between the halves of a surrogate pair
+    if (kernel32.WriteConsoleW(out, @ptrCast(wide), 6, &n, null) == 0 or n != 6) fail(3);
+    if (kernel32.WriteConsoleW(out, @ptrCast(wide[6..]), wide.len - 6, &n, null) == 0 or n != wide.len - 6) fail(3);
+    const opened = kernel32.CreateFileW(L("CONOUT$"), @bitCast(@as(u32, 0xC0000000)), .{ .READ = 1, .WRITE = 1 }, null, fs.OPEN_EXISTING, .{}, null);
+    if (opened == win32.foundation.INVALID_HANDLE_VALUE) fail(4);
+    say(opened, "opened\r\n");
+    _ = kernel32.CloseHandle(opened);
+    if (kernel32.GetConsoleWindow() != null) fail(5);
+    var mode: console.CONSOLE_MODE = undefined;
+    if (kernel32.GetConsoleMode(out, &mode) != 0) fail(6);
+}
+
+fn tree(out: ?HANDLE) void {
+    var command: [1024]u16 = undefined;
+    command[0] = '"';
+    const n = kernel32.GetModuleFileNameW(null, @ptrCast(command[1..]), command.len - 16);
+    const tail = L("\" output");
+    @memcpy(command[1 + n ..][0 .. tail.len + 1], tail[0 .. tail.len + 1]);
+    var startup = std.mem.zeroes(threading.STARTUPINFOW);
+    startup.cb = @sizeOf(threading.STARTUPINFOW);
+    var info = std.mem.zeroes(threading.PROCESS_INFORMATION);
+    if (kernel32.CreateProcessW(null, @ptrCast(&command), null, null, 0, .{}, null, null, &startup, &info) == 0) fail(7);
+    var code: u32 = 0;
+    if (kernel32.WaitForSingleObject(info.hProcess, patience) != win32.foundation.WAIT_OBJECT_0 or kernel32.GetExitCodeProcess(info.hProcess, &code) == 0) fail(8);
+    if (code != 0) fail(code);
+    say(out, "tree done\r\n");
+}
+
+fn ctrl(out: ?HANDLE) void {
+    got_ctrl = kernel32.CreateEventW(null, 1, 0, null);
+    // whether Ctrl+C is ignored is inherited, and may be from who ran the tests
+    _ = kernel32.SetConsoleCtrlHandler(null, 0);
+    if (kernel32.SetConsoleCtrlHandler(onCtrl, 1) == 0) fail(10);
+    say(out, "ready\r\n");
+    if (kernel32.WaitForSingleObject(got_ctrl, patience) != win32.foundation.WAIT_OBJECT_0) fail(11);
+    say(out, "got Ctrl+C\r\n");
+}
+
+fn flood(out: ?HANDLE) void {
+    var n: u32 = 0;
+    while (kernel32.WriteFile(out, "ready\r\n", 7, &n, null) != 0) {}
+    fail(9);
+}
+
+pub fn main() void {
+    const line = std.mem.span(kernel32.GetCommandLineW() orelse return fail(1));
+    const out = kernel32.GetStdHandle(console.STD_OUTPUT_HANDLE);
+    const modes = .{ .{ L(" output"), &output }, .{ L(" tree"), &tree }, .{ L(" ctrl"), &ctrl }, .{ L(" flood"), &flood } };
+    inline for (modes) |m| {
+        if (std.mem.endsWith(u16, line, m[0])) return m[1](out);
+    }
+    fail(1);
+}

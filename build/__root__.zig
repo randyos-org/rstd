@@ -111,6 +111,16 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
         if (with_conpty) if (conpty.folder(b, target)) |f| child_opts.addOptionPathDirectory("host_folder", f);
         child_opts.addOption(bool, "has_host", with_conpty);
         test_mod.addImport("rstd_conpty_child", child_opts.createModule());
+        // the program in the console server's consoles (src/_os/windows/conserver/_test)
+        const conserver_child = b.addExecutable(.{ .name = "conserver-child", .root_module = b.createModule(.{
+            .root_source_file = b.path("src/_os/windows/conserver/_test/child.zig"),
+            .target = target,
+            .optimize = optimize,
+        }) });
+        rstdbuild.addWin32ToModIfWinTgt(b, target, conserver_child.root_module);
+        const conserver_opts = b.addOptions();
+        conserver_opts.addOptionPath("path", conserver_child.getEmittedBin());
+        test_mod.addImport("rstd_conserver_child", conserver_opts.createModule());
     }
     const t = b.addTest(.{ .root_module = test_mod, .filters = filters });
     // x86_64 ELF defaults to the self-hosted backend, which fails the MRRR

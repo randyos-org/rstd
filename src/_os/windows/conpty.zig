@@ -65,55 +65,9 @@ pub const PseudoConsole = struct {
         _ = self.api.resize(self.handle, coord(size));
     }
 
-    /// Starts `command_line`, a whole command line as `CreateProcessW` takes
-    /// it, in the console, in the folder `cwd` if given, in `job` if given
-    /// (assigned before it runs), with the environment `env` if given (a
-    /// block of `environment.block`), else this process's.
-    pub fn spawn(self: PseudoConsole, gpa: std.mem.Allocator, command_line: []const u8, cwd: ?[]const u8, job: ?Job, env: ?[:0]const u16) (std.mem.Allocator.Error || error{ InvalidUtf8, CannotStart })!Process {
-        const cmd16 = std.unicode.utf8ToUtf16LeAllocZ(gpa, command_line) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return error.InvalidUtf8,
-        };
-        defer gpa.free(cmd16);
-        const dir16: ?[:0]u16 = if (cwd) |c| std.unicode.utf8ToUtf16LeAllocZ(gpa, c) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return error.InvalidUtf8,
-        } else null;
-        defer if (dir16) |d| gpa.free(d);
-
-        // the attribute that puts the process in the console
-        var list_size: usize = 0;
-        _ = kernel32.InitializeProcThreadAttributeList(null, 1, 0, &list_size);
-        const list_mem = try gpa.alignedAlloc(u8, .of(usize), list_size);
-        defer gpa.free(list_mem);
-        const list: threading.LPPROC_THREAD_ATTRIBUTE_LIST = @ptrCast(list_mem.ptr);
-        if (kernel32.InitializeProcThreadAttributeList(list, 1, 0, &list_size) == 0) return error.CannotStart;
-        defer kernel32.DeleteProcThreadAttributeList(list);
-        if (kernel32.UpdateProcThreadAttribute(list, 0, threading.PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, self.handle, @sizeOf(HPCON), null, null) == 0) return error.CannotStart;
-
-        var startup = std.mem.zeroes(threading.STARTUPINFOEXW);
-        startup.StartupInfo.cb = @sizeOf(threading.STARTUPINFOEXW);
-        // none of this process's standard handles go to the child, which takes the console's
-        startup.StartupInfo.dwFlags.USESTDHANDLES = 1;
-        startup.lpAttributeList = list;
-        var flags: threading.PROCESS_CREATION_FLAGS = .{ .EXTENDED_STARTUPINFO_PRESENT = 1 };
-        if (job != null) flags.CREATE_SUSPENDED = 1;
-        if (env != null) flags.CREATE_UNICODE_ENVIRONMENT = 1;
-        const env_ptr: ?*anyopaque = if (env) |e| @ptrCast(@constCast(e.ptr)) else null;
-        var info = std.mem.zeroes(threading.PROCESS_INFORMATION);
-        if (kernel32.CreateProcessW(null, cmd16.ptr, null, null, 0, flags, env_ptr, if (dir16) |d| d.ptr else null, &startup.StartupInfo, &info) == 0) return error.CannotStart;
-        const thread = info.hThread orelse return error.CannotStart;
-        defer _ = kernel32.CloseHandle(thread);
-        const process = info.hProcess orelse return error.CannotStart;
-        if (job) |j| {
-            j.assign(process) catch {
-                _ = kernel32.TerminateProcess(process, 1);
-                _ = kernel32.CloseHandle(process);
-                return error.CannotStart;
-            };
-            _ = kernel32.ResumeThread(thread);
-        }
-        return .{ .handle = process, .id = info.dwProcessId };
+    /// Starts `command_line` in the console (`startIn`).
+    pub fn spawn(self: PseudoConsole, gpa: std.mem.Allocator, command_line: []const u8, cwd: ?[]const u8, job: ?Job, env: ?[:0]const u16) SpawnError!Process {
+        return startIn(self.handle, gpa, command_line, cwd, job, env);
     }
 
     /// Closes the console, which ends what still runs in it, then the
@@ -125,6 +79,59 @@ pub const PseudoConsole = struct {
         _ = kernel32.CloseHandle(self.output);
     }
 };
+
+pub const SpawnError = std.mem.Allocator.Error || error{ InvalidUtf8, CannotStart };
+
+/// Starts `command_line`, a whole command line as `CreateProcessW` takes
+/// it, in `console`, in the folder `cwd` if given, in `job` if given
+/// (assigned before it runs), with the environment `env` if given (a
+/// block of `environment.block`), else this process's.
+pub fn startIn(console: HPCON, gpa: std.mem.Allocator, command_line: []const u8, cwd: ?[]const u8, job: ?Job, env: ?[:0]const u16) SpawnError!Process {
+    const cmd16 = std.unicode.utf8ToUtf16LeAllocZ(gpa, command_line) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return error.InvalidUtf8,
+    };
+    defer gpa.free(cmd16);
+    const dir16: ?[:0]u16 = if (cwd) |c| std.unicode.utf8ToUtf16LeAllocZ(gpa, c) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return error.InvalidUtf8,
+    } else null;
+    defer if (dir16) |d| gpa.free(d);
+
+    // the attribute that puts the process in the console
+    var list_size: usize = 0;
+    _ = kernel32.InitializeProcThreadAttributeList(null, 1, 0, &list_size);
+    const list_mem = try gpa.alignedAlloc(u8, .of(usize), list_size);
+    defer gpa.free(list_mem);
+    const list: threading.LPPROC_THREAD_ATTRIBUTE_LIST = @ptrCast(list_mem.ptr);
+    if (kernel32.InitializeProcThreadAttributeList(list, 1, 0, &list_size) == 0) return error.CannotStart;
+    defer kernel32.DeleteProcThreadAttributeList(list);
+    if (kernel32.UpdateProcThreadAttribute(list, 0, threading.PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, console, @sizeOf(HPCON), null, null) == 0) return error.CannotStart;
+
+    var startup = std.mem.zeroes(threading.STARTUPINFOEXW);
+    startup.StartupInfo.cb = @sizeOf(threading.STARTUPINFOEXW);
+    // none of this process's standard handles go to the child, which takes the console's
+    startup.StartupInfo.dwFlags.USESTDHANDLES = 1;
+    startup.lpAttributeList = list;
+    var flags: threading.PROCESS_CREATION_FLAGS = .{ .EXTENDED_STARTUPINFO_PRESENT = 1 };
+    if (job != null) flags.CREATE_SUSPENDED = 1;
+    if (env != null) flags.CREATE_UNICODE_ENVIRONMENT = 1;
+    const env_ptr: ?*anyopaque = if (env) |e| @ptrCast(@constCast(e.ptr)) else null;
+    var info = std.mem.zeroes(threading.PROCESS_INFORMATION);
+    if (kernel32.CreateProcessW(null, cmd16.ptr, null, null, 0, flags, env_ptr, if (dir16) |d| d.ptr else null, &startup.StartupInfo, &info) == 0) return error.CannotStart;
+    const thread = info.hThread orelse return error.CannotStart;
+    defer _ = kernel32.CloseHandle(thread);
+    const process = info.hProcess orelse return error.CannotStart;
+    if (job) |j| {
+        j.assign(process) catch {
+            _ = kernel32.TerminateProcess(process, 1);
+            _ = kernel32.CloseHandle(process);
+            return error.CannotStart;
+        };
+        _ = kernel32.ResumeThread(thread);
+    }
+    return .{ .handle = process, .id = info.dwProcessId };
+}
 
 /// A process started in a console.
 pub const Process = struct {
