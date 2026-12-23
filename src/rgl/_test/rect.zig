@@ -235,3 +235,34 @@ test "rect: a square's middle, drawn without the shader when only moved, matches
         try testing.expectEqual(inst.border_thickness == 0, lit(moved, 8, 8));
     }
 }
+
+test "rect: a translucent middle over pixels that differ and repeat matches a pixel at a time" {
+    var whole = try canvas();
+    defer whole.deinit(testing.allocator);
+    var pixels = try canvas();
+    defer pixels.deinit(testing.allocator);
+    // runs of like pixels under it, and lone ones
+    for (0..size) |x| {
+        const shade: u8 = if (x % 5 < 3) 40 else @intCast(x * 13);
+        for (0..size) |y| for ([_]*RgbaImage{ &whole, &pixels }) |img| img.setPixel(@intCast(x), @intCast(y), .{ .r = shade, .g = 200, .b = shade / 2, .a = 255 });
+    }
+    const glass: RGBAf32 = .{ .r = 0.3, .g = 0.6, .b = 0.9, .a = 0.6 };
+    rect.drawPixels(&whole, .{}, &.{box(0, 0, 16, 16, glass)});
+    for (0..size) |y| for (0..size) |x| {
+        const fx: f32 = @floatFromInt(x);
+        const fy: f32 = @floatFromInt(y);
+        rect.drawPixels(&pixels, .{}, &.{box(fx, fy, fx + 1, fy + 1, glass)});
+    };
+    try testing.expectEqualSlices(RGBA, pixels.data, whole.data);
+}
+
+test "rect: an instance with only transparent colors leaves every pixel alone" {
+    var img = try canvas();
+    defer img.deinit(testing.allocator);
+    var inst = box(0, 0, 16, 16, .{ .r = 1, .g = 1, .b = 1, .a = 0 });
+    inst.edge_softness = 8;
+    inst.corner_radii = @splat(4);
+    rect.drawPixels(&img, .{}, &.{inst});
+    rect.drawPixels(&img, .{ .transparency = 1 }, &.{box(0, 0, 16, 16, white)});
+    for (img.data) |p| try testing.expect(p.equals(black));
+}

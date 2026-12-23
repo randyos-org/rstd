@@ -148,6 +148,8 @@ const Frame = struct {
 fn drawInstance(dst: *RgbaImage, frame: Frame, inst: Instance) void {
     const size: PointF32 = .{ .x = @abs(inst.dst.max.x - inst.dst.min.x), .y = @abs(inst.dst.max.y - inst.dst.min.y) };
     if (size.x == 0 or size.y == 0) return;
+    // every pixel's alpha would be 0
+    if (frame.opacity == 0 or clear(inst.colors)) return;
 
     // the pixels the transformed, sheared rectangle can reach
     const box = reach(dst, frame, inst) orelse return;
@@ -342,14 +344,34 @@ fn smoothstep(width: f32, x: f32) f32 {
     return t * t * (3 - 2 * t);
 }
 
+fn clear(colors: [4]RGBAf32) bool {
+    for (colors) |c| if (c.a != 0) return false;
+    return true;
+}
+
 /// Pixels `x0` to `x1` of row `y` blended with `c`; when opaque, written.
+/// A run of pixels alike under it is blended once.
 fn fillSpan(dst: *RgbaImage, y: u32, x0: u32, x1: u32, c: V4f32) void {
-    if (std.math.clamp(c[3], 0, 1) == 1) {
+    const a = std.math.clamp(c[3], 0, 1);
+    const row = dst.row(y)[x0..x1];
+    if (a == 1) {
         const p: color.RGBA = .{ .r = srgb8.encode(c[0]), .g = srgb8.encode(c[1]), .b = srgb8.encode(c[2]), .a = 255 };
-        for (x0..x1) |x| dst.setPixel(@intCast(x), y, p);
+        @memset(row, p);
         return;
     }
-    for (x0..x1) |x| blend(dst, @intCast(x), y, c);
+    if (a == 0) return;
+    var under: u32 = 0;
+    var out: color.RGBA = undefined;
+    var known = false;
+    for (row) |*p| {
+        const bits: u32 = @bitCast(p.*);
+        if (!known or bits != under) {
+            under = bits;
+            out = over(c, a, p.*);
+            known = true;
+        }
+        p.* = out;
+    }
 }
 
 /// The byte a nearest sample came from.
@@ -360,14 +382,19 @@ fn texelByte(v: f32) u8 {
 fn blend(dst: *RgbaImage, x: u32, y: u32, c: V4f32) void {
     const a = std.math.clamp(c[3], 0, 1);
     if (a == 0) return;
-    const under = dst.getPixel(x, y);
+    const p = dst.at(x, y);
+    p.* = over(c, a, p.*);
+}
+
+/// `c` with alpha `a`, in (0, 1], over `under`.
+fn over(c: V4f32, a: f32, under: color.RGBA) color.RGBA {
     const rest = 1 - a;
-    dst.setPixel(x, y, .{
+    return .{
         .r = srgb8.encode(c[0] * a + srgb8.decode(under.r) * rest),
         .g = srgb8.encode(c[1] * a + srgb8.decode(under.g) * rest),
         .b = srgb8.encode(c[2] * a + srgb8.decode(under.b) * rest),
         .a = color.floatToByte(a + color.byteToFloat(under.a) * rest),
-    });
+    };
 }
 
 test {
