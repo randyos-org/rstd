@@ -49,7 +49,7 @@ test "acp client: requests and their answers" {
     _ = try c.authenticate(arena, "login");
     try testing.expect(try c.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{}}") == .authenticated);
     _ = try c.newSession(arena, "C:\\p", &.{});
-    try testing.expectEqualStrings("s1", (try c.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"sessionId\":\"s1\"}}")).session);
+    try testing.expectEqualStrings("s1", (try c.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"sessionId\":\"s1\"}}")).session.id);
 
     _ = try c.prompt(arena, "s1", &.{.{ .text = "hello" }});
     const ended = try c.handle(arena, "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{\"stopReason\":\"cancelled\"}}");

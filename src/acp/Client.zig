@@ -11,6 +11,7 @@
 const std = @import("std");
 const jsonrpc = @import("../lsp/jsonrpc.zig");
 const types = @import("types.zig");
+const options = @import("options.zig");
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;
@@ -24,9 +25,11 @@ pub const request_cancelled = -32800;
 pub const invalid_params = -32602;
 
 /// What a request of the client's asked.
-pub const Asked = enum { initialize, authenticate, new_session, prompt };
+pub const Asked = enum { initialize, authenticate, new_session, prompt, set_option, set_mode };
 
-const Pending = struct { id: i64, asked: Asked, session: []u8 };
+/// `mode` the mode asked for by `session/set_mode`, whose answer does not
+/// say it.
+const Pending = struct { id: i64, asked: Asked, session: []u8, mode: []u8 = "" };
 
 /// Who the client is (`clientInfo`).
 pub const Info = struct { name: []const u8, title: []const u8, version: []const u8 };
@@ -39,7 +42,13 @@ pub const TerminalAsk = enum { output, wait_for_exit, kill, release };
 pub const Exit = struct { code: ?u32 = null, signal: ?[]const u8 = null };
 
 /// What the client offers the agent.
-pub const Capabilities = struct { read_files: bool = false, write_files: bool = false, terminal: bool = false };
+pub const Capabilities = struct {
+    read_files: bool = false,
+    write_files: bool = false,
+    terminal: bool = false,
+    /// Options that are on or off, beside the selects every client takes.
+    boolean_options: bool = false,
+};
 
 /// What a message of the agent's means; its strings in the arena given to
 /// `handle`.
@@ -52,8 +61,12 @@ pub const Event = union(enum) {
     /// The answer to `initialize`.
     started: types.Agent,
     authenticated,
-    /// A session made, by its ID.
-    session: []const u8,
+    /// A session made, by its ID, with its options and modes.
+    session: struct { id: []const u8, state: options.State },
+    /// An option set: all the options as they are now.
+    options: struct { session: []const u8, options: []const options.Option },
+    /// The mode set.
+    mode: struct { session: []const u8, mode: []const u8 },
     /// A turn of `session` ended.
     turn_ended: struct { session: []const u8, reason: types.StopReason },
     /// A request failed; `session` is the turn's for a prompt's.
@@ -87,8 +100,13 @@ pub fn init(gpa: Allocator) Client {
 }
 
 pub fn deinit(self: *Client) void {
-    for (self.pending.items) |p| self.gpa.free(p.session);
+    for (self.pending.items) |p| self.freePending(p);
     self.pending.deinit(self.gpa);
+}
+
+fn freePending(self: *Client, p: Pending) void {
+    self.gpa.free(p.session);
+    self.gpa.free(p.mode);
 }
 
 /// Whether a request of `asked` waits for its answer.
@@ -115,10 +133,13 @@ pub fn initialize(self: *Client, gpa: Allocator, info: Info, caps: Capabilities)
         .clientCapabilities = .{
             .fs = .{ .readTextFile = caps.read_files, .writeTextFile = caps.write_files },
             .terminal = caps.terminal,
+            .session = if (caps.boolean_options) @as(?BooleanOptions, .{}) else null,
         },
         .clientInfo = info,
     });
 }
+
+const BooleanOptions = struct { configOptions: struct { boolean: @TypeOf(jsonrpc.empty) = jsonrpc.empty } = .{} };
 
 /// `authenticate`'s body with the method `method_id`, in `gpa`.
 pub fn authenticate(self: *Client, gpa: Allocator, method_id: []const u8) Allocator.Error![]u8 {
@@ -134,6 +155,24 @@ pub fn newSession(self: *Client, gpa: Allocator, cwd: []const u8, servers: []con
 /// `session/prompt`'s body for `session`, in `gpa`.
 pub fn prompt(self: *Client, gpa: Allocator, session: []const u8, blocks: []const types.PromptBlock) Allocator.Error![]u8 {
     return self.ask(gpa, .prompt, session, "session/prompt", .{ .sessionId = session, .prompt = blocks });
+}
+
+/// `session/set_config_option`'s body, in `gpa`: the option `id` set to a
+/// choice's value, or on or off.
+pub fn setOption(self: *Client, gpa: Allocator, session: []const u8, id: []const u8, value: union(enum) { select: []const u8, boolean: bool }) Allocator.Error![]u8 {
+    return switch (value) {
+        .select => |v| self.ask(gpa, .set_option, session, "session/set_config_option", .{ .sessionId = session, .configId = id, .value = v }),
+        .boolean => |v| self.ask(gpa, .set_option, session, "session/set_config_option", .{ .sessionId = session, .configId = id, .type = "boolean", .value = v }),
+    };
+}
+
+/// `session/set_mode`'s body, in `gpa`.
+pub fn setMode(self: *Client, gpa: Allocator, session: []const u8, mode: []const u8) Allocator.Error![]u8 {
+    const copy = try self.gpa.dupe(u8, mode);
+    errdefer self.gpa.free(copy);
+    const body = try self.ask(gpa, .set_mode, session, "session/set_mode", .{ .sessionId = session, .modeId = mode });
+    self.pending.items[self.pending.items.len - 1].mode = copy;
+    return body;
 }
 
 /// `session/cancel`'s body for `session`, in `gpa`.
@@ -214,7 +253,7 @@ fn answered(self: *Client, arena: Allocator, id: Id, result: ?Value, err: ?jsonr
     const p = for (self.pending.items, 0..) |p, i| {
         if (p.id == n) break self.pending.orderedRemove(i);
     } else return .none;
-    defer self.gpa.free(p.session);
+    defer self.freePending(p);
     const session = try arena.dupe(u8, p.session);
     if (err) |e| return .{ .failed = .{ .asked = p.asked, .session = session, .code = e.code, .message = e.message } };
     const res = result orelse Value.null;
@@ -225,7 +264,9 @@ fn answered(self: *Client, arena: Allocator, id: Id, result: ?Value, err: ?jsonr
             error.BadParams => return bad,
         } },
         .authenticate => .authenticated,
-        .new_session => .{ .session = types.optString(res, "sessionId") orelse return bad },
+        .new_session => .{ .session = .{ .id = types.optString(res, "sessionId") orelse return bad, .state = try options.state(arena, res) } },
+        .set_option => .{ .options = .{ .session = session, .options = try options.read(arena, types.get(res, "configOptions")) } },
+        .set_mode => .{ .mode = .{ .session = session, .mode = try arena.dupe(u8, p.mode) } },
         .prompt => .{ .turn_ended = .{ .session = session, .reason = types.enumOf(types.StopReason, res, "stopReason", .other) } },
     };
 }

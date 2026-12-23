@@ -8,6 +8,7 @@
 
 const std = @import("std");
 const lsp_types = @import("../lsp/types.zig");
+const config = @import("options.zig");
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;
@@ -88,6 +89,10 @@ pub const Update = union(enum) {
     tool_call_update: ToolUpdate,
     /// The whole plan, which replaces the one before.
     plan: []const PlanEntry,
+    /// The session's options, which replace those before.
+    options: []const config.Option,
+    /// The mode the session is in now.
+    mode: []const u8,
     /// An update of another kind, by its name, passed over.
     other: []const u8,
 };
@@ -233,7 +238,7 @@ pub fn toolUpdate(arena: Allocator, v: Value) ReadError!ToolUpdate {
 /// The `update` of a `session/update`'s parameters, in `arena`.
 pub fn update(arena: Allocator, v: Value) ReadError!Update {
     const kind = try reqString(v, "sessionUpdate");
-    const Kind = enum { user_message_chunk, agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update, plan };
+    const Kind = enum { user_message_chunk, agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update, plan, config_option_update, current_mode_update };
     const k = std.meta.stringToEnum(Kind, kind) orelse return .{ .other = kind };
     return switch (k) {
         .user_message_chunk => .{ .user_message = try chunk(v) },
@@ -242,6 +247,8 @@ pub fn update(arena: Allocator, v: Value) ReadError!Update {
         .tool_call => .{ .tool_call = try toolUpdate(arena, v) },
         .tool_call_update => .{ .tool_call_update = try toolUpdate(arena, v) },
         .plan => .{ .plan = try plan(arena, get(v, "entries") orelse return error.BadParams) },
+        .config_option_update => .{ .options = try config.read(arena, get(v, "configOptions") orelse return error.BadParams) },
+        .current_mode_update => .{ .mode = try reqString(v, "currentModeId") },
     };
 }
 

@@ -154,7 +154,7 @@ const Editor = struct {
                     self.agent_name = try self.gpa.dupe(u8, a.name);
                     try self.write(try self.client.newSession(self.gpa, "/p", &.{}));
                 },
-                .session => |id| try self.session.setId(id),
+                .session => |m| try self.session.setId(m.id),
                 .turn_ended => |t| self.session.ended(t.reason),
                 .failed => return error.Failed,
                 .update => |u| try self.session.apply(u.update),
@@ -164,7 +164,7 @@ const Editor = struct {
                     for (1..(r.line orelse 1)) |_| _ = it.next();
                     try self.write(try Client.answerRead(self.gpa, r.id, it.next() orelse ""));
                 },
-                .create_terminal, .terminal => return error.NotOffered,
+                .create_terminal, .terminal, .options, .mode => return error.NotOffered,
                 .write_file => |w| {
                     if (self.written) |old| self.gpa.free(old);
                     self.written = try self.gpa.dupe(u8, w.content);

@@ -9,6 +9,7 @@ const std = @import("std");
 const jsonrpc = @import("../lsp/jsonrpc.zig");
 const Client = @import("Client.zig");
 const types = @import("types.zig");
+const config = @import("options.zig");
 
 const Allocator = std.mem.Allocator;
 const Session = @This();
@@ -60,6 +61,12 @@ messages: std.ArrayList(Message) = .empty,
 tools: std.ArrayList(Tool) = .empty,
 plan_arena: std.heap.ArenaAllocator,
 plan: []const types.PlanEntry = &.{},
+options_arena: std.heap.ArenaAllocator,
+/// The session's options as the agent orders them; its modes, as the one
+/// option, where it gives modes only.
+options: []config.Option = &.{},
+/// Whether `options` are the modes, set by `session/set_mode`.
+modes: bool = false,
 asked: std.ArrayList(Asked) = .empty,
 /// Whether a turn runs, and how the last one ended.
 running: bool = false,
@@ -69,7 +76,7 @@ last_stop: ?types.StopReason = null,
 version: u64 = 0,
 
 pub fn init(gpa: Allocator) Session {
-    return .{ .gpa = gpa, .plan_arena = .init(gpa) };
+    return .{ .gpa = gpa, .plan_arena = .init(gpa), .options_arena = .init(gpa) };
 }
 
 pub fn deinit(self: *Session) void {
@@ -84,6 +91,7 @@ pub fn deinit(self: *Session) void {
     self.tools.deinit(gpa);
     self.entries.deinit(gpa);
     self.plan_arena.deinit();
+    self.options_arena.deinit();
     for (self.asked.items) |*a| a.arena.deinit();
     self.asked.deinit(gpa);
 }
@@ -131,8 +139,41 @@ pub fn apply(self: *Session, u: types.Update) Allocator.Error!void {
             self.plan_arena = next;
             self.plan = copy;
         },
+        .options => |o| try self.setOptions(o),
+        .mode => |m| try self.setMode(m),
         .other => {},
     }
+}
+
+/// Takes what the session starts with: its options, else its modes.
+pub fn setState(self: *Session, state: config.State) Allocator.Error!void {
+    if (state.options.len != 0) return self.setOptions(state.options);
+    const m = state.modes orelse return self.setOptions(&.{});
+    try self.setOptions(&.{m});
+    self.modes = true;
+}
+
+/// Takes the options as they are now, which replace those before.
+pub fn setOptions(self: *Session, list: []const config.Option) Allocator.Error!void {
+    var next: std.heap.ArenaAllocator = .init(self.gpa);
+    errdefer next.deinit();
+    const copy = try config.copy(next.allocator(), list);
+    self.options_arena.deinit();
+    self.options_arena = next;
+    self.options = copy;
+    self.modes = false;
+    self.version += 1;
+}
+
+/// The session is in the mode `mode` now; nothing where it has options,
+/// which say so themselves.
+pub fn setMode(self: *Session, mode: []const u8) Allocator.Error!void {
+    if (!self.modes or self.options.len != 1) return;
+    switch (self.options[0].value) {
+        .select => |*s| s.current = try self.options_arena.allocator().dupe(u8, mode),
+        .boolean => return,
+    }
+    self.version += 1;
 }
 
 fn chunk(self: *Session, role: Role, c: types.Chunk) Allocator.Error!void {
