@@ -1,0 +1,237 @@
+//! The client's side of one connection to an agent of the Agent Client
+//! Protocol (version 1; agentclientprotocol.com, schema 1.39.1): the
+//! bodies of the requests it makes, with IDs of its own, and what each
+//! message of the agent's means, as an event. The messages are
+//! `lsp.jsonrpc`'s, a body a line on the agent's standard streams
+//! (`mcp.Lines` frames them); the process and the transport are the
+//! caller's. Requests the agent makes come out as events, answered by the
+//! caller with this file's answer bodies; one the client does not know,
+//! or whose parameters it cannot read, is answered here, as a reply.
+
+const std = @import("std");
+const jsonrpc = @import("../lsp/jsonrpc.zig");
+const types = @import("types.zig");
+
+const Allocator = std.mem.Allocator;
+const Value = std.json.Value;
+const Id = jsonrpc.Id;
+const Client = @This();
+
+/// ACP's error codes beside JSON-RPC's.
+pub const auth_required = -32000;
+pub const resource_not_found = -32002;
+pub const request_cancelled = -32800;
+pub const invalid_params = -32602;
+
+/// What a request of the client's asked.
+pub const Asked = enum { initialize, authenticate, new_session, prompt };
+
+const Pending = struct { id: i64, asked: Asked, session: []u8 };
+
+/// Who the client is (`clientInfo`).
+pub const Info = struct { name: []const u8, title: []const u8, version: []const u8 };
+
+/// What the client offers the agent.
+pub const Capabilities = struct { read_files: bool = false, write_files: bool = false, terminal: bool = false };
+
+/// What a message of the agent's means; its strings in the arena given to
+/// `handle`.
+pub const Event = union(enum) {
+    /// Nothing for the caller: a notification passed over, or an answer
+    /// to no request of this client's.
+    none,
+    /// A message to write back as it is.
+    reply: []u8,
+    /// The answer to `initialize`.
+    started: types.Agent,
+    authenticated,
+    /// A session made, by its ID.
+    session: []const u8,
+    /// A turn of `session` ended.
+    turn_ended: struct { session: []const u8, reason: types.StopReason },
+    /// A request failed; `session` is the turn's for a prompt's.
+    failed: struct { asked: Asked, session: []const u8, code: i64, message: []const u8 },
+    update: struct { session: []const u8, update: types.Update },
+    permission: struct { id: Id, session: []const u8, tool: types.ToolUpdate, options: []const types.PermissionOption },
+    /// `line` and `limit` as asked; null for the file's start and end.
+    read_file: struct { id: Id, session: []const u8, path: []const u8, line: ?u32, limit: ?u32 },
+    write_file: struct { id: Id, session: []const u8, path: []const u8, content: []const u8 },
+};
+
+gpa: Allocator,
+next_id: i64 = 1,
+pending: std.ArrayList(Pending) = .empty,
+
+pub fn init(gpa: Allocator) Client {
+    return .{ .gpa = gpa };
+}
+
+pub fn deinit(self: *Client) void {
+    for (self.pending.items) |p| self.gpa.free(p.session);
+    self.pending.deinit(self.gpa);
+}
+
+/// Whether a request of `asked` waits for its answer.
+pub fn waits(self: *const Client, asked: Asked) bool {
+    for (self.pending.items) |p| if (p.asked == asked) return true;
+    return false;
+}
+
+fn ask(self: *Client, gpa: Allocator, asked: Asked, session: []const u8, method: []const u8, params: anytype) Allocator.Error![]u8 {
+    const id = self.next_id;
+    const body = try jsonrpc.request(gpa, .{ .number = id }, method, params);
+    errdefer gpa.free(body);
+    const s = try self.gpa.dupe(u8, session);
+    errdefer self.gpa.free(s);
+    try self.pending.append(self.gpa, .{ .id = id, .asked = asked, .session = s });
+    self.next_id += 1;
+    return body;
+}
+
+/// `initialize`'s body, in `gpa`.
+pub fn initialize(self: *Client, gpa: Allocator, info: Info, caps: Capabilities) Allocator.Error![]u8 {
+    return self.ask(gpa, .initialize, "", "initialize", .{
+        .protocolVersion = types.protocol_version,
+        .clientCapabilities = .{
+            .fs = .{ .readTextFile = caps.read_files, .writeTextFile = caps.write_files },
+            .terminal = caps.terminal,
+        },
+        .clientInfo = info,
+    });
+}
+
+/// `authenticate`'s body with the method `method_id`, in `gpa`.
+pub fn authenticate(self: *Client, gpa: Allocator, method_id: []const u8) Allocator.Error![]u8 {
+    return self.ask(gpa, .authenticate, "", "authenticate", .{ .methodId = method_id });
+}
+
+/// `session/new`'s body for the folder `cwd`, which is absolute, with
+/// `servers`, in `gpa`.
+pub fn newSession(self: *Client, gpa: Allocator, cwd: []const u8, servers: []const types.McpServer) Allocator.Error![]u8 {
+    return self.ask(gpa, .new_session, "", "session/new", .{ .cwd = cwd, .mcpServers = servers });
+}
+
+/// `session/prompt`'s body for `session`, in `gpa`.
+pub fn prompt(self: *Client, gpa: Allocator, session: []const u8, blocks: []const types.PromptBlock) Allocator.Error![]u8 {
+    return self.ask(gpa, .prompt, session, "session/prompt", .{ .sessionId = session, .prompt = blocks });
+}
+
+/// `session/cancel`'s body for `session`, in `gpa`.
+pub fn cancel(gpa: Allocator, session: []const u8) Allocator.Error![]u8 {
+    return jsonrpc.notification(gpa, "session/cancel", .{ .sessionId = session });
+}
+
+/// The answer to permission request `id`: the option `option`, or
+/// `cancelled` for null; in `gpa`.
+pub fn answerPermission(gpa: Allocator, id: Id, option: ?[]const u8) Allocator.Error![]u8 {
+    if (option) |o| return jsonrpc.response(gpa, id, .{ .outcome = .{ .outcome = "selected", .optionId = o } });
+    return jsonrpc.response(gpa, id, .{ .outcome = .{ .outcome = "cancelled" } });
+}
+
+/// The answer to `fs/read_text_file` request `id`: the text, in `gpa`.
+pub fn answerRead(gpa: Allocator, id: Id, text: []const u8) Allocator.Error![]u8 {
+    return jsonrpc.response(gpa, id, .{ .content = text });
+}
+
+/// The answer to `fs/write_text_file` request `id`: done, in `gpa`.
+pub fn answerWrite(gpa: Allocator, id: Id) Allocator.Error![]u8 {
+    return jsonrpc.response(gpa, id, jsonrpc.empty);
+}
+
+/// The answer to request `id`: it failed with `code` and `message`.
+pub fn answerError(gpa: Allocator, id: Id, code: i64, message: []const u8) Allocator.Error![]u8 {
+    return jsonrpc.errorResponse(gpa, id, code, message);
+}
+
+/// What the message `body` means, its strings in `arena`.
+pub fn handle(self: *Client, arena: Allocator, body: []const u8) Allocator.Error!Event {
+    const msg = jsonrpc.parse(arena, body) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.NotJson, error.NotAMessage => return .none,
+    };
+    return switch (msg) {
+        .response => |r| self.answered(arena, r.id orelse return .none, r.result, r.err),
+        .notification => |n| notified(arena, n.method, n.params),
+        .request => |r| request(arena, r.id, r.method, r.params) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.BadParams => .{ .reply = try answerError(arena, r.id, invalid_params, "Invalid params") },
+        },
+    };
+}
+
+fn answered(self: *Client, arena: Allocator, id: Id, result: ?Value, err: ?jsonrpc.ResponseError) Allocator.Error!Event {
+    const n = switch (id) {
+        .number => |n| n,
+        .string => return .none,
+    };
+    const p = for (self.pending.items, 0..) |p, i| {
+        if (p.id == n) break self.pending.orderedRemove(i);
+    } else return .none;
+    defer self.gpa.free(p.session);
+    const session = try arena.dupe(u8, p.session);
+    if (err) |e| return .{ .failed = .{ .asked = p.asked, .session = session, .code = e.code, .message = e.message } };
+    const res = result orelse Value.null;
+    const bad: Event = .{ .failed = .{ .asked = p.asked, .session = session, .code = invalid_params, .message = "The agent's answer could not be read." } };
+    return switch (p.asked) {
+        .initialize => .{ .started = types.agent(arena, res) catch |e| switch (e) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.BadParams => return bad,
+        } },
+        .authenticate => .authenticated,
+        .new_session => .{ .session = types.optString(res, "sessionId") orelse return bad },
+        .prompt => .{ .turn_ended = .{ .session = session, .reason = types.enumOf(types.StopReason, res, "stopReason", .other) } },
+    };
+}
+
+fn notified(arena: Allocator, method: []const u8, params: ?Value) Allocator.Error!Event {
+    if (!std.mem.eql(u8, method, "session/update")) return .none;
+    const session = types.optString(params, "sessionId") orelse return .none;
+    const u = types.get(params, "update") orelse return .none;
+    // an update that cannot be read is passed over, as the agent wants no answer
+    const read = types.update(arena, u) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.BadParams => return .none,
+    };
+    return .{ .update = .{ .session = session, .update = read } };
+}
+
+const Method = enum { @"session/request_permission", @"fs/read_text_file", @"fs/write_text_file" };
+
+fn request(arena: Allocator, id: Id, method: []const u8, params: ?Value) (Allocator.Error || types.ReadError)!Event {
+    const m = std.meta.stringToEnum(Method, method) orelse
+        return .{ .reply = try answerError(arena, id, jsonrpc.method_not_found, "Method not found") };
+    const session = try types.reqString(params, "sessionId");
+    return switch (m) {
+        .@"session/request_permission" => .{ .permission = .{
+            .id = id,
+            .session = session,
+            .tool = try types.toolUpdate(arena, types.get(params, "toolCall") orelse return error.BadParams),
+            .options = try types.options(arena, types.get(params, "options") orelse return error.BadParams),
+        } },
+        .@"fs/read_text_file" => .{ .read_file = .{
+            .id = id,
+            .session = session,
+            .path = try types.reqString(params, "path"),
+            .line = try lineOf(params, "line"),
+            .limit = try lineOf(params, "limit"),
+        } },
+        .@"fs/write_text_file" => .{ .write_file = .{
+            .id = id,
+            .session = session,
+            .path = try types.reqString(params, "path"),
+            .content = try types.reqString(params, "content"),
+        } },
+    };
+}
+
+fn lineOf(params: ?Value, name: []const u8) types.ReadError!?u32 {
+    const v = types.get(params, name) orelse return null;
+    return switch (v) {
+        .integer => |n| std.math.cast(u32, n) orelse error.BadParams,
+        else => error.BadParams,
+    };
+}
+
+test {
+    _ = @import("_test/Client.zig");
+}

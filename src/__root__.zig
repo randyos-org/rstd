@@ -23,6 +23,7 @@ pub const rstd_options = @import("rstd_options");
 // exported modules at the Zig build level
 pub const buildutils = @import("buildutils/__root__.zig");
 
+pub const acp = @import("acp/__root__.zig");
 pub const arch = @import("arch/__root__.zig");
 pub const artifact = @import("artifact/__root__.zig");
 pub const bytes = @import("bytes.zig");
