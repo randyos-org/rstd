@@ -137,3 +137,39 @@ test "drawlist damage: changed says when a frame differs, nothing drawn (N346)" 
     try testing.expect(try damage.changed(testing.allocator, arena, w + 1, h, &same));
     try testing.expect(!try damage.changed(testing.allocator, arena, 0, h, &same));
 }
+
+/// A bucket with `under` beneath a blur and `over` on it.
+fn blurred(arena: std.mem.Allocator, under: Bounds, over: RGBAf32) !Bucket {
+    var b: Bucket = .empty;
+    _ = try b.rect(arena, box(0, 0, w, h), glass, 0, 0, 0);
+    _ = try b.rect(arena, under, white, 2, 0, 1);
+    _ = try b.blur(arena, box(30, 20, 60, 40), 4, 0);
+    _ = try b.rect(arena, box(70, 50, 90, 60), over, 0, 0, 0);
+    return b;
+}
+
+test "drawlist damage: region gives the box that changed and which blurs blur again (#506)" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var damage: Damage = .empty;
+    defer damage.deinit(testing.allocator);
+    const tile = Damage.tile;
+    var b = try blurred(arena, box(35, 25, 45, 35), white);
+    const first = (try damage.region(testing.allocator, arena, w, h, &b)).?;
+    try testing.expectEqual(rgl.rect.PixelBox{ .x0 = 0, .y0 = 0, .x1 = w, .y1 = h }, first.box);
+    try testing.expectEqualSlices(bool, &.{true}, first.again);
+    try testing.expectEqual(null, try damage.region(testing.allocator, arena, w, h, &b));
+    // a change away from what the blur reads: its result is put back
+    b = try blurred(arena, box(35, 25, 45, 35), glass);
+    const over = (try damage.region(testing.allocator, arena, w, h, &b)).?;
+    try testing.expectEqual(rgl.rect.PixelBox{ .x0 = 2 * tile, .y0 = tile, .x1 = 3 * tile, .y1 = 2 * tile }, over.box);
+    try testing.expectEqualSlices(bool, &.{false}, over.again);
+    // a change under it: it blurs again, all it reads in the box
+    b = try blurred(arena, box(36, 25, 46, 35), glass);
+    const under = (try damage.region(testing.allocator, arena, w, h, &b)).?;
+    try testing.expectEqualSlices(bool, &.{true}, under.again);
+    try testing.expectEqual(rgl.rect.PixelBox{ .x0 = 0, .y0 = 0, .x1 = 2 * tile, .y1 = 2 * tile }, under.box);
+    // no area, nothing
+    try testing.expectEqual(null, try damage.region(testing.allocator, arena, 0, h, &b));
+}

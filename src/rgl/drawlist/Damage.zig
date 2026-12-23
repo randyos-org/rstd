@@ -7,7 +7,9 @@
 //! is drawn again and it blurs again; else its last result is put back
 //! where tiles under it are drawn again. The pixels come out as `submit`
 //! gives on a surface of the fill, as long as nothing else draws on the
-//! surface between frames; else call `invalidate`.
+//! surface between frames; else call `invalidate`. `changed` and `region`
+//! tell what changed without drawing, for a surface drawn elsewhere (a
+//! GPU's canvas).
 
 const std = @import("std");
 const Bucket = @import("Bucket.zig");
@@ -91,7 +93,8 @@ pub fn submit(self: *Damage, gpa: Allocator, arena: Allocator, surface: *Surface
     for (dirty, next, self.hashes) |*d, a, b| d.* = !self.valid or a != b;
     // a blur that reads what changed blurs again, all it reads drawn again first
     for (planned.items, 0..) |*p, i| {
-        p.again = !self.valid or i >= self.blurs.items.len or self.blurs.items[i].key != p.key or !std.meta.eql(self.blurs.items[i].box, p.box);
+        // no pixels where `region` saw it last
+        p.again = !self.valid or i >= self.blurs.items.len or self.blurs.items[i].key != p.key or !std.meta.eql(self.blurs.items[i].box, p.box) or self.blurs.items[i].pixels.len == 0;
         if (p.again) self.setDirty(dirty, p.reads);
     }
     const parts = try self.rectsOf(arena, dirty);
@@ -151,12 +154,45 @@ pub fn submit(self: *Damage, gpa: Allocator, arena: Allocator, surface: *Surface
 /// surface drawn again whole when anything changed (a GPU's, N346). Its
 /// scratch from `arena`. `invalidate` before a `submit` that follows it.
 pub fn changed(self: *Damage, gpa: Allocator, arena: Allocator, width: u32, height: u32, bucket: *const Bucket) !bool {
-    if (width == 0 or height == 0) return false;
+    return try self.region(gpa, arena, width, height, bucket) != null;
+}
+
+/// What a surface that keeps its last frame draws again (`region`).
+pub const Change = struct {
+    /// Around every tile that changed, all of them drawn again.
+    box: PixelBox,
+    /// By blur, in order: whether it blurs again, all it reads being in
+    /// `box`; else its last result is put back where `box` crosses it.
+    again: []bool,
+};
+
+/// What differs from the last bucket `submit` or this saw on a `width` by
+/// `height` surface, which this then takes as drawn, for a surface that
+/// keeps its pixels and draws `bucket` again only within the box (a GPU's
+/// canvas, #506); null when nothing changed. Its scratch from `arena`.
+/// `invalidate` before a `submit` that follows it.
+pub fn region(self: *Damage, gpa: Allocator, arena: Allocator, width: u32, height: u32, bucket: *const Bucket) !?Change {
+    if (width == 0 or height == 0) return null;
     const frame = try self.hashFrame(gpa, arena, width, height, bucket);
-    const any = !self.valid or !std.mem.eql(u64, frame.next, self.hashes);
+    const planned = frame.planned.items;
+    const dirty = try arena.alloc(bool, frame.next.len);
+    for (dirty, frame.next, self.hashes) |*d, a, b| d.* = !self.valid or a != b;
+    const again = try arena.alloc(bool, planned.len);
+    try self.blurs.ensureTotalCapacity(gpa, planned.len);
+    for (planned, again, 0..) |p, *a, i| {
+        a.* = !self.valid or i >= self.blurs.items.len or self.blurs.items[i].key != p.key or !std.meta.eql(self.blurs.items[i].box, p.box);
+        if (a.*) self.setDirty(dirty, p.reads);
+        // kept by key and box only: `submit`'s pixels are dropped
+        if (i == self.blurs.items.len) self.blurs.appendAssumeCapacity(.{ .key = 0, .box = p.box, .pixels = &.{} });
+        const b = &self.blurs.items[i];
+        gpa.free(b.pixels);
+        b.* = .{ .key = p.key, .box = p.box, .pixels = &.{} };
+    }
+    for (self.blurs.items[planned.len..]) |old| gpa.free(old.pixels);
+    self.blurs.shrinkRetainingCapacity(planned.len);
     @memcpy(self.hashes, frame.next);
     self.valid = true;
-    return any;
+    return .{ .box = self.boxOf(dirty) orelse return null, .again = again };
 }
 
 /// A frame's tile hashes, each group's instances' pixel boxes (null where
@@ -260,6 +296,17 @@ fn mix(self: *const Damage, hashes: []u64, tb: TileBox, h: u64) void {
 
 fn setDirty(self: *const Damage, dirty: []bool, tb: TileBox) void {
     for (tb.r0..tb.r1) |r| @memset(dirty[r * self.cols ..][tb.c0..tb.c1], true);
+}
+
+/// The box around the dirty tiles, null when none is.
+fn boxOf(self: *const Damage, dirty: []const bool) ?PixelBox {
+    var out: ?PixelBox = null;
+    for (0..self.rows) |r| for (dirty[r * self.cols ..][0..self.cols], 0..) |d, c| {
+        if (!d) continue;
+        const t: PixelBox = .{ .x0 = @intCast(c * tile), .y0 = @intCast(r * tile), .x1 = @intCast(@min((c + 1) * tile, self.width)), .y1 = @intCast(@min((r + 1) * tile, self.height)) };
+        out = if (out) |o| o.unite(t) else t;
+    };
+    return out;
 }
 
 /// The dirty tiles as pixel boxes: each row's runs, a run joined to the
