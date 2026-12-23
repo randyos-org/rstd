@@ -49,6 +49,9 @@ test "text: an emoji's selectors, joiners and tags are not invisible" {
         defer testing.allocator.free(got);
         for (got) |m| try testing.expectEqual(unusual.Kind.other, m.kind);
     }
+    const heart = try marks("\u{2764}\u{fe0f}");
+    defer testing.allocator.free(heart);
+    try testing.expectEqualSlices(Mark, &.{.{ .min = 0, .max = 6, .kind = .other }}, heart);
     // the same where they hide
     const hidden = [_][]const u8{
         "a\u{200d}b",

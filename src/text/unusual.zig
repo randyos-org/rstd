@@ -72,7 +72,7 @@ fn hasBothLooks(c: u21) bool {
 }
 
 /// Appends the marks of `line`, in order, to `out`; a run of invalid bytes
-/// is one mark.
+/// is one mark, and an emoji's selector or joiner is in the mark before it.
 pub fn find(gpa: Allocator, line: []const u8, out: *std.ArrayList(Mark)) Allocator.Error!void {
     var i: usize = 0;
     // the character of one or more code points that `i` is in
@@ -91,7 +91,12 @@ pub fn find(gpa: Allocator, line: []const u8, out: *std.ArrayList(Mark)) Allocat
         const n = std.unicode.utf8ByteSequenceLength(b) catch 0;
         const c: ?u21 = if (n != 0 and i + n <= line.len) std.unicode.utf8Decode(line[i..][0..n]) catch null else null;
         if (c) |cp| {
-            if (kindOf(cp)) |k| if (k != .invisible or !isDrawnPart(line[start..end], i - start, cp)) try out.append(gpa, .{ .min = i, .max = i + n, .kind = k });
+            if (kindOf(cp)) |k| {
+                // part of the character before it, and of its mark
+                if (k != .invisible or !isDrawnPart(line[start..end], i - start, cp)) {
+                    try out.append(gpa, .{ .min = i, .max = i + n, .kind = k });
+                } else if (out.items.len != 0 and out.items[out.items.len - 1].max == i) out.items[out.items.len - 1].max = i + n;
+            }
             i += n;
             continue;
         }
