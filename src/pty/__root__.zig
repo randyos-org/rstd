@@ -11,6 +11,7 @@
 //! - `open(size) OpenError!Pty`, or `openWith(size, options)`; `spawn(self, gpa, command_line, cwd, env)`
 //!   starts the program, once: a command line as Windows takes it, run by
 //!   `/bin/sh -c` on POSIX;
+//! - `host(self) Host`, the console host in use;
 //! - `read(self, buf) usize`, 0 once the terminal is hung up and its output
 //!   read; `write(self, bytes) WriteError!void`;
 //! - `resize(self, size)`, until it is hung up;
@@ -42,7 +43,21 @@ pub const Env = struct {
 /// `wcswidth` and `console` are the host's older ways.
 pub const Widths = enum { host, graphemes, wcswidth, console };
 
-pub const Options = struct { widths: Widths = .graphemes };
+/// The program that keeps the terminal: Windows' own console host
+/// (`system`; on POSIX the system's pseudo terminal), or Microsoft's newer
+/// one shipped with the program (`packaged`; rstd's `build/conpty`). Windows'
+/// own ignores `Widths`, as of build 26300; the newer one honors it.
+pub const Host = enum { packaged, system };
+
+pub const Options = struct {
+    widths: Widths = .graphemes,
+    /// Windows only. Null takes the packaged host where its files are, else
+    /// Windows' own; `packaged` fails without them.
+    host: ?Host = null,
+    /// Where the packaged host's files are; null is the folder `conpty`
+    /// beside the program.
+    host_folder: ?[]const u8 = null,
+};
 
 pub const OpenError = error{CannotOpen};
 

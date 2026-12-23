@@ -38,10 +38,14 @@ pub const Pty = struct {
     status: std.atomic.Value(i64) = .init(-1),
     hung_up: bool = false,
 
-    /// `options.widths` is the terminal's matter here.
+    /// The widths are the terminal's matter here, and there is no host to choose.
     pub fn openWith(size: pty.Size, options: pty.Options) pty.OpenError!Pty {
         _ = options;
         return open(size);
+    }
+
+    pub fn host(_: *const Pty) pty.Host {
+        return .system;
     }
 
     pub fn open(size: pty.Size) pty.OpenError!Pty {
