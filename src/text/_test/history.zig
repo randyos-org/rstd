@@ -111,3 +111,19 @@ test "text history: random edits and moves through the tree match each state's t
         try expectText(&b, states.items[@intCast(b.history.currentId())]);
     }
 }
+
+test "text history: a state descends from the states it was made from" {
+    var b = try Buffer.initText(testing.allocator, "");
+    defer b.deinit();
+    try append(&b, "a"); // 1
+    try append(&b, "b"); // 2
+    try testing.expect(try b.undo());
+    try append(&b, "c"); // 3, a child of 1
+    const h = &b.history;
+    try testing.expect(h.descends(3, 3));
+    try testing.expect(h.descends(3, 1));
+    try testing.expect(h.descends(3, 0));
+    try testing.expect(!h.descends(3, 2));
+    try testing.expect(!h.descends(1, 3));
+    try testing.expect(!h.descends(0, 1));
+}

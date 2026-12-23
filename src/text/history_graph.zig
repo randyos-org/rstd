@@ -29,11 +29,21 @@ pub const Row = struct {
 
 /// The rows of `h`'s states, the newest first, in `arena`.
 pub fn rows(arena: Allocator, h: *const History) Allocator.Error![]Row {
-    const out = try arena.alloc(Row, @intCast(h.last() + 1));
+    const parents = try arena.alloc(u64, @intCast(h.last()));
+    for (parents, 1..) |*p, seq| p.* = h.parentOf(seq);
+    return rowsOf(arena, parents);
+}
+
+/// The rows of a tree of states numbered 0 up, each made from a state
+/// before it, the one numbered `i + 1` from `parents[i]`; the newest first,
+/// in `arena`.
+pub fn rowsOf(arena: Allocator, parents: []const u64) Allocator.Error![]Row {
+    const last: u64 = parents.len;
+    const out = try arena.alloc(Row, @intCast(last + 1));
     // the state each lane runs down to; null for a free lane
     var lanes: std.ArrayList(?u64) = .empty;
     for (out, 0..) |*row, i| {
-        const seq = h.last() - i;
+        const seq = last - i;
         var lane: ?usize = null;
         for (lanes.items, 0..) |want, j| {
             if (want == seq) {
@@ -54,7 +64,7 @@ pub fn rows(arena: Allocator, h: *const History) Allocator.Error![]Row {
         for (lanes.items) |*want| if (want.* == seq) {
             want.* = null;
         };
-        lanes.items[at] = if (seq == 0) null else h.parentOf(seq);
+        lanes.items[at] = if (seq == 0) null else parents[@intCast(seq - 1)];
         row.* = .{ .seq = seq, .lane = at, .cells = cells };
     }
     return out;

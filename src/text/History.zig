@@ -96,6 +96,14 @@ pub fn setLastChild(self: *History, seq: u64, child: u64) void {
     if (seq == 0) self.root_child = child else self.group(seq).last_child = child;
 }
 
+/// Whether state `seq` is `ancestor` or was made from it, down any branch.
+pub fn descends(self: *const History, seq: u64, ancestor: u64) bool {
+    // a parent is always made before its children
+    var s = seq;
+    while (s > ancestor) s = self.parentOf(s);
+    return s == ancestor;
+}
+
 pub fn canUndo(self: *const History) bool {
     return self.current != 0;
 }

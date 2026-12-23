@@ -52,3 +52,22 @@ test "text history graph: a lane freed is taken again" {
     try testing.expectEqual(@as(usize, 2), rows[2].lane);
     try testing.expectEqualSlices(Cell, &.{ .node, .join, .join }, rows[3].cells);
 }
+
+test "text history graph: a tree given by its parents is laid out as a history" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var b = try Buffer.initText(testing.allocator, "");
+    defer b.deinit();
+    try append(&b, "a"); // 1
+    try append(&b, "b"); // 2
+    _ = try b.undo();
+    try append(&b, "c"); // 3, a child of 1
+    const by_history = try text.history_graph.rows(arena.allocator(), &b.history);
+    const by_parents = try text.history_graph.rowsOf(arena.allocator(), &.{ 0, 1, 1 });
+    try testing.expectEqual(by_history.len, by_parents.len);
+    for (by_history, by_parents) |h, p| {
+        try testing.expectEqual(h.seq, p.seq);
+        try testing.expectEqual(h.lane, p.lane);
+        try testing.expectEqualSlices(Cell, h.cells, p.cells);
+    }
+}
