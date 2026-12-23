@@ -17,6 +17,7 @@ const bisect = @import("stebz.zig");
 const inverse_iteration = @import("stein.zig");
 const tridiagonal_q = @import("ormtr.zig");
 const stevx_mod = @import("stevx.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -167,6 +168,11 @@ pub fn syevx(allocator: Allocator, io: Io, comptime T: type, jobz: VectorJob, ra
     // ascending, the vectors with them (`ORDER = 'B'` left them by block)
     if (wantz and !fast and !out.incomplete) try stevx_mod.sortAscending(allocator, T, n, w[0..m], z, ldz, ifail, out.unconverged);
     return out;
+}
+
+/// `syevx`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn syevxWith(cache: *ScratchCache, io: Io, comptime T: type, jobz: VectorJob, range: SpectrumRange(Float(T)), uplo: Uplo, n: usize, a: []T, lda: usize, abstol: Float(T), w: []Float(T), z: []T, ldz: usize, ifail: []usize) SyevxError!SelectedEigenpairs {
+    return syevx(cache.allocator(), io, T, jobz, range, uplo, n, a, lda, abstol, w, z, ldz, ifail);
 }
 
 /// `Z := Q Z` for `sytrd`'s `Q` and the `n x m` `Z`.

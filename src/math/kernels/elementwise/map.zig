@@ -250,6 +250,34 @@ pub fn each3(io: Io, comptime T: type, f: anytype, a: ConstStrided(T), b: ConstS
     return run(io, T, a.n, Ctx{ .a = a, .b = b, .c = c, .d = d, .f = f }, Ctx.run);
 }
 
+/// `z[i] = f.one(x[i], y[i])`, as `each` with two inputs, the `@Vector`
+/// form `f.vector(L, a, b)` where `f` has one; `z` may be `x` or `y`.
+pub fn eachPair(io: Io, comptime T: type, f: anytype, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void {
+    try x.sameLength(y);
+    try x.sameLength(z);
+    const F = @TypeOf(f);
+    const Ctx = struct {
+        x: ConstStrided(T),
+        y: ConstStrided(T),
+        z: Strided(T),
+        f: F,
+
+        fn run(c: @This(), ch: threading.Chunk) void {
+            var i = ch.start;
+            if (comptime vectorized(T) and !isComplex(T) and @hasDecl(F, "vector")) if (unit(c.x) and unit(c.y) and unit(c.z)) {
+                const L = shared.lanes(T);
+                while (i + L <= ch.end) : (i += L) {
+                    const a: @Vector(L, T) = c.x.data[i..][0..L].*;
+                    const b: @Vector(L, T) = c.y.data[i..][0..L].*;
+                    c.z.data[i..][0..L].* = c.f.vector(L, a, b);
+                }
+            };
+            while (i < ch.end) : (i += 1) ref(c.z, i).* = c.f.one(c.x.get(i), c.y.get(i));
+        }
+    };
+    return run(io, T, x.n, Ctx{ .x = x, .y = y, .z = z, .f = f }, Ctx.run);
+}
+
 /// `y[i] = f.at(i)` for a function value `f` of the index.
 pub fn generate(io: Io, comptime T: type, f: anytype, y: Strided(T)) Io.Cancelable!void {
     const Ctx = struct {

@@ -16,6 +16,7 @@ const lasq = @import("lasq.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const scratch_block = @import("scratch.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -71,6 +72,11 @@ pub fn gesvd(allocator: Allocator, io: Io, comptime T: type, jobu: SingularVecto
     };
 }
 
+/// `gesvd`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gesvdWith(cache: *ScratchCache, io: Io, comptime T: type, jobu: SingularVectorJob, jobvt: SingularVectorJob, m: usize, n: usize, a: []T, lda: usize, s: []Float(T), u: []T, ldu: usize, vt: []T, ldvt: usize, unconverged: ?*usize) GesvdError!void {
+    return gesvd(cache.allocator(), io, T, jobu, jobvt, m, n, a, lda, s, u, ldu, vt, ldvt, unconverged);
+}
+
 /// `?GESDD`: as `gesvd`, with one job for both: `.all`, `.leading` and
 /// `.none` as `gesvd`'s for `U` and `Vᴴ` alike; `.overwrite` puts `U` on `A` and all of `Vᴴ` in
 /// `vt` when `m >= n`, else all of `U` in `u` and `Vᴴ` on `A`. The
@@ -100,6 +106,11 @@ pub fn gesdd(allocator: Allocator, io: Io, comptime T: type, jobz: SingularVecto
         .all, .leading, .none => .{ jobz, jobz },
     };
     try run(allocator, io, T, jobu, jobvt, m, n, a.ptr, lda, s.ptr, u.ptr, ldu, vt.ptr, ldvt, dc_threshold, null);
+}
+
+/// `gesdd`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gesddWith(cache: *ScratchCache, io: Io, comptime T: type, jobz: SingularVectorJob, m: usize, n: usize, a: []T, lda: usize, s: []Float(T), u: []T, ldu: usize, vt: []T, ldvt: usize) GesddError!void {
+    return gesdd(cache.allocator(), io, T, jobz, m, n, a, lda, s, u, ldu, vt, ldvt);
 }
 
 const RunError = error{ NanInA, NoConvergence } || ops.Error;

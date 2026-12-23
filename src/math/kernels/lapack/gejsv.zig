@@ -22,6 +22,7 @@ const condition = @import("condition_estimates.zig");
 const jacobi = @import("gesvj.zig");
 const vectors = @import("gejsv_vectors.zig");
 const jacobi_pair = @import("jacobi_pair.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -416,6 +417,11 @@ pub fn gejsv(allocator: Allocator, io: Io, comptime T: type, joba: Accuracy, job
     out.scale_den = uscal1;
     out.transposed = transp;
     return out;
+}
+
+/// `gejsv`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gejsvWith(cache: *ScratchCache, io: Io, comptime T: type, joba: Accuracy, jobu: LeftVectors, jobv: RightVectors, options: Options, m: usize, n: usize, a: []T, lda: usize, sva: []Float(T), u: []T, ldu: usize, v: []T, ldv: usize) GejsvError!Preconditioned(Float(T)) {
+    return gejsv(cache.allocator(), io, T, joba, jobu, jobv, options, m, n, a, lda, sva, u, ldu, v, ldv);
 }
 
 /// `DLASWP` on `n` columns: rows `p` and `piv[p]` swapped in turn

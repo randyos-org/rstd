@@ -51,6 +51,11 @@ pub fn gels(allocator: Allocator, io: Io, comptime T: type, trans: Trans, m: usi
     };
 }
 
+/// `gels`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gelsWith(cache: *ScratchCache, io: Io, comptime T: type, trans: Trans, m: usize, n: usize, nrhs: usize, a: []T, lda: usize, b: []T, ldb: usize) GelsError!void {
+    return gels(cache.allocator(), io, T, trans, m, n, nrhs, a, lda, b, ldb);
+}
+
 const SolveError = error{Singular} || ops.Error;
 
 /// `gels` after its checks; `adjoint` solves with `Aᴴ`.
@@ -128,6 +133,7 @@ fn trtrs(al: Allocator, io: Io, comptime T: type, trans: Trans, r: Mat(T), b: Ma
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
 const lcheck = @import("_test/check.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const test_types = .{ f32, f64, types.Complex32, types.Complex64 };
 

@@ -9,6 +9,7 @@ const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const norm = @import("norm.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -39,6 +40,11 @@ pub fn lansy(allocator: Allocator, io: Io, comptime T: type, norm_type: NormType
     return symmetric(allocator, T, false, norm_type, uplo == .u, n, a, lda);
 }
 
+/// `lansy`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn lansyWith(cache: *ScratchCache, io: Io, comptime T: type, norm_type: NormType, uplo: Uplo, n: usize, a: []const T, lda: usize) LansyError!Float(T) {
+    return lansy(cache.allocator(), io, T, norm_type, uplo, n, a, lda);
+}
+
 /// `?LANHE` (`zlanhe.f`): `lansy` for the Hermitian `A`, its diagonal's
 /// real parts alone read. Complex only.
 pub fn lanhe(allocator: Allocator, io: Io, comptime T: type, norm_type: NormType, uplo: Uplo, n: usize, a: []const T, lda: usize) LansyError!Float(T) {
@@ -46,6 +52,11 @@ pub fn lanhe(allocator: Allocator, io: Io, comptime T: type, norm_type: NormType
     _ = io;
     try interface.holdsTriangle(uplo, n, a.len, lda);
     return symmetric(allocator, T, true, norm_type, uplo == .u, n, a, lda);
+}
+
+/// `lanhe`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn lanheWith(cache: *ScratchCache, io: Io, comptime T: type, norm_type: NormType, uplo: Uplo, n: usize, a: []const T, lda: usize) LansyError!Float(T) {
+    return lanhe(cache.allocator(), io, T, norm_type, uplo, n, a, lda);
 }
 
 fn symmetric(al: Allocator, comptime T: type, comptime hermitian: bool, norm_type: NormType, upper: bool, n: usize, a: []const T, lda: usize) Allocator.Error!Float(T) {
@@ -191,4 +202,9 @@ pub fn lantr(allocator: Allocator, io: Io, comptime T: type, norm_type: NormType
         },
     }
     return value;
+}
+
+/// `lantr`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn lantrWith(cache: *ScratchCache, io: Io, comptime T: type, norm_type: NormType, uplo: Uplo, diag: Diag, m: usize, n: usize, a: []const T, lda: usize) LantrError!Float(T) {
+    return lantr(cache.allocator(), io, T, norm_type, uplo, diag, m, n, a, lda);
 }

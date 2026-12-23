@@ -9,6 +9,7 @@ const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const lacn2_estimate = @import("lacn2.zig");
 const lu = @import("lu.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -122,6 +123,11 @@ pub fn gerfs(allocator: Allocator, io: Io, comptime T: type, trans: Trans, n: us
         for (xj) |e| xmax = @max(xmax, abs1(T, e));
         if (xmax != 0) ferr[j] /= xmax;
     }
+}
+
+/// `gerfs`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gerfsWith(cache: *ScratchCache, io: Io, comptime T: type, trans: Trans, n: usize, nrhs: usize, a: []const T, lda: usize, af: []const T, ldaf: usize, ipiv: []const usize, b: []const T, ldb: usize, x: []T, ldx: usize, ferr: []Float(T), berr: []Float(T)) GerfsError!void {
+    return gerfs(cache.allocator(), io, T, trans, n, nrhs, a, lda, af, ldaf, ipiv, b, ldb, x, ldx, ferr, berr);
 }
 
 /// `r := r - op(A) x` (`?GEMV` with `alpha = -1`, `beta = 1`).

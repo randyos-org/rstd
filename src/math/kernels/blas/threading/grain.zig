@@ -7,16 +7,23 @@ const types = @import("../types.zig");
 /// worker, public (#591) or inside a threaded routine (#546). Measured, not
 /// upstream's (`threading.md`): on the pool the M6 gains from 250000 on
 /// macOS (12 workers) and Linux (6), where 1000000 left order 64 complex
-/// `gemm` on one worker at 0.4 of OpenBLAS (#1465); on Zen 3 (Windows) teams
-/// of two lose at 1000000; upstream's workers spin between calls. Elsewhere
-/// macOS's, unmeasured. No result depends on it.
+/// `gemm` on one worker at 0.4 of OpenBLAS (#1465); on Zen 3 (Windows) at 16
+/// workers 1000000 and 250000 ran `getrf`, `potrf` and `geqrf` at 256 to 512
+/// down to 0.3 to 0.7 of this rate (#721); upstream's workers spin between
+/// calls. Elsewhere macOS's, unmeasured. No result depends on it.
 pub const team_grain: u64 = if (sysinfo.target.os.tag == .windows) 4_000_000 else 250_000;
 
 /// A public level-3 call's first `small_crew` workers need only this many
 /// real multiply-adds each: on the M6 order 64 real `symm`, `trmm` and `trsm`
 /// ran up to twice as fast on 4 workers as on `team_grain`'s one, while
-/// order 128 lost with 12 at this grain (#1476). Windows keeps `team_grain`.
-pub const small_grain: u64 = if (sysinfo.target.os.tag == .windows) team_grain else team_grain / 4;
+/// order 128 lost with 12 at this grain (#1476); on Zen 3 (Windows) order 64
+/// to 128 ran 1.3 to 2.3 times as fast at 4, 8 and 16 workers (#721).
+pub const small_grain: u64 = if (sysinfo.target.os.tag == .windows) 62_500 else team_grain / 4;
+
+/// `trtri`'s calls' grain, with no `small_crew` cap (`lapack/triangular.zig`,
+/// #1486). On Zen 3 (Windows) at 16 workers `small_grain` ran `potri` s 512
+/// at 0.4 of `team_grain`'s rate (#721).
+pub const trtri_grain: u64 = if (sysinfo.target.os.tag == .windows) team_grain else small_grain;
 
 /// The workers `small_grain` may give a call.
 pub const small_crew: u32 = 4;

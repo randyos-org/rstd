@@ -15,6 +15,7 @@ const svd = @import("svd.zig");
 const golub_kahan = @import("bdsvdx.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -103,6 +104,11 @@ pub fn gesvdx(allocator: Allocator, io: Io, comptime T: type, jobu: VectorJob, j
         vt[i + j * ldvt] = if (tall) ops.conj(T, x) else x;
     };
     return count;
+}
+
+/// `gesvdx`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gesvdxWith(cache: *ScratchCache, io: Io, comptime T: type, jobu: VectorJob, jobvt: VectorJob, range: SpectrumRange(Float(T)), m: usize, n: usize, a: []T, lda: usize, s: []Float(T), u: []T, ldu: usize, vt: []T, ldvt: usize) GesvdxError!usize {
+    return gesvdx(cache.allocator(), io, T, jobu, jobvt, range, m, n, a, lda, s, u, ldu, vt, ldvt);
 }
 
 /// `gesvdx` on an `m x n` `a` with `m >= n` (destroyed): `u` (`m` rows) and

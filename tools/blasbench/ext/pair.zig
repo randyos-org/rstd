@@ -140,9 +140,10 @@ pub fn outLen(comptime E: type, comptime p: Prec, n: usize) usize {
     return d[0] * d[1] * (if (E.out == .s) 1 else p.cs());
 }
 
-/// Terms of one output entry, for the bounds.
+/// Terms of one output entry, for the bounds; a band's `band_terms`, default
+/// its rows.
 pub fn terms(comptime E: type, n: usize) usize {
-    return if (E.shape == .band) bandRows(E) else n;
+    return if (E.shape == .band) decl(E, "band_terms", bandRows(E)) else n;
 }
 
 /// A residual past this many eps is wrong, not rounding.

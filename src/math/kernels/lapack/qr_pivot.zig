@@ -39,6 +39,11 @@ pub fn geqp3(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     try factor(allocator, io, T, am, jpvt[0..n], tau.ptr);
 }
 
+/// `geqp3`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn geqp3With(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, a: []T, lda: usize, jpvt: []usize, tau: []T) Geqp3Error!void {
+    return geqp3(cache.allocator(), io, T, m, n, a, lda, jpvt, tau);
+}
+
 /// `geqp3` after its checks.
 pub fn factor(al: Allocator, io: Io, comptime T: type, a: Mat(T), jpvt: []usize, tau: [*]T) Error!void {
     const n = a.cols;
@@ -141,6 +146,7 @@ const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
 const lcheck = @import("_test/check.zig");
 const qr = @import("qr.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const test_types = lcheck.test_types;
 

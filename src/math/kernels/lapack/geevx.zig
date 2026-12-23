@@ -13,6 +13,7 @@ const schur = @import("schur.zig");
 const trsna_condition = @import("trsna.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -112,4 +113,9 @@ pub fn geevx(allocator: Allocator, io: Io, comptime T: type, job: Balancing, job
         evd.normalizeVectors(io, T, x, if (comptime isComplex(T)) null else w.im.ptr);
     };
     return .{ .lo = bal.lo, .hi = bal.hi, .abnrm = abnrm };
+}
+
+/// `geevx`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn geevxWith(cache: *ScratchCache, io: Io, comptime T: type, job: Balancing, jobvl: VectorJob, jobvr: VectorJob, n: usize, a: []T, lda: usize, w: Eigenvalues(T), vl: []T, ldvl: usize, vr: []T, ldvr: usize, scale: []Float(T), rconde: ?[]Float(T), rcondv: ?[]Float(T), unconverged: ?*usize) GeevxError!Balanced(Float(T)) {
+    return geevx(cache.allocator(), io, T, job, jobvl, jobvr, n, a, lda, w, vl, ldvl, vr, ldvr, scale, rconde, rcondv, unconverged);
 }

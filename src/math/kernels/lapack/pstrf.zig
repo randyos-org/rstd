@@ -12,6 +12,7 @@ const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -42,6 +43,11 @@ pub fn pstrf(allocator: Allocator, io: Io, comptime T: type, uplo: types.Uplo, n
     defer allocator.free(work);
     const m: Mat(T) = .{ .ptr = a.ptr, .rows = n, .cols = n, .ld = lda };
     return factor(allocator, io, T, uplo == .u, m, piv[0..n], tol, work, if (nb >= n) n else nb);
+}
+
+/// `pstrf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn pstrfWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: types.Uplo, n: usize, a: []T, lda: usize, piv: []usize, tol: Float(T)) PstrfError!usize {
+    return pstrf(cache.allocator(), io, T, uplo, n, a, lda, piv, tol);
 }
 
 /// `pstrf` after its checks, in blocks of `block` columns.

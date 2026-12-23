@@ -8,6 +8,7 @@ const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -61,6 +62,11 @@ pub fn pptrf(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     }
 }
 
+/// `pptrf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn pptrfWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, ap: []T) PptrfError!void {
+    return pptrf(cache.allocator(), io, T, uplo, n, ap);
+}
+
 /// The failed pivot stored, as the reference leaves it.
 fn fail(comptime T: type, ap: []T, jj: usize, ajj: Float(T)) PptrfError {
     ap[jj] = ops.scalar(T, ajj);
@@ -89,4 +95,9 @@ pub fn pptrs(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
         try blas_calls.tpsv(allocator, io, T, upper, if (upper) adjoint else .n, false, n, ap.ptr, x);
         try blas_calls.tpsv(allocator, io, T, upper, if (upper) .n else adjoint, false, n, ap.ptr, x);
     }
+}
+
+/// `pptrs`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn pptrsWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, nrhs: usize, ap: []const T, b: []T, ldb: usize) PptrsError!void {
+    return pptrs(cache.allocator(), io, T, uplo, n, nrhs, ap, b, ldb);
 }

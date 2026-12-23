@@ -9,6 +9,7 @@ const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const driver = @import("../blas/blas3/driver.zig");
 const threaded = @import("../blas/blas3/threaded.zig");
+const threading = @import("../blas/threading.zig");
 const triangular = @import("../blas/blas2/triangular.zig");
 const level2 = @import("../blas/blas2/ops.zig");
 const sym = @import("../blas/blas2/symmetric.zig");
@@ -17,6 +18,7 @@ const accel = @import("../blas/apple_accel.zig");
 const Vtable = @import("../blas/Vtable.zig");
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -58,6 +60,11 @@ pub fn trtri(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, diag: D
     // its `INFO` is 0: the arguments and the diagonal are checked
     if (accel.trtri(T, uplo, diag, @intCast(n), a.ptr, @intCast(lda)) != null) return;
     return inverse(allocator, io, T, uplo == .u, diag == .u, n, a.ptr, lda, interface.threads(.trtri, T, n));
+}
+
+/// `trtri`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn trtriWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, diag: Diag, n: usize, a: []T, lda: usize) TrtriError!void {
+    return trtri(cache.allocator(), io, T, uplo, diag, n, a, lda);
 }
 
 /// `?TRTI2`: `trtri` unblocked (`trti2_U.c` and the rest, as loops). No
@@ -123,11 +130,20 @@ fn inverseSingle(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtab
     }
 }
 
+/// `inverseParallel`'s workers for an `m x n x k` call: `want`, at most one per
+/// `trtri_grain`. All `want` ran order 128 complex at 0.81 to 0.84 of OpenBLAS
+/// on the M6's 12, its efficiency cores among them; `teamCrew`'s four lost a
+/// fifth on its Linux VM's 6 (#1486).
+fn inner(comptime T: type, want: u32, mnk: []const u64) u32 {
+    return threading.crew(T, want, threading.trtri_grain, threading.product(mnk));
+}
+
 /// `trtri_U_parallel.c` and `trtri_L_parallel.c`: `trti2` up to
 /// `dtb_entries`, else blocks of `Q`, or a quarter of `n` below `4 * Q`.
 /// Each block's off-diagonal part is solved by its diagonal block (with
 /// -1), that block inverted recursively, then the rest updated and
-/// multiplied by it (`GEMM_NN`, `TRMM_LN*`), on up to `want` workers.
+/// multiplied by it (`GEMM_NN`, `TRMM_LN*`), each on up to `want` workers
+/// (`inner`).
 fn inverseParallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, upper: bool, unit: bool, dtb: usize, q: usize, n: usize, a: [*]T, lda: usize, want: u32) driver.Error!void {
     if (n <= dtb) return unblockedInverse(T, upper, unit, n, a, lda);
     const blocking = if (n < 4 * q) (n + 3) / 4 else q;
@@ -139,20 +155,20 @@ fn inverseParallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vt
         const d = a + i * (lda + 1);
         if (upper) {
             const rest = n - i - bk;
-            if (i > 0) try driver.trsm(allocator, io, T, vt, false, true, false, false, unit, i, bk, minus, d, lda, a + i * lda, lda, want);
+            if (i > 0) try driver.trsm(allocator, io, T, vt, false, true, false, false, unit, i, bk, minus, d, lda, a + i * lda, lda, inner(T, want, &.{ i, bk, bk }));
             try inverseParallel(allocator, io, T, vt, upper, unit, dtb, q, bk, d, lda, want);
             if (rest > 0) {
                 const b = d + bk * lda;
-                if (i > 0) try driver.gemm(allocator, io, T, vt, false, false, .n, i, rest, bk, one, a + i * lda, lda, b, lda, one, a + (i + bk) * lda, lda, want);
-                try driver.trmm(allocator, io, T, vt, true, true, false, false, unit, bk, rest, one, d, lda, b, lda, want);
+                if (i > 0) try driver.gemm(allocator, io, T, vt, false, false, .n, i, rest, bk, one, a + i * lda, lda, b, lda, one, a + (i + bk) * lda, lda, inner(T, want, &.{ i, rest, bk }));
+                try driver.trmm(allocator, io, T, vt, true, true, false, false, unit, bk, rest, one, d, lda, b, lda, inner(T, want, &.{ bk, rest, bk }));
             }
         } else {
             const m = n - bk - i;
-            if (m > 0) try driver.trsm(allocator, io, T, vt, false, false, false, false, unit, m, bk, minus, d, lda, d + bk, lda, want);
+            if (m > 0) try driver.trsm(allocator, io, T, vt, false, false, false, false, unit, m, bk, minus, d, lda, d + bk, lda, inner(T, want, &.{ m, bk, bk }));
             try inverseParallel(allocator, io, T, vt, upper, unit, dtb, q, bk, d, lda, want);
             if (i > 0) {
-                if (m > 0) try driver.gemm(allocator, io, T, vt, false, false, .n, m, i, bk, one, d + bk, lda, a + i, lda, one, a + i + bk, lda, want);
-                try driver.trmm(allocator, io, T, vt, true, false, false, false, unit, bk, i, one, d, lda, a + i, lda, want);
+                if (m > 0) try driver.gemm(allocator, io, T, vt, false, false, .n, m, i, bk, one, d + bk, lda, a + i, lda, one, a + i + bk, lda, inner(T, want, &.{ m, i, bk }));
+                try driver.trmm(allocator, io, T, vt, true, false, false, false, unit, bk, i, one, d, lda, a + i, lda, inner(T, want, &.{ bk, i, bk }));
             }
         }
         if (upper) {
@@ -241,6 +257,11 @@ pub fn lauum(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     // its `INFO` is 0: the arguments are checked
     if (accel.lauum(T, uplo, @intCast(n), a.ptr, @intCast(lda)) != null) return;
     return product(allocator, io, T, uplo == .u, n, a.ptr, lda, interface.threads(.lauum, T, n));
+}
+
+/// `lauum`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn lauumWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) LauumError!void {
+    return lauum(cache.allocator(), io, T, uplo, n, a, lda);
 }
 
 /// `?LAUU2`: `lauum` unblocked (`lauu2_U.c` and the rest, as loops).
@@ -433,6 +454,11 @@ pub fn trtrs(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, trans: 
     if (nrhs == 1) return triangular.trsvTable(allocator, io, T, vt, uplo, trans, diag, n, a.ptr, lda, b.ptr);
     const want = interface.threads(.trtrs, T, n) orelse 1;
     try driver.trsm(allocator, io, T, vt, true, uplo == .u, trans.transposed(), trans.conjA(), diag == .u, n, nrhs, scalar(T, 1), a.ptr, lda, b.ptr, ldb, want);
+}
+
+/// `trtrs`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn trtrsWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, trans: Trans, diag: Diag, n: usize, nrhs: usize, a: []const T, lda: usize, b: []T, ldb: usize) TrtrsError!void {
+    return trtrs(cache.allocator(), io, T, uplo, trans, diag, n, nrhs, a, lda, b, ldb);
 }
 
 test "unblockedProduct upper: the vector update gives the scalar loop's bits" {

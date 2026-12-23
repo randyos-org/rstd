@@ -78,6 +78,7 @@ Each type the kernel layer defines or takes, after the moves; the high-level opt
 | `Side` | `enum { l, r }`: left, right | same | `kernels.blas` | yes |
 | `Extreme` | `enum { largest_magnitude, smallest_magnitude, largest, smallest }`: by magnitude (`\|re\| + \|im\|`) or by value | same | `kernels.blas` | yes |
 | `Summation` | `enum { plain, compensated, fast, reproducible }`: `f32` in `f64`; Neumaier's; `f32` in `f32` lanes; binned (Demmel and Nguyen), the same bits on any machine | same | `kernels.blas` | yes (#574) |
+| `ScratchCache` | `struct { child: Allocator, ... }`: level 3's scratch blocks, kept from one call to the next and freed by `deinit`; one per thread of the caller, its workers drawing on it within a call | new | `kernels.blas` | v0.2.0 (#1481) |
 | `Accuracy` | `enum { high, low }`: the plain function's path; a vector polynomial, faster within a stated bound (MKL's `VML_HA`, `VML_LA`) | same | `kernels.elementwise` | v0.2.0 (#1256) |
 | `HalfPrecision` | `enum { bf16_to_f32, bf16, f16_to_f32 }`: bfloat16 in, `f32` out; bfloat16 in and out; `f16` in, `f32` out | same | `kernels.blas` | yes |
 | `GemmGroup(In, Out)` | `struct { transa: Trans = .n, transb: Trans = .n, m: usize, n: usize, k: usize, alpha: Out, a: []const []const In, lda: usize, b: []const []const In, ldb: usize, beta: Out, c: []const []Out, ldc: usize }`: products of one shape for `gemmBatch` | same | `kernels.blas` | yes |
@@ -218,6 +219,8 @@ The BLAS levels 1 to 3 and rstd's extensions, as `src/math/kernels/blas/` has th
 
 #### Level 3
 
+Each routine that allocates takes its packing space from `allocator` per call; on an allocator that hands such blocks back to the OS (`smp_allocator`, the Windows heap from 1 MiB, glibc past its mmap threshold) every call faults in fresh pages, 2 to 3 times f32 `trsm`'s time at n = 80 to 256 on Zen 3 ([#1032](https://github.com/randyos-org/rstd/issues/1032)). Give the plain calls a caching allocator, or repeated calls a `ScratchCache` through the `*With` forms ([#1481](https://github.com/randyos-org/rstd/issues/1481)), as OpenBLAS keeps a buffer pool.
+
 | Signature | Computes | Accelerate | MKL |
 | --- | --- | --- | --- |
 | `gemm(allocator, io, T, transa: Trans, transb: Trans, m: usize, n: usize, k: usize, alpha: T, a: []const T, lda: usize, b: []const T, ldb: usize, beta: T, c: []T, ldc: usize) Error!void` | `C ← α·op(A)op(B) + βC` | `cblas_?gemm` (routed) | `cblas_?gemm` |
@@ -239,6 +242,7 @@ The BLAS levels 1 to 3 and rstd's extensions, as `src/math/kernels/blas/` has th
 | `gemmHalfBatch(allocator, io, comptime kind: HalfPrecision, groups: []const GemmGroup(kind.In(), kind.Out())) BatchError!void` | `gemmBatch` with `f16` or bfloat16 inputs | none | none |
 | `gemmBatchStrided(allocator, io, T, transa: Trans, transb: Trans, m: usize, n: usize, k: usize, alpha: T, a: []const T, lda: usize, stride_a: usize, b: []const T, ldb: usize, stride_b: usize, beta: T, c: []T, ldc: usize, stride_c: usize, count: usize) Error!void` | `gemm` over `count` products at fixed strides | none | `cblas_?gemm_batch_strided` |
 | `gemmHalfBatchStrided(allocator, io, comptime kind: HalfPrecision, transa: Trans, transb: Trans, m: usize, n: usize, k: usize, alpha: kind.Out(), a: []const kind.In(), lda: usize, stride_a: usize, b: []const kind.In(), ldb: usize, stride_b: usize, beta: kind.Out(), c: []kind.Out(), ldc: usize, stride_c: usize, count: usize) Error!void` | `gemmBatchStrided` with `f16` or bfloat16 inputs | none | none |
+| `gemmWith(cache: *ScratchCache, io, T, ...)` and the like: a `*With` form of each routine above that takes `allocator` | that routine, its scratch from `cache` | as the routine | as the routine |
 
 #### Extensions
 
@@ -252,6 +256,8 @@ The BLAS levels 1 to 3 and rstd's extensions, as `src/math/kernels/blas/` has th
 ### `kernels.lapack`
 
 As `src/math/kernels/lapack/` has it today. Accelerate (macOS 13.3's `$NEWLAPACK$ILP64`) and MKL have every routine under its LAPACK name; rstd routes only `potrf` to Accelerate so far.
+
+Each routine below that takes `allocator` and `io` also has a `*With` form, `getrfWith(cache: *ScratchCache, io, T, ...)` and so on, which takes its scratch from a caller-owned `ScratchCache` and passes it to its level-3 calls, as level 3's forms do ([#1482](https://github.com/randyos-org/rstd/issues/1482)).
 
 #### Cholesky
 
@@ -510,12 +516,15 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `reciprocal(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `1/x` | `vvrec` | `v?Inv` | `@Vector` | yes (#1164) |
 | `cbrt(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `∛x` | none | `v?Cbrt` | `std.math.cbrt` (musl's) | yes (#1164) |
 | `hypot(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `√(x² + y²)`, without overflow | none | `v?Hypot` | `std.math.hypot` | yes (#1164) |
+| `hypotWith(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T), acc: Accuracy) Error!void` | `hypot`; `.low` within 1.21 ulp | none | `v?Hypot` (`VML_LA`) | Arm `la/hypot.c`, `la/hypotf.c` | v0.2.0 (#1275) |
 | `expm1(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `eˣ − 1`, accurate near 0 | `vvexpm1` | `v?Expm1` | `std.math.expm1` (musl's) | yes (#1166) |
 | `expm1With(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `expm1`; `.low` within 1.63 ulp (`f32`), 2.06 (`f64`) | `vvexpm1` | `v?Expm1` (`VML_LA`) | Arm `la/expm1.c`, `la/expm1f.c` | v0.2.0 (#1257) |
 | `log1p(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln(1 + x)`, accurate near 0 | `vvlog1p` | `v?Log1p` | `std.math.log1p` | yes (#1166) |
 | `log1pWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `log1p`; `.low` within 1.70 ulp (`f32`), 2.45 (`f64`) | `vvlog1p` | `v?Log1p` (`VML_LA`) | Arm `la/log1p.c`, `la/log1pf.c` | v0.2.0 (#1259) |
 | `pow(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T)) Error!void` | `xʸ` | `vvpow` | `v?Pow` | `std.math.pow` | yes (#1166) |
+| `powWith(io, T, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T), acc: Accuracy) Error!void` | `pow`; `.low` within 2.58 ulp (`f32`), 1.05 (`f64`) | `vvpow` | `v?Pow` (`VML_LA`) | Arm `la/pow.c`, `la/powf.c` | v0.2.0 (#1274) |
 | `powScalar(io, T, b: T, x: ConstStrided(T), y: Strided(T)) Error!void` | `xᵇ`, one exponent | `vvpows` | `v?Powx` | `std.math.pow` | yes (#1166) |
+| `powScalarWith(io, T, b: T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `powScalar`; `.low` as `powWith` | `vvpows` | `v?Powx` (`VML_LA`) | Arm `la/pow.c`, `la/powf.c` | v0.2.0 (#1274) |
 | `sincos(io, T, x: ConstStrided(T), s: Strided(T), c: Strided(T)) Error!void` | `sin x` and `cos x` in one pass, the bits of `sin` and `cos` | `vvsincos` | `v?SinCos` | `@sin`, `@cos` | yes (#1168) |
 | `sincosWith(io, T, x: ConstStrided(T), s: Strided(T), c: Strided(T), acc: Accuracy) Error!void` | `sincos`; `.low` within 1.92 ulp (`sin`), 1.93 (`cos`) for `f32`, 3.18 and 3.19 for `f64` | `vvsincos` | `v?SinCos` (`VML_LA`) | Arm `la/sincos.c`, `la/sincosf.c` | v0.2.0 (#1262) |
 | `asin(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arcsin x` | `vvasin` | `v?Asin` | `std.math.asin` | yes (#1168) |
@@ -525,6 +534,7 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `atan(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arctan x` | `vvatan` | `v?Atan` | `std.math.atan` | yes (#1168) |
 | `atanWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `atan`; `.low` within 2.12 ulp (`f32`), 2.45 (`f64`) | `vvatan` | `v?Atan` (`VML_LA`) | Arm `la/atan.c`, `la/atanf.c` | v0.2.0 (#1272) |
 | `atan2(io, T, y: ConstStrided(T), x: ConstStrided(T), z: Strided(T)) Error!void` | the angle of `(x, y)`, Fortran's `ATAN2(Y, X)` order | `vvatan2` | `v?Atan2` | `std.math.atan2` | yes (#1168) |
+| `atan2With(io, T, y: ConstStrided(T), x: ConstStrided(T), z: Strided(T), acc: Accuracy) Error!void` | `atan2`; `.low` within 2.13 ulp (`f32`), 1.97 (`f64`) | `vvatan2` | `v?Atan2` (`VML_LA`) | Arm `la/atan2.c`, `la/atan2f.c` | v0.2.0 (#1273) |
 | `sinh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `sinh x` | `vvsinh` | `v?Sinh` | `std.math.sinh` | yes (#1170) |
 | `sinhWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `sinh`; `.low` within 2.26 ulp (`f32`), 2.53 (`f64`) | `vvsinh` | `v?Sinh` (`VML_LA`) | Arm `la/sinh.c`, `la/sinhf.c` | v0.2.0 (#1267) |
 | `cosh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `cosh x` | `vvcosh` | `v?Cosh` | `std.math.cosh` | yes (#1170) |
@@ -532,8 +542,11 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `tanh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `tanh x` | `vvtanh` | `v?Tanh` | `std.math.tanh` | yes (#1170) |
 | `tanhWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `tanh`; `.low` within 2.59 ulp (`f32`), 2.71 (`f64`) | `vvtanh` | `v?Tanh` (`VML_LA`) | Arm `la/tanh.c`, `la/tanhf.c` | v0.2.0 (#1269) |
 | `asinh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arsinh x` | `vvasinh` | `v?Asinh` | `std.math.asinh` | yes (#1170) |
+| `asinhWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `asinh`; `.low` within 2.60 ulp (`f32`), 2.87 (`f64`) | `vvasinh` | `v?Asinh` (`VML_LA`) | Arm `la/asinh.c`, `la/asinhf.c` | v0.2.0 (#1276) |
 | `acosh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `arcosh x` | `vvacosh` | `v?Acosh` | `std.math.acosh` | yes (#1170) |
+| `acoshWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `acosh`; `.low` within 3.22 ulp (`f32`), 3.03 (`f64`) | `vvacosh` | `v?Acosh` (`VML_LA`) | Arm `la/acosh.c`, `la/acoshf.c` | v0.2.0 (#1277) |
 | `atanh(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `artanh x` | `vvatanh` | `v?Atanh` | `std.math.atanh` | yes (#1170) |
+| `atanhWith(io, T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void` | `atanh`; `.low` within 2.94 ulp (`f32`), 3.31 (`f64`) | `vvatanh` | `v?Atanh` (`VML_LA`) | Arm `la/atanh.c`, `la/atanhf.c` | v0.2.0 (#1278) |
 | `erf(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | the error function | none | `v?Erf` | openlibm `s_erf.c` (BSD), as SpecialFunctions.jl calls it; num.zig `erf` | backlog; the source's license awaits #1173 |
 | `erfc(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `1 − erf x`, accurate for large `x` | none | `v?Erfc` | openlibm `s_erf.c` | backlog; the source's license awaits #1173 |
 | `lgamma(io, T, x: ConstStrided(T), y: Strided(T)) Error!void` | `ln \|Γ(x)\|` | none | `v?LGamma` | `std.math.lgamma` (musl's `lgamma_r.c`) | yes (#1172) |

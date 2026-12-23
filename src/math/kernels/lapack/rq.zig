@@ -11,6 +11,7 @@ const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const lq = @import("lq.zig");
 const reversal = @import("reversal.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -56,6 +57,11 @@ pub fn gerqf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     reverse(T, th, tau[0..k]);
 }
 
+/// `gerqf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gerqfWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, a: []T, lda: usize, tau: []T) GerqfError!void {
+    return gerqf(cache.allocator(), io, T, m, n, a, lda, tau);
+}
+
 /// `?ORGRQ`, `?UNGRQ`: the `m x n` `Q` with orthonormal rows, the last `m`
 /// of `H(0)ᴴ ... H(k-1)ᴴ`, over the reflections `gerqf` left in `A`'s last
 /// `k` rows.
@@ -75,6 +81,11 @@ pub fn orgrq(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     reverse(T, tau[0..k], th);
     try lq.orglq(allocator, io, T, m, n, k, w.slice(), w.ld, th);
     flip(T, false, w, am);
+}
+
+/// `orgrq`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn orgrqWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, k: usize, a: []T, lda: usize, tau: []const T) OrgrqError!void {
+    return orgrq(cache.allocator(), io, T, m, n, k, a, lda, tau);
 }
 
 /// `?ORMRQ`, `?UNMRQ`: `C := op(Q) C` (side `l`) or `C op(Q)` (side `r`),
@@ -103,4 +114,9 @@ pub fn ormrq(allocator: Allocator, io: Io, comptime T: type, side: Side, trans: 
     reverseAlong(T, side, cm);
     try lq.ormlq(allocator, io, T, side, trans, m, n, k, w.slice(), w.ld, th, c, ldc);
     reverseAlong(T, side, cm);
+}
+
+/// `ormrq`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ormrqWith(cache: *ScratchCache, io: Io, comptime T: type, side: Side, trans: Trans, m: usize, n: usize, k: usize, a: []const T, lda: usize, tau: []const T, c: []T, ldc: usize) OrmrqError!void {
+    return ormrq(cache.allocator(), io, T, side, trans, m, n, k, a, lda, tau, c, ldc);
 }

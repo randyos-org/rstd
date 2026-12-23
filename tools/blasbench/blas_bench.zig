@@ -146,6 +146,7 @@ pub fn main(init: std.process.Init) !void {
                 .@"ob-core" => opts.ob_core = v,
                 .@"openblas-prefix" => libs.ob_prefix = v,
                 .@"rstd-accelerate" => opts.rstd_accelerate = !std.mem.eql(u8, v, "0"),
+                .@"rstd-scratch" => libs.scratch_plain = if (std.mem.eql(u8, v, "plain")) true else if (std.mem.eql(u8, v, "cache")) false else return error.BadOption,
                 .routines => kernels.l1_only = v,
                 .aa => libs.aa = !std.mem.eql(u8, v, "0"),
                 .@"accelerate-alone" => alone = !std.mem.eql(u8, v, "0"),
@@ -181,6 +182,7 @@ pub fn main(init: std.process.Init) !void {
     // libraries' (issue #903); `potrf`, `l2thread` and `accroute` set their own
     if (!alone) std.debug.print("rstd accelerate: {}\n", .{blas.useAccelerate(opts.rstd_accelerate)});
     if (!alone) std.debug.print("rstd relapack: {}\n", .{rstd.math.kernels.lapack.uses_relapack});
+    if (!alone) std.debug.print("rstd scratch: {s}\n", .{if (libs.scratch_plain) "plain" else "cache"});
     // OpenBLAS's workers would spin through rstd's timed calls (issue #690): idle
     // here, its own rates from the alone run; a caller's value stands
     if (!alone and opts.threads != 1 and init.environ_map.get("OPENBLAS_THREAD_TIMEOUT") == null) {
@@ -189,6 +191,9 @@ pub fn main(init: std.process.Init) !void {
     }
     // MKL's OpenMP workers spin 200 ms after each call likewise (issue #1418)
     if (!alone and opts.threads != 1 and init.environ_map.get("KMP_BLOCKTIME") == null) libs.setEnv("KMP_BLOCKTIME", "0");
+    // and libgomp's, in OpenMP builds of OpenBLAS, which ignore
+    // `OPENBLAS_THREAD_TIMEOUT` (issue #1536)
+    if (!alone and opts.threads != 1 and init.environ_map.get("OMP_WAIT_POLICY") == null) libs.setEnv("OMP_WAIT_POLICY", "passive");
     // a program's default limits: `--threads` caps rstd by its ceiling alone, as
     // `Io.Threaded` frees a slot only after its task wakes the awaiter (issue #684)
     var threaded: Io.Threaded = .init(std.heap.c_allocator, .{});
@@ -266,7 +271,7 @@ pub fn main(init: std.process.Init) !void {
 }
 
 /// `--name=value` options.
-const Opt = enum { openblas, blis, accelerate, mkl, armpl, reference, eigen, @"aocl-libflame", threads, @"rstd-io", @"max-n", only, @"ob-core", @"openblas-prefix", @"rstd-accelerate", @"accelerate-alone", routines, aa };
+const Opt = enum { openblas, blis, accelerate, mkl, armpl, reference, eigen, @"aocl-libflame", threads, @"rstd-io", @"max-n", only, @"ob-core", @"openblas-prefix", @"rstd-accelerate", @"rstd-scratch", @"accelerate-alone", routines, aa };
 
 /// `--accelerate-alone`: only the libraries race (`alone.zig`); nothing of
 /// rstd's runs, so nothing sets `VECLIB_MAXIMUM_THREADS` or `BLASSetThreading`,

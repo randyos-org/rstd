@@ -25,6 +25,7 @@ const lapack_tri = @import("triangular.zig");
 const accel = @import("../blas/apple_accel.zig");
 const algorithms = @import("algorithms.zig");
 const relapack = @import("relapack.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -56,6 +57,11 @@ pub const GetrfError = interface.ShapeError || Allocator.Error || Io.Cancelable;
 /// is not zero: its column below fills with NaN.
 pub fn getrf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize, a: []T, lda: usize, ipiv: []usize) GetrfError!?usize {
     return getrfBy(algorithms.getrf, allocator, io, T, m, n, a, lda, ipiv);
+}
+
+/// `getrf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn getrfWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, a: []T, lda: usize, ipiv: []usize) GetrfError!?usize {
+    return getrf(cache.allocator(), io, T, m, n, a, lda, ipiv);
 }
 
 /// `getrf` by `algorithm` (`algorithms.zig`): its tests take both.
@@ -372,6 +378,11 @@ pub fn getrs(allocator: Allocator, io: Io, comptime T: type, trans: Trans, n: us
     try solve(allocator, io, T, trans, n, nrhs, a.ptr, lda, ipiv.ptr, b.ptr, ldb, want);
 }
 
+/// `getrs`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn getrsWith(cache: *ScratchCache, io: Io, comptime T: type, trans: Trans, n: usize, nrhs: usize, a: []const T, lda: usize, ipiv: []const usize, b: []T, ldb: usize) GetrsError!void {
+    return getrs(cache.allocator(), io, T, trans, n, nrhs, a, lda, ipiv, b, ldb);
+}
+
 /// `getrs_single.c`, `zgetrs_single.c`, the `trsm`s on up to `want` workers
 /// (`getrs_parallel.c`).
 pub fn solve(allocator: Allocator, io: Io, comptime T: type, trans: Trans, m: usize, r: usize, a: [*]const T, la: usize, ipiv: [*]const usize, b: [*]T, lb: usize, want: u32) driver.Error!void {
@@ -418,6 +429,11 @@ pub fn gesv(allocator: Allocator, io: Io, comptime T: type, n: usize, nrhs: usiz
     try solve(allocator, io, T, .n, n, nrhs, a.ptr, lda, ipiv.ptr, b.ptr, ldb, want);
 }
 
+/// `gesv`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gesvWith(cache: *ScratchCache, io: Io, comptime T: type, n: usize, nrhs: usize, a: []T, lda: usize, ipiv: []usize, b: []T, ldb: usize) GesvError!void {
+    return gesv(cache.allocator(), io, T, n, nrhs, a, lda, ipiv, b, ldb);
+}
+
 /// What `getri` returns: `Singular` when `U` has a zero on its diagonal, a
 /// pivot that is not a row of `A`, a slice too short or a leading dimension
 /// too small, and the allocator's and cancellation.
@@ -460,6 +476,11 @@ pub fn getri(allocator: Allocator, io: Io, comptime T: type, n: usize, a: []T, l
         const p = ipiv[j];
         if (p != j) for (0..m) |i| mem.swap(T, &a[i + j * la], &a[i + p * la]);
     }
+}
+
+/// `getri`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn getriWith(cache: *ScratchCache, io: Io, comptime T: type, n: usize, a: []T, lda: usize, ipiv: []const usize) GetriError!void {
+    return getri(cache.allocator(), io, T, n, a, lda, ipiv);
 }
 
 /// `getf2_k.c`, `zgetf2_k.c`: left-looking, a column at a time. Column `j`

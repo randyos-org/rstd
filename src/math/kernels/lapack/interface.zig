@@ -155,9 +155,10 @@ pub fn threads(comptime r: Routine, comptime T: type, size: u64) ?u32 {
     return workers(cap);
 }
 
-/// `threading.team_grain` where the choice of an algorithm reads it, so the
-/// bits are one on every system.
-pub const block_grain: u64 = 1_000_000;
+/// The grain where the choice of an algorithm reads it, one on every system so
+/// the bits are; 1000000 until order 128 complex `potrf` ran its single form at
+/// 0.77 to 0.82 of OpenBLAS on the M6 (#1486).
+pub const block_grain: u64 = 500_000;
 
 /// `threading.workers` for a size cap, at most `threading.chunks_max`.
 pub fn workers(size_max: u64) u32 {

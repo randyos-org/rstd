@@ -89,7 +89,35 @@ pub fn fail(e: anyerror) void {
 }
 
 /// rstd's routines take an allocator; a C program would hand them malloc's.
-pub const rstd_alloc = std.heap.c_allocator;
+/// Their scratch comes from one `blas.ScratchCache` over it, as level 3's
+/// `*With` forms take it, so the races meet OpenBLAS's buffer pool (issue
+/// #1481); `--rstd-scratch=plain` gives them malloc's own.
+pub const rstd_alloc: std.mem.Allocator = .{ .ptr = @ptrCast(&scratch_plain), .vtable = &scratch_vtable };
+/// `--rstd-scratch=plain`: set before any call into rstd.
+pub var scratch_plain = false;
+var scratch_cache: blas.ScratchCache = .init(std.heap.c_allocator);
+
+const scratch_vtable: std.mem.Allocator.VTable = .{ .alloc = scratchAlloc, .resize = scratchResize, .remap = scratchRemap, .free = scratchFree };
+
+fn scratch() std.mem.Allocator {
+    return if (scratch_plain) std.heap.c_allocator else scratch_cache.allocator();
+}
+
+fn scratchAlloc(_: *anyopaque, len: usize, a: std.mem.Alignment, ra: usize) ?[*]u8 {
+    return scratch().rawAlloc(len, a, ra);
+}
+
+fn scratchResize(_: *anyopaque, m: []u8, a: std.mem.Alignment, len: usize, ra: usize) bool {
+    return scratch().rawResize(m, a, len, ra);
+}
+
+fn scratchRemap(_: *anyopaque, m: []u8, a: std.mem.Alignment, len: usize, ra: usize) ?[*]u8 {
+    return scratch().rawRemap(m, a, len, ra);
+}
+
+fn scratchFree(_: *anyopaque, m: []u8, a: std.mem.Alignment, ra: usize) void {
+    scratch().rawFree(m, a, ra);
+}
 /// The `Io` rstd's routines thread on.
 pub const RstdIo = enum {
     /// The bench's `Io.Threaded`, with a program's default limits.

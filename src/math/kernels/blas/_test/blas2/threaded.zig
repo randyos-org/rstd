@@ -227,10 +227,13 @@ fn Cases(comptime T: type) type {
         }
 
         /// `trmv`, `tbmv` and `tpmv` over every triangle, `trans` and
-        /// diagonal.
+        /// diagonal, `x` at an allocation's start and an element past it
+        /// (#1571).
         fn trmv(al: Allocator, io: Io, out: *std.ArrayList(u8)) anyerror!void {
             const n = long;
             const k = 9;
+            // a band wider than a chunk
+            const wide = 50;
             const lda = n + 3;
             const a = try filled(T, al, lda * n, 22);
             defer al.free(a);
@@ -239,13 +242,15 @@ fn Cases(comptime T: type) type {
             const x = try al.alloc(T, x0.len);
             defer al.free(x);
             const ops: []const Trans = if (isComplex(T)) &.{ .n, .t, .r, .c } else &.{ .n, .t };
-            for ([_]types.Uplo{ .u, .l }) |u| for (ops) |t| for (std.enums.values(types.Diag)) |d| for (incs) |inc| {
-                inline for (0..3) |r| {
+            for ([_]types.Uplo{ .u, .l }) |u| for (ops) |t| for (std.enums.values(types.Diag)) |d| for (incs) |inc| for ([_]usize{ 0, 1 }) |shift| {
+                const xs = x[shift..].ptr;
+                inline for (0..4) |r| {
                     @memcpy(x, x0);
                     switch (r) {
-                        0 => try tri.trmv(al, io, T, u, t, d, n, a.ptr, lda, x.ptr, inc[0]),
-                        1 => try tri.tbmv(al, io, T, u, t, d, n, k, a.ptr, k + 1, x.ptr, inc[0]),
-                        else => try tri.tpmv(al, io, T, u, t, d, n, a.ptr, x.ptr, inc[0]),
+                        0 => try tri.trmv(al, io, T, u, t, d, n, a.ptr, lda, xs, inc[0]),
+                        1 => try tri.tbmv(al, io, T, u, t, d, n, k, a.ptr, k + 1, xs, inc[0]),
+                        2 => try tri.tbmv(al, io, T, u, t, d, n, wide, a.ptr, wide + 1, xs, inc[0]),
+                        else => try tri.tpmv(al, io, T, u, t, d, n, a.ptr, xs, inc[0]),
                     }
                     try bitwise.appendBits(al, out, x);
                 }

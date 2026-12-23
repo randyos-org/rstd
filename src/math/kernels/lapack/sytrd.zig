@@ -12,7 +12,7 @@ const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const blas_calls = @import("blas_calls.zig");
 const strided = @import("../blas/strided.zig");
-const Kept = @import("Kept.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 const util = @import("../blas/util.zig");
 const types = @import("../blas/types.zig");
 const interface = @import("interface.zig");
@@ -58,12 +58,17 @@ pub fn sytrd(allocator: Allocator, io: Io, comptime T: type, uplo: types.Uplo, n
     try tridiagonalize(allocator, io, T, uplo == .u, m, d, e, tau);
 }
 
+/// `sytrd`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn sytrdWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: types.Uplo, n: usize, a: []T, lda: usize, d: []Float(T), e: []Float(T), tau: []T) SytrdError!void {
+    return sytrd(cache.allocator(), io, T, uplo, n, a, lda, d, e, tau);
+}
+
 /// `sytrd` after its checks, on `a`'s upper or lower triangle.
 pub fn tridiagonalize(child: Allocator, io: Io, comptime T: type, upper: bool, a: Mat(T), d: []Float(T), e: []Float(T), tau: []T) Error!void {
     const n = a.rows;
     if (n == 0) return;
-    // one set of packing space and partial vectors for every call (`Kept.zig`)
-    var kept: Kept = .init(child);
+    // one set of packing space and partial vectors for every call (`ScratchCache`)
+    var kept: ScratchCache = .init(child);
     defer kept.deinit();
     const al = kept.allocator();
     if (upper) return upper_half.reduce(al, io, T, a, d, e, tau, nb, nx);

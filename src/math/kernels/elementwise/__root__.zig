@@ -27,9 +27,15 @@ const low_cos = @import("low/cos.zig");
 const low_sinh = @import("low/sinh.zig");
 const low_cosh = @import("low/cosh.zig");
 const low_tanh = @import("low/tanh.zig");
+const low_asinh = @import("low/asinh.zig");
+const low_acosh = @import("low/acosh.zig");
+const low_atanh = @import("low/atanh.zig");
 const low_asin = @import("low/asin.zig");
 const low_acos = @import("low/acos.zig");
 const low_atan = @import("low/atan.zig");
+const low_atan2 = @import("low/atan2.zig");
+const low_hypot = @import("low/hypot.zig");
+const low_pow = @import("low/pow.zig");
 const low_sincos = @import("low/sincos.zig");
 const low_tan = @import("low/tan.zig");
 
@@ -213,6 +219,13 @@ pub fn hypot(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z
     return map.binary(io, T, .hypot, x, y, z);
 }
 
+/// `hypot` by `acc`: `.low` is Arm's vector kernel (`low/hypot.zig`),
+/// within 1.21 ulp.
+pub fn hypotWith(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.eachPair(io, T, low_hypot.Hypot(T){}, x, y, z);
+    return hypot(io, T, x, y, z);
+}
+
 /// `eˣ − 1`, accurate near 0, as `std.math.expm1` (musl's).
 pub fn expm1(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .expm1, x, y);
@@ -243,10 +256,23 @@ pub fn pow(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: 
     return map.binary(io, T, .pow, x, y, z);
 }
 
+/// `pow` by `acc`: `.low` is Arm's vector polynomial (`low/pow.zig`),
+/// within 2.58 ulp (`f32`) and 1.05 ulp (`f64`).
+pub fn powWith(io: Io, comptime T: type, x: ConstStrided(T), y: ConstStrided(T), z: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.eachPair(io, T, low_pow.Pow(T){}, x, y, z);
+    return pow(io, T, x, y, z);
+}
+
 /// `xᵇ` for one exponent `b`, as `pow`.
 pub fn powScalar(io: Io, comptime T: type, b: T, x: ConstStrided(T), y: Strided(T)) Error!void {
     if (comptime isComplex(T)) @compileError("rstd.math.kernels.elementwise.powScalar: real only");
     return map.withScalar(io, T, .pow, b, x, y);
+}
+
+/// `powScalar` by `acc`: `.low` is `powWith`'s, with its bits.
+pub fn powScalarWith(io: Io, comptime T: type, b: T, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_pow.PowScalar(T){ .b = b }, x, y);
+    return powScalar(io, T, b, x, y);
 }
 
 /// `sin x` into `s` and `cos x` into `c`, as `@sin` and `@cos`, the bits
@@ -306,6 +332,13 @@ pub fn atan2(io: Io, comptime T: type, y: ConstStrided(T), x: ConstStrided(T), z
     return map.binary(io, T, .atan2, y, x, z);
 }
 
+/// `atan2` by `acc`: `.low` is Arm's vector polynomial (`low/atan2.zig`),
+/// within 2.13 ulp (`f32`) and 1.97 ulp (`f64`).
+pub fn atan2With(io: Io, comptime T: type, y: ConstStrided(T), x: ConstStrided(T), z: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.eachPair(io, T, low_atan2.Atan2(T){}, y, x, z);
+    return atan2(io, T, y, x, z);
+}
+
 /// `sinh x`, as `std.math.sinh` (musl's).
 pub fn sinh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .sinh, x, y);
@@ -347,14 +380,35 @@ pub fn asinh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!
     return real(io, T, .asinh, x, y);
 }
 
+/// `asinh` by `acc`: `.low` is Arm's vector polynomial (`low/asinh.zig`),
+/// within 2.60 ulp (`f32`) and 2.87 ulp (`f64`).
+pub fn asinhWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_asinh.Asinh(T){}, x, y);
+    return asinh(io, T, x, y);
+}
+
 /// `arcosh x`; NaN below 1, as `std.math.acosh` (musl's).
 pub fn acosh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .acosh, x, y);
 }
 
+/// `acosh` by `acc`: `.low` is Arm's vector polynomial (`low/acosh.zig`),
+/// within 3.22 ulp (`f32`) and 3.03 ulp (`f64`).
+pub fn acoshWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_acosh.Acosh(T){}, x, y);
+    return acosh(io, T, x, y);
+}
+
 /// `artanh x`; NaN past `[-1, 1]`, as `std.math.atanh` (musl's).
 pub fn atanh(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T)) Error!void {
     return real(io, T, .atanh, x, y);
+}
+
+/// `atanh` by `acc`: `.low` is Arm's vector polynomial (`low/atanh.zig`),
+/// within 2.94 ulp (`f32`) and 3.31 ulp (`f64`).
+pub fn atanhWith(io: Io, comptime T: type, x: ConstStrided(T), y: Strided(T), acc: Accuracy) Error!void {
+    if (comptime low.available(T)) if (acc == .low) return map.each(io, T, T, low_atanh.Atanh(T){}, x, y);
+    return atanh(io, T, x, y);
 }
 
 /// `ln |Γ(x)|`, as `std.math.lgamma` (musl's); `f32` and `f64`.
@@ -401,8 +455,14 @@ test {
     _ = @import("low/_test/sinh.zig");
     _ = @import("low/_test/cosh.zig");
     _ = @import("low/_test/tanh.zig");
+    _ = @import("low/_test/asinh.zig");
+    _ = @import("low/_test/acosh.zig");
+    _ = @import("low/_test/atanh.zig");
     _ = @import("low/_test/asin.zig");
     _ = @import("low/_test/acos.zig");
     _ = @import("low/_test/atan.zig");
+    _ = @import("low/_test/atan2.zig");
+    _ = @import("low/_test/hypot.zig");
+    _ = @import("low/_test/pow.zig");
     _ = @import("low/_test/tan.zig");
 }

@@ -254,6 +254,11 @@ pub fn gehrd(allocator: Allocator, io: Io, comptime T: type, n: usize, lo: usize
     }
 }
 
+/// `gehrd`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn gehrdWith(cache: *ScratchCache, io: Io, comptime T: type, n: usize, lo: usize, hi: usize, a: []T, lda: usize, tau: []T) GehrdError!void {
+    return gehrd(cache.allocator(), io, T, n, lo, hi, a, lda, tau);
+}
+
 /// `?ORGHR`, `?UNGHR` (`dorghr.f`, `zunghr.f`): `gehrd`'s `Q` (`n x n`) in
 /// place of its reflections, from them and their `tau`s: shifted one column
 /// right, the identity outside `lo + 1..hi`, then `orgqr`'s generation.
@@ -282,11 +287,17 @@ pub fn orghr(allocator: Allocator, io: Io, comptime T: type, n: usize, lo: usize
     }
 }
 
+/// `orghr`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn orghrWith(cache: *ScratchCache, io: Io, comptime T: type, n: usize, lo: usize, hi: usize, a: []T, lda: usize, tau: []const T) OrghrError!void {
+    return orghr(cache.allocator(), io, T, n, lo, hi, a, lda, tau);
+}
+
 // ---- tests -----------------------------------------------------------------------
 
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
 const types = @import("../blas/types.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 test "faer hessenberg: Qᴴ A Q = H, real and complex, unblocked, blocked, and in chunks" {
     const al = testing.allocator;

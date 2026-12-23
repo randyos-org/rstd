@@ -23,7 +23,7 @@ pub fn log1p(comptime L: comptime_int, comptime T: type, x: @Vector(L, T)) @Vect
     const inf = std.math.inf(T);
     const y = switch (T) {
         f32 => inline32(L, x),
-        f64 => inline64(L, x),
+        f64 => inline64(L, x, false),
         else => @compileError("rstd.math.kernels.elementwise.log1pWith: f32 and f64 only"),
     };
     // not past -1 (NaN too), or past it but inf or NaN (signed, so (-1, 0)
@@ -65,7 +65,9 @@ inline fn poly64(comptime L: comptime_int, m: @Vector(L, f64), m2: @Vector(L, f6
     return p;
 }
 
-fn inline64(comptime L: comptime_int, x: @Vector(L, f64)) @Vector(L, f64) {
+/// The source's `log1p_inline`: no special cases; `acosh` and `atanh` share
+/// it, `acosh` with the `k = 0` shortcut (`k0`): the polynomial alone near 0.
+pub fn inline64(comptime L: comptime_int, x: @Vector(L, f64), comptime k0: bool) @Vector(L, f64) {
     const V = @Vector(L, f64);
     const U = @Vector(L, u64);
     const k = f64_const;
@@ -76,9 +78,12 @@ fn inline64(comptime L: comptime_int, x: @Vector(L, f64)) @Vector(L, f64) {
     const kf: V = @floatFromInt(ki);
     // f in [√2/2, √2) less 1
     const utop = (u & splat(U, k.umask)) +% splat(U, k.hf_rt2_top);
-    const f = @as(V, @bitCast(utop | (mi & splat(U, 0xffffffff)))) - splat(V, 1);
+    const fr = @as(V, @bitCast(utop | (mi & splat(U, 0xffffffff)))) - splat(V, 1);
     // c/m, the rounding of 1 + x
-    const cm = (x - (m - splat(V, 1))) / m;
+    const cmr = (x - (m - splat(V, 1))) / m;
+    const zero = kf == splat(V, 0);
+    const f = if (k0) @select(f64, zero, x, fr) else fr;
+    const cm = if (k0) @select(f64, zero, splat(V, 0), cmr) else cmr;
     const f2 = f * f;
     const p = poly64(L, f, f2);
     // k ln2 + log1p(f) + c/m
@@ -102,7 +107,9 @@ const f32_const = struct {
     const c7 = -0x1.6f0d5ep-5;
 };
 
-fn inline32(comptime L: comptime_int, x: @Vector(L, f32)) @Vector(L, f32) {
+/// The source's `log1pf_inline`: no special cases; `asinh`, `acosh` and
+/// `atanh` share it.
+pub fn inline32(comptime L: comptime_int, x: @Vector(L, f32)) @Vector(L, f32) {
     const V = @Vector(L, f32);
     const U = @Vector(L, u32);
     const I = @Vector(L, i32);

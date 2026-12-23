@@ -9,6 +9,7 @@ const util = @import("../../util.zig");
 const gk = @import("../gemm/kernel.zig");
 const complex_diagonal = @import("complex_diagonal.zig");
 const complex_fused = @import("complex_fused.zig");
+const complex_vector_fused = @import("complex_vector_fused.zig");
 
 const BlasLong = types.BlasLong;
 
@@ -178,9 +179,11 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// unsplit geometry: one element a vector too (`f64` on NEON, #1450).
         pub const vector_complex_diag = complex and !geo.split and A == F;
         pub const ComplexDiagonal = complex_diagonal.ComplexDiagonal(F, geo);
-        /// Whole complex tiles in one pass, on contracted geometries (`complex_fused.zig`).
-        pub const vector_complex_fused = complex and geo.contracted;
-        pub const ComplexFused = complex_fused.ComplexFused(T, geo);
+        /// Whole complex tiles in one pass: on contracted geometries
+        /// (`complex_fused.zig`), and on AArch64's vectors of whole elements
+        /// (`complex_vector_fused.zig`, #1450; timed on the M6 alone).
+        pub const vector_complex_fused = complex and (geo.contracted or (by_lane and !geo.split and A == F));
+        pub const ComplexFused = if (geo.contracted) complex_fused.ComplexFused(T, geo) else complex_vector_fused.ComplexVectorFused(T, geo);
         pub const tile_rows = mr;
 
         /// The diagonal block of a whole tile, `mr` rows by `wn` columns, added
@@ -254,7 +257,8 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                 inline for (0..mv) |h| x[h] = pa[d * mr + h * vl ..][0..vl].*;
                 const y = columns(0, wn, pb + d * wn);
                 inline for (0..wn) |j| {
-                    inline for (0..mv) |h| s[j][h] = madd(x[h], y[j], s[j][h]);
+                    const yj = column(y, pb + d * wn, j);
+                    inline for (0..mv) |h| s[j][h] = madd(x[h], yj, s[j][h]);
                 }
             }
         }
@@ -264,19 +268,23 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
         /// from the multiply-adds on the N2 (#1462, #1464).
         const by_lane = sysinfo.target.cpu.arch == .aarch64 or sysinfo.target.cpu.arch == .aarch64_be;
 
-        /// Columns `lo` to `hi` of `B` at one depth, `p`, each broadcast.
-        inline fn columns(comptime lo: usize, comptime hi: usize, p: [*]const F) [hi - lo]H {
-            var y: [hi - lo]H = undefined;
-            if (by_lane) {
-                inline for (0..(hi - lo + vl - 1) / vl) |q| {
-                    const w = @min(vl, hi - lo - q * vl);
-                    const v = gk.load(F, w, p + lo + q * vl);
-                    inline for (0..w) |i| y[q * vl + i] = @splat(if (w == 1) v else v[i]);
-                }
-            } else inline for (lo..hi) |j| {
-                y[j - lo] = @splat(p[j]);
-            }
+        /// Columns `lo` to `hi` of `B` at one depth, `p`, each broadcast by
+        /// lane on AArch64; elsewhere none, as `column` loads each at its use.
+        inline fn columns(comptime lo: usize, comptime hi: usize, p: [*]const F) if (by_lane) [hi - lo]H else void {
+            var y: if (by_lane) [hi - lo]H else void = undefined;
+            if (by_lane) inline for (0..(hi - lo + vl - 1) / vl) |q| {
+                const w = @min(vl, hi - lo - q * vl);
+                const v = gk.load(F, w, p + lo + q * vl);
+                inline for (0..w) |i| y[q * vl + i] = @splat(if (w == 1) v else v[i]);
+            };
             return y;
+        }
+
+        /// Column `i` of `columns`'s `y` at `p`; off AArch64 a broadcast at its
+        /// use: hoisted ahead of the multiply-adds, Zen 5's 16 x 14 `f64` tile
+        /// ran 12 to 15% slower (#1549).
+        inline fn column(y: anytype, p: [*]const F, comptime i: usize) H {
+            return if (by_lane) y[i] else @splat(p[i]);
         }
 
         const vl = geo.vl;
@@ -308,7 +316,7 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                     inline for (0..mv) |h| if (h == q or (if (from) h < q else h > q)) {
                         const x: H = pa[d * mr + h * vl ..][0..vl].*;
                         inline for (j0..@min(wn, (g + 1) * group)) |j| {
-                            const f = madd(x, y[j - j0], s[j][h]);
+                            const f = madd(x, column(y, pb + d * wn + j0, j - j0), s[j][h]);
                             s[j][h] = if (h == q) @select(F, keep, f, s[j][h]) else f;
                         }
                     };
@@ -329,7 +337,7 @@ pub fn Kernels(comptime T: type, comptime geo: gk.Geometry) type {
                 inline for (0..mv) |h| {
                     const x: H = pa[d * mr + h * vl ..][0..vl].*;
                     inline for (0..wn) |j| if (if (from) di >= off + j else di <= off + j) {
-                        s[j][h] = madd(x, y[j], s[j][h]);
+                        s[j][h] = madd(x, column(y, pb + d * wn, j), s[j][h]);
                     };
                 }
             }

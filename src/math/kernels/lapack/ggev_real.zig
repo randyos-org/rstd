@@ -9,6 +9,7 @@ const ggev_complex = @import("ggev_complex.zig");
 const qz_real = @import("qz_real.zig");
 const qz_real_blocked = @import("qz_real_blocked.zig");
 const vectors = @import("ggev_real_vectors.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -36,4 +37,9 @@ pub fn ggevReal(allocator: Allocator, io: Io, comptime T: type, jobvl: VectorJob
     const job: qz_real.SchurJob = if (left or right) .schur_form else .eigenvalues;
     qz_real_blocked.hgeqzRouted(allocator, io, T, job, if (left) .accumulate else .none, if (right) .accumulate else .none, n, 0, n, a, lda, b, ldb, alphar, alphai, beta, vl, ldvl, vr, ldvr) catch |e| return ops.narrow(GgevError, e);
     if (left or right) try vectors.eigenvectors(allocator, T, n, a, lda, b, ldb, if (left) vl else null, ldvl, if (right) vr else null, ldvr);
+}
+
+/// `ggevReal`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ggevRealWith(cache: *ScratchCache, io: Io, comptime T: type, jobvl: VectorJob, jobvr: VectorJob, n: usize, a: []T, lda: usize, b: []T, ldb: usize, alphar: []T, alphai: []T, beta: []T, vl: []T, ldvl: usize, vr: []T, ldvr: usize) GgevError!void {
+    return ggevReal(cache.allocator(), io, T, jobvl, jobvr, n, a, lda, b, ldb, alphar, alphai, beta, vl, ldvl, vr, ldvr);
 }

@@ -172,10 +172,16 @@ pub fn packTriangle(comptime E: type, comptime upper: bool, comptime across: boo
             const hi: usize = if (below) @intCast(std.math.clamp(t + 1, 0, wi)) else w;
             const row = out + i * w;
             if (rows and w == vec) {
-                // the source row lies inside `A`; unkept lanes keep what `row` held
-                const lane = std.simd.iota(u32, vec) -% @as(@Vector(vec, u32), @splat(@intCast(lo)));
-                const keep = lane < @as(@Vector(vec, u32), @splat(@intCast(hi - lo)));
-                row[0..vec].* = @select(E, keep, @as(@Vector(vec, E), a[c0 + i * ld ..][0..vec].*), @as(@Vector(vec, E), row[0..vec].*));
+                // the source row lies inside `A`; unkept lanes keep what `row` held,
+                // and a depth with none kept is not read (#1484)
+                const src = a[c0 + i * ld ..][0..vec];
+                if (hi - lo == w) {
+                    row[0..vec].* = src.*;
+                } else if (hi > lo) {
+                    const lane = std.simd.iota(u32, vec) -% @as(@Vector(vec, u32), @splat(@intCast(lo)));
+                    const keep = lane < @as(@Vector(vec, u32), @splat(@intCast(hi - lo)));
+                    row[0..vec].* = @select(E, keep, @as(@Vector(vec, E), src.*), @as(@Vector(vec, E), row[0..vec].*));
+                }
             } else for (lo..hi) |c| {
                 row[c] = if (across) a[c0 + c + i * ld] else a[i + (c0 + c) * ld];
             }
