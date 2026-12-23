@@ -4,6 +4,7 @@
 //! Every character takes one cell.
 const std = @import("std");
 const cell = @import("cell.zig");
+const charset = @import("charset.zig");
 const Parser = @import("Parser.zig");
 const History = @import("History.zig");
 const dispatch = @import("dispatch.zig");
@@ -19,6 +20,9 @@ pub const Cursor = struct {
     /// The last column was written: the next character goes on the next line.
     pending_wrap: bool = false,
     origin: bool = false,
+    /// G0 and G1, and which of them prints (SI, SO); saved with the cursor.
+    charsets: [2]charset.Charset = .{ .ascii, .ascii },
+    shifted_out: bool = false,
 };
 
 pub const CursorShape = enum { block, underline, bar };
@@ -189,7 +193,8 @@ pub fn print(self: *Screen, char: u21) void {
     if (self.modes.insert) {
         std.mem.copyBackwards(Cell, r[self.cursor.column + 1 ..], r[self.cursor.column .. r.len - 1]);
     }
-    r[self.cursor.column] = .{ .char = char, .style = self.cursor.style };
+    const set = self.cursor.charsets[@intFromBool(self.cursor.shifted_out)];
+    r[self.cursor.column] = .{ .char = charset.map(set, char), .style = self.cursor.style };
     if (self.cursor.column + 1 < self.columns) {
         self.cursor.column += 1;
         self.cursor.pending_wrap = false;
@@ -500,4 +505,5 @@ test {
     _ = @import("_test/recorded.zig");
     _ = @import("_test/selection.zig");
     _ = @import("_test/wrap.zig");
+    _ = @import("_test/xterm.zig");
 }

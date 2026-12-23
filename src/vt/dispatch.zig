@@ -4,6 +4,7 @@
 const std = @import("std");
 const Parser = @import("Parser.zig");
 const Screen = @import("Screen.zig");
+const charset = @import("charset.zig");
 const sgr = @import("sgr.zig");
 
 pub fn act(s: *Screen, action: Parser.Action) void {
@@ -23,13 +24,22 @@ fn execute(s: *Screen, c: u8) void {
         0x09 => s.tab(1),
         0x0a, 0x0b, 0x0c => s.lineFeed(),
         0x0d => s.carriageReturn(),
+        0x0e => s.cursor.shifted_out = true,
+        0x0f => s.cursor.shifted_out = false,
         else => {},
     }
 }
 
 fn esc(s: *Screen, e: Parser.Esc) void {
-    // character sets (`ESC ( B` and the like) are passed over
-    if (e.intermediate != 0) return;
+    // G0 and G1; the 94-character sets of G2 and G3 are passed over
+    switch (e.intermediate) {
+        0 => {},
+        '(', ')' => {
+            if (charset.ofFinal(e.final)) |set| s.cursor.charsets[@intFromBool(e.intermediate == ')')] = set;
+            return;
+        },
+        else => return,
+    }
     switch (e.final) {
         '7' => s.saveCursor(),
         '8' => s.restoreCursor(),

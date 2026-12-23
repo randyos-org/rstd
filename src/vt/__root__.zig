@@ -8,6 +8,7 @@ pub const History = @import("History.zig");
 pub const Parser = @import("Parser.zig");
 pub const Screen = @import("Screen.zig");
 pub const Selection = @import("Selection.zig");
+pub const charset = @import("charset.zig");
 pub const keys = @import("keys.zig");
 pub const sgr = @import("sgr.zig");
 
