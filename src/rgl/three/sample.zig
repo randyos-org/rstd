@@ -46,9 +46,10 @@ pub fn unit(c: RGBA) V4f32 {
 }
 
 /// The texel along an axis of `n` texels that a nearest sample at
-/// texture coordinate `t` takes, wrapped.
+/// texture coordinate `t` takes, wrapped: the one `t` falls in, as a GPU
+/// takes it.
 pub fn nearestIndex(t: f32, n: u32, wrap: Wrap) u32 {
-    return index(@round(t * @as(f32, @floatFromInt(n)) - 0.5), n, wrap);
+    return index(@floor(t * @as(f32, @floatFromInt(n))), n, wrap);
 }
 
 fn index(v: f32, n: u32, wrap: Wrap) u32 {
@@ -63,4 +64,8 @@ fn index(v: f32, n: u32, wrap: Wrap) u32 {
 
 fn lerp(a: V4f32, b: V4f32, t: V4f32) V4f32 {
     return a + (b - a) * t;
+}
+
+test {
+    _ = @import("_test/sample.zig");
 }
