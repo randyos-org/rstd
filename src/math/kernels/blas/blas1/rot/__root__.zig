@@ -162,6 +162,17 @@ test "x86_64's rot drivers rotate every element as the reference's blocks do, bi
                 _ = kern(@intCast(n), &x, inc, &y, inc, c, s);
                 try std.testing.expectEqualSlices(F, &want_x, &x);
                 try std.testing.expectEqualSlices(F, &want_y, &y);
+                // `y` one element of `x` on (#1663): still element by element
+                if (inc == 1) continue;
+                var b: [check.capacity]F = undefined;
+                check.fill(F, &b, n + 3);
+                var want_b = b;
+                for (0..n) |i| {
+                    const k = i * @as(usize, @intCast(inc));
+                    driver.rotate(F, true, &want_b[k], &want_b[k + 2], c, s);
+                }
+                _ = kern(@intCast(n), &b, inc, b[2..].ptr, inc, c, s);
+                try std.testing.expectEqualSlices(F, &want_b, &b);
             };
         }
     }
