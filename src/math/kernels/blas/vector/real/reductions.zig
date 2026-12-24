@@ -45,16 +45,20 @@ pub fn Reductions(comptime F: type, comptime U: comptime_int) type {
         fn dotSum(n: BlasLong, x: [*]F, incx: BlasLong, y: [*]F, incy: BlasLong) D {
             if (incx == 1 and incy == 1) {
                 const len: usize = @intCast(n);
-                var acc: [2]AV = @splat(@splat(0));
                 var i: usize = 0;
-                while (i + 2 * AW <= len) : (i += 2 * AW) {
-                    inline for (0..2) |q| acc[q] = mulAdd(AV, ldA(x + i + q * AW), ldA(y + i + q * AW), acc[q]);
+                // below one block the sum of zeros is +0: skipped
+                var s: D = 0;
+                if (len >= AW) {
+                    var acc: [2]AV = @splat(@splat(0));
+                    while (i + 2 * AW <= len) : (i += 2 * AW) {
+                        inline for (0..2) |q| acc[q] = mulAdd(AV, ldA(x + i + q * AW), ldA(y + i + q * AW), acc[q]);
+                    }
+                    if (i + AW <= len) {
+                        acc[0] = mulAdd(AV, ldA(x + i), ldA(y + i), acc[0]);
+                        i += AW;
+                    }
+                    s = @reduce(.Add, acc[0] + acc[1]);
                 }
-                if (i + AW <= len) {
-                    acc[0] = mulAdd(AV, ldA(x + i), ldA(y + i), acc[0]);
-                    i += AW;
-                }
-                var s = @reduce(.Add, acc[0] + acc[1]);
                 // the tail in native vectors of `D`, not one chain (#1661)
                 if (comptime TL > 1) {
                     var t: TV = @splat(0);
