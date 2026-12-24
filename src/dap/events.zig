@@ -1,8 +1,8 @@
 //! The Debug Adapter Protocol's events a client acts on (version 1.71):
 //! `initialized`, `stopped`, `continued`, `thread`, `module`, `output`,
-//! `breakpoint`, `exited` and `terminated`, read from their bodies; any
-//! other event is passed over. Values of a string enumeration not known
-//! are read as `other`.
+//! `breakpoint`, `process`, `exited` and `terminated`, read from their
+//! bodies; any other event is passed over. Values of a string enumeration
+//! not known are read as `other`.
 
 const std = @import("std");
 const types = @import("types.zig");
@@ -50,12 +50,14 @@ pub const Event = union(enum) {
     module: struct { reason: ModuleReason, module: types.Module },
     output: struct { category: OutputCategory, output: []const u8 },
     breakpoint: struct { reason: BreakpointReason, breakpoint: types.Breakpoint },
+    /// The debuggee, by its name and its process ID where it has one.
+    process: struct { name: []const u8, id: ?i64 = null },
     /// The debuggee's exit code.
     exited: i64,
     terminated,
 };
 
-const Name = enum { initialized, stopped, continued, thread, module, output, breakpoint, exited, terminated };
+const Name = enum { initialized, stopped, continued, thread, module, output, breakpoint, process, exited, terminated };
 
 /// The event `name` with `body`, in `arena`; null for one not known.
 pub fn read(arena: Allocator, name: []const u8, body: ?Value) types.ReadError!?Event {
@@ -82,6 +84,10 @@ pub fn read(arena: Allocator, name: []const u8, body: ?Value) types.ReadError!?E
         .breakpoint => .{ .breakpoint = .{
             .reason = types.enumOf(BreakpointReason, body, "reason", .other),
             .breakpoint = try types.breakpoint(types.get(body, "breakpoint") orelse return error.BadParams),
+        } },
+        .process => .{ .process = .{
+            .name = types.optString(body, "name") orelse "",
+            .id = types.optInt(body, "systemProcessId"),
         } },
         .exited => .{ .exited = types.optInt(body, "exitCode") orelse return error.BadParams },
         .terminated => .terminated,

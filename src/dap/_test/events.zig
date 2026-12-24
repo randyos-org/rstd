@@ -40,6 +40,10 @@ test "dap events: read" {
     try testing.expectEqualStrings("hi\n", o.output);
     const b = (try read(a, "breakpoint", "{\"reason\":\"changed\",\"breakpoint\":{\"id\":2,\"verified\":true}}")).breakpoint;
     try testing.expect(b.breakpoint.verified);
+    const p = (try read(a, "process", "{\"name\":\"a.exe\",\"systemProcessId\":77,\"startMethod\":\"launch\"}")).process;
+    try testing.expectEqualStrings("a.exe", p.name);
+    try testing.expectEqual(77, p.id);
+    try testing.expect((try read(a, "process", "{\"name\":\"far\",\"isLocalProcess\":false}")).process.id == null);
     try testing.expectEqual(3, (try read(a, "exited", "{\"exitCode\":3}")).exited);
     try testing.expect((try read(a, "terminated", null)) == .terminated);
     // an event not known
