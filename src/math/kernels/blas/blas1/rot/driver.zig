@@ -92,9 +92,9 @@ fn Fallback(comptime F: type, comptime fuse: bool) type {
     };
 }
 
-/// Elements the strided loop loads before it stores: GCC's vectorized
-/// `rot_compute` loop takes 4, and stores after each element ran at 0.82 of
-/// it on Zen 5 (#1663).
+/// Elements the strided loop takes in one vector: GCC vectorizes
+/// `rot_compute`'s loop, and element by element `srot` at stride 2 ran at
+/// 0.82 of it on Zen 5, 1.02 with 4; `drot` was level at 2, slower at 4 (#1663).
 fn stridedWidth(comptime F: type) comptime_int {
     return 16 / @sizeOf(F);
 }
