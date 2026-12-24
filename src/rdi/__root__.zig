@@ -2,7 +2,8 @@
 //! a file in place, unpacking its compressed sections, the lookups a
 //! debugger makes (address to unit, procedure, scope and line; name to
 //! symbol; line to address), a text dump, the maker that writes one
-//! (`make`), and the converter from a PDB (`frompdb`). Ported from the RAD
+//! (`make`), and the converters from a PDB (`frompdb`) and
+//! from an image with DWARF (`fromdwarf`). Ported from the RAD
 //! Debugger's `lib_rdi`, `rdi`, `lib_rdi_make`, `rdi_make`,
 //! `rdi_from_pdb` and `rdi_from_codeview` layers at d33d0a49 (MIT; Epic
 //! Games Tools); the format is encoding version 27.
@@ -20,6 +21,7 @@ pub const lookup = @import("lookup.zig");
 pub const local = @import("local.zig");
 pub const text_dump = @import("dump.zig");
 pub const make = @import("make/__root__.zig");
+pub const fromdwarf = @import("fromdwarf/__root__.zig");
 pub const frompdb = @import("frompdb/__root__.zig");
 
 pub const Parsed = reader.Parsed;
@@ -44,6 +46,7 @@ test {
     _ = local;
     _ = text_dump;
     _ = make;
+    _ = fromdwarf;
     _ = frompdb;
     _ = @import("dump_records.zig");
     _ = @import("_test/rdi.zig");
