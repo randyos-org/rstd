@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const mem = @import("../../../mem.zig");
+const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const hh = @import("householder.zig");
@@ -158,11 +159,25 @@ fn Secular(comptime F: type) type {
             return res;
         }
 
-        /// `batch_secular_eq`.
+        /// Whether `batch` runs in a vector: lanes that round as scalars do.
+        const vector_batch = (F == f32 or F == f64) and util.vectorIeee(F);
+
+        /// `batch_secular_eq`, its four sums as one vector's lanes (#1665).
         pub fn batch(e: Self, shift: [4]F, mu: [4]F) [4]F {
-            var res: [4]F = @splat(e.rho_recip);
+            if (comptime !vector_batch) {
+                var res: [4]F = @splat(e.rho_recip);
+                for (e.d, e.z) |d, z| {
+                    for (&res, mu, shift) |*r, m, s| r.* += z * (z / ((d - s) - m));
+                }
+                return res;
+            }
+            const V = @Vector(4, F);
+            const sv: V = shift;
+            const mv: V = mu;
+            var res: V = @splat(e.rho_recip);
             for (e.d, e.z) |d, z| {
-                for (&res, mu, shift) |*r, m, s| r.* += z * (z / ((d - s) - m));
+                const zv: V = @splat(z);
+                res += zv * (zv / ((@as(V, @splat(d)) - sv) - mv));
             }
             return res;
         }
