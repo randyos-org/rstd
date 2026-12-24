@@ -31,6 +31,8 @@ pub const Capabilities = struct {
     hit_conditional_breakpoints: bool = false,
     instruction_breakpoints: bool = false,
     terminate: bool = false,
+    /// `disconnect` may leave a program it launched running.
+    terminate_debuggee: bool = false,
     restart: bool = false,
     set_variable: bool = false,
     set_expression: bool = false,
@@ -182,6 +184,8 @@ pub fn capabilities(v: ?Value) Capabilities {
         .hit_conditional_breakpoints = optBool(v, "supportsHitConditionalBreakpoints"),
         .instruction_breakpoints = optBool(v, "supportsInstructionBreakpoints"),
         .terminate = optBool(v, "supportsTerminateRequest"),
+        // the protocol's name has no "s" here
+        .terminate_debuggee = optBool(v, "supportTerminateDebuggee"),
         .restart = optBool(v, "supportsRestartRequest"),
         .set_variable = optBool(v, "supportsSetVariable"),
         .set_expression = optBool(v, "supportsSetExpression"),

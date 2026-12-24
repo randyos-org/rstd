@@ -53,8 +53,8 @@ test "dap types: capabilities, breakpoints, modules, instructions, memory" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
-    const caps = types.capabilities(try parse(a, "{\"supportsConfigurationDoneRequest\":true,\"supportsReadMemoryRequest\":true,\"supportsFunctionBreakpoints\":false,\"exceptionBreakpointFilters\":[]}"));
-    try testing.expect(caps.configuration_done and caps.read_memory);
+    const caps = types.capabilities(try parse(a, "{\"supportsConfigurationDoneRequest\":true,\"supportsReadMemoryRequest\":true,\"supportTerminateDebuggee\":true,\"supportsFunctionBreakpoints\":false,\"exceptionBreakpointFilters\":[]}"));
+    try testing.expect(caps.configuration_done and caps.read_memory and caps.terminate_debuggee);
     try testing.expect(!caps.function_breakpoints and !caps.disassemble);
 
     const bps = try types.breakpoints(a, try parse(a, "{\"breakpoints\":[{\"id\":1,\"verified\":true,\"line\":12},{\"verified\":false,\"message\":\"no code\",\"reason\":\"failed\"}]}"));
