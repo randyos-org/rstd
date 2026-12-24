@@ -175,7 +175,7 @@ pub const RunCtrls = struct {
 };
 
 /// How a process is launched; the reference's `ProcessLaunchParams`, and
-/// two of RIPTIDE's: no console window, and a job to put it in.
+/// RIPTIDE's: no console window, and the jobs to put it in.
 pub const LaunchParams = struct {
     /// The program, then its arguments.
     cmd_line: []const []const u8,
@@ -197,6 +197,8 @@ pub const LaunchParams = struct {
     /// Not the reference's: a job object (a Windows `HANDLE`) the process
     /// is put in as it is created.
     job: ?*anyopaque = null,
+    /// A job for this process alone, empty yet, which nests in `job`.
+    inner_job: ?*anyopaque = null,
 };
 
 /// What a page of memory may be used for; `AccessFlags`.

@@ -32,7 +32,13 @@ pub const Job = struct {
         _ = kernel32.TerminateJobObject(self.handle, exit_code);
     }
 
-    /// Closes the job, ending what still runs in it.
+    /// Lifts the job's limit, so that what runs in it outlives its closing.
+    pub fn letGo(self: Job) error{CannotLetGo}!void {
+        const info = std.mem.zeroes(jobs.JOBOBJECT_EXTENDED_LIMIT_INFORMATION);
+        if (kernel32.SetInformationJobObject(self.handle, jobs.JobObjectExtendedLimitInformation, @constCast(&info), @sizeOf(@TypeOf(info))) == 0) return error.CannotLetGo;
+    }
+
+    /// Closes the job, ending what still runs in it unless it was let go.
     pub fn close(self: Job) void {
         _ = kernel32.CloseHandle(self.handle);
     }

@@ -131,6 +131,25 @@ test "demon: a program's first events, its main module, and its exit" {
     try testing.expectEqual(@as(usize, 1), handshakes);
 }
 
+test "demon: a program in a job of its own inside another, which ends it alone" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    const own: job_mod.Job = try .create();
+    defer own.close();
+    _ = try h.d.launch(.{
+        .cmd_line = &.{ debuggee.path, "exit" },
+        .path = "",
+        .no_window = true,
+        .job = h.job.handle,
+        .inner_job = own.handle,
+    });
+    _ = try h.runUntil(.{}, .load_module, null);
+    own.terminate(5);
+    const exit = try h.runUntil(.{}, .exit_process, null);
+    try testing.expectEqual(@as(u32, 5), exit.code);
+}
+
 test "demon: a trap at the entry point, then a single step" {
     var h: Harness = undefined;
     try h.init();

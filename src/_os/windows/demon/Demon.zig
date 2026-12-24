@@ -161,7 +161,7 @@ pub const LaunchError = Allocator.Error || error{
     StartFailed,
     /// A 32-bit program, which is not debugged.
     ThirtyTwoBit,
-    /// The process could not be put in `LaunchParams.job`.
+    /// The process could not be put in `LaunchParams.job` or `inner_job`.
     CannotAssignJob,
 };
 
@@ -216,7 +216,8 @@ pub fn launch(d: *Demon, params: demon.LaunchParams) LaunchError!u32 {
     defer _ = kernel32.CloseHandle(process);
 
     // the process runs no code of its own until its first event is answered
-    if (params.job) |job| {
+    for ([_]?*anyopaque{ params.job, params.inner_job }) |opt| {
+        const job = opt orelse continue;
         if (kernel32.AssignProcessToJobObject(job, process) == 0) {
             _ = kernel32.DebugActiveProcessStop(info.dwProcessId);
             _ = kernel32.TerminateProcess(process, 0xffffffff);
