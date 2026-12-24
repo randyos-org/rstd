@@ -120,12 +120,12 @@ inline fn stridedBlock(comptime F: type, comptime fuse: bool, x: [*]F, ix: BlasL
     var xv: [strided_block]F = undefined;
     var yv: [strided_block]F = undefined;
     inline for (0..strided_block) |k| {
-        xv[k] = util.at(F, x, ix + k * inc_x).*;
-        yv[k] = util.at(F, y, iy + k * inc_y).*;
+        xv[k] = util.at(F, x, ix + @as(BlasLong, k) * inc_x).*;
+        yv[k] = util.at(F, y, iy + @as(BlasLong, k) * inc_y).*;
     }
     inline for (0..strided_block) |k| {
-        util.at(F, y, iy + k * inc_y).* = fma.madd(fuse, F, c, yv[k], -(s * xv[k]));
-        util.at(F, x, ix + k * inc_x).* = fma.madd(fuse, F, c, xv[k], s * yv[k]);
+        util.at(F, y, iy + @as(BlasLong, k) * inc_y).* = fma.madd(fuse, F, c, yv[k], -(s * xv[k]));
+        util.at(F, x, ix + @as(BlasLong, k) * inc_x).* = fma.madd(fuse, F, c, xv[k], s * yv[k]);
     }
 }
 
