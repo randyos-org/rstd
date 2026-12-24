@@ -95,7 +95,9 @@ fn Fallback(comptime F: type, comptime fuse: bool) type {
 /// Elements the strided loop loads before it stores: GCC's vectorized
 /// `rot_compute` loop takes 4, and stores after each element ran at 0.82 of
 /// it on Zen 5 (#1663).
-const strided_block = 4;
+fn stridedWidth(comptime F: type) comptime_int {
+    return 16 / @sizeOf(F);
+}
 
 /// Whether `n` elements `inc_x` and `inc_y` apart from `x` and `y` are all
 /// distinct, so a block's loads may go before its stores and give the
@@ -114,13 +116,14 @@ fn span(comptime F: type, n: BlasLong, p: [*]F, inc: BlasLong) [2]usize {
     return .{ @min(a, b), @max(a, b) + @sizeOf(F) };
 }
 
-/// `strided_block` elements from `ix` and `iy` rotated as `rotate` does, all
+/// `stridedWidth(F)` elements from `ix` and `iy` rotated as `rotate` does, all
 /// loaded first, in vectors as GCC's loop does; then `y`, then `x`.
 inline fn stridedBlock(comptime F: type, comptime fuse: bool, x: [*]F, ix: BlasLong, inc_x: BlasLong, y: [*]F, iy: BlasLong, inc_y: BlasLong, c: F, s: F) void {
-    const V = @Vector(strided_block, F);
+    const w = comptime stridedWidth(F);
+    const V = @Vector(w, F);
     var xv: V = undefined;
     var yv: V = undefined;
-    inline for (0..strided_block) |k| {
+    inline for (0..w) |k| {
         xv[k] = util.at(F, x, ix + @as(BlasLong, k) * inc_x).*;
         yv[k] = util.at(F, y, iy + @as(BlasLong, k) * inc_y).*;
     }
@@ -128,8 +131,8 @@ inline fn stridedBlock(comptime F: type, comptime fuse: bool, x: [*]F, ix: BlasL
     const sv: V = @splat(s);
     const xo = fma.madd(fuse, V, cv, xv, sv * yv);
     const yo = fma.madd(fuse, V, cv, yv, -(sv * xv));
-    inline for (0..strided_block) |k| util.at(F, y, iy + @as(BlasLong, k) * inc_y).* = yo[k];
-    inline for (0..strided_block) |k| util.at(F, x, ix + @as(BlasLong, k) * inc_x).* = xo[k];
+    inline for (0..w) |k| util.at(F, y, iy + @as(BlasLong, k) * inc_y).* = yo[k];
+    inline for (0..w) |k| util.at(F, x, ix + @as(BlasLong, k) * inc_x).* = xo[k];
 }
 
 /// `CNAME` (`rot_compute` on one thread) of `slot` around `B`.
@@ -146,10 +149,10 @@ fn Driver(comptime slot: Slot, comptime B: type, comptime fuse: bool) type {
             var iy: BlasLong = 0;
             var i: BlasLong = 0;
             if (apart(F, n, x, inc_x, y, inc_y)) {
-                while (i + strided_block <= n) : (i += strided_block) {
+                while (i + stridedWidth(F) <= n) : (i += stridedWidth(F)) {
                     stridedBlock(F, fuse, x, ix, inc_x, y, iy, inc_y, c, s);
-                    ix += strided_block * inc_x;
-                    iy += strided_block * inc_y;
+                    ix += stridedWidth(F) * inc_x;
+                    iy += stridedWidth(F) * inc_y;
                 }
             }
             while (i < n) : (i += 1) {
