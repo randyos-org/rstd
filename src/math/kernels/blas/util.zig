@@ -104,8 +104,8 @@ pub fn isOne(comptime T: type, v: T) bool {
 /// the stack; the rest comes from the allocator.
 pub const stack_bytes = 2048;
 
-/// Scratch for `F` elements: in the caller's `stack` when `stack_bytes` holds
-/// them, else from the allocator, aligned to `heap_align`.
+/// Scratch for `F` elements: in the caller's `stack` (most pass `stack_bytes`)
+/// when it holds them, else from the allocator, aligned to `heap_align`.
 pub fn Scratch(comptime F: type, comptime stack_align: usize, comptime heap_align: usize) type {
     return struct {
         const Self = @This();
@@ -113,8 +113,8 @@ pub fn Scratch(comptime F: type, comptime stack_align: usize, comptime heap_alig
         len: usize,
         heap: ?[]align(heap_align) F = null,
 
-        pub fn init(allocator: Allocator, stack: *align(stack_align) [stack_bytes]u8, len: usize) Allocator.Error!Self {
-            if (len * @sizeOf(F) <= stack_bytes) {
+        pub fn init(allocator: Allocator, stack: []align(stack_align) u8, len: usize) Allocator.Error!Self {
+            if (len * @sizeOf(F) <= stack.len) {
                 // tests poison it as their allocators do the heap: scratch
                 // read before it is written shows as NaN
                 if (sysinfo.is_test) @memset(stack, 0xff);
