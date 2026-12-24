@@ -103,7 +103,7 @@ test "unwind: a frame in a function's body gives its caller's registers" {
     try testing.expectEqual(sp + 0x40, s.regs.rsp);
     try testing.expectEqual(@as(u64, 0xb0b0), s.regs.rbx);
     try testing.expectEqual(@as(u64, 0xbbbb), s.regs.rbp);
-    try testing.expectEqual(sp, cfa);
+    try testing.expectEqual(sp + 0x40, cfa);
 }
 
 test "unwind: in a prolog, only what already ran is undone" {
@@ -168,6 +168,7 @@ test "unwind: a leaf function with no .pdata returns to the address at rsp" {
     var regs: RegBlock = .{ .rip = base + 0x1800, .rsp = sp };
     try testing.expectEqual(unwind.StepStatus.good, unwind.step(.null, .x64, &w.map, .{}, 0, regs.bytes(), &cfa).status);
     try testing.expectEqual(caller_ip, regs.rip);
+    try testing.expectEqual(sp + 8, cfa);
 }
 
 test "unwind: a frame register's frame, an alloca's rsp put back" {
@@ -186,6 +187,7 @@ test "unwind: a frame register's frame, an alloca's rsp put back" {
     try testing.expectEqual(unwind.StepStatus.good, r.status);
     try testing.expectEqual(caller_ip, regs.rip);
     try testing.expectEqual(s_rsp + 0x30, regs.rsp);
+    try testing.expectEqual(s_rsp + 0x30, cfa);
     try testing.expectEqual(@as(u64, 0xbbbb), regs.rbp);
 }
 

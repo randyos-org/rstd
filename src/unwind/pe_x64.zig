@@ -38,12 +38,10 @@ fn readStruct(comptime T: type, map: *const MemoryMap, vaddr: u64) ?T {
 
 /// One frame's step; see `unwind.step`. `module.pdata` null is no unwind
 /// information, an error, as the reference's null `unwind_info`.
-pub fn step(arch: Arch, map: *const MemoryMap, module: unwind.ModuleInfo, block: []u8, cfa: *u64) StepResult {
+pub fn step(arch: Arch, map: *const MemoryMap, module: unwind.ModuleInfo, block: []u8) StepResult {
     const pdata = module.pdata orelse return .{};
     if (block.len < @sizeOf(arch_mod.x64.RegBlock)) return .{};
 
-    // on PE/x64, the frame base address is always rsp
-    cfa.* = regs.get(block, .rsp);
     const rip = regs.get(block, .rip);
     const rip_voff = rip -% module.base_vaddr;
     const first = pdataFromVoff(pdata, rip_voff);

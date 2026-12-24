@@ -64,15 +64,19 @@ pub fn stepModuleless(arch: Arch, map: *const MemoryMap, regs: []u8) StepResult 
 }
 
 /// Steps `regs` from a frame to its caller's with `unwinder`; `cfa` gets
-/// the frame's canonical frame address. Where the step fails `regs` may be
-/// changed in part. `tls_vaddr` is the module's thread-local storage,
-/// which only the `.eh_frame` unwinder reads. `uwnd_step`.
+/// the frame's canonical frame address, the stack pointer before the call
+/// that made it, which is the caller's; the reference gives the frame's own.
+/// Where the step fails `regs` may be changed in part. `tls_vaddr` is the
+/// module's thread-local storage, which only the `.eh_frame` unwinder reads.
+/// `uwnd_step`.
 pub fn step(unwinder: Unwinder, arch: Arch, map: *const MemoryMap, module: ModuleInfo, tls_vaddr: u64, regs: []u8, cfa: *u64) StepResult {
     _ = tls_vaddr;
-    return switch (unwinder) {
+    const r = switch (unwinder) {
         .null => stepModuleless(arch, map, regs),
-        .pe_x64 => pe_x64.step(arch, map, module, regs, cfa),
+        .pe_x64 => pe_x64.step(arch, map, module, regs),
     };
+    if (r.status == .good) cfa.* = arch_mod.spFromBlock(arch_mod.infoFromArch(arch), regs);
+    return r;
 }
 
 test {
