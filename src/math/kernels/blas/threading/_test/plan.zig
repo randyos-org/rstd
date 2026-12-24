@@ -87,6 +87,20 @@ test "rising and falling bounds are the exact u128 roots" {
     }
 }
 
+test "rules: cooperlake's own level-2 thresholds, OpenBLAS's for the rest" {
+    const C = X86.cooperlake;
+    try zigstd.testExpectEqual(@as(usize, 1), rule(.trmv, f32, C).chunkCount(191));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.trmv, f32, C).chunkCount(192));
+    try zigstd.testExpectEqual(@as(u64, 127), rule(.trmv, std.math.Complex(f64), C).serial_max);
+    try zigstd.testExpectEqual(@as(u64, 767), rule(.tpmv, f32, C).serial_max);
+    try zigstd.testExpectEqual(@as(u64, 2047), rule(.tbmv, f64, C).serial_max);
+    try zigstd.testExpectEqual(@as(u64, 127), rule(.syr, f64, C).serial_max);
+    try zigstd.testExpectEqual(@as(u64, 127), rule(.her, std.math.Complex(f32), C).serial_max);
+    const csyr = std.math.Complex(f32);
+    try zigstd.testExpectEqual(rule(.syr, csyr, X86.skylakex).serial_max, rule(.syr, csyr, C).serial_max);
+    try zigstd.testExpectEqual(rule(.symv, f64, X86.skylakex).serial_max, rule(.symv, f64, C).serial_max);
+}
+
 test "rules: thresholds at their edges, tiers and the chunk cap" {
     const axpy = rule(.axpy, f64, X86.haswell);
     try zigstd.testExpectEqual(@as(usize, 1), axpy.chunkCount(10000));
