@@ -14,6 +14,8 @@ pub const header = @import("header.zig");
 pub const unit = @import("unit.zig");
 pub const ranges = @import("ranges.zig");
 pub const line = @import("line.zig");
+pub const loclist = @import("loclist.zig");
+pub const expr = @import("expr.zig");
 
 pub const File = @import("File.zig");
 pub const Sections = sections.Sections;
@@ -28,4 +30,5 @@ test {
     _ = @import("_test/programs.zig");
     _ = @import("_test/entries.zig");
     _ = @import("_test/lines.zig");
+    _ = @import("_test/locations.zig");
 }
