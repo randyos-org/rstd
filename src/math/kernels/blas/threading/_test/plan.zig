@@ -64,6 +64,29 @@ test "even chunks differ by at most a quantum; rising and falling ones balance a
     }
 }
 
+test "rising and falling bounds are the exact u128 roots" {
+    const lens = [_]usize{ 0, 1, 2, 7, 49, 50, 90, 499, 500, 1023, 4096, 12345, std.math.maxInt(u31), std.math.maxInt(u31) + 1, if (@bitSizeOf(usize) > 32) 1 << 40 else std.math.maxInt(usize) };
+    for (lens) |len| for ([_]usize{ 2, 3, 7, 64 }) |c| inline for (.{ Shape.rising, Shape.falling }) |shape| {
+        const got: Chunks = .init(len, c, shape, 1);
+        var want: usize = 0;
+        for (1..c) |k| {
+            const kk = if (shape == .rising) k else c - k;
+            const x = @as(u128, len) * len;
+            const r: usize = @intCast(std.math.sqrt((x / c) * kk + (x % c) * kk / c));
+            const b = if (shape == .rising) r else len - r;
+            if (b > got.bounds[want]) want += 1;
+            try zigstd.testExpectEqual(b, got.bounds[want]);
+        }
+    };
+    // every length up to a few thousand, two chunks
+    for (0..5000) |len| {
+        const x = @as(u128, len) * len;
+        const r: usize = @intCast(std.math.sqrt(x / 2));
+        const got: Chunks = .init(len, 2, .rising, 1);
+        if (r > 0 and r < len) try zigstd.testExpectEqual(r, got.bounds[1]);
+    }
+}
+
 test "rules: thresholds at their edges, tiers and the chunk cap" {
     const axpy = rule(.axpy, f64, X86.haswell);
     try zigstd.testExpectEqual(@as(usize, 1), axpy.chunkCount(10000));
