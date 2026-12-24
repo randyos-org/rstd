@@ -13,6 +13,7 @@ pub const abbrev = @import("abbrev.zig");
 pub const header = @import("header.zig");
 pub const unit = @import("unit.zig");
 pub const ranges = @import("ranges.zig");
+pub const line = @import("line.zig");
 
 pub const File = @import("File.zig");
 pub const Sections = sections.Sections;
@@ -26,4 +27,5 @@ test {
     _ = @import("_test/encodings.zig");
     _ = @import("_test/programs.zig");
     _ = @import("_test/entries.zig");
+    _ = @import("_test/lines.zig");
 }
