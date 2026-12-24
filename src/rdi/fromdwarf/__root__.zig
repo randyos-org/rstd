@@ -43,4 +43,6 @@ test {
     _ = @import("_test/units_lines.zig");
     _ = @import("_test/types.zig");
     _ = @import("_test/procedures.zig");
+    _ = @import("_test/expressions.zig");
+    _ = @import("_test/variables.zig");
 }

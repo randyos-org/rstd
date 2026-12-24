@@ -5,6 +5,7 @@ const dwarf = @import("../../dwarf/__root__.zig");
 const pe = @import("../../pe/__root__.zig");
 const model = @import("../make/model.zig");
 const driver = @import("driver.zig");
+const location = @import("../location.zig");
 const names = @import("names.zig");
 const inline_sites = @import("inline_sites.zig");
 const spans = @import("spans.zig");
@@ -24,6 +25,9 @@ pub const UnitState = struct {
     sites: inline_sites.Sites = .{},
 };
 
+/// A variable that is placed for the whole run.
+pub const Placed = struct { kind: location.LocationKind, off: u64, name: u64 };
+
 /// A record or enum declared in a function, whose scope comes later.
 pub const LocalUdt = struct { udt: *model.Udt, ref: Ref };
 
@@ -39,6 +43,8 @@ pub const Context = struct {
     types: type_table.Table = .{},
     udts: model.UdtChunkList = .{},
     local_udts: std.ArrayList(LocalUdt) = .empty,
+    /// The variables of the image and of its threads made so far.
+    placed: std.AutoHashMapUnmanaged(Placed, void) = .empty,
     /// The scope of each entry that has one.
     scope_of: std.AutoHashMapUnmanaged(Ref, *model.Scope) = .empty,
     namespaces: names.Namespaces = .{},

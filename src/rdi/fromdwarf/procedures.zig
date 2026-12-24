@@ -6,9 +6,11 @@ const dwarf = @import("../../dwarf/__root__.zig");
 const model = @import("../make/model.zig");
 const building = @import("../make/building.zig");
 const context = @import("context.zig");
+const expressions = @import("expressions.zig");
 const names = @import("names.zig");
 const type_table = @import("types/table.zig");
 const units = @import("units.zig");
+const variables = @import("variables.zig");
 
 const AT = std.dwarf.AT;
 const TAG = std.dwarf.TAG;
@@ -71,7 +73,8 @@ fn procedure(c: *Context, r: Ref, ranges: []const dwarf.File.Range) Allocator.Er
     const scope = try pushScope(c, dst, r, ranges);
     scope.symbol = symbol;
     symbol.root_scope = scope;
-    try children(c, dst, scope, r, 0);
+    const env: expressions.Env = .{ .c = c, .unit = r.unit, .frame = try variables.frameOf(c, r, symbol) };
+    try children(env, dst, scope, r, 0);
 }
 
 fn pushScope(c: *Context, dst: *model.Unit, r: Ref, ranges: []const dwarf.File.Range) Allocator.Error!*model.Scope {
@@ -98,8 +101,9 @@ fn pushChild(c: *Context, dst: *model.Unit, parent: *model.Scope, r: Ref, ranges
 }
 
 /// What the entry `r` holds, in `scope`.
-fn children(c: *Context, dst: *model.Unit, scope: *model.Scope, r: Ref, depth: u32) Allocator.Error!void {
+fn children(env: expressions.Env, dst: *model.Unit, scope: *model.Scope, r: Ref, depth: u32) Allocator.Error!void {
     if (depth == max_depth) return;
+    const c = env.c;
     const state = &c.unit_states[r.unit];
     var it = c.f.units[r.unit].children(r.die);
     while (it.next()) |die| {
@@ -109,15 +113,16 @@ fn children(c: *Context, dst: *model.Unit, scope: *model.Scope, r: Ref, depth: u
                 const ranges = try c.codeOf(child);
                 // a block without code is no scope, but may hold ones
                 const in = if (ranges.len != 0) try pushChild(c, dst, scope, child, ranges) else scope;
-                try children(c, dst, in, child, depth + 1);
+                try children(env, dst, in, child, depth + 1);
             },
             TAG.inlined_subroutine => {
                 const site_idx = state.sites.find(die) orelse continue;
                 const site = &state.sites.list[site_idx];
                 const in = try pushChild(c, dst, scope, child, site.ranges);
                 in.inline_site = try inlineSite(c, dst, child, site_idx);
-                try children(c, dst, in, child, depth + 1);
+                try children(env, dst, in, child, depth + 1);
             },
+            TAG.formal_parameter, TAG.variable, TAG.constant => try variables.local(env, scope, child),
             else => {},
         }
     }

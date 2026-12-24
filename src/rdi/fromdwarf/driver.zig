@@ -14,6 +14,7 @@ const procedures = @import("procedures.zig");
 const type_table = @import("types/table.zig");
 const udts = @import("types/udts.zig");
 const units = @import("units.zig");
+const variables = @import("variables.zig");
 
 const Allocator = std.mem.Allocator;
 const Context = context.Context;
@@ -62,6 +63,7 @@ pub fn convert(arena: Allocator, p: Params) Error!model.BakeParams {
     try type_table.build(&c);
     try udts.build(&c);
     try procedures.build(&c);
+    try variables.buildGlobals(&c);
     return bundle(&c);
 }
 
