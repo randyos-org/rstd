@@ -18,8 +18,9 @@ const home_size = 32;
 /// call in `caller`, in terms of the caller's registers as unwinding gives
 /// them and of its frame's memory now. Null unless the code from what made
 /// the value up to the call is straight, and what it is made of is a
-/// constant, a register calls keep, or a slot of the frame that nothing
-/// has written since.
+/// constant, a register calls keep, a slot of the frame that nothing has
+/// written since, or a register as the caller itself was given it, where
+/// the code is straight from its start.
 pub fn argument(caller: *const Function, return_addr: u64, reg: Reg) ?Source {
     const call = caller.callBefore(return_addr) orelse return null;
     // the value is the low `size` bytes of what `want` held, and `off`
@@ -50,6 +51,8 @@ pub fn argument(caller: *const Function, return_addr: u64, reg: Reg) ?Source {
                 }
                 want = r.reg;
             },
+            // of a caller's code, not of an instruction
+            .given => return null,
             .memory => |m| {
                 if (off != 0 or written & bit(m.base) != 0) return null;
                 if (!holds(caller, m, n + 1, call)) return null;
@@ -58,7 +61,8 @@ pub fn argument(caller: *const Function, return_addr: u64, reg: Reg) ?Source {
         }
         written |= i.writes;
     }
-    return null;
+    if (n != 0 or caller.restarts() or entry.volatile_regs & bit(want) == 0) return null;
+    return .{ .given = .{ .reg = want, .size = size, .off = off } };
 }
 
 fn low(v: u64, size: u8) u64 {

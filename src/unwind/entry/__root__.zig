@@ -45,9 +45,14 @@ pub const Source = union(enum) {
     constant: u64,
     /// The low `size` bytes of the register's value and `off` together, the
     /// rest zero.
-    register: struct { reg: Reg, size: u8 = 8, off: i64 = 0 },
+    register: Value,
     /// `size` bytes read, the rest zero.
     memory: Slot,
+    /// As `register`, of what the register held as the function itself
+    /// began: it only passed it on.
+    given: Value,
+
+    pub const Value = struct { reg: Reg, size: u8 = 8, off: i64 = 0 };
 };
 
 /// What an instruction does, as far as it matters here.

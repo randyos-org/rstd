@@ -91,11 +91,19 @@ test "entry: what a call passes" {
     try testing.expectEqual(Source{ .constant = 14 }, (try passed(&.{ load(rcx, .{ .constant = 14 }), flow(.{ .branch = 0x9000 }), call })).?);
 }
 
+test "entry: what a function was given passed on" {
+    try testing.expectEqual(Source{ .given = .{ .reg = rcx } }, (try passed(&.{ other(bit(rdx)), call })).?);
+    try testing.expectEqual(Source{ .given = .{ .reg = rdx, .size = 4, .off = 1 } }, (try passed(&.{ load(rcx, .{ .register = .{ .reg = rdx, .size = 4, .off = 1 } }), other(bit(rdx)), call })).?);
+    // not where the code to the call may begin elsewhere, or begins again
+    try testing.expectEqual(null, try passed(&.{ other(0), flow(.{ .branch = at(3) }), other(0), call }));
+    try testing.expectEqual(null, try passed(&.{ other(0), flow(.{ .branch = at(0) }), call }));
+    try testing.expectEqual(null, try passed(&.{ call, call }));
+}
+
 test "entry: what a call passes that cannot be shown" {
     const c = load(rcx, .{ .constant = 14 });
-    // made by what is not followed, or not here at all
+    // made by what is not followed
     try testing.expectEqual(null, try passed(&.{ c, other(bit(rcx)), call }));
-    try testing.expectEqual(null, try passed(&.{ other(bit(rdx)), call }));
     // a call between, which keeps no such register
     try testing.expectEqual(null, try passed(&.{ c, call, call }));
     // the register it is copied from is written before the call
