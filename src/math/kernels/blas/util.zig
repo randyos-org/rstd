@@ -41,6 +41,13 @@ pub inline fn off(comptime T: type, base: [*]T, offset: i64) [*]T {
 /// without and 1.10 with 16 (#1662).
 pub const band_prefetch: i64 = 16;
 
+/// Whether a band of `n` columns, `lda` apart, is past 32 MB, where the band
+/// walks prefetch: on Zen 5 4 MB bands ran up to 9% slower with the prefetch,
+/// 67 MB ones up to 1.7 times as fast; 32 MB is one CCD's L3 there (#1662).
+pub fn bandPrefetches(comptime T: type, n: i64, lda: i64) bool {
+    return n * lda * @sizeOf(T) > 32 << 20;
+}
+
 /// `len` elements from `p` prefetched for reading, 64 bytes at a time: the
 /// smallest line of the cores served (`std.atomic.cache_line` is 128 on
 /// x86_64, for false sharing, and skipped every other line).
