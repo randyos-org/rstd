@@ -21,3 +21,33 @@ test "process: this process runs, an ended one does not" {
     _ = try child.wait(io);
     try testing.expect(!process.isRunning(pid));
 }
+
+test "process: output and error output in one pipe, in the order they are written" {
+    if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
+    const io = testing.io;
+    const out = win32.kernel32.GetStdHandle(.OUTPUT_HANDLE);
+    var child = try process.spawnTogether(testing.allocator, io, .{
+        .argv = &.{ "cmd.exe", "/c", "(echo one)& (echo two>&2)& (echo three)& (echo four>&2)& exit 3" },
+        .stdin = .ignore,
+        .create_no_window = true,
+    });
+    defer child.kill(io);
+    // this process's own is back
+    try testing.expectEqual(out, win32.kernel32.GetStdHandle(.OUTPUT_HANDLE));
+    try testing.expect(child.stderr == null);
+    var buf: [256]u8 = undefined;
+    const file = child.stdout orelse return error.TestUnexpectedResult;
+    var reader = file.readerStreaming(io, &buf);
+    // it ends: no other process holds the write end
+    const text = try reader.interface.allocRemaining(testing.allocator, .limited(4096));
+    defer testing.allocator.free(text);
+    try testing.expectEqualStrings("one\r\ntwo\r\nthree\r\nfour\r\n", text);
+    try testing.expectEqual(std.process.Child.Term{ .exited = 3 }, try child.wait(io));
+}
+
+test "process: starting one that is not there fails and gives the standard handles back" {
+    if (sysinfo.target.os.tag != .windows) return error.SkipZigTest;
+    const out = win32.kernel32.GetStdHandle(.OUTPUT_HANDLE);
+    try testing.expectError(error.FileNotFound, process.spawnTogether(testing.allocator, testing.io, .{ .argv = &.{"rstd-no-such-program.exe"} }));
+    try testing.expectEqual(out, win32.kernel32.GetStdHandle(.OUTPUT_HANDLE));
+}
