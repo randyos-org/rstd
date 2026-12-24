@@ -42,4 +42,5 @@ test {
     _ = @import("types/basics.zig");
     _ = @import("_test/units_lines.zig");
     _ = @import("_test/types.zig");
+    _ = @import("_test/procedures.zig");
 }

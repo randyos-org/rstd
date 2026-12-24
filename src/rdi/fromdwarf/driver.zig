@@ -10,6 +10,7 @@ const building = @import("../make/building.zig");
 const canonical = @import("../frompdb/cv2r/canonical.zig");
 const helpers = @import("../frompdb/cv2r/helpers.zig");
 const context = @import("context.zig");
+const procedures = @import("procedures.zig");
 const type_table = @import("types/table.zig");
 const udts = @import("types/udts.zig");
 const units = @import("units.zig");
@@ -60,6 +61,7 @@ pub fn convert(arena: Allocator, p: Params) Error!model.BakeParams {
     try units.build(&c);
     try type_table.build(&c);
     try udts.build(&c);
+    try procedures.build(&c);
     return bundle(&c);
 }
 

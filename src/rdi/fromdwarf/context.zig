@@ -39,6 +39,8 @@ pub const Context = struct {
     types: type_table.Table = .{},
     udts: model.UdtChunkList = .{},
     local_udts: std.ArrayList(LocalUdt) = .empty,
+    /// The scope of each entry that has one.
+    scope_of: std.AutoHashMapUnmanaged(Ref, *model.Scope) = .empty,
     namespaces: names.Namespaces = .{},
 
     pub fn has(c: *const Context, s: model.Subset) bool {
