@@ -152,14 +152,26 @@ fn Secular(comptime F: type) type {
 
         const Self = @This();
 
-        /// `secular_eq`.
+        /// `secular_eq`: the terms a vector at a time, added in order, so the
+        /// divides overlap but the sum is the same (#1665).
         pub fn eval(e: Self, shift: F, mu: F) F {
             var res = e.rho_recip;
-            for (e.d, e.z) |d, z| res += z * (z / ((d - shift) - mu));
+            var i: usize = 0;
+            if (comptime vector_batch) {
+                const L = std.simd.suggestVectorLength(F) orelse 4;
+                const V = @Vector(L, F);
+                while (i + L <= e.d.len) : (i += L) {
+                    const d: V = e.d[i..][0..L].*;
+                    const z: V = e.z[i..][0..L].*;
+                    const q = z * (z / ((d - @as(V, @splat(shift))) - @as(V, @splat(mu))));
+                    inline for (0..L) |k| res += q[k];
+                }
+            }
+            for (e.d[i..], e.z[i..]) |d, z| res += z * (z / ((d - shift) - mu));
             return res;
         }
 
-        /// Whether `batch` runs in a vector: lanes that round as scalars do.
+        /// Whether `eval` and `batch` run in vectors: lanes that round as scalars do.
         const vector_batch = (F == f32 or F == f64) and util.vectorIeee(F);
 
         /// `batch_secular_eq`, its four sums as one vector's lanes (#1665).
