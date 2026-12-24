@@ -88,7 +88,7 @@ fn closed(out: ?HANDLE) void {
 /// Much text in one write: 128 KiB of lines.
 fn bulk(out: ?HANDLE) void {
     const Text = struct {
-        var lines: [128 << 10]u8 = undefined;
+        var lines: [1 << 20]u8 = undefined;
     };
     for (&Text.lines, 0..) |*b, i| b.* = if (i % 32 == 31) '\n' else 'x';
     say(out, &Text.lines);

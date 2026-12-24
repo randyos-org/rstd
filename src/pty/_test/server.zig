@@ -100,14 +100,17 @@ test "pty server: a view gets the lock again and again during one long write" {
     var t: Terminal = undefined;
     try t.start("bulk");
     defer t.end();
-    // the write is 64 pieces, with the lock let go between them
+    // the write is 512 pieces, with the lock let go between them: the screen
+    // is another at each look, where one held lock would show two or three
     var times: u32 = 0;
-    while (t.p.exitCode() == null) : (times += 1) {
+    var seen: u64 = 0;
+    while (t.p.exitCode() == null) {
         t.lock.lockUncancelable(io);
+        if (t.screen.version != seen) times += 1;
+        seen = t.screen.version;
         t.lock.unlock(io);
-        try io.sleep(.fromMilliseconds(1), .awake);
     }
-    try testing.expect(times > 16);
+    try testing.expect(times > 4);
     try testing.expectEqual(0, t.p.exitCode());
 }
 

@@ -40,6 +40,13 @@ fn supported(target: ResolvedTarget) bool {
     };
 }
 
+/// A debug build's library is optimized with its safety checks: Ghostty's own
+/// debug mode checks its pages after each change, which took 5 MB of output
+/// from 5 seconds to over two minutes (riptide#664).
+fn libraryOptimize(optimize: Optimize) Optimize {
+    return if (optimize == .debug) .safe else optimize;
+}
+
 /// Null until `libghostty_vt` is fetched, when the build reruns.
 fn library(b: *Build, target: ResolvedTarget, optimize: Optimize) ?*Module {
     // Ghostty's build takes a Windows target without an ABI as MSVC's, for
@@ -48,7 +55,7 @@ fn library(b: *Build, target: ResolvedTarget, optimize: Optimize) ?*Module {
     if (query.abi == null) query.abi = target.result.abi;
     const dep = b.lazyDependency("libghostty_vt", .{
         .target = b.resolveTargetQuery(query),
-        .optimize = optimize,
+        .optimize = libraryOptimize(optimize),
     }) orelse return null;
     const tc = b.addTranslateC(.{
         .root_source_file = dep.path("include/ghostty/vt.h"),
