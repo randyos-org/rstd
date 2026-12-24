@@ -62,6 +62,39 @@ test "lsp types: diagnostics and the sync kind read" {
     }
 }
 
+test "lsp types: a diagnostic's code and related places, read and written back" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const params = try std.json.parseFromSliceLeaky(std.json.Value, a,
+        \\{"uri":"file:///C:/p/a.c","diagnostics":[
+        \\ {"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":9}},"code":"typecheck_call","message":"bad",
+        \\  "relatedInformation":[{"location":{"uri":"file:///C:/p/a.h","range":{"start":{"line":5,"character":4},"end":{"line":5,"character":9}}},"message":"declared here"}]},
+        \\ {"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"code":7,"message":"m"}]}
+    , .{});
+    const p = try types.publishDiagnostics(a, params);
+    try testing.expectEqualStrings("typecheck_call", (p.diagnostics[0].code orelse return error.TestExpectedCode).string);
+    const places = p.diagnostics[0].relatedInformation orelse return error.TestExpectedPlaces;
+    try testing.expectEqualStrings("declared here", places[0].message);
+    try testing.expectEqual(@as(u32, 5), places[0].location.range.start.line);
+    const json = try std.json.Stringify.valueAlloc(a, p.diagnostics, .{ .emit_null_optional_fields = false });
+    const back = try types.publishDiagnostics(a, try std.json.parseFromSliceLeaky(std.json.Value, a, try a.print("{{\"uri\":\"u\",\"diagnostics\":{s}}}", .{json}), .{}));
+    try testing.expectEqualDeep(p.diagnostics, back.diagnostics);
+}
+
+test "lsp types: whether a server is told of saves" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    for ([_]struct { []const u8, types.SaveKind }{
+        .{ "{\"capabilities\":{\"textDocumentSync\":2}}", .saved },
+        .{ "{\"capabilities\":{\"textDocumentSync\":{\"change\":2}}}", .none },
+        .{ "{\"capabilities\":{\"textDocumentSync\":{\"save\":true}}}", .saved },
+        .{ "{\"capabilities\":{\"textDocumentSync\":{\"save\":{}}}}", .saved },
+        .{ "{\"capabilities\":{\"textDocumentSync\":{\"save\":{\"includeText\":true}}}}", .with_text },
+        .{ "null", .none },
+    }) |c| try testing.expectEqual(c[1], types.saveKind(try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), c[0], .{})));
+}
+
 test "lsp types: file URIs both ways" {
     const gpa = testing.allocator;
     const uri = try types.fileUri(gpa, "C:\\My Files\\a+b.zig");

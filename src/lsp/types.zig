@@ -45,12 +45,34 @@ pub const Severity = enum(u3) {
     }
 };
 
+/// A diagnostic's code: the check or the error it is of.
+pub const Code = union(enum) {
+    number: i64,
+    string: []const u8,
+
+    pub fn jsonStringify(self: Code, jw: anytype) !void {
+        switch (self) {
+            .number => |n| try jw.write(n),
+            .string => |s| try jw.write(s),
+        }
+    }
+};
+
+/// A place that explains a diagnostic. The fields have the protocol's
+/// names, as a diagnostic is sent back when its actions are asked for.
+pub const Related = struct {
+    location: struct { uri: []const u8, range: Range },
+    message: []const u8,
+};
+
 pub const Diagnostic = struct {
     range: Range,
     /// Null when the server leaves it to the client.
     severity: ?Severity = null,
     message: []const u8,
     source: ?[]const u8 = null,
+    code: ?Code = null,
+    relatedInformation: ?[]const Related = null,
 };
 
 /// The parameters of `textDocument/publishDiagnostics`.
@@ -83,10 +105,13 @@ pub fn publishDiagnostics(arena: Allocator, params: Value) ReadError!PublishDiag
                 .integer => |n| std.enums.fromInt(Severity, n),
                 else => null,
             } else null,
-            .source = if (o.get("source")) |s| switch (s) {
-                .string => |t| t,
+            .source = optString(v, "source"),
+            .code = if (o.get("code")) |c| switch (c) {
+                .integer => |n| .{ .number = n },
+                .string => |t| .{ .string = t },
                 else => null,
             } else null,
+            .relatedInformation = if (get(v, "relatedInformation")) |r| try related(arena, r) else null,
         };
     }
     return .{
@@ -96,6 +121,36 @@ pub fn publishDiagnostics(arena: Allocator, params: Value) ReadError!PublishDiag
             else => null,
         } else null,
         .diagnostics = out,
+    };
+}
+
+fn related(arena: Allocator, v: Value) ReadError![]const Related {
+    const list = try array(v);
+    const out = try arena.alloc(Related, list.len);
+    for (list, out) |r, *o| {
+        const at = get(r, "location") orelse return error.BadParams;
+        o.* = .{
+            .location = .{ .uri = try reqString(at, "uri"), .range = try range(get(at, "range") orelse return error.BadParams) },
+            .message = try reqString(r, "message"),
+        };
+    }
+    return out;
+}
+
+/// What a server wants told of a document's save.
+pub const SaveKind = enum { none, saved, with_text };
+
+/// Whether a server's `InitializeResult` asks for `textDocument/didSave`:
+/// its `textDocumentSync.save`, a boolean or an object with `includeText`.
+/// A server that gives a kind alone for its `textDocumentSync` is told, as
+/// the protocol has it.
+pub fn saveKind(result: Value) SaveKind {
+    const s = get(get(result, "capabilities"), "textDocumentSync") orelse return .none;
+    if (s == .integer) return if (s.integer == 0) .none else .saved;
+    return switch (get(s, "save") orelse return .none) {
+        .bool => |b| if (b) .saved else .none,
+        .object => |o| if (o.get("includeText")) |t| (if (t == .bool and t.bool) .with_text else .saved) else .saved,
+        else => .none,
     };
 }
 
