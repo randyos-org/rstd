@@ -11,6 +11,7 @@ const gpa = std.testing.allocator;
 
 pub const markLine = dwarf_common.markLine;
 pub const programs = dwarf_common.programs;
+pub const cpp = dwarf_common.cpp;
 
 /// Converted to an RDI file and parsed.
 pub fn convert(prog: dwarf_common.Program, thread_count: usize) !pdb_common.Converted {

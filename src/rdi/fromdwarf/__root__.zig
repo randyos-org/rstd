@@ -39,5 +39,7 @@ pub fn toFile(gpa: Allocator, p: Params) FileError![]u8 {
 
 test {
     _ = @import("spans.zig");
+    _ = @import("types/basics.zig");
     _ = @import("_test/units_lines.zig");
+    _ = @import("_test/types.zig");
 }

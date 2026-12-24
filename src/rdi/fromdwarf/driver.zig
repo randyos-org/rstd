@@ -10,6 +10,8 @@ const building = @import("../make/building.zig");
 const canonical = @import("../frompdb/cv2r/canonical.zig");
 const helpers = @import("../frompdb/cv2r/helpers.zig");
 const context = @import("context.zig");
+const type_table = @import("types/table.zig");
+const udts = @import("types/udts.zig");
 const units = @import("units.zig");
 
 const Allocator = std.mem.Allocator;
@@ -56,6 +58,8 @@ pub fn convert(arena: Allocator, p: Params) Error!model.BakeParams {
 
     var c: Context = .{ .arena = arena, .p = &p, .info = &info, .f = file };
     try units.build(&c);
+    try type_table.build(&c);
+    try udts.build(&c);
     return bundle(&c);
 }
 
@@ -101,6 +105,9 @@ fn bundle(c: *Context) Allocator.Error!model.BakeParams {
         },
         .binary_sections = binary_sections,
         .units = c.units,
+        .namespaces = c.namespaces.list,
+        .types = c.types.list,
+        .udts = c.udts,
         .src_files = c.src_files.list,
         .line_tables = c.line_tables,
     };

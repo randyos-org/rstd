@@ -16,6 +16,9 @@ pub const programs = [_]Program{
     .{ .image = bins.dwarf5_opt_c_image, .version = 5, .optimized = true },
 };
 
+/// `test/bins/dwarf.cpp`.
+pub const cpp: Program = .{ .image = bins.dwarf5_cpp_image, .version = 5 };
+
 pub const source = bins.dwarf5_c_src;
 
 pub fn sectionsOf(image: []const u8) !dwarf.Sections {

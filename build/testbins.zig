@@ -15,7 +15,7 @@ const Bin = struct {
     kind: enum { exe, dll },
     /// The image's extension.
     ext: []const u8,
-    /// The DWARF version of a C program that has DWARF and no CodeView.
+    /// The DWARF version of a C or C++ program that has DWARF and no CodeView.
     dwarf: ?u8 = null,
     optimize: std.lang.Optimize = .debug,
 };
@@ -27,7 +27,17 @@ const bins = [_]Bin{
     .{ .name = "dwarf4_c", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 4 },
     .{ .name = "dwarf5_c", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 5 },
     .{ .name = "dwarf5_opt_c", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 5, .optimize = .fast },
+    .{ .name = "dwarf5_cpp", .src = "dwarf.cpp", .kind = .exe, .ext = "exe", .dwarf = 5 },
 };
+
+fn cFlags(b: *Build, bin: Bin) ![]const []const u8 {
+    var flags: std.ArrayList([]const u8) = .empty;
+    if (std.mem.endsWith(u8, bin.src, ".cpp")) {
+        try flags.appendSlice(b.allocator, &.{ "-std=c++17", "-fno-exceptions", "-fno-rtti", "-fno-sanitize=all" });
+    } else try flags.append(b.allocator, "-std=c11");
+    if (bin.dwarf) |v| try flags.append(b.allocator, b.fmt("-gdwarf-{d}", .{v}));
+    return flags.items;
+}
 
 var cached: ?*Module = null;
 
@@ -48,7 +58,7 @@ pub fn module(b: *Build) !*Module {
             .optimize = bin.optimize,
             .link_libc = if (is_zig) null else true,
         });
-        const flags: []const []const u8 = if (bin.dwarf) |v| try b.allocator.dupe([]const u8, &.{ "-std=c11", b.fmt("-gdwarf-{d}", .{v}) }) else &.{"-std=c11"};
+        const flags = try cFlags(b, bin);
         if (!is_zig) mod.addCSourceFile(.{ .file = b.path(b.fmt("test/bins/{s}", .{bin.src})), .flags = flags });
         const c = switch (bin.kind) {
             .exe => b.addExecutable(.{ .name = bin.name, .root_module = mod, .use_llvm = true, .use_lld = true }),
