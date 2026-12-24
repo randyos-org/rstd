@@ -94,12 +94,15 @@ pub const SourceBreakpoint = struct {
     column: ?u64 = null,
     condition: ?[]const u8 = null,
     hitCondition: ?[]const u8 = null,
+    /// Said at a hit instead of a stop, each `{expression}` its value; for
+    /// an adapter with `log_points`.
+    logMessage: ?[]const u8 = null,
 };
 
-pub const FunctionBreakpoint = struct { name: []const u8, condition: ?[]const u8 = null };
+pub const FunctionBreakpoint = struct { name: []const u8, condition: ?[]const u8 = null, hitCondition: ?[]const u8 = null };
 
 /// A breakpoint at the address `instructionReference`.
-pub const InstructionBreakpoint = struct { instructionReference: []const u8, condition: ?[]const u8 = null };
+pub const InstructionBreakpoint = struct { instructionReference: []const u8, condition: ?[]const u8 = null, hitCondition: ?[]const u8 = null };
 
 /// Where `evaluate`'s expression comes from.
 pub const Context = enum { watch, repl, hover, clipboard, variables };

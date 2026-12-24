@@ -52,12 +52,14 @@ test "dap client: each request written, each answer read" {
     try testing.expect((try c.handle(a, try ok(a, 2, "launch", null))).answered.result == .done);
     _ = try checkRequest(a, try c.attach(a, .{ .pid = 4 }), 3, "attach");
 
-    const sb = try checkRequest(a, try c.setBreakpoints(a, "C:\\p\\m.c", &.{ .{ .line = 3 }, .{ .line = 9, .condition = "i > 2" } }), 4, "setBreakpoints");
+    const sb = try checkRequest(a, try c.setBreakpoints(a, "C:\\p\\m.c", &.{ .{ .line = 3 }, .{ .line = 9, .condition = "i > 2", .logMessage = "i is {i}" } }), 4, "setBreakpoints");
     try testing.expectEqualStrings("C:\\p\\m.c", (try member(sb, &.{ "source", "path" })).string);
     const list = (try member(sb, &.{"breakpoints"})).array.items;
     try testing.expectEqual(9, (try member(list[1], &.{"line"})).integer);
     try testing.expectEqualStrings("i > 2", (try member(list[1], &.{"condition"})).string);
+    try testing.expectEqualStrings("i is {i}", (try member(list[1], &.{"logMessage"})).string);
     try testing.expect(list[0].object.get("condition") == null);
+    try testing.expect(list[0].object.get("logMessage") == null);
     const bps = try c.handle(a, try ok(a, 4, "setBreakpoints", .{ .breakpoints = &[_]struct { id: i64, verified: bool }{ .{ .id = 1, .verified = true }, .{ .id = 2, .verified = false } } }));
     try testing.expectEqual(2, bps.answered.result.breakpoints.len);
     const fb = try checkRequest(a, try c.setFunctionBreakpoints(a, &.{.{ .name = "main" }}), 5, "setFunctionBreakpoints");
@@ -108,7 +110,7 @@ test "dap client: values, memory and the next statement set" {
     var c: Client = .init(gpa);
     defer c.deinit();
 
-    const ib = try checkRequest(a, try c.setInstructionBreakpoints(a, &.{.{ .instructionReference = "0x1000", .condition = "x" }}), 1, "setInstructionBreakpoints");
+    const ib = try checkRequest(a, try c.setInstructionBreakpoints(a, &.{.{ .instructionReference = "0x1000", .condition = "x", .hitCondition = "3" }}), 1, "setInstructionBreakpoints");
     try testing.expectEqualStrings("0x1000", (try member((try member(ib, &.{"breakpoints"})).array.items[0], &.{"instructionReference"})).string);
     const got = try c.handle(a, try ok(a, 1, "setInstructionBreakpoints", .{ .breakpoints = &[_]struct { id: i64, verified: bool }{.{ .id = 7, .verified = true }} }));
     try testing.expectEqual(7, got.answered.result.breakpoints[0].id);
