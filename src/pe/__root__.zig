@@ -12,6 +12,7 @@ pub const debug_dir = @import("debug_dir.zig");
 pub const exports = @import("exports.zig");
 pub const tls = @import("tls.zig");
 pub const pdata = @import("pdata.zig");
+pub const symbols = @import("symbols.zig");
 pub const unwind_codes = @import("unwind_codes.zig");
 
 pub const DataDirectoryIndex = format.DataDirectoryIndex;
@@ -30,6 +31,7 @@ test {
     _ = exports;
     _ = tls;
     _ = pdata;
+    _ = symbols;
     _ = unwind_codes;
     _ = @import("_test/pe.zig");
 }

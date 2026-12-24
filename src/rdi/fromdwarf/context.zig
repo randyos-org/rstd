@@ -6,6 +6,7 @@ const pe = @import("../../pe/__root__.zig");
 const model = @import("../make/model.zig");
 const driver = @import("driver.zig");
 const location = @import("../location.zig");
+const functions = @import("functions.zig");
 const names = @import("names.zig");
 const inline_sites = @import("inline_sites.zig");
 const spans = @import("spans.zig");
@@ -48,6 +49,8 @@ pub const Context = struct {
     /// The scope of each entry that has one.
     scope_of: std.AutoHashMapUnmanaged(Ref, *model.Scope) = .empty,
     namespaces: names.Namespaces = .{},
+    /// Those of the image's symbol table.
+    functions: []const functions.Function = &.{},
 
     pub fn has(c: *const Context, s: model.Subset) bool {
         return c.p.subset_flags & s.flag() != 0;

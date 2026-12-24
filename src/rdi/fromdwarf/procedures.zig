@@ -7,6 +7,7 @@ const model = @import("../make/model.zig");
 const building = @import("../make/building.zig");
 const context = @import("context.zig");
 const expressions = @import("expressions.zig");
+const functions = @import("functions.zig");
 const names = @import("names.zig");
 const type_table = @import("types/table.zig");
 const units = @import("units.zig");
@@ -56,6 +57,7 @@ fn procedure(c: *Context, r: Ref, ranges: []const dwarf.File.Range) Allocator.Er
     const dst = c.unit_states[r.unit].dst;
     const symbol = try dst.procedures.push(c.arena, chunk_cap);
     symbol.name = f.name(r);
+    if (symbol.name.len == 0) symbol.name = functions.nameAt(c.functions, ranges[0].min);
     symbol.is_extern = if (f.find(r, AT.external)) |e| (e.value.toUnsigned() orelse 0) != 0 else false;
     symbol.is_thunk = f.find(r, AT.trampoline) != null;
     symbol.type = try type_table.fromRef(c, declaration(f, r));
