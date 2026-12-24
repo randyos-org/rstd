@@ -15,19 +15,25 @@ const Bin = struct {
     kind: enum { exe, dll },
     /// The image's extension.
     ext: []const u8,
+    /// The DWARF version of a C program that has DWARF and no CodeView.
+    dwarf: ?u8 = null,
+    optimize: std.lang.Optimize = .debug,
 };
 
 const bins = [_]Bin{
     .{ .name = "prog_c", .src = "prog.c", .kind = .exe, .ext = "exe" },
     .{ .name = "lib_c", .src = "lib.c", .kind = .dll, .ext = "dll" },
     .{ .name = "prog_zig", .src = "prog.zig", .kind = .exe, .ext = "exe" },
+    .{ .name = "dwarf4_c", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 4 },
+    .{ .name = "dwarf5_c", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 5 },
+    .{ .name = "dwarf5_opt_c", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 5, .optimize = .fast },
 };
 
 var cached: ?*Module = null;
 
 /// `rstd_test_bins`, of `b` (rstd's builder, or its dependency's in a
-/// dependent): for each program, `<name>_image`, `<name>_pdb` and
-/// `<name>_src`, its bytes.
+/// dependent): for each program, `<name>_image`, `<name>_pdb` (but
+/// for one with DWARF) and `<name>_src`, its bytes.
 pub fn module(b: *Build) !*Module {
     if (cached) |m| if (m.owner == b) return m;
     const target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu });
@@ -39,10 +45,11 @@ pub fn module(b: *Build) !*Module {
         const mod = b.createModule(.{
             .root_source_file = if (is_zig) b.path(b.fmt("test/bins/{s}", .{bin.src})) else null,
             .target = target,
-            .optimize = .debug,
+            .optimize = bin.optimize,
             .link_libc = if (is_zig) null else true,
         });
-        if (!is_zig) mod.addCSourceFile(.{ .file = b.path(b.fmt("test/bins/{s}", .{bin.src})), .flags = &.{"-std=c11"} });
+        const flags: []const []const u8 = if (bin.dwarf) |v| try b.allocator.dupe([]const u8, &.{ "-std=c11", b.fmt("-gdwarf-{d}", .{v}) }) else &.{"-std=c11"};
+        if (!is_zig) mod.addCSourceFile(.{ .file = b.path(b.fmt("test/bins/{s}", .{bin.src})), .flags = flags });
         const c = switch (bin.kind) {
             .exe => b.addExecutable(.{ .name = bin.name, .root_module = mod, .use_llvm = true, .use_lld = true }),
             .dll => b.addLibrary(.{ .name = bin.name, .root_module = mod, .linkage = .dynamic, .use_llvm = true, .use_lld = true }),
@@ -50,10 +57,11 @@ pub fn module(b: *Build) !*Module {
         const image = b.fmt("{s}.{s}", .{ bin.name, bin.ext });
         const pdb = b.fmt("{s}.pdb", .{bin.name});
         _ = wf.addCopyFile(c.getEmittedBin(), image);
-        _ = wf.addCopyFile(c.getEmittedPdb(), pdb);
+        // the DWARF programs' PDBs hold only the C runtime
+        if (bin.dwarf == null) _ = wf.addCopyFile(c.getEmittedPdb(), pdb);
         _ = wf.addCopyFile(b.path(b.fmt("test/bins/{s}", .{bin.src})), bin.src);
         try src.print(b.allocator, "pub const {s}_image = @embedFile(\"{s}\");\n", .{ bin.name, image });
-        try src.print(b.allocator, "pub const {s}_pdb = @embedFile(\"{s}\");\n", .{ bin.name, pdb });
+        if (bin.dwarf == null) try src.print(b.allocator, "pub const {s}_pdb = @embedFile(\"{s}\");\n", .{ bin.name, pdb });
         try src.print(b.allocator, "pub const {s}_src = @embedFile(\"{s}\");\n", .{ bin.name, bin.src });
     }
     const m = b.createModule(.{ .root_source_file = wf.add("test_bins.zig", src.items) });

@@ -1,0 +1,23 @@
+//! Reading DWARF, the debug information GCC and Clang write into an image:
+//! versions 2 to 5 as 32 and 64-bit, for little-endian targets, from the
+//! sections of a PE image. Written after the RAD Debugger's `dwarf/` at
+//! d33d0a49 (MIT; Epic Games Tools) and the DWARF 5 standard, whose
+//! constants are `std.dwarf`'s; `std.debug.Dwarf` keeps only what a stack
+//! trace needs. Not read: `.debug_types`, split DWARF (`.dwo`), and
+//! compressed sections.
+
+pub const cursor = @import("cursor.zig");
+pub const sections = @import("sections.zig");
+pub const form = @import("form.zig");
+pub const abbrev = @import("abbrev.zig");
+pub const header = @import("header.zig");
+
+pub const Sections = sections.Sections;
+pub const Value = form.Value;
+pub const Encoding = form.Encoding;
+pub const UnitHeader = header.UnitHeader;
+
+test {
+    _ = @import("_test/encodings.zig");
+    _ = @import("_test/programs.zig");
+}
