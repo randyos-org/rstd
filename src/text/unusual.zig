@@ -2,10 +2,11 @@
 //! mark: invisible ones (control characters but tab, no-break and other
 //! odd spaces, zero-width and direction characters, a byte order mark,
 //! variation selectors) but those that are part of an emoji, bytes that are not UTF-8, and the other
-//! characters outside ASCII.
+//! characters outside ASCII; and of these, which look like ASCII ones.
 
 const std = @import("std");
 const clusters = @import("clusters.zig");
+const lookalikes = @import("lookalikes.zig");
 const width = @import("../vt/width.zig");
 
 const Allocator = std.mem.Allocator;
@@ -24,11 +25,12 @@ pub const Mark = struct { min: usize, max: usize, kind: Kind };
 
 /// The code points that are invisible, as ranges, first and last.
 const invisible = [_][2]u21{
-    .{ 0x00, 0x08 },     .{ 0x0b, 0x1f },     .{ 0x7f, 0xa0 },       .{ 0xad, 0xad },
-    .{ 0x034f, 0x034f }, .{ 0x061c, 0x061c }, .{ 0x115f, 0x1160 },   .{ 0x17b4, 0x17b5 },
-    .{ 0x180b, 0x180e }, .{ 0x2000, 0x200f }, .{ 0x2028, 0x202f },   .{ 0x205f, 0x206f },
-    .{ 0x3000, 0x3000 }, .{ 0x3164, 0x3164 }, .{ 0xfe00, 0xfe0f },   .{ 0xfeff, 0xfeff },
-    .{ 0xffa0, 0xffa0 }, .{ 0xfff0, 0xfffb }, .{ 0xe0000, 0xe007f }, .{ 0xe0100, 0xe01ef },
+    .{ 0x00, 0x08 },       .{ 0x0b, 0x1f },       .{ 0x7f, 0xa0 },       .{ 0xad, 0xad },
+    .{ 0x034f, 0x034f },   .{ 0x061c, 0x061c },   .{ 0x115f, 0x1160 },   .{ 0x1680, 0x1680 },
+    .{ 0x17b4, 0x17b5 },   .{ 0x180b, 0x180f },   .{ 0x2000, 0x200f },   .{ 0x2028, 0x202f },
+    .{ 0x205f, 0x206f },   .{ 0x2800, 0x2800 },   .{ 0x3000, 0x3000 },   .{ 0x3164, 0x3164 },
+    .{ 0xfe00, 0xfe0f },   .{ 0xfeff, 0xfeff },   .{ 0xffa0, 0xffa0 },   .{ 0xfff0, 0xfffb },
+    .{ 0x1bca0, 0x1bca3 }, .{ 0x1d173, 0x1d17a }, .{ 0xe0000, 0xe0fff },
 };
 
 /// The kind of code point `c`; null for plain ASCII (tab included).
@@ -105,4 +107,69 @@ pub fn find(gpa: Allocator, line: []const u8, out: *std.ArrayList(Mark)) Allocat
         } else try out.append(gpa, .{ .min = i, .max = i + 1, .kind = .invalid });
         i += 1;
     }
+}
+
+/// Whether code point `c`, outside ASCII, looks like an ASCII character, by
+/// Unicode's data of what is confused; ideographs, kana, hangul and emoji
+/// do not.
+pub fn looksAscii(c: u21) bool {
+    return std.sort.binarySearch([2]u21, &lookalikes.ranges, c, struct {
+        fn order(at: u21, r: [2]u21) std.math.Order {
+            return if (at < r[0]) .lt else if (at > r[1]) .gt else .eq;
+        }
+    }.order) != null;
+}
+
+/// Whether the character `m` marks is of one code point that looks like ASCII.
+fn markLooksAscii(line: []const u8, m: Mark) bool {
+    const c = decodeAt(line, m.min) orelse return false;
+    return m.max - m.min == (std.unicode.utf8CodepointSequenceLength(c) catch return false) and looksAscii(c);
+}
+
+fn isWordByte(b: u8) bool {
+    return std.ascii.isAlphanumeric(b) or b == '_';
+}
+
+fn hasLetter(s: []const u8) bool {
+    for (s) |b| if (std.ascii.isAlphabetic(b)) return true;
+    return false;
+}
+
+/// Leaves of `marks`, those of `line` as `find` gives them, the ones that
+/// hide or mislead: the invisible and the invalid, and the characters that
+/// look like ASCII ones, but not those within a word of another script,
+/// which has a character that does not and no ASCII letter.
+pub fn keepMisleading(line: []const u8, marks: *std.ArrayList(Mark)) void {
+    const all = marks.items;
+    var kept: usize = 0;
+    var i: usize = 0;
+    while (i < all.len) {
+        if (all[i].kind != .other) {
+            all[kept] = all[i];
+            kept += 1;
+            i += 1;
+            continue;
+        }
+        // the marks `i` to `j` are in one word
+        var start = all[i].min;
+        while (start > 0 and isWordByte(line[start - 1])) start -= 1;
+        var ascii = hasLetter(line[start..all[i].min]);
+        var foreign = false;
+        var j = i;
+        while (true) {
+            foreign = foreign or !markLooksAscii(line, all[j]);
+            const next = if (j + 1 < all.len) all[j + 1].min else line.len;
+            var end = all[j].max;
+            while (end < next and isWordByte(line[end])) end += 1;
+            ascii = ascii or hasLetter(line[all[j].max..end]);
+            j += 1;
+            if (j == all.len or end < next or all[j].kind != .other) break;
+        }
+        for (i..j) |n| if ((ascii or !foreign) and markLooksAscii(line, all[n])) {
+            all[kept] = all[n];
+            kept += 1;
+        };
+        i = j;
+    }
+    marks.shrinkRetainingCapacity(kept);
 }

@@ -73,3 +73,36 @@ test "text: an emoji's selectors, joiners and tags are not invisible" {
         };
     }
 }
+
+test "text: characters that look like ASCII" {
+    // Cyrillic a, Greek omicron, a full-width A, curly and prime quotes, a dash, a minus, the multiplication sign
+    for ([_]u21{ 0x430, 0x3bf, 0xff21, 0x2019, 0x201c, 0x2013, 0x2212, 0xd7, 0x1d41a }) |c| try testing.expect(unusual.looksAscii(c));
+    // accented letters, other Cyrillic, ideographs, kana, hangul, emoji
+    for ([_]u21{ 'a', 0xe9, 0xfc, 0x436, 0x4e00, 0x3007, 0x4e36, 0x30ce, 0x3042, 0x3147, 0x2795, 0x1f600, 0x10ffff }) |c| try testing.expect(!unusual.looksAscii(c));
+    try testing.expectEqual(unusual.Kind.invisible, unusual.kindOf(0x1680).?);
+    try testing.expectEqual(unusual.Kind.invisible, unusual.kindOf(0x2800).?);
+}
+
+test "text: only the characters that hide or mislead" {
+    const Case = struct { line: []const u8, kept: []const [2]usize };
+    for ([_]Case{
+        // a Cyrillic a in a Latin word, and one alone
+        .{ .line = "p\u{430}y \u{430}", .kept = &.{ .{ 1, 3 }, .{ 5, 7 } } },
+        // a word all of lookalikes, then a Russian and a mixed one
+        .{ .line = "\u{441}\u{43e} \u{43c}\u{430}\u{436} \u{436}\u{430}x", .kept = &.{ .{ 0, 2 }, .{ 2, 4 }, .{ 14, 16 } } },
+        .{ .line = "caf\u{e9} \u{4e2d}\u{6587}\u{ff0c} \u{1f600}", .kept = &.{} },
+        .{ .line = "don\u{2019}t", .kept = &.{.{ 3, 6 }} },
+        // digits and marks between do not make a word Latin
+        .{ .line = "\u{436}_1\u{430}", .kept = &.{} },
+        // invisible and invalid ones stay, and end a word
+        .{ .line = "\u{436}\u{200b}\u{430}\xff", .kept = &.{ .{ 2, 5 }, .{ 5, 7 }, .{ 7, 8 } } },
+        .{ .line = "", .kept = &.{} },
+    }) |c| {
+        var out: std.ArrayList(Mark) = .empty;
+        defer out.deinit(testing.allocator);
+        try unusual.find(testing.allocator, c.line, &out);
+        unusual.keepMisleading(c.line, &out);
+        try testing.expectEqual(c.kept.len, out.items.len);
+        for (c.kept, out.items) |want, got| try testing.expectEqual(want, .{ got.min, got.max });
+    }
+}

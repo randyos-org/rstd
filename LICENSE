@@ -1063,8 +1063,10 @@ THE SOFTWARE.
 ---
 
 The Unicode Character Database (https://www.unicode.org/ucd/, Unicode 18.0.0:
-the data of uucode's tables, which libghostty-vt links into rstd.vt, and the
-Default_Ignorable_Code_Point ranges of src/vt/width.zig)
+the data of uucode's tables, which libghostty-vt links into rstd.vt, the
+Default_Ignorable_Code_Point ranges of src/vt/width.zig, and from Unicode's
+security data, https://www.unicode.org/Public/18.0.0/security/confusables.txt,
+the ranges of src/text/lookalikes.zig)
 
 UNICODE LICENSE V3
 
