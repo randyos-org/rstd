@@ -38,13 +38,17 @@ pub fn VectorBlockWith(comptime slot: Slot, comptime wide: bool, comptime fuse: 
     const V4 = @Vector(4, F);
     const V8 = @Vector(8, F);
     return struct {
-        fn rows(comptime V: type, comptime cols: comptime_int, ap: [*]const [*]F, x: [*]F, y: [*]F, alpha: F, i: usize) void {
+        fn rows(comptime V: type, comptime cols: comptime_int, ap: [cols][*]F, x: [cols]F, y: [*]F, alpha: F, i: usize) void {
             var sum = fma.madd(fuse, V, util.load(V, ap[0] + i), @splat(x[0]), util.load(V, ap[1] + i) * @as(V, @splat(x[1])));
             inline for (2..cols) |c| sum = fma.madd(fuse, V, util.load(V, ap[c] + i), @splat(x[c]), sum);
             util.store(V, y + i, fma.madd(fuse, V, sum, @splat(alpha), util.load(V, y + i)));
         }
 
-        fn run(comptime cols: comptime_int, n: BlasLong, ap: [*]const [*]F, x: [*]F, y: [*]F, alpha: F) void {
+        fn run(comptime cols: comptime_int, n: BlasLong, ap_in: [*]const [*]F, x_in: [*]F, y: [*]F, alpha: F) void {
+            // copied once: a store to `y` could alias them, so the loop
+            // would load them again every step (#1717)
+            const ap: [cols][*]F = ap_in[0..cols].*;
+            const x: [cols]F = x_in[0..cols].*;
             const len: usize = @intCast(n);
             var i: usize = 0;
             if (wide and cols == 4) {
