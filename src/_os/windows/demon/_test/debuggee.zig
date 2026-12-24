@@ -5,6 +5,8 @@
 //! - `poke`: says where a variable is with `OutputDebugStringA`, waits up
 //!   to five seconds for the debugger to write it, and exits with it.
 //! - `loop`: waits five seconds and exits with 3.
+//! - `signal`: four threads sleep a little over and over; exits with 21
+//!   once the event `rstd-demon-<its ID>` is set, with 3 after 20 seconds.
 
 const std = @import("std");
 const win32 = @import("win32");
@@ -21,6 +23,16 @@ fn waitFor(ms: u64, done: *const fn () bool) void {
 fn wasPoked() bool {
     const p: *volatile u32 = &poked;
     return p.* != 0;
+}
+
+var signal: ?win32.foundation.HANDLE = null;
+
+fn signaled() bool {
+    return kernel32.WaitForSingleObject(signal, 0) == .NO_ERROR;
+}
+
+fn sleepOn() void {
+    while (true) kernel32.Sleep(1);
 }
 
 fn never() bool {
@@ -40,6 +52,17 @@ pub fn main() void {
     if (std.mem.endsWith(u8, cmd, "loop")) {
         waitFor(5000, never);
         std.process.exit(3);
+    }
+    if (std.mem.endsWith(u8, cmd, "signal")) {
+        var buf: [64]u8 = undefined;
+        const name = std.mem.printSentinel(&buf, "rstd-demon-{d}", .{kernel32.GetCurrentProcessId()}, 0) catch std.process.exit(1);
+        signal = kernel32.CreateEventA(null, 1, 0, name.ptr) orelse std.process.exit(1);
+        for (0..3) |_| {
+            const t = std.Thread.spawn(.{}, sleepOn, .{}) catch std.process.exit(1);
+            t.detach();
+        }
+        waitFor(20_000, signaled);
+        std.process.exit(if (signaled()) 21 else 3);
     }
     std.process.exit(7);
 }

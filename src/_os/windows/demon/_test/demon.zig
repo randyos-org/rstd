@@ -19,7 +19,7 @@ const Event = demon.Event;
 /// How long a test may run before the watchdog ends its program.
 const deadline_ms = 30_000;
 
-const Harness = struct {
+pub const Harness = struct {
     d: Demon,
     job: job_mod.Job,
     arena_state: std.heap.ArenaAllocator,
@@ -29,7 +29,7 @@ const Harness = struct {
     process: demon.Handle = .zero,
     main_thread: demon.Handle = .zero,
 
-    fn init(h: *Harness) !void {
+    pub fn init(h: *Harness) !void {
         const gpa = testing.allocator;
         h.* = .{
             .d = try Demon.init(gpa),
@@ -64,7 +64,7 @@ const Harness = struct {
     }
 
     /// Ends the program if it still runs, and takes its last events.
-    fn deinit(h: *Harness) void {
+    pub fn deinit(h: *Harness) void {
         _ = kernel32.SetEvent(h.stop);
         h.watchdog.join();
         h.job.terminate(1);
@@ -84,7 +84,7 @@ const Harness = struct {
     }
 
     /// Runs until an event of `kind`; the events before it go to `seen`.
-    fn runUntil(h: *Harness, ctrls: demon.RunCtrls, kind: demon.EventKind, seen: ?*std.ArrayList(Event)) !Event {
+    pub fn runUntil(h: *Harness, ctrls: demon.RunCtrls, kind: demon.EventKind, seen: ?*std.ArrayList(Event)) !Event {
         const arena = h.arena_state.allocator();
         for (0..10_000) |_| {
             const evs = try h.d.run(arena, ctrls);

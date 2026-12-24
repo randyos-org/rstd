@@ -170,7 +170,10 @@ fn running(r: *Run) Allocator.Error!void {
             d.resume_tid = 0;
         }
         if (resume_good) {
-            evt_good = kernel32.WaitForDebugEvent(&evt, if (priority_mode) 30 else 100) != 0;
+            if (d.waiting_events.items.len != 0) {
+                evt = d.waiting_events.orderedRemove(0);
+                evt_good = true;
+            } else evt_good = kernel32.WaitForDebugEvent(&evt, if (priority_mode) 30 else 100) != 0;
             if (evt_good) {
                 d.resume_needed = true;
                 d.resume_pid = evt.dwProcessId;

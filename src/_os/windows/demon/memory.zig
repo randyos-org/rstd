@@ -19,6 +19,12 @@ const HANDLE = win32.foundation.HANDLE;
 const Allocator = std.mem.Allocator;
 const ModuleInfo = demon.ModuleInfo;
 
+/// Whether the byte at `vaddr` is an int3's, of one byte or two.
+pub fn isInt3(process: HANDLE, vaddr: u64) bool {
+    var b: [1]u8 = undefined;
+    return read(process, vaddr, &b) == 1 and (b[0] == 0xcc or b[0] == 0xcd);
+}
+
 /// Reads `dst.len` bytes at `vaddr`, stopping at the first failure; the
 /// count read; `w32_dmn_process_read`.
 pub fn read(process: HANDLE, vaddr: u64, dst: []u8) u64 {

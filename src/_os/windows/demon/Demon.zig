@@ -24,6 +24,7 @@ const entity = @import("entity.zig");
 const memory = @import("memory.zig");
 const context = @import("context.zig");
 const run_mod = @import("run.zig");
+const attach_mod = @import("attach.zig");
 
 const kernel32 = win32.kernel32;
 const threading = win32.system.threading;
@@ -55,6 +56,8 @@ access_lock: threading.RTL_SRWLOCK = .{ .Ptr = null },
 access_running: bool = false,
 /// Detached, waiting for `run` to report them gone.
 detach_processes: std.ArrayList(Handle) = .empty,
+/// Read while a process was let go, for the next runs.
+waiting_events: std.ArrayList(win32.system.diagnostics.debug.DEBUG_EVENT) = .empty,
 new_process_pending: bool = false,
 exception_not_handled: bool = false,
 /// The debug event to continue at the next run.
@@ -95,6 +98,7 @@ pub fn deinit(d: *Demon) void {
     for (d.env_strings.items) |s| d.gpa.free(s);
     d.env_strings.deinit(d.gpa);
     d.detach_processes.deinit(d.gpa);
+    d.waiting_events.deinit(d.gpa);
     var it = d.processes();
     while (it.nextEntity()) |p| d.entities.release(p);
     d.entities.deinit(d.gpa);
@@ -147,6 +151,8 @@ fn osHandle(d: *Demon, h: Handle, kind: entity.Kind) ?HANDLE {
     const e = d.entities.fromHandle(h) orelse return null;
     return if (e.kind == kind) e.handle else null;
 }
+
+pub const AttachError = attach_mod.AttachError;
 
 pub const LaunchError = Allocator.Error || error{
     /// Text that is not UTF-8.
@@ -236,10 +242,8 @@ fn appendEnv(scratch: Allocator, env: *std.ArrayList(u16), s: []const u8, count:
 
 /// Attaches to a running process; its first events come from the next
 /// `run`; `dmn_ctrl_attach`.
-pub fn attach(d: *Demon, pid: u32) bool {
-    if (kernel32.DebugActiveProcess(pid) == 0) return false;
-    d.new_process_pending = true;
-    return true;
+pub fn attach(d: *Demon, pid: u32) AttachError!void {
+    return attach_mod.attach(d, pid);
 }
 
 /// Ends a process; its exit comes from the next `run`; `dmn_ctrl_kill`.
@@ -248,19 +252,10 @@ pub fn kill(d: *Demon, process: Handle, exit_code: u32) bool {
     return kernel32.TerminateProcess(h, exit_code) != 0;
 }
 
-/// Lets a process go on without the debugger; the next `run` reports it
-/// gone; `dmn_ctrl_detach`.
+/// Lets a process go on without the debugger, false where it cannot; the
+/// next `run` reports it gone; `dmn_ctrl_detach`.
 pub fn detach(d: *Demon, process: Handle) Allocator.Error!bool {
-    const p = d.entities.fromHandle(process) orelse return false;
-    if (p.kind != .process) return false;
-    try d.detach_processes.ensureUnusedCapacity(d.gpa, 1);
-    var it = p.children();
-    while (it.nextEntity()) |t| {
-        if (t.kind == .thread) _ = kernel32.ResumeThread(t.handle);
-    }
-    if (kernel32.DebugActiveProcessStop(@intCast(p.id)) == 0) return false;
-    d.detach_processes.appendAssumeCapacity(process);
-    return true;
+    return attach_mod.detach(d, process);
 }
 
 /// Runs the processes until their next events, in `arena`;
@@ -474,4 +469,5 @@ test {
     std.testing.refAllDecls(memory);
     std.testing.refAllDecls(context);
     _ = @import("_test/demon.zig");
+    _ = @import("_test/attach.zig");
 }

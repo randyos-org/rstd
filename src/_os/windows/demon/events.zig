@@ -304,10 +304,7 @@ fn exception(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
         }
     };
     var explicit = false;
-    if (is_trap and user_trap == null) {
-        var b: u8 = 0;
-        if (memory.read(ph, ip, std.mem.asBytes(&b)) == 1) explicit = b == 0xcc or b == 0xcd;
-    }
+    if (is_trap and user_trap == null) explicit = memory.isInt3(ph, ip);
     if ((user_trap != null or (is_trap and !explicit)) and thread.arch == .x64) {
         if (thread.handle) |h| try context.setRip(d.gpa, h, ip);
     }
