@@ -30,6 +30,18 @@ pub const Cursor = struct {
 
 pub const CursorShape = enum { block, underline, bar };
 
+/// When keys go as Windows' key records (win32-input-mode); the host's
+/// choice, since only it has the keys' codes.
+pub const Win32Keys = enum {
+    off,
+    /// When the program asks (`modes.win32_input`), unless it asked for the
+    /// Kitty protocol too.
+    asked,
+    /// Whatever the modes are: for a console server, which takes records
+    /// and gives the program what its modes ask for.
+    always,
+};
+
 pub const Modes = struct {
     cursor_visible: bool = true,
     /// As the program asks by DECSCUSR (`CSI Ps SP q`); 0 gives these defaults.
@@ -79,10 +91,7 @@ modes: Modes = .{},
 bell: bool = false,
 /// Counts the changes, so that a view knows when to draw again.
 version: u64 = 0,
-/// Whether keys go as Windows' key records when the program asks
-/// (`modes.win32_input`); the host's choice, since only it has the keys'
-/// codes.
-win32_keys: bool = false,
+win32_keys: Win32Keys = .off,
 terminal: c.GhosttyTerminal,
 render: c.GhosttyRenderState,
 effects: *Effects,
@@ -174,10 +183,20 @@ pub fn takeReplies(self: *Screen, out: []u8) []const u8 {
     return out[0..n];
 }
 
+/// Whether keys go as Windows' key records now, releases and the keys of
+/// modifiers too.
+pub fn takesKeyRecords(self: *const Screen) bool {
+    return switch (self.win32_keys) {
+        .off => false,
+        .asked => self.modes.win32_input and self.modes.kitty_keys == 0,
+        .always => true,
+    };
+}
+
 /// The bytes of key `ev` for the program, as its modes ask, into `buf`
 /// (128 bytes suffice); empty for a key that sends nothing.
 pub fn encodeKey(self: *Screen, buf: []u8, ev: keys.Event) []const u8 {
-    return self.effects.keys.encode(self.terminal, self.win32_keys and self.modes.win32_input, buf, ev);
+    return self.effects.keys.encode(self.terminal, self.takesKeyRecords(), buf, ev);
 }
 
 /// The bytes of mouse event `ev` for the program, as its modes ask, into

@@ -70,7 +70,7 @@ test "vt keys: Windows' key records only when the host and the program both ask"
     s.feed("\x1b[?9001h");
     try testing.expect(s.modes.win32_input);
     try expectKey(&s, "a", a);
-    s.win32_keys = true;
+    s.win32_keys = .asked;
     var buf: [128]u8 = undefined;
     const got = s.encodeKey(&buf, a);
     // CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _ for VK_A (65), typing 'a' (97), down
@@ -79,6 +79,29 @@ test "vt keys: Windows' key records only when the host and the program both ask"
     try testing.expect(std.mem.find(u8, got, ";97;1;") != null);
     s.feed("\x1b[?9001l");
     try expectKey(&s, "a", a);
+}
+
+test "vt keys: Windows' records with the codes its messages gave" {
+    var s = try Screen.init(gpa, 8, 2, 0);
+    defer s.deinit();
+    s.win32_keys = .asked;
+    try testing.expect(!s.takesKeyRecords());
+    s.feed("\x1b[?9001h");
+    try testing.expect(s.takesKeyRecords());
+    // Ctrl with a German keyboard's # types 0x1c: VK_OEM_2, scan code 0x2b
+    const hash: keys.Win32 = .{ .code = 0xbf, .scan = 0x2b, .char = 0x1c };
+    try expectKey(&s, "\x1b[191;43;28;1;8;1_", .{ .key = .backslash, .mods = .{ .ctrl = true }, .win32 = hash });
+    try expectKey(&s, "\x1b[191;43;28;0;8;1_", .{ .action = .release, .key = .backslash, .mods = .{ .ctrl = true }, .win32 = hash });
+    // AltGr+Q there types an at sign: left Ctrl and right Alt
+    try expectKey(&s, "\x1b[81;16;64;1;9;1_", .{ .key = .q, .mods = .{ .ctrl = true, .alt = true, .alt_right = true }, .text = "@", .win32 = .{ .code = 'Q', .scan = 0x10, .char = '@' } });
+    // the right Ctrl key alone, an extended one, with Num Lock on
+    try expectKey(&s, "\x1b[17;29;0;1;292;1_", .{ .key = .control_right, .mods = .{ .num_lock = true }, .win32 = .{ .code = 0x11, .scan = 0x1d, .extended = true, .char = 0 } });
+    // a key's codes do not stay for the next one
+    try expectKey(&s, "\x1b[65;30;97;1;0;1_", .{ .key = .a, .text = "a", .unshifted = 'a' });
+    s.feed("\x1b[>1u");
+    try testing.expect(!s.takesKeyRecords());
+    s.win32_keys = .always;
+    try testing.expect(s.takesKeyRecords());
 }
 
 test "vt mouse: the modes a program sets and clears" {

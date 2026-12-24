@@ -147,7 +147,30 @@ fn upper(comptime s: []const u8) []const u8 {
     }
 }
 
-pub const Mods = struct { shift: bool = false, alt: bool = false, ctrl: bool = false, super: bool = false };
+pub const Mods = struct {
+    shift: bool = false,
+    alt: bool = false,
+    ctrl: bool = false,
+    super: bool = false,
+    /// Alt and Ctrl held are the right ones; only Windows' key records tell.
+    alt_right: bool = false,
+    ctrl_right: bool = false,
+    caps_lock: bool = false,
+    num_lock: bool = false,
+};
+
+/// A key as Windows' message gave it, for its key records; without it the
+/// encoder guesses the codes from the key and the text.
+pub const Win32 = struct {
+    /// The virtual-key code; 0 to have it guessed.
+    code: u8,
+    /// 0 to have it guessed.
+    scan: u8 = 0,
+    extended: bool = false,
+    /// The UTF-16 unit the key typed, a control character too, 0 for none;
+    /// null to have it guessed.
+    char: ?u16 = null,
+};
 
 pub const Action = enum { press, release, repeat };
 
@@ -161,6 +184,7 @@ pub const Event = struct {
     text: []const u8 = "",
     /// The character the key types without Shift and the rest; 0 for none.
     unshifted: u21 = 0,
+    win32: ?Win32 = null,
 };
 
 /// A key encoder and the event it encodes, the library's.
@@ -201,6 +225,14 @@ pub const Encoder = struct {
         // the event keeps a pointer to the text, which is the caller's
         defer _ = c.ghostty_key_event_set_utf8(e, .{});
         _ = c.ghostty_key_event_set_unshifted_codepoint(e, ev.unshifted);
+        // the event keeps its codes too
+        _ = c.ghostty_key_event_set_win32(e, if (ev.win32) |w| .{
+            .virtual_key = w.code,
+            .scan_code = w.scan,
+            .extended = w.extended,
+            .has_unicode_char = w.char != null,
+            .unicode_char = w.char orelse 0,
+        } else .{});
         var n: usize = 0;
         if (c.ghostty_key_encoder_encode(self.encoder, e, buf.ptr, buf.len, &n) != c.GHOSTTY_SUCCESS) return buf[0..0];
         return buf[0..n];
@@ -213,5 +245,9 @@ pub fn modsOf(m: Mods) c.GhosttyMods {
     if (m.ctrl) out |= c.GHOSTTY_MODS_CTRL;
     if (m.alt) out |= c.GHOSTTY_MODS_ALT;
     if (m.super) out |= c.GHOSTTY_MODS_SUPER;
+    if (m.alt and m.alt_right) out |= c.GHOSTTY_MODS_ALT_SIDE;
+    if (m.ctrl and m.ctrl_right) out |= c.GHOSTTY_MODS_CTRL_SIDE;
+    if (m.caps_lock) out |= c.GHOSTTY_MODS_CAPS_LOCK;
+    if (m.num_lock) out |= c.GHOSTTY_MODS_NUM_LOCK;
     return out;
 }
