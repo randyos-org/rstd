@@ -3,8 +3,7 @@
 //! sections of a PE image. Written after the RAD Debugger's `dwarf/` at
 //! d33d0a49 (MIT; Epic Games Tools) and the DWARF 5 standard, whose
 //! constants are `std.dwarf`'s; `std.debug.Dwarf` keeps only what a stack
-//! trace needs. Not read: `.debug_types`, split DWARF (`.dwo`), and
-//! compressed sections.
+//! trace needs. Not read: split DWARF (`.dwo`) and compressed sections.
 
 pub const cursor = @import("cursor.zig");
 pub const sections = @import("sections.zig");

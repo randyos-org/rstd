@@ -18,7 +18,10 @@ const Unit = unit_.Unit;
 const File = @This();
 
 sections: Sections,
+/// Those of `.debug_info` first, then those of `.debug_types`.
 units: []const Unit,
+/// How many are of `.debug_info`.
+info_unit_count: usize,
 /// How many units were left out because they do not read.
 bad_unit_count: usize,
 /// The type of each type unit by its signature.
@@ -43,11 +46,21 @@ pub const Error = Allocator.Error || error{
 /// and what follows a length that cannot be right too.
 pub fn open(arena: Allocator, sections: Sections) Error!File {
     if (!sections.hasInfo()) return error.NoDebugInfo;
-    var f: File = .{ .sections = sections, .units = &.{}, .bad_unit_count = 0, .types = .empty };
+    var f: File = .{ .sections = sections, .units = &.{}, .info_unit_count = 0, .bad_unit_count = 0, .types = .empty };
     var units: std.ArrayList(Unit) = .empty;
     // the units of one program often share tables
-    var tables: std.AutoHashMapUnmanaged(u64, *const abbrev.Table) = .empty;
-    var it: header.Iterator = .{ .info = sections.info };
+    var tables: Tables = .empty;
+    try f.readUnits(arena, &units, &tables, .{ .info = sections.info });
+    f.info_unit_count = units.items.len;
+    try f.readUnits(arena, &units, &tables, .{ .info = sections.types, .types = true });
+    f.units = units.items;
+    return f;
+}
+
+const Tables = std.AutoHashMapUnmanaged(u64, *const abbrev.Table);
+
+fn readUnits(f: *File, arena: Allocator, units: *std.ArrayList(Unit), tables: *Tables, headers: header.Iterator) Allocator.Error!void {
+    var it = headers;
     while (true) {
         const h = it.next() catch |err| {
             f.bad_unit_count += 1;
@@ -55,7 +68,7 @@ pub fn open(arena: Allocator, sections: Sections) Error!File {
             if (err == error.BadAddressSize) continue;
             break;
         } orelse break;
-        const u = parseUnit(arena, sections, &tables, h) catch |err| switch (err) {
+        const u = parseUnit(arena, f.sections.abbrev, it.info, tables, h) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
                 f.bad_unit_count += 1;
@@ -68,18 +81,16 @@ pub fn open(arena: Allocator, sections: Sections) Error!File {
         }
         try units.append(arena, u);
     }
-    f.units = units.items;
-    return f;
 }
 
-fn parseUnit(arena: Allocator, sections: Sections, tables: *std.AutoHashMapUnmanaged(u64, *const abbrev.Table), h: header.UnitHeader) unit_.Error!Unit {
+fn parseUnit(arena: Allocator, abbrevs: []const u8, info: []const u8, tables: *Tables, h: header.UnitHeader) unit_.Error!Unit {
     const table = tables.get(h.abbrev_off) orelse blk: {
         const t = try arena.create(abbrev.Table);
-        t.* = try .parse(arena, sections.abbrev, h.abbrev_off);
+        t.* = try .parse(arena, abbrevs, h.abbrev_off);
         try tables.put(arena, h.abbrev_off, t);
         break :blk t;
     };
-    return .parse(arena, sections.info, h, table);
+    return .parse(arena, info, h, table);
 }
 
 pub fn tag(f: *const File, r: Ref) u64 {
@@ -105,7 +116,7 @@ pub fn target(f: *const File, unit: u32, v: Value) ?Ref {
         },
         .info_ref => |o| {
             // the last unit that starts at or before it
-            const i = std.sort.upperBound(Unit, f.units, o, struct {
+            const i = std.sort.upperBound(Unit, f.units[0..f.info_unit_count], o, struct {
                 fn order(off: u64, u: Unit) std.math.Order {
                     return std.math.order(off, u.header.off);
                 }

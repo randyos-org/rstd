@@ -21,7 +21,7 @@ pub const Error = abbrev.Error || form.Error || header.Error || error{
 
 /// A debugging information entry.
 pub const Die = struct {
-    /// Its offset in `.debug_info`, and its first attribute's value's.
+    /// Its offset in the unit's section, and its first attribute's value's.
     off: u64,
     attrs_off: u64,
     abbrev: *const abbrev.Abbrev,
@@ -72,7 +72,7 @@ pub const ChildIterator = struct {
 
 pub const Unit = struct {
     header: header.UnitHeader,
-    /// `.debug_info`.
+    /// The section it is in.
     info: []const u8,
     /// The root is the first.
     dies: []const Die,
@@ -160,7 +160,8 @@ pub const Unit = struct {
         return .{ .dies = u.dies, .at = die + 1, .end = u.dies[die].next };
     }
 
-    /// The entry at `off` of `.debug_info`, null where none starts there.
+    /// The entry at `off` of the unit's section, null where none starts
+    /// there.
     pub fn dieAt(u: *const Unit, off: u64) ?u32 {
         const i = std.sort.binarySearch(Die, u.dies, off, struct {
             fn order(o: u64, d: Die) std.math.Order {

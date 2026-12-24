@@ -1,4 +1,5 @@
-//! Unit headers of `.debug_info` (DWARF 5, 7.5.1), versions 2 to 5.
+//! Unit headers of `.debug_info` (DWARF 5, 7.5.1), versions 2 to 5, and of
+//! DWARF 4's `.debug_types` (its 7.5.1.2).
 
 const std = @import("std");
 const cursor = @import("cursor.zig");
@@ -34,8 +35,8 @@ pub const Length = struct {
 };
 
 pub const UnitHeader = struct {
-    /// Where the unit starts in `.debug_info`; its own references count
-    /// from here.
+    /// Where the unit starts in its section; its own references count from
+    /// here.
     off: u64,
     end: u64,
     /// Where its first entry is.
@@ -48,7 +49,9 @@ pub const UnitHeader = struct {
     type_signature: u64 = 0,
     type_off: u64 = 0,
 
-    pub fn read(info: []const u8, off: u64) Error!UnitHeader {
+    /// The header at `off` of `.debug_info`, or of `.debug_types` if
+    /// `types`.
+    pub fn read(info: []const u8, off: u64, types: bool) Error!UnitHeader {
         var c: Cursor = .at(info, off);
         const length: Length = try .read(&c);
         const version = try c.int(u16);
@@ -77,6 +80,11 @@ pub const UnitHeader = struct {
         } else {
             h.abbrev_off = try c.sized(off_size);
             h.encoding.addr_size = try c.int(u8);
+            if (types) {
+                h.unit_type = UT.type;
+                h.type_signature = try c.int(u64);
+                h.type_off = try c.sized(off_size);
+            }
         }
         if (h.encoding.addr_size == 0 or h.encoding.addr_size > 8) return error.BadAddressSize;
         h.entries_off = c.pos();
@@ -84,11 +92,12 @@ pub const UnitHeader = struct {
     }
 };
 
-/// Iterates the unit headers of `.debug_info`. A unit of another version
-/// is skipped, since its length is known.
+/// Iterates the unit headers of `.debug_info`, or of `.debug_types`. A
+/// unit of another version is skipped, since its length is known.
 pub const Iterator = struct {
     info: []const u8,
     off: u64 = 0,
+    types: bool = false,
 
     pub fn next(it: *Iterator) Error!?UnitHeader {
         while (it.off < it.info.len) {
@@ -98,7 +107,7 @@ pub const Iterator = struct {
             it.off = length.end;
             // padding between units
             if (length.end == c.pos()) continue;
-            return UnitHeader.read(it.info, off) catch |err| switch (err) {
+            return UnitHeader.read(it.info, off, it.types) catch |err| switch (err) {
                 error.UnsupportedVersion => continue,
                 else => return err,
             };

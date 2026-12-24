@@ -10,6 +10,8 @@ const pe = @import("../pe/__root__.zig");
 /// the section `.debug_x`.
 pub const Sections = struct {
     info: []const u8 = "",
+    /// DWARF 4's, of the units that hold a type each.
+    types: []const u8 = "",
     abbrev: []const u8 = "",
     str: []const u8 = "",
     str_offsets: []const u8 = "",
