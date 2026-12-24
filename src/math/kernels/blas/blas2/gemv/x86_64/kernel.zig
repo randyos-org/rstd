@@ -72,20 +72,25 @@ const K = uk.Kernels(Core, kernel, @import("asm/__root__.zig"), ukidx, VectorBlo
 
 /// `sgemv_n_microk_skylakex-8.c`'s `sgemv_kernel_n_128` and `_n_64`: per row
 /// of `y`, `a*x` fused into a sum column by column, then `y` fused with
-/// `sum*alpha`. Each row's arithmetic is its own, so vectors of 16 rows and
-/// the masked last one as single rows give the intrinsics' bits.
+/// `sum*alpha`. Each row's arithmetic is its own, so blocks of 128, 64, 32
+/// and 16 rows (the intrinsics' independent sums) and the masked last one as
+/// single rows give the intrinsics' bits.
 const SkylakeBlock = struct {
-    const V = @Vector(16, f32);
+    /// Rows `i..i + w` of `y`.
+    fn block(comptime w: usize, i: usize, nu: usize, alpha: f32, a: [*]f32, ld: usize, x: [*]f32, y: [*]f32) void {
+        const V = @Vector(w, f32);
+        var acc: V = @splat(0);
+        for (0..nu) |j| acc = @mulAdd(V, util.load(V, a + j * ld + i), @splat(x[j]), acc);
+        util.store(V, y + i, @mulAdd(V, acc, @splat(alpha), util.load(V, y + i)));
+    }
 
     fn rows(m: BlasLong, n: BlasLong, alpha: f32, a: [*]f32, lda: BlasLong, x: [*]f32, y: [*]f32) void {
         const mu: usize = @intCast(m);
         const nu: usize = @intCast(n);
         const ld: usize = @intCast(lda);
         var i: usize = 0;
-        while (i + 16 <= mu) : (i += 16) {
-            var acc: V = @splat(0);
-            for (0..nu) |j| acc = @mulAdd(V, util.load(V, a + j * ld + i), @splat(x[j]), acc);
-            util.store(V, y + i, @mulAdd(V, acc, @splat(alpha), util.load(V, y + i)));
+        inline for (.{ 128, 64, 32, 16 }) |w| {
+            while (i + w <= mu) : (i += w) block(w, i, nu, alpha, a, ld, x, y);
         }
         while (i < mu) : (i += 1) {
             var acc: f32 = 0;
