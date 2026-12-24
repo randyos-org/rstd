@@ -84,12 +84,26 @@ const Sender = struct {
             try self.waitFor(i);
             if (s.size) |size| try self.resize(size);
             for (s.send) |bytes| {
-                switch (self.to) {
-                    .ours => |server| try server.input(bytes),
-                    .packaged => |p| if (bytes.len != 0) try p.write(bytes),
-                }
+                try self.give(bytes);
                 try io.sleep(.fromMilliseconds(60), .awake);
             }
+            if (s.again) try self.sendAgain(i + 1, s.send);
+        }
+    }
+
+    /// Sends `all` again each second until the screen says step `i`.
+    fn sendAgain(self: Sender, i: usize, all: []const []const u8) !void {
+        for (1..1000) |n| {
+            if (try self.at(i)) return;
+            try io.sleep(.fromMilliseconds(10), .awake);
+            if (n % 100 == 0) for (all) |bytes| try self.give(bytes);
+        }
+    }
+
+    fn give(self: Sender, bytes: []const u8) !void {
+        switch (self.to) {
+            .ours => |server| try server.input(bytes),
+            .packaged => |p| if (bytes.len != 0) try p.write(bytes),
         }
     }
 
@@ -107,21 +121,22 @@ const Sender = struct {
     }
 
     fn waitFor(self: Sender, i: usize) !void {
-        var buf: [16]u8 = undefined;
-        const want = try std.fmt.bufPrint(&buf, "step {d};", .{i});
         for (0..1000) |_| {
-            if (self.says(want)) return;
+            if (try self.at(i)) return;
             try io.sleep(.fromMilliseconds(10), .awake);
         }
         self.lock.lockUncancelable(io);
         defer self.lock.unlock(io);
         const shown = try dump(self.screen);
         defer gpa.free(shown);
-        std.debug.print("no {s}\n{s}", .{ want, shown });
+        std.debug.print("no step {d}\n{s}", .{ i, shown });
         return error.TestTimedOut;
     }
 
-    fn says(self: Sender, want: []const u8) bool {
+    /// Whether the screen says step `i`.
+    fn at(self: Sender, i: usize) !bool {
+        var buf: [16]u8 = undefined;
+        const want = try std.fmt.bufPrint(&buf, "step {d};", .{i});
         self.lock.lockUncancelable(io);
         defer self.lock.unlock(io);
         for (want, self.screen.row(0)[0..want.len]) |w, cell| if (cell.char != w) return false;

@@ -23,10 +23,16 @@ pub const Step = struct {
     page: u32 = 65001,
     /// What the program writes first.
     say: []const u8 = "",
+    /// The least records the terminal's answer to `say` makes; they are there
+    /// before the screen says the step's number.
+    answer: u32 = 0,
     /// The terminal's size before it sends.
     size: ?[2]u16 = null,
     /// Sent one after the other, with a pause between.
     send: []const []const u8,
+    /// Sent again while the next step does not come: an event for a read that
+    /// may not have begun when the first one arrives.
+    again: bool = false,
 };
 
 /// Ends what is read.
@@ -55,12 +61,12 @@ pub const steps = keySteps(window | mouse | extended) ++ keySteps(vt | extended)
     .{ .mode = extended, .read = .raw, .page = 437, .send = &.{ "raw\u{E9}", last } },
     .{ .mode = extended | processed, .read = .raw, .send = &.{"\x1Aab"} },
     .{ .mode = extended | vt, .read = .bytes, .send = &.{ "\x1b[Ax\u{E9}\x03", last } },
-    .{ .mode = extended, .read = .records, .say = "\x1b[3;5H\x1b[6n", .send = &.{last} },
-    .{ .mode = extended | vt, .read = .bytes, .say = "\x1b[4;2H\x1b[6n", .send = &.{last} },
+    .{ .mode = extended, .read = .records, .say = "\x1b[3;5H\x1b[6n", .answer = 6, .send = &.{last} },
+    .{ .mode = extended | vt, .read = .bytes, .say = "\x1b[4;2H\x1b[6n", .answer = 6, .send = &.{last} },
     .{ .mode = extended | vt, .read = .bytes, .say = "\x1b[?1h", .send = &.{ "\x1bOA", last } },
     .{ .mode = extended | processed, .read = .ctrl, .send = &.{"\x03"} },
     .{ .mode = extended, .read = .records, .send = &.{ "\x03", last } },
-    .{ .mode = extended | processed, .read = .broken, .send = &.{"\x1b[3;70;3;1;8;1_"} },
+    .{ .mode = extended | processed, .read = .broken, .send = &.{"\x1b[3;70;3;1;8;1_"}, .again = true },
     .{ .mode = extended | processed | line, .read = .held, .send = &.{ "\x13", "", "", "", "q" } },
 };
 
@@ -82,9 +88,14 @@ pub fn run(r: *Report) void {
         r.line("step {d}, mode {x}", .{ i, s.mode });
         _ = kernel32.SetConsoleCP(s.page);
         r.check("  mode", kernel32.SetConsoleMode(r.in, @bitCast(s.mode)));
+        if (s.answer != 0) {
+            r.write(s.say);
+            // the test fails, as it does for any code but 0
+            if (!awaits(r, s.answer)) kernel32.ExitProcess(9);
+        }
         var buf: [32]u8 = undefined;
         r.write(std.fmt.bufPrint(&buf, "\x1b[H\x1b[2Kstep {d};", .{i}) catch unreachable);
-        r.write(s.say);
+        if (s.answer == 0) r.write(s.say);
         switch (s.read) {
             .records => records(r),
             .units => units(r),
@@ -100,7 +111,7 @@ pub fn run(r: *Report) void {
                 r.check("  read", kernel32.ReadFile(r.in, &b, b.len, &n, null));
                 r.line("  {d} bytes", .{n});
                 _ = kernel32.WaitForSingleObject(got_event, 5000);
-                r.line("  events {any}", .{events});
+                r.line("  events {d}, {}", .{ events[0], events[1] != 0 });
             },
             .held => {
                 kernel32.Sleep(120);
@@ -112,6 +123,17 @@ pub fn run(r: *Report) void {
         drain(r);
     }
     calls(r);
+}
+
+/// Waits until at least `n` records are there to read.
+fn awaits(r: *Report, n: u32) bool {
+    for (0..500) |_| {
+        var have: u32 = 0;
+        _ = kernel32.GetNumberOfConsoleInputEvents(r.in, &have);
+        if (have >= n) return true;
+        kernel32.Sleep(10);
+    }
+    return false;
 }
 
 /// What comes after the last character read, as its key is let go.
