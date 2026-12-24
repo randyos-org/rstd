@@ -412,6 +412,10 @@ fn Split(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime o
                 const len = if (kind == .tbmv) @min(room, s.k) else room;
                 const col: BlasLong = if (kind == .tbmv) i * s.lda else if (lower) i * n - @divExact(i * (i - 1), 2) else @divExact(i * (i + 1), 2);
                 const dp = off(T, s.a, col + (if (lower) 0 else if (kind == .tbmv) s.k else i));
+                if (kind == .tbmv) {
+                    const ahead = if (down) i - util.band_prefetch else i + util.band_prefetch;
+                    if (ahead >= 0 and ahead < n) util.prefetchSpan(T, off(T, s.a, ahead * s.lda), @intCast(s.lda));
+                }
                 const yi = at(T, y, i - yb);
                 const xi = at(T, x, i).*;
                 if (fresh) yi.* = std.mem.zeroes(T);

@@ -36,6 +36,18 @@ pub inline fn off(comptime T: type, base: [*]T, offset: i64) [*]T {
     return @ptrCast(at(T, base, offset));
 }
 
+/// How many columns ahead the band walks (`sbmv`, `hbmv`, `tbmv`) prefetch
+/// `A`: on Zen 5 out of cache, complex double `hbmv` ran at 0.64 of OpenBLAS
+/// without and 1.10 with 16 (#1662).
+pub const band_prefetch: i64 = 16;
+
+/// `len` elements from `p` prefetched for reading, a cache line at a time.
+pub inline fn prefetchSpan(comptime T: type, p: [*]const T, len: usize) void {
+    const b: [*]const u8 = @ptrCast(p);
+    var i: usize = 0;
+    while (i < len * @sizeOf(T)) : (i += std.atomic.cache_line) @prefetch(b + i, .{});
+}
+
 /// Where a vector of `n` with stride `inc` starts: its last element when
 /// `inc < 0`. The vector must pass `fits`.
 pub fn first(comptime T: type, p: [*]T, n: isize, inc: isize) [*]T {

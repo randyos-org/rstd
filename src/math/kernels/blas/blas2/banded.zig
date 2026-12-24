@@ -275,6 +275,7 @@ fn Mv(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime pack
                 const dp = off(T, g.a, diag);
                 const off_a = if (lower) off(T, g.a, diag + 1) else off(T, g.a, diag - noff);
                 const off_i = if (lower) i + 1 else i - noff; // the off-diagonals' rows
+                if (!packed_ and i + util.band_prefetch < n) util.prefetchSpan(T, off(T, g.a, cs + util.band_prefetch * g.lda), @intCast(g.lda));
                 const xi = at(T, X, i).*;
                 const yi = at(T, Y, i - yb);
                 const ax = N.mul(alpha, xi, false);
