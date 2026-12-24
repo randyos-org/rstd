@@ -115,7 +115,7 @@ fn span(comptime F: type, n: BlasLong, p: [*]F, inc: BlasLong) [2]usize {
 }
 
 /// `strided_block` elements from `ix` and `iy` rotated as `rotate` does, all
-/// loaded first, in vectors as GCC's loop does; then each operand stored.
+/// loaded first, in vectors as GCC's loop does; then `y`, then `x`.
 inline fn stridedBlock(comptime F: type, comptime fuse: bool, x: [*]F, ix: BlasLong, inc_x: BlasLong, y: [*]F, iy: BlasLong, inc_y: BlasLong, c: F, s: F) void {
     const V = @Vector(strided_block, F);
     var xv: V = undefined;
@@ -128,8 +128,8 @@ inline fn stridedBlock(comptime F: type, comptime fuse: bool, x: [*]F, ix: BlasL
     const sv: V = @splat(s);
     const xo = fma.madd(fuse, V, cv, xv, sv * yv);
     const yo = fma.madd(fuse, V, cv, yv, -(sv * xv));
-    inline for (0..strided_block) |k| util.at(F, x, ix + @as(BlasLong, k) * inc_x).* = xo[k];
     inline for (0..strided_block) |k| util.at(F, y, iy + @as(BlasLong, k) * inc_y).* = yo[k];
+    inline for (0..strided_block) |k| util.at(F, x, ix + @as(BlasLong, k) * inc_x).* = xo[k];
 }
 
 /// `CNAME` (`rot_compute` on one thread) of `slot` around `B`.
