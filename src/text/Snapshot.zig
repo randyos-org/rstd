@@ -2,7 +2,8 @@
 //! was made), to tell which lines differ from it now: a byte is the same
 //! byte while it is the same place in the same source, as the sources only
 //! grow, so that the lines are compared without reading the whole text.
-//! Only the lines asked about are looked at.
+//! Only the lines asked about are looked at. A place in it can be followed
+//! to where it is in a later snapshot of the same buffer.
 
 const std = @import("std");
 const tree = @import("tree.zig");
@@ -61,6 +62,13 @@ fn collect(gpa: Allocator, runs: *std.ArrayList(Run), node: ?*tree.Node, base: u
     try collect(gpa, runs, n.right, at + n.piece.len);
 }
 
+/// A copy of its own.
+pub fn dupe(self: *const Snapshot, gpa: Allocator) Allocator.Error!Snapshot {
+    const by_pos = try gpa.dupe(Run, self.by_pos);
+    errdefer gpa.free(by_pos);
+    return .{ .by_pos = by_pos, .by_source = try gpa.dupe(u32, self.by_source), .len = self.len };
+}
+
 pub fn deinit(self: *Snapshot, gpa: Allocator) void {
     gpa.free(self.by_pos);
     gpa.free(self.by_source);
@@ -88,19 +96,64 @@ fn cover(self: *const Snapshot, source: Source, at: u64, end: u64) Cover {
     return .{ .pos = r.pos + (at - r.start), .len = @min(end, r.start + r.len) - at };
 }
 
+/// Where the snapshot's place `pos` is in `now`, a snapshot of the same
+/// buffer: where the first of its bytes from there on that `now` has is,
+/// or `now`'s end where it has none of them. So a place whose text was
+/// taken out is where it was taken out, and is itself again once an undo
+/// brings the text back.
+pub fn follow(self: *const Snapshot, now: *const Snapshot, pos: u64) u64 {
+    for (self.by_pos[self.runAt(pos)..]) |r| {
+        const end = r.start + r.len;
+        var at = r.start + (pos -| r.pos);
+        while (at < end) {
+            const c = now.cover(r.source, at, end);
+            if (c.pos) |p| return p;
+            at += c.len;
+        }
+    }
+    return now.len;
+}
+
+/// The offset of the row and column `p` in the snapshot of `buf`, its
+/// column kept to its line, a row past the last being the end.
+pub fn offsetOf(self: *const Snapshot, buf: *const Buffer, p: Buffer.Point) u64 {
+    const start = if (p.row == 0) 0 else (self.newlineAt(buf, p.row - 1) orelse return self.len) + 1;
+    const end = self.newlineAt(buf, p.row) orelse self.len;
+    return @min(start +| p.column, end);
+}
+
+/// Where the snapshot's newline `n`, counted from 0, is, if it has so many.
+fn newlineAt(self: *const Snapshot, buf: *const Buffer, n: u64) ?u64 {
+    var left = n;
+    for (self.by_pos) |r| {
+        const all = buf.newlines[@backingInt(r.source)].items;
+        const first = tree.lowerBound(all, r.start);
+        const count = tree.lowerBound(all, r.start + r.len) - first;
+        if (left < count) return r.pos + (all[first + @as(usize, @intCast(left))] - r.start);
+        left -= count;
+    }
+    return null;
+}
+
+/// The index of the run that holds `pos`; the number of runs at the end.
+fn runAt(self: *const Snapshot, pos: u64) usize {
+    var lo: usize = 0;
+    var hi: usize = self.by_pos.len;
+    while (lo < hi) {
+        const mid = (lo + hi) / 2;
+        if (self.by_pos[mid].pos + self.by_pos[mid].len <= pos) lo = mid + 1 else hi = mid;
+    }
+    return lo;
+}
+
 /// Whether the snapshot's byte before `pos` ends a line, or `pos` is its
 /// start.
 fn lineStartsAt(self: *const Snapshot, buf: *const Buffer, pos: u64) bool {
     if (pos == 0) return true;
     const q = pos - 1;
-    var lo: usize = 0;
-    var hi: usize = self.by_pos.len;
-    while (lo < hi) {
-        const mid = (lo + hi) / 2;
-        if (self.by_pos[mid].pos + self.by_pos[mid].len <= q) lo = mid + 1 else hi = mid;
-    }
-    if (lo == self.by_pos.len) return false;
-    const r = self.by_pos[lo];
+    const i = self.runAt(q);
+    if (i == self.by_pos.len) return false;
+    const r = self.by_pos[i];
     const bytes = if (r.source == .original) buf.original else buf.added.items;
     return bytes[@intCast(r.start + (q - r.pos))] == '\n';
 }

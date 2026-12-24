@@ -65,3 +65,48 @@ test "text: a new line, and lines taken out at the ends" {
     try b.replace(.{ .min = 0, .max = b.len() }, "");
     try expectStates(&opened, &b, &.{deleted});
 }
+
+/// Where row `row`, column `column` of `snap` is in `b` now.
+fn followed(snap: *const Snapshot, b: *const Buffer, row: u64, column: u64) !Buffer.Point {
+    var now = try Snapshot.take(testing.allocator, b);
+    defer now.deinit(testing.allocator);
+    return b.pointOf(snap.follow(&now, snap.offsetOf(b, .{ .row = row, .column = column })));
+}
+
+test "text: a snapshot's places followed through edits" {
+    var b = try Buffer.initText(testing.allocator, "one\ntwo words\nthree\n");
+    defer b.deinit();
+    var opened = try Snapshot.original(testing.allocator, &b);
+    defer opened.deinit(testing.allocator);
+    try testing.expectEqual(8, opened.offsetOf(&b, .{ .row = 1, .column = 4 }));
+    try testing.expectEqual(13, opened.offsetOf(&b, .{ .row = 1, .column = 90 }));
+    try testing.expectEqual(b.len(), opened.offsetOf(&b, .{ .row = 9, .column = 0 }));
+    try testing.expectEqual(Buffer.Point{ .row = 1, .column = 4 }, try followed(&opened, &b, 1, 4));
+
+    // a line above, and text before it on its line
+    try b.replace(.{ .min = 0, .max = 0 }, "zero\n");
+    b.closeStep();
+    try b.replace(.{ .min = 9, .max = 9 }, "  ");
+    b.closeStep();
+    try testing.expectEqual(Buffer.Point{ .row = 2, .column = 6 }, try followed(&opened, &b, 1, 4));
+
+    // places in a snapshot of several pieces, and its copy
+    var taken = try Snapshot.take(testing.allocator, &b);
+    defer taken.deinit(testing.allocator);
+    var middle = try taken.dupe(testing.allocator);
+    defer middle.deinit(testing.allocator);
+    try testing.expectEqual(b.offsetOf(.{ .row = 2, .column = 6 }), middle.offsetOf(&b, .{ .row = 2, .column = 6 }));
+    try testing.expectEqual(b.offsetOf(.{ .row = 3, .column = 1 }), middle.offsetOf(&b, .{ .row = 3, .column = 1 }));
+
+    // its line taken out: where it was; the undo brings it back
+    try b.replace(.{ .min = b.lineStart(2), .max = b.lineStart(3) }, "");
+    b.closeStep();
+    try testing.expectEqual(Buffer.Point{ .row = 2, .column = 0 }, try followed(&opened, &b, 1, 4));
+    try testing.expectEqual(Buffer.Point{ .row = 2, .column = 0 }, try followed(&middle, &b, 2, 6));
+    try testing.expect(try b.undo());
+    try testing.expectEqual(Buffer.Point{ .row = 2, .column = 6 }, try followed(&opened, &b, 1, 4));
+
+    // everything taken out
+    try b.replace(.{ .min = 0, .max = b.len() }, "");
+    try testing.expectEqual(Buffer.Point{}, try followed(&opened, &b, 1, 4));
+}
