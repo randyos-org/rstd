@@ -122,6 +122,26 @@ pub fn offsetOf(self: *const Snapshot, buf: *const Buffer, p: Buffer.Point) u64 
     return @min(start +| p.column, end);
 }
 
+/// The row of the snapshot's place `pos`, counted from 0.
+pub fn rowOf(self: *const Snapshot, buf: *const Buffer, pos: u64) u64 {
+    var row: u64 = 0;
+    for (self.by_pos) |r| {
+        if (r.pos >= pos) break;
+        const all = buf.newlines[@backingInt(r.source)].items;
+        row += tree.lowerBound(all, r.start + @min(r.len, pos - r.pos)) - tree.lowerBound(all, r.start);
+    }
+    return row;
+}
+
+/// The snapshot's byte at `pos`; null at its end.
+pub fn byteAt(self: *const Snapshot, buf: *const Buffer, pos: u64) ?u8 {
+    const i = self.runAt(pos);
+    if (i == self.by_pos.len) return null;
+    const r = self.by_pos[i];
+    const bytes = if (r.source == .original) buf.original else buf.added.items;
+    return bytes[@intCast(r.start + (pos - r.pos))];
+}
+
 /// Where the snapshot's newline `n`, counted from 0, is, if it has so many.
 fn newlineAt(self: *const Snapshot, buf: *const Buffer, n: u64) ?u64 {
     var left = n;
@@ -150,12 +170,7 @@ fn runAt(self: *const Snapshot, pos: u64) usize {
 /// start.
 fn lineStartsAt(self: *const Snapshot, buf: *const Buffer, pos: u64) bool {
     if (pos == 0) return true;
-    const q = pos - 1;
-    const i = self.runAt(q);
-    if (i == self.by_pos.len) return false;
-    const r = self.by_pos[i];
-    const bytes = if (r.source == .original) buf.original else buf.added.items;
-    return bytes[@intCast(r.start + (q - r.pos))] == '\n';
+    return self.byteAt(buf, pos - 1) == '\n';
 }
 
 /// How a line differs from the snapshot.

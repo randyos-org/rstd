@@ -98,6 +98,14 @@ test "text: a snapshot's places followed through edits" {
     try testing.expectEqual(b.offsetOf(.{ .row = 2, .column = 6 }), middle.offsetOf(&b, .{ .row = 2, .column = 6 }));
     try testing.expectEqual(b.offsetOf(.{ .row = 3, .column = 1 }), middle.offsetOf(&b, .{ .row = 3, .column = 1 }));
 
+    // the row and byte of a place in it, as the buffer has them
+    for (0..@intCast(b.len() + 1)) |i| {
+        try testing.expectEqual(b.pointOf(i).row, taken.rowOf(&b, i));
+        try testing.expectEqual(if (i == b.len()) null else b.byteAt(i), taken.byteAt(&b, i));
+    }
+    try testing.expectEqual(1, opened.rowOf(&b, 8));
+    try testing.expectEqual('w', opened.byteAt(&b, 8));
+
     // its line taken out: where it was; the undo brings it back
     try b.replace(.{ .min = b.lineStart(2), .max = b.lineStart(3) }, "");
     b.closeStep();
