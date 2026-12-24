@@ -41,11 +41,13 @@ pub inline fn off(comptime T: type, base: [*]T, offset: i64) [*]T {
 /// without and 1.10 with 16 (#1662).
 pub const band_prefetch: i64 = 16;
 
-/// `len` elements from `p` prefetched for reading, a cache line at a time.
+/// `len` elements from `p` prefetched for reading, 64 bytes at a time: the
+/// smallest line of the cores served (`std.atomic.cache_line` is 128 on
+/// x86_64, for false sharing, and skipped every other line).
 pub inline fn prefetchSpan(comptime T: type, p: [*]const T, len: usize) void {
     const b: [*]const u8 = @ptrCast(p);
     var i: usize = 0;
-    while (i < len * @sizeOf(T)) : (i += std.atomic.cache_line) @prefetch(b + i, .{});
+    while (i < len * @sizeOf(T)) : (i += 64) @prefetch(b + i, .{});
 }
 
 /// Where a vector of `n` with stride `inc` starts: its last element when
