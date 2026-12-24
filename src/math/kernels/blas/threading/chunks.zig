@@ -59,9 +59,20 @@ pub const Chunks = struct {
         return switch (shape) {
             // `usize` for `len`: no 128-bit division (issue #1417)
             .even => fraction(usize, len, c, k),
-            .rising => @intCast(std.math.sqrt(fraction(u128, @as(u128, len) * len, c, k))),
-            .falling => len - @as(usize, @intCast(std.math.sqrt(fraction(u128, @as(u128, len) * len, c, c - k)))),
+            .rising => rootCut(len, c, k),
+            .falling => len - rootCut(len, c, c - k),
         };
+    }
+
+    /// `floor(sqrt(len * len * k / c))`: in `u64` from a float root made exact
+    /// while `len * len` fits, as the `u128` root costs a small call (#1746).
+    fn rootCut(len: usize, c: usize, k: usize) usize {
+        if (len > std.math.maxInt(u31)) return @intCast(std.math.sqrt(fraction(u128, @as(u128, len) * len, c, k)));
+        const x = fraction(u64, @as(u64, len) * len, c, k);
+        var r: u64 = @intFromFloat(@sqrt(@as(f64, @floatFromInt(x))));
+        while (r * r > x) r -= 1;
+        while ((r + 1) * (r + 1) <= x) r += 1;
+        return @intCast(r);
     }
 
     /// `floor(x * k / c)` for `k <= c`, without overflow.

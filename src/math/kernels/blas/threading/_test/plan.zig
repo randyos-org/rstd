@@ -64,6 +64,43 @@ test "even chunks differ by at most a quantum; rising and falling ones balance a
     }
 }
 
+test "rising and falling bounds are the exact u128 roots" {
+    const lens = [_]usize{ 0, 1, 2, 7, 49, 50, 90, 499, 500, 1023, 4096, 12345, std.math.maxInt(u31), std.math.maxInt(u31) + 1, if (@bitSizeOf(usize) > 32) 1 << 40 else std.math.maxInt(usize) };
+    for (lens) |len| for ([_]usize{ 2, 3, 7, 64 }) |c| inline for (.{ Shape.rising, Shape.falling }) |shape| {
+        const got: Chunks = .init(len, c, shape, 1);
+        var want: usize = 0;
+        for (1..c) |k| {
+            const kk = if (shape == .rising) k else c - k;
+            const x = @as(u128, len) * len;
+            const r: usize = @intCast(std.math.sqrt((x / c) * kk + (x % c) * kk / c));
+            const b = if (shape == .rising) r else len - r;
+            if (b > got.bounds[want]) want += 1;
+            try zigstd.testExpectEqual(b, got.bounds[want]);
+        }
+    };
+    // every length up to a few thousand, two chunks
+    for (0..5000) |len| {
+        const x = @as(u128, len) * len;
+        const r: usize = @intCast(std.math.sqrt(x / 2));
+        const got: Chunks = .init(len, 2, .rising, 1);
+        if (r > 0 and r < len) try zigstd.testExpectEqual(r, got.bounds[1]);
+    }
+}
+
+test "rules: cooperlake's own level-2 thresholds, OpenBLAS's for the rest" {
+    const C = X86.cooperlake;
+    try zigstd.testExpectEqual(@as(usize, 1), rule(.trmv, f32, C).chunkCount(191));
+    try zigstd.testExpectEqual(@as(usize, 2), rule(.trmv, f32, C).chunkCount(192));
+    try zigstd.testExpectEqual(@as(u64, 127), rule(.trmv, std.math.Complex(f64), C).serial_max);
+    try zigstd.testExpectEqual(@as(u64, 767), rule(.tpmv, f32, C).serial_max);
+    try zigstd.testExpectEqual(@as(u64, 2047), rule(.tbmv, f64, C).serial_max);
+    try zigstd.testExpectEqual(@as(u64, 127), rule(.syr, f64, C).serial_max);
+    try zigstd.testExpectEqual(@as(u64, 127), rule(.her, std.math.Complex(f32), C).serial_max);
+    const csyr = std.math.Complex(f32);
+    try zigstd.testExpectEqual(rule(.syr, csyr, X86.skylakex).serial_max, rule(.syr, csyr, C).serial_max);
+    try zigstd.testExpectEqual(rule(.symv, f64, X86.skylakex).serial_max, rule(.symv, f64, C).serial_max);
+}
+
 test "rules: thresholds at their edges, tiers and the chunk cap" {
     const axpy = rule(.axpy, f64, X86.haswell);
     try zigstd.testExpectEqual(@as(usize, 1), axpy.chunkCount(10000));
