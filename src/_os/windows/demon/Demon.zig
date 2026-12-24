@@ -21,6 +21,7 @@ const win32 = @import("win32");
 const demon = @import("../../../demon/__root__.zig");
 const arch = @import("../../../arch/__root__.zig");
 const entity = @import("entity.zig");
+const env_block = @import("env_block.zig");
 const memory = @import("memory.zig");
 const context = @import("context.zig");
 const run_mod = @import("run.zig");
@@ -184,16 +185,9 @@ pub fn launch(d: *Demon, params: demon.LaunchParams) LaunchError!u32 {
         }
     }
 
-    // `NAME=value` strings, each ended by a zero, and a zero after them
-    var env: std.ArrayList(u16) = .empty;
-    var env_count: usize = 0;
     const own: []const []const u8 = if (params.inherit_env) &.{"_NO_DEBUG_HEAP=1"} else &.{};
     const inherited: []const []u8 = if (params.inherit_env) d.env_strings.items else &.{};
-    for (own) |s| try appendEnv(scratch, &env, s, &env_count);
-    for (params.env) |s| try appendEnv(scratch, &env, s, &env_count);
-    for (inherited) |s| try appendEnv(scratch, &env, s, &env_count);
-    try env.append(scratch, 0);
-    if (env_count == 0) try env.append(scratch, 0);
+    const env = try env_block.make(scratch, params.env, &.{ own, inherited });
 
     const cmd16 = try std.unicode.utf8ToUtf16LeAllocZ(scratch, cmd.items);
     const dir16: ?[*:0]const u16 = if (params.path.len == 0) null else (try std.unicode.utf8ToUtf16LeAllocZ(scratch, params.path)).ptr;
@@ -209,7 +203,7 @@ pub fn launch(d: *Demon, params: demon.LaunchParams) LaunchError!u32 {
     if (params.stdin) |h| startup.hStdInput = h;
     if (params.stdout != null or params.stderr != null or params.stdin != null) startup.dwFlags.USESTDHANDLES = 1;
     var info = std.mem.zeroes(threading.PROCESS_INFORMATION);
-    if (kernel32.CreateProcessW(null, cmd16.ptr, null, null, 1, flags, env.items.ptr, dir16, &startup, &info) == 0) return error.StartFailed;
+    if (kernel32.CreateProcessW(null, cmd16.ptr, null, null, 1, flags, env.ptr, dir16, &startup, &info) == 0) return error.StartFailed;
     defer if (info.hThread) |h| {
         _ = kernel32.CloseHandle(h);
     };
@@ -234,12 +228,6 @@ pub fn launch(d: *Demon, params: demon.LaunchParams) LaunchError!u32 {
     }
     d.new_process_pending = true;
     return info.dwProcessId;
-}
-
-fn appendEnv(scratch: Allocator, env: *std.ArrayList(u16), s: []const u8, count: *usize) LaunchError!void {
-    try env.appendSlice(scratch, try std.unicode.utf8ToUtf16LeAlloc(scratch, s));
-    try env.append(scratch, 0);
-    count.* += 1;
 }
 
 /// Attaches to a running process; its first events come from the next
@@ -470,6 +458,7 @@ test {
     std.testing.refAllDecls(ProcessIter);
     std.testing.refAllDecls(memory);
     std.testing.refAllDecls(context);
+    _ = env_block;
     _ = @import("_test/demon.zig");
     _ = @import("_test/attach.zig");
 }
