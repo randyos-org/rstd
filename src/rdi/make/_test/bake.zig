@@ -110,6 +110,11 @@ test "rdi make: units, procedures, scopes and globals by address" {
     try testing.expectEqual(location.LocationKind.addr_reg_plus_off, location.kind(argc.location));
     try testing.expectEqual(@as(u8, 5), location.regCode(argc.location));
     try testing.expectEqual(@as(i64, 8), location.regOff(argc.location));
+    // one case for a range holds there alone
+    const count = p.element(.local_variables, p.scopeFromVoff(0x1045).local_first);
+    try testing.expectEqualStrings("count", name(&p, count.name_string_idx));
+    try testing.expectEqual(location.fromReg(.val_reg, 2, 0), p.locationFromLocationVoff(count.location, 0x1045));
+    try testing.expectEqual(@as(u64, 0), p.locationFromLocationVoff(count.location, 0x1050));
 
     // each global covers its type's size
     try testing.expectEqual(@as(u32, 0), p.globalVariableFromVoff(0x3004).name_string_idx);

@@ -140,7 +140,8 @@ pub fn build(arena: Allocator) !Sample {
     try bytecode.pushSconst(arena, &bc, -4);
     _ = try bytecode.pushOp(arena, &bc, .add, 0);
     try at(arena, x, .{ .kind = .addr_bytecode_stream, .bytecode = bc }, 0x1018, 0x1020);
-    _ = try symbol(arena, &s3.locals, "count", "", int_type);
+    const count = try symbol(arena, &s3.locals, "count", "", int_type);
+    try at(arena, count, .{ .kind = .val_reg, .reg_code = 2 }, 0x1040, 0x1050);
 
     const counter = try symbol(arena, &unit_a.global_variables, "counter", "counter", int_type);
     try at(arena, counter, .{ .kind = .module_off, .offset = 0x3000 }, 0, 0);

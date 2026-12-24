@@ -132,9 +132,9 @@ const SymbolCtx = struct {
             }
 
             // A symbol of several cases is a set; each element holds one.
-            const case_count = src.location_cases.count;
+            const case_count = setCount(&src.location_cases);
             var elements: []format.LocationSetElement = &.{};
-            if (case_count > 1) {
+            if (case_count != 0) {
                 const first: usize = @intCast(@min(set_idx, c.set_elements.len));
                 const n: usize = @intCast(@min(case_count, c.set_elements.len - first));
                 elements = c.set_elements[first..][0..n];
@@ -183,6 +183,14 @@ const SymbolCtx = struct {
     }
 };
 
+/// How many elements the set of `cases` has, 0 where it is none: one case
+/// that holds everywhere. One for a range of code is a set, too, where the
+/// reference drops its range and the location holds everywhere.
+fn setCount(cases: *const model.LocationCaseList) u64 {
+    const first = cases.first orelse return 0;
+    return if (cases.count > 1 or first.voff_range.min != 0) cases.count else 0;
+}
+
 /// "bake symbols": the global variable, thread variable, procedure,
 /// constant and local variable tables. Location data is laid out chunk by
 /// chunk, as the reference does on one lane: each case reserves its
@@ -210,7 +218,7 @@ pub fn bakeSymbols(s: *State) Allocator.Error!void {
         while (it) |n| : (it = n.next) {
             try chunks.append(s.scratch, .{ .node = n, .out = out, .bytecode_off = bytecode_total, .constant_off = constant_total, .set_element_off = set_total });
             for (n.items()) |*sym| {
-                if (sym.location_cases.count > 1) set_total += sym.location_cases.count;
+                set_total += setCount(&sym.location_cases);
                 var c = sym.location_cases.first;
                 while (c) |cs| : (c = cs.next) {
                     constant_total += cs.location.value_data.len;

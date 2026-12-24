@@ -196,10 +196,5 @@ fn fromValue(env: Env, v: dwarf.Value) Allocator.Error!model.LocationCaseList {
         }
         try building.locationCaseListPush(c.arena, &cases, loc, range);
     }
-    // RDI keeps the ranges of a set only: a lone case would hold everywhere
-    if (cases.count == 1) {
-        const only = cases.first orelse return cases;
-        if (only.voff_range.min != 0) try building.locationCaseListPush(c.arena, &cases, .{}, .{});
-    }
     return cases;
 }
