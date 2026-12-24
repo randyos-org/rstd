@@ -38,6 +38,10 @@ pub fn Reductions(comptime F: type, comptime U: comptime_int) type {
             return dotSum(n, x, incx, y, incy);
         }
 
+        /// `dotSum`'s tail width: a native vector of `D`.
+        const TL = shared.lanes(D);
+        const TV = @Vector(TL, D);
+
         fn dotSum(n: BlasLong, x: [*]F, incx: BlasLong, y: [*]F, incy: BlasLong) D {
             if (incx == 1 and incy == 1) {
                 const len: usize = @intCast(n);
@@ -51,6 +55,12 @@ pub fn Reductions(comptime F: type, comptime U: comptime_int) type {
                     i += AW;
                 }
                 var s = @reduce(.Add, acc[0] + acc[1]);
+                // the tail in native vectors of `D`, not one chain (#1661)
+                if (comptime TL > 1) {
+                    var t: TV = @splat(0);
+                    while (i + TL <= len) : (i += TL) t = mulAdd(TV, @as(@Vector(TL, F), x[i..][0..TL].*), @as(@Vector(TL, F), y[i..][0..TL].*), t);
+                    s += @reduce(.Add, t);
+                }
                 while (i < len) : (i += 1) s = mulAdd(D, x[i], y[i], s);
                 return s;
             }
