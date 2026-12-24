@@ -201,6 +201,7 @@ pub fn launch(d: *Demon, params: demon.LaunchParams) LaunchError!u32 {
     var flags: threading.PROCESS_CREATION_FLAGS = .{ .CREATE_UNICODE_ENVIRONMENT = 1 };
     if (params.debug_subprocesses) flags.DEBUG_PROCESS = 1 else flags.DEBUG_ONLY_THIS_PROCESS = 1;
     if (params.no_window) flags.CREATE_NO_WINDOW = 1;
+    if (params.new_console) flags.CREATE_NEW_CONSOLE = 1;
     var startup = std.mem.zeroes(threading.STARTUPINFOW);
     startup.cb = @sizeOf(threading.STARTUPINFOW);
     if (params.stdout) |h| startup.hStdOutput = h;

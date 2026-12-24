@@ -194,6 +194,10 @@ pub const LaunchParams = struct {
     /// Not the reference's: starts a console program without a console
     /// window (`CREATE_NO_WINDOW`).
     no_window: bool = false,
+    /// Not the reference's: gives a console program a console window of its
+    /// own even where the debugger has a console (`CREATE_NEW_CONSOLE`);
+    /// its standard streams are that console's. Not with `no_window`.
+    new_console: bool = false,
     /// Not the reference's: a job object (a Windows `HANDLE`) the process
     /// is put in as it is created.
     job: ?*anyopaque = null,
