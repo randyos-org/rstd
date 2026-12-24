@@ -92,6 +92,43 @@ fn Fallback(comptime F: type, comptime fuse: bool) type {
     };
 }
 
+/// Elements the strided loop loads before it stores: GCC's vectorized
+/// `rot_compute` loop takes 4, and stores after each element ran at 0.82 of
+/// it on Zen 5 (#1663).
+const strided_block = 4;
+
+/// Whether `n` elements `inc_x` and `inc_y` apart from `x` and `y` are all
+/// distinct, so a block's loads may go before its stores and give the
+/// element-by-element loop's values.
+fn apart(comptime F: type, n: BlasLong, x: [*]F, inc_x: BlasLong, y: [*]F, inc_y: BlasLong) bool {
+    if (inc_x == 0 or inc_y == 0) return false;
+    const xs = span(F, n, x, inc_x);
+    const ys = span(F, n, y, inc_y);
+    return xs[1] <= ys[0] or ys[1] <= xs[0];
+}
+
+/// The byte range `[lo, hi)` that `n` elements `inc` apart from `p` cover.
+fn span(comptime F: type, n: BlasLong, p: [*]F, inc: BlasLong) [2]usize {
+    const a = @intFromPtr(p);
+    const b = @intFromPtr(util.at(F, p, (n - 1) * inc));
+    return .{ @min(a, b), @max(a, b) + @sizeOf(F) };
+}
+
+/// `strided_block` elements from `ix` and `iy` rotated as `rotate` does, all
+/// loaded first.
+inline fn stridedBlock(comptime F: type, comptime fuse: bool, x: [*]F, ix: BlasLong, inc_x: BlasLong, y: [*]F, iy: BlasLong, inc_y: BlasLong, c: F, s: F) void {
+    var xv: [strided_block]F = undefined;
+    var yv: [strided_block]F = undefined;
+    inline for (0..strided_block) |k| {
+        xv[k] = util.at(F, x, ix + k * inc_x).*;
+        yv[k] = util.at(F, y, iy + k * inc_y).*;
+    }
+    inline for (0..strided_block) |k| {
+        util.at(F, y, iy + k * inc_y).* = fma.madd(fuse, F, c, yv[k], -(s * xv[k]));
+        util.at(F, x, ix + k * inc_x).* = fma.madd(fuse, F, c, xv[k], s * yv[k]);
+    }
+}
+
 /// `CNAME` (`rot_compute` on one thread) of `slot` around `B`.
 fn Driver(comptime slot: Slot, comptime B: type, comptime fuse: bool) type {
     const F = Elem(slot);
@@ -105,6 +142,13 @@ fn Driver(comptime slot: Slot, comptime B: type, comptime fuse: bool) type {
             var ix: BlasLong = 0;
             var iy: BlasLong = 0;
             var i: BlasLong = 0;
+            if (apart(F, n, x, inc_x, y, inc_y)) {
+                while (i + strided_block <= n) : (i += strided_block) {
+                    stridedBlock(F, fuse, x, ix, inc_x, y, iy, inc_y, c, s);
+                    ix += strided_block * inc_x;
+                    iy += strided_block * inc_y;
+                }
+            }
             while (i < n) : (i += 1) {
                 rotate(F, fuse, util.at(F, x, ix), util.at(F, y, iy), c, s);
                 ix += inc_x;
