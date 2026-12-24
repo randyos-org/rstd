@@ -339,11 +339,12 @@ pub fn pathFromUri(gpa: Allocator, uri: []const u8) Allocator.Error!?[]u8 {
         try out.append(gpa, c);
     }
     var path = out.items;
-    // `/C:/x` is `C:/x`
+    // `/C:/x` is `C:/x`, the drive in upper case, as Windows shows it
     if (path.len >= 3 and path[0] == '/' and std.ascii.isAlphabetic(path[1]) and path[2] == ':') {
         std.mem.copyForwards(u8, path[0 .. path.len - 1], path[1..]);
         out.shrinkRetainingCapacity(path.len - 1);
         path = out.items;
+        path[0] = std.ascii.toUpper(path[0]);
     }
     if (sysinfo.os.tag == .windows) std.mem.replaceScalar(u8, path, '/', '\\');
     return try out.toOwnedSlice(gpa);

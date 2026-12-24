@@ -110,7 +110,7 @@ test "lsp types: file URIs both ways" {
     // VS Code's form, the colon encoded
     const vscode = (try types.pathFromUri(gpa, "file:///c%3A/p/q.zig")) orelse return error.TestExpectedPath;
     defer gpa.free(vscode);
-    try testing.expectEqualStrings(if (sysinfo.os.tag == .windows) "c:\\p\\q.zig" else "c:/p/q.zig", vscode);
+    try testing.expectEqualStrings(if (sysinfo.os.tag == .windows) "C:\\p\\q.zig" else "C:/p/q.zig", vscode);
     try testing.expect(try types.pathFromUri(gpa, "untitled:1") == null);
     try testing.expect(try types.pathFromUri(gpa, "file:///a%2") == null);
 }
