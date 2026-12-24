@@ -12,6 +12,7 @@
 //! server").
 
 pub const Driver = @import("Driver.zig");
+pub const Request = @import("Request.zig");
 pub const Server = @import("Server.zig");
 pub const bodies = @import("bodies.zig");
 pub const calls = @import("calls.zig");

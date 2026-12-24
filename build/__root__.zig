@@ -363,6 +363,14 @@ pub fn build(b: *Build) !void {
     const pty_tee_step = b.step("pty-tee", "Install tools/pty-tee.zig, which runs a console command with its output logged, to <prefix>/bin");
     pty_tee_step.dependOn(pty_tee_install);
 
+    const pty_run_install = if (target.result.os.tag == .windows) &b.addInstallArtifact(b.addExecutable(.{ .name = "pty-run", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/pty-run.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "rstd", .module = rstd_mod }},
+    }) }), .{}).step else &b.addFail("pty-run compares Windows' console hosts").step;
+    b.step("pty-run", "Install tools/pty-run.zig, which types a script into a program on one of rstd.pty's hosts and writes what the screen shows, to <prefix>/bin").dependOn(pty_run_install);
+
     // the same tests that need no OS, on emulated machines
     const rigs = try qemutest.addQemuTests(b, optimize, test_filter);
     if (rigs.linux_vm) try bench.addLinuxBenches(b, rigs.test_host, rigs.whpx_host);

@@ -55,6 +55,12 @@ ready: bool = false,
 /// Where the next message goes while the last one waits.
 spare: ?*Request = null,
 
+/// Told of every message as it is answered, on a server's thread or one that
+/// calls `input`, `resize` or `hangUp`, with the lock held or not: for tools
+/// that look at what programs ask (`tools/pty-run.zig`). Set before the first
+/// server is made.
+pub var trace: ?*const fn (request: *const Request, status: messages.Status) void = null;
+
 /// A console with no programs yet, served from here on, which writes into the
 /// screen of `shared` until `destroy`.
 pub fn create(gpa: Allocator, shared: Shared) (Allocator.Error || error{CannotCreate})!*Server {
@@ -255,6 +261,7 @@ fn wake(self: *Server) bool {
 
 fn answerLate(self: *Server, request: *Request, status: messages.Status) void {
     request.answer.status = status;
+    if (trace) |t| t(request, status);
     request.sendOutput(&self.driver, .late);
     self.driver.complete(&request.answer);
     self.free(request);
@@ -324,6 +331,7 @@ fn serve(self: *Server) void {
         answered = status != .pending;
         if (answered) {
             request.answer.status = status;
+            if (trace) |t| t(request, status);
             request.sendOutput(&self.driver, .serving);
         } else {
             // `first` made this one, and the other waits
