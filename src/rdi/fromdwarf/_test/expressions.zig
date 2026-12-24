@@ -126,3 +126,20 @@ test "rdi fromdwarf: expressions without a location" {
     try b.expectNone("\xff");
     try b.expectNone("\x22");
 }
+
+test "rdi fromdwarf: a piece that is the whole variable" {
+    var b: Bench = undefined;
+    try b.init();
+    defer b.opened.deinit();
+    // DW_OP_reg3, DW_OP_piece 4
+    const expression = "\x53\x93\x04";
+    const env: expressions.Env = .{ .c = &b.c, .unit = 0, .size = 4 };
+    const reg = (try expressions.toLocation(env, expression)) orelse return error.NoLocation;
+    try testing.expectEqual(.val_reg, reg.kind);
+    try testing.expectEqual(@backingInt(regs.RegCodeX64.rbx), reg.reg_code);
+    // a part of it, and one of an unknown size
+    try testing.expectEqual(null, try expressions.toLocation(.{ .c = &b.c, .unit = 0, .size = 8 }, expression));
+    try b.expectNone(expression);
+    // two pieces
+    try testing.expectEqual(null, try expressions.toLocation(env, "\x53\x93\x02\x52\x93\x04"));
+}

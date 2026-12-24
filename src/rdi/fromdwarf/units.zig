@@ -24,11 +24,46 @@ const lang_c23 = 0x3e;
 pub fn build(c: *Context) Allocator.Error!void {
     const f = c.f;
     c.unit_states = try c.arena.alloc(context.UnitState, f.units.len);
+    var type_units: TypeUnits = .{};
     for (c.unit_states, 0..) |*state, i| {
         const unit: u32 = @intCast(i);
+        if (f.units[unit].header.unit_type == std.dwarf.UT.type) {
+            state.* = try type_units.state(c, unit);
+            continue;
+        }
         state.* = .{ .dst = try c.units.push(c.arena, f.units.len) };
         try fill(c, state, unit);
     }
+}
+
+/// The units that hold a type each. They have no code and are no units to
+/// RDI; the files their types name are one table's for many of them, read
+/// once.
+const TypeUnits = struct {
+    dst: ?*model.Unit = null,
+    files: std.AutoHashMapUnmanaged(u64, src_files.UnitFiles) = .empty,
+
+    fn state(t: *TypeUnits, c: *Context, unit: u32) Allocator.Error!context.UnitState {
+        const dst = t.dst orelse blk: {
+            const fresh = try c.arena.create(model.Unit);
+            fresh.* = .{};
+            t.dst = fresh;
+            break :blk fresh;
+        };
+        const v = c.f.attr(.{ .unit = unit, .die = 0 }, AT.stmt_list) orelse return .{ .dst = dst };
+        const gop = try t.files.getOrPut(c.arena, v.toOffset() orelse return .{ .dst = dst });
+        if (!gop.found_existing) gop.value_ptr.* = try filesOf(c, unit) orelse .{};
+        return .{ .dst = dst, .files = gop.value_ptr.* };
+    }
+};
+
+/// The files of a unit's line program; null where it has none that reads.
+fn filesOf(c: *Context, unit: u32) Allocator.Error!?src_files.UnitFiles {
+    const table = (dwarf.line.ofUnit(c.arena, c.f, unit) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => null,
+    }) orelse return null;
+    return try .init(c.arena, rootString(c.f, unit, AT.comp_dir), table);
 }
 
 fn rootString(f: *const dwarf.File, unit: u32, name: u64) []const u8 {
@@ -54,12 +89,8 @@ fn fill(c: *Context, state: *context.UnitState, unit: u32) Allocator.Error!void 
 
     if (!c.hasAny(&.{ .line_info, .source_line_maps, .inline_line_info, .normal_source_path_name_map, .udts, .scopes })) return;
     // a unit whose line program does not read goes without
-    const table = (dwarf.line.ofUnit(c.arena, f, unit) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => null,
-    }) orelse return;
-    state.files = try .init(c.arena, comp_dir, table);
-    state.spans = try spans_.fromRows(c.arena, table.rows, @as(*const Context, c), Context.voffFromAddress);
+    state.files = try filesOf(c, unit) orelse return;
+    state.spans = try spans_.fromRows(c.arena, state.files.table.rows, @as(*const Context, c), Context.voffFromAddress);
     state.sites = try inline_sites.gather(c, unit);
     if (c.hasAny(&.{ .line_info, .source_line_maps })) {
         const everywhere = [_]dwarf.File.Range{.{ .min = 0, .max = std.math.maxInt(u64) }};

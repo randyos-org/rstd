@@ -150,7 +150,8 @@ fn expressionOf(v: dwarf.Value) ?[]const u8 {
 fn locate(env: Env, r: Ref) Allocator.Error!model.LocationCaseList {
     const c = env.c;
     if (c.f.find(r, AT.location)) |found| {
-        return fromValue(.{ .c = c, .unit = found.ref.unit, .frame = env.frame }, found.value);
+        const size = if (try type_table.typeOf(c, r)) |t| t.byte_size else 0;
+        return fromValue(.{ .c = c, .unit = found.ref.unit, .frame = env.frame, .size = size }, found.value);
     }
     const found = c.f.find(r, AT.const_value) orelse return .{};
     const data: []const u8 = switch (found.value) {

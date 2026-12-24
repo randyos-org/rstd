@@ -30,7 +30,13 @@ pub const Frame = union(enum) {
 };
 
 /// Where an expression stands.
-pub const Env = struct { c: *Context, unit: u32, frame: Frame = .none };
+pub const Env = struct {
+    c: *Context,
+    unit: u32,
+    frame: Frame = .none,
+    /// The size of what it places, 0 where that is not known.
+    size: u32 = 0,
+};
 
 /// RDI's code of a DWARF register of x64 (its psABI's figure 3.36).
 pub fn regCode(n: u64) ?u8 {
@@ -65,11 +71,21 @@ pub fn frameOf(env: Env, expression: []const u8) Allocator.Error!Frame {
     return .procedure;
 }
 
+/// Without a piece that is all of the variable, as GCC writes a record or
+/// a union held in one register.
+fn whole(env: Env, ops: []const Op) []const Op {
+    if (ops.len < 2 or env.size == 0) return ops;
+    const last = ops[ops.len - 1];
+    if (last.code != OP.piece or last.a < env.size) return ops;
+    for (ops[0 .. ops.len - 1]) |op| if (op.code == OP.piece or op.code == OP.bit_piece) return ops;
+    return ops[0 .. ops.len - 1];
+}
+
 /// The location an expression computes; null for one RDI cannot express,
 /// and for an address of what the linker dropped.
 pub fn toLocation(env: Env, expression: []const u8) Allocator.Error!?model.Location {
     const c = env.c;
-    const ops = try operations(env, expression) orelse return null;
+    const ops = whole(env, try operations(env, expression) orelse return null);
     if (ops.len == 0) return null;
     const first = ops[0];
     if (ops.len == 1) switch (first.code) {
