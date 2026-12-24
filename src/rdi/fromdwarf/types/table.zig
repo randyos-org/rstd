@@ -128,8 +128,7 @@ fn make(c: *Context, r: Ref) Allocator.Error!?*Type {
         TAG.pointer_type => return pointer(c, .ptr, try typeOf(c, r)),
         TAG.reference_type => return pointer(c, .lref, try typeOf(c, r)),
         TAG.rvalue_reference_type => return pointer(c, .rref, try typeOf(c, r)),
-        // RDI's member pointers have no owner type to give
-        TAG.ptr_to_member_type => return pointer(c, .member_ptr, try typeOf(c, r)),
+        TAG.ptr_to_member_type => return memberPointer(c, r),
         TAG.const_type => return modifier(c, Flags.@"const", try typeOf(c, r)),
         TAG.volatile_type => return modifier(c, Flags.@"volatile", try typeOf(c, r)),
         TAG.restrict_type => return modifier(c, Flags.restrict, try typeOf(c, r)),
@@ -190,6 +189,17 @@ fn alias(c: *Context, name: []const u8, direct: ?*Type) Allocator.Error!?*Type {
 
 fn pointer(c: *Context, kind: types.TypeKind, direct: ?*Type) Allocator.Error!?*Type {
     return (try push(c, .{ .kind = kind, .direct = direct, .byte_size = 8 })).type;
+}
+
+/// A pointer to a function that is a member has what to add to the object's
+/// address after the function's (the Itanium C++ ABI, 2.3).
+fn memberPointer(c: *Context, r: Ref) Allocator.Error!?*Type {
+    const direct = try typeOf(c, r);
+    const owner = if (c.f.attrTarget(r, AT.containing_type)) |t| try fromRef(c, t) else null;
+    const of_function = if (direct) |d| d.kind == .function or d.kind == .method else false;
+    const p = try push(c, .{ .kind = .member_ptr, .direct = direct, .byte_size = if (of_function) 16 else 8, .rest = @intFromPtr(owner) });
+    p.type.owner_type = owner;
+    return p.type;
 }
 
 /// A modifier of a modified type is one with both's flags.

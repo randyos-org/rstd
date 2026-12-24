@@ -209,6 +209,8 @@ pub const Type = struct {
     name: []const u8 = "",
     direct_type: ?*Type = null,
     param_types: []const ?*Type = &.{},
+    /// What a pointer to a member is of; the reference has no such field.
+    owner_type: ?*Type = null,
     udt: ?*Udt = null,
 };
 

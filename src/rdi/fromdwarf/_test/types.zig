@@ -172,6 +172,29 @@ test "rdi fromdwarf: C++ namespaces, bases and methods" {
     try testing.expectEqual(TypeKind.uchar16, throughAliases(p, members(p, local).get(1).type_idx).kind);
 }
 
+test "rdi fromdwarf: C++ pointers to members" {
+    var conv = try common.convert(common.cpp, 1);
+    defer conv.deinit();
+    const p = &conv.p;
+    const all = p.table(.type_nodes);
+    var data: usize = 0;
+    var functions: usize = 0;
+    var i: u64 = 1;
+    while (i < all.len) : (i += 1) {
+        const t = all.get(i);
+        if (t.kind != .member_ptr) continue;
+        try testing.expect(t.ownerTypeIdx() < i);
+        const owner = p.element(.type_nodes, t.ownerTypeIdx());
+        try testing.expectEqual(TypeKind.@"struct", owner.kind);
+        try testing.expectEqualStrings("Point", p.stringFromIdx(owner.nameStringIdx()));
+        const of = throughAliases(p, t.directTypeIdx());
+        if (of.kind == .s32) data += 1 else functions += 1;
+        try testing.expectEqual(@as(u32, if (of.kind == .s32) 8 else 16), t.byte_size);
+    }
+    try testing.expectEqual(@as(usize, 1), data);
+    try testing.expectEqual(@as(usize, 1), functions);
+}
+
 fn memberNamed(p: *const Parsed, t: TypeNode, name: []const u8) !rdi.types.Member {
     const ms = members(p, t);
     for (0..@intCast(ms.len)) |i| {

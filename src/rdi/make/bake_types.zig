@@ -150,9 +150,12 @@ const TypeCtx = struct {
                 }
                 dst.payload = types.TypeNode.constructed(u32Of(idxOf(src.direct_type)), u32Of(src.byte_size / direct_size), 0);
             } else if (k.isConstructed()) {
-                var run_first: u32 = 0;
-                if (k == .function or k == .method) run_first = idx_runs.idxFromIdxRun(&c.s.idx_runs, c.param_runs[at]);
-                dst.payload = types.TypeNode.constructed(u32Of(idxOf(src.direct_type)), src.count, run_first);
+                const run_or_owner = switch (k) {
+                    .function, .method => idx_runs.idxFromIdxRun(&c.s.idx_runs, c.param_runs[at]),
+                    .member_ptr => u32Of(idxOf(src.owner_type)),
+                    else => 0,
+                };
+                dst.payload = types.TypeNode.constructed(u32Of(idxOf(src.direct_type)), src.count, run_or_owner);
             } else if (k.isUserDefined()) {
                 dst.payload = types.TypeNode.userDefined(c.s.stringIdx(src.name), u32Of(idxOf(src.direct_type)), u32Of(idxOf(src.udt)));
             } else if (k == .bitfield) {

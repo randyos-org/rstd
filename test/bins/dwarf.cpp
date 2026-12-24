@@ -56,7 +56,8 @@ int main() {
   const geo::Shape &shape = box;
   int geo::inner::Point::*member = &geo::inner::Point::y;
   p.*member = larger(p.x, 9);
-  geo::counter += p.sum() + shape.area(); // mark: main_cpp
+  int (geo::inner::Point::*method)() const = &geo::inner::Point::sum;
+  geo::counter += (p.*method)() + shape.area(); // mark: main_cpp
   printf("%d %d %d\n", geo::counter, (int)local.on, box.tag);
   return 0;
 }
