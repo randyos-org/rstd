@@ -96,6 +96,9 @@ test "rdi make: units, procedures, scopes and globals by address" {
     try testing.expectEqual(@as(u8, 1), location.regCode(in_reg));
     const by_code = p.locationFromLocationVoff(x.location, 0x101a);
     try testing.expectEqual(location.LocationKind.addr_bytecode_stream, location.kind(by_code));
+    // where one case ends and the next begins, and past the last
+    try testing.expectEqual(by_code, p.locationFromLocationVoff(x.location, 0x1018));
+    try testing.expectEqual(@as(u64, 0), p.locationFromLocationVoff(x.location, 0x1020));
     const code = p.table(.locations_bytecode_data).data[@intCast(location.bytecodeDataOff(by_code))..];
     // uconst 0x3000; sconst -4 as a byte sign-extended; add; stop
     try testing.expectEqualSlices(u8, &.{ 12, 0x00, 0x30, 11, 0xfc, 42, 8, 21, 0, 0 }, code[0..10]);

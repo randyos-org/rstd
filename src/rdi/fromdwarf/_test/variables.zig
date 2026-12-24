@@ -83,7 +83,8 @@ test "rdi fromdwarf: an optimized record in two registers" {
     defer conv.deinit();
     const p = &conv.p;
     const sf = conv.sourceFile("dwarf.c") orelse return error.NoSourceFile;
-    const at = lookup.firstVoffFromSourceFileLineNum(p, sf.file, common.markLine("split_done"));
+    // in the loop's end: after it only a part is left
+    const at = lookup.firstVoffFromSourceFileLineNum(p, sf.file, common.markLine("split_done")) - 1;
     const s = localIn(p, lookup.procedureFromName(p, "dw_split").root_scope_idx, "s") orelse return error.NoLocal;
     const loc = p.locationFromLocationVoff(s.location, at);
     try testing.expectEqual(location.LocationKind.val_bytecode_stream, location.kind(loc));

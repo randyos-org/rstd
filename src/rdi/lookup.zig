@@ -171,15 +171,16 @@ pub fn globalVariableFromVoff(p: *const Parsed, voff: u64) Symbol {
     return p.element(.global_variables, idx);
 }
 
-/// `rdi_location_from_location_voff`: a location set's case for `voff`
-/// (whose range includes its end, as in the reference), 0 where none is;
-/// any other location as it is.
+/// `rdi_location_from_location_voff`: a location set's case for `voff`,
+/// 0 where none is; any other location as it is. A case's range is without
+/// its end, where the next one begins; the reference's has it, and so finds
+/// a register for one instruction more than it holds the variable.
 pub fn locationFromLocationVoff(p: *const Parsed, loc: location.Location, voff: u64) location.Location {
     if (location.kind(loc) != .set) return loc;
     const elems = p.table(.locations_set_elements).sub(location.setFirstIndex(loc), location.setCount(loc));
     for (0..@intCast(elems.len)) |i| {
         const e = elems.get(i);
-        if (e.voff_first <= voff and voff <= e.voff_opl) return e.location;
+        if (e.voff_first <= voff and voff < e.voff_opl) return e.location;
     }
     return 0;
 }
