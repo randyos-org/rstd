@@ -14,6 +14,7 @@ const bytes = @import("../bytes.zig");
 
 pub const MemoryMap = @import("MemoryMap.zig");
 pub const pe_x64 = @import("pe_x64.zig");
+pub const entry = @import("entry/__root__.zig");
 
 const Arch = arch_mod.Arch;
 pub const Range = bytes.Range;
@@ -82,5 +83,6 @@ pub fn step(unwinder: Unwinder, arch: Arch, map: *const MemoryMap, module: Modul
 test {
     _ = MemoryMap;
     _ = pe_x64;
+    _ = entry;
     _ = @import("_test/unwind.zig");
 }
