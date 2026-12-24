@@ -11,13 +11,19 @@ pub const sections = @import("sections.zig");
 pub const form = @import("form.zig");
 pub const abbrev = @import("abbrev.zig");
 pub const header = @import("header.zig");
+pub const unit = @import("unit.zig");
+pub const ranges = @import("ranges.zig");
 
+pub const File = @import("File.zig");
 pub const Sections = sections.Sections;
 pub const Value = form.Value;
 pub const Encoding = form.Encoding;
 pub const UnitHeader = header.UnitHeader;
+pub const Unit = unit.Unit;
+pub const Die = unit.Die;
 
 test {
     _ = @import("_test/encodings.zig");
     _ = @import("_test/programs.zig");
+    _ = @import("_test/entries.zig");
 }
