@@ -41,7 +41,9 @@ pub const Modes = packed struct(u32) {
     mouse: bool = true,
     /// Typed over what is there where not set; kept while not `extended`.
     insert: bool = true,
-    quick_edit: bool = false,
+    /// On from the start, as a console window has it: kept while not
+    /// `extended`.
+    quick_edit: bool = true,
     extended: bool = false,
     auto_position: bool = false,
     vt: bool = false,

@@ -2,8 +2,10 @@
 //! and what reads of text take.
 const std = @import("std");
 const Screen = @import("../../../../vt/Screen.zig");
+const Console = @import("../Console.zig");
 const Decoder = @import("../Decoder.zig");
 const Input = @import("../Input.zig");
+const reads = @import("../reads.zig");
 const record = @import("../record.zig");
 
 const expect = std.testing.expect;
@@ -124,4 +126,18 @@ test "conserver input: Alt with a key whose sequence starts another" {
         try expect(k.dwControlKeyState & record.left_alt != 0);
         f.in.flush();
     }
+}
+
+test "conserver input: a program that puts its modes back leaves the mouse to the terminal" {
+    var screen = try Screen.init(gpa, 20, 5, 0);
+    defer screen.deinit();
+    var console: Console = .init(gpa, &screen);
+    defer console.deinit(gpa);
+    const before = reads.mode(&console);
+    try expectEqual(.success, reads.setMode(&console, 0));
+    try expectEqual(.success, reads.setMode(&console, before));
+    try expectEqual(.off, screen.modes.mouse);
+    // quick edit given up for it
+    try expectEqual(.success, reads.setMode(&console, 0x90));
+    try expectEqual(.any, screen.modes.mouse);
 }
