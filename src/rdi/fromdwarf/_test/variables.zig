@@ -75,6 +75,27 @@ test "rdi fromdwarf: an optimized local where it is one" {
     try testing.expectEqual(@as(u64, 0), p.locationFromLocationVoff(argv.location, lookup.firstVoffFromSourceFileLineNum(p, sf.file, common.markLine("main_nested"))));
 }
 
+test "rdi fromdwarf: an optimized record in two registers" {
+    var conv = try common.convert(common.programs[2], 1);
+    defer conv.deinit();
+    const p = &conv.p;
+    const sf = conv.sourceFile("dwarf.c") orelse return error.NoSourceFile;
+    const at = lookup.firstVoffFromSourceFileLineNum(p, sf.file, common.markLine("split_done"));
+    const s = localIn(p, lookup.procedureFromName(p, "dw_split").root_scope_idx, "s") orelse return error.NoLocal;
+    const loc = p.locationFromLocationVoff(s.location, at);
+    try testing.expectEqual(location.LocationKind.val_bytecode_stream, location.kind(loc));
+    const code = p.table(.locations_bytecode_data).data[@intCast(location.bytecodeDataOff(loc))..];
+    const Op = rdi.eval.EvalOp;
+    // the padding last
+    const want = [_]Op{ .reg_read, .partial_value, .reg_read, .partial_value, .const_u8, .partial_value, .stop };
+    var off: usize = 0;
+    for (want) |w| {
+        const op: Op = @fromBackingInt(code[off]);
+        try testing.expectEqual(w, op);
+        off += 1 + op.info().decodes;
+    }
+}
+
 test "rdi fromdwarf: globals, thread variables and constants" {
     for (common.programs) |prog| {
         var conv = try common.convert(prog, 1);

@@ -45,5 +45,7 @@ test {
     _ = @import("_test/type_units.zig");
     _ = @import("_test/procedures.zig");
     _ = @import("_test/expressions.zig");
+    _ = @import("_test/pieces.zig");
+    _ = @import("_test/functions.zig");
     _ = @import("_test/variables.zig");
 }

@@ -17,6 +17,11 @@ struct flags {
   unsigned char tail;
 };
 
+struct span {
+  long long first;
+  int count;
+};
+
 union number {
   int i;
   float f;
@@ -67,6 +72,17 @@ __attribute__((noinline)) int dw_sum(int count, ...) {
   return total; // mark: sum_return
 }
 
+// optimized, `s` is in two registers
+__attribute__((noinline)) int dw_split(long long first, int count) {
+  struct span s = { first, count };
+  for (int i = 0; i < count; i++) {
+    s.first += dw_counter;
+    s.count ^= (int)s.first;
+  }
+  dw_counter = s.count; // mark: split_done
+  return (int)s.first + s.count;
+}
+
 int main(int argc, char **argv) {
   static int calls = 2;
   node_t last = { 0, 2, 0.5 }; // mark: main_last
@@ -79,7 +95,7 @@ int main(int argc, char **argv) {
   dw_counter = fn(first.value, last.value); // mark: main_add
   dw_tls += dw_nested(dw_counter); // mark: main_nested
   dw_grid[1][2] = (short)dw_sum(3, 1, 2, dw_counter);
-  calls += bits.mid;
+  calls += bits.mid + dw_split(argc, 2);
   printf("%d %f %d %d %d\n", dw_counter, dw_scale(first.next, 2.0), n.i, (int)c, (int)dw_grid[1][2]);
   printf("%d %d %p %d\n", dw_first_tls, calls, (void *)dw_hidden, (int)dw_big);
   (void)argv;

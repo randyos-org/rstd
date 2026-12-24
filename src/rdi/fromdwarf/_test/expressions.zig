@@ -118,8 +118,8 @@ test "rdi fromdwarf: expressions without a location" {
     try b.init();
     defer b.opened.deinit();
     try b.expectNone("");
-    // code the linker dropped, pieces, another frame's register, an
-    // unknown operation, an empty stack
+    // code the linker dropped, pieces of what has no size, another frame's
+    // register, an unknown operation, an empty stack
     try b.expectNone("\x03\x00\x00\x00\x00\x00\x00\x00\x00");
     try b.expectNone("\x50\x93\x04\x51\x93\x04");
     try b.expectNone("\xa3\x01\x52\x9f");
@@ -137,9 +137,7 @@ test "rdi fromdwarf: a piece that is the whole variable" {
     const reg = (try expressions.toLocation(env, expression)) orelse return error.NoLocation;
     try testing.expectEqual(.val_reg, reg.kind);
     try testing.expectEqual(@backingInt(regs.RegCodeX64.rbx), reg.reg_code);
-    // a part of it, and one of an unknown size
+    // a part of it alone, and one of an unknown size
     try testing.expectEqual(null, try expressions.toLocation(.{ .c = &b.c, .unit = 0, .size = 8 }, expression));
     try b.expectNone(expression);
-    // two pieces
-    try testing.expectEqual(null, try expressions.toLocation(env, "\x53\x93\x02\x52\x93\x04"));
 }
