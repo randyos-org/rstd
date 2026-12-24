@@ -118,13 +118,29 @@ test "rdi fromdwarf: expressions without a location" {
     try b.init();
     defer b.opened.deinit();
     try b.expectNone("");
-    // code the linker dropped, pieces of what has no size, another frame's
-    // register, an unknown operation, an empty stack
+    // code the linker dropped, pieces of what has no size, a sum as the
+    // function began, an unknown operation, an empty stack
     try b.expectNone("\x03\x00\x00\x00\x00\x00\x00\x00\x00");
     try b.expectNone("\x50\x93\x04\x51\x93\x04");
-    try b.expectNone("\xa3\x01\x52\x9f");
+    try b.expectNone("\xa3\x03\x72\x00\x1f\x9f");
     try b.expectNone("\xff");
     try b.expectNone("\x22");
+}
+
+test "rdi fromdwarf: a register as the function began" {
+    var b: Bench = undefined;
+    try b.init();
+    defer b.opened.deinit();
+    const rcx = eval.encodeRegReadParam(@backingInt(regs.RegCodeX64.rcx), 8, 0);
+    // DW_OP_entry_value of DW_OP_reg2, and GNU's of DW_OP_breg2 0; 5 is the
+    // length of the register's read
+    for ([_][]const u8{ "\xa3\x01\x52\x9f", "\xf3\x02\x72\x00\x9f" }) |x| {
+        try b.expectOps(val, x, .none, &.{ .{ .call_site_value, 5 }, .{ .reg_read, rcx } });
+    }
+    try b.expectOps(val, "\xa3\x01\x52\x23\x04\x9f", .none, &.{ .{ .call_site_value, 5 }, .{ .reg_read, rcx }, .{ .const_u8, 4 }, .{ .add, uint } });
+    // a vector is more than a value here
+    const env: expressions.Env = .{ .c = &b.c, .unit = 0, .size = 16 };
+    try testing.expectEqual(null, try expressions.toLocation(env, "\xa3\x01\x61\x9f"));
 }
 
 test "rdi fromdwarf: a piece that is the whole variable" {

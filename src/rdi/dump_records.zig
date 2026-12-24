@@ -6,6 +6,7 @@ const std = @import("std");
 const format = @import("format.zig");
 const types = @import("types.zig");
 const location = @import("location.zig");
+const call_sites = @import("call_sites.zig");
 const local = @import("local.zig");
 const dump_ = @import("dump.zig");
 const parse_ = @import("parse.zig");
@@ -189,6 +190,23 @@ fn writeLocation(w: *Writer, p: *const Parsed, arch: format.Arch, loc: location.
         _ => {},
     }
     try w.writeAll("    }\n");
+}
+
+pub fn callSites(w: *Writer, p: *const Parsed) Writer.Error!void {
+    const t: call_sites.Table = .init(p);
+    const arch = p.element(.top_level_info, 0).arch;
+    for (0..@intCast(t.sites.len)) |i| {
+        try w.print("\n  // call_site[{d}]\n  {{\n    return_voff: 0x{x}\n", .{ i, t.sites.get(i).return_voff });
+        const values = t.valuesOf(i);
+        for (0..@intCast(values.len)) |k| {
+            const v = values.get(k);
+            try w.writeAll("    reg: ");
+            try local.writeRegCode(w, arch, @truncate(v.reg_code));
+            try w.writeByte('\n');
+            try writeLocations(w, p, arch, v.location);
+        }
+        try w.writeAll("  }\n");
+    }
 }
 
 pub fn scopes(w: *Writer, p: *const Parsed) Writer.Error!void {

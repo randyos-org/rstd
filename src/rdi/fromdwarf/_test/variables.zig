@@ -72,7 +72,10 @@ test "rdi fromdwarf: an optimized local where it is one" {
     const loc = p.locationFromLocationVoff(argv.location, first);
     try testing.expectEqual(location.LocationKind.val_reg, location.kind(loc));
     try testing.expectEqual(@backingInt(rdi.regs.RegCodeX64.rdx), location.regCode(loc));
-    try testing.expectEqual(@as(u64, 0), p.locationFromLocationVoff(argv.location, lookup.firstVoffFromSourceFileLineNum(p, sf.file, common.markLine("main_nested"))));
+    const later = p.locationFromLocationVoff(argv.location, lookup.firstVoffFromSourceFileLineNum(p, sf.file, common.markLine("main_nested")));
+    try testing.expectEqual(location.LocationKind.val_bytecode_stream, location.kind(later));
+    const code = p.table(.locations_bytecode_data).data[@intCast(location.bytecodeDataOff(later))..];
+    try testing.expectEqual(@backingInt(rdi.eval.EvalOp.call_site_value), code[0]);
 }
 
 test "rdi fromdwarf: an optimized record in two registers" {

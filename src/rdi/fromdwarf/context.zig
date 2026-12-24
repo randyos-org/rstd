@@ -49,6 +49,8 @@ pub const Context = struct {
     /// The scope of each entry that has one.
     scope_of: std.AutoHashMapUnmanaged(Ref, *model.Scope) = .empty,
     namespaces: names.Namespaces = .{},
+    call_sites: std.ArrayList(model.CallSite) = .empty,
+    call_site_voffs: std.AutoHashMapUnmanaged(u64, void) = .empty,
     /// Those of the image's symbol table.
     functions: []const functions.Function = &.{},
 

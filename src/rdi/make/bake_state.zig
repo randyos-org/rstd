@@ -52,6 +52,8 @@ pub const State = struct {
     all_inline_sites: model.InlineSiteChunkList = .{},
     /// The locals of every scope, scope by scope; made with the scopes.
     all_locals: model.SymbolChunkList = .{},
+    /// The call sites' values, for their locations only.
+    call_site_values: model.SymbolChunkList = .{},
     unit_symbol_ranges: []UnitSymbolRanges = &.{},
 
     path_tree: paths.BakePathTree = .{},

@@ -381,4 +381,20 @@ pub const BakeParams = struct {
     udts: UdtChunkList = .{},
     src_files: SrcFileChunkList = .{},
     line_tables: LineTableChunkList = .{},
+    /// rstd's own (`../call_sites.zig`); one for each `return_voff`. The
+    /// bake sorts them.
+    call_sites: []CallSite = &.{},
+};
+
+/// What a call gives the function it calls.
+pub const CallSite = struct {
+    /// The image offset of the instruction the call returns to.
+    return_voff: u32,
+    values: []const CallSiteValue,
+};
+
+/// The register `reg_code` as the function begins, computed in its caller.
+pub const CallSiteValue = struct {
+    reg_code: u8,
+    location: Location,
 };

@@ -6,6 +6,7 @@
 const std = @import("std");
 const dwarf = @import("../../dwarf/__root__.zig");
 const eval = @import("../eval.zig");
+const regs = @import("../regs.zig");
 const model = @import("../make/model.zig");
 const bytecode = @import("../make/bytecode.zig");
 const expressions = @import("expressions.zig");
@@ -225,6 +226,17 @@ pub const Writer = struct {
         return w.pushed(k);
     }
 
+    /// A register as the function began, for a reader that finds it in the
+    /// caller.
+    fn entryValue(w: *Writer, expression: []const u8) Allocator.Error!bool {
+        const r = try expressions.entryRegister(w.env, expression) orelse return false;
+        // a value here is 8 bytes, a vector may be more
+        if (r.code >= @backingInt(regs.RegCodeX64.zmm0) and w.env.size > 8) return false;
+        _ = try w.push(.call_site_value, 1 + @as(u64, eval.EvalOp.info(.reg_read).decodes));
+        _ = try w.push(.reg_read, eval.encodeRegReadParam(r.code, 8, 0));
+        return w.offset(r.off);
+    }
+
     fn kindAt(w: *const Writer, off: u64) ?Kind {
         return values.kindAt(w.env.c.f, w.env.unit, off);
     }
@@ -299,6 +311,7 @@ pub const Writer = struct {
             OP.breg0...OP.breg31 => return w.regOffset(op.code - OP.breg0, op.signedA()),
             OP.bregx => return w.regOffset(op.a, op.signedB()),
             OP.regval_type, OP.GNU_regval_type => return w.regTyped(op.a, op.b),
+            OP.entry_value, OP.GNU_entry_value => return w.entryValue(op.block),
             OP.fbreg => switch (w.env.frame) {
                 .none => return false,
                 .reg => |f| {

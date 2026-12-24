@@ -154,5 +154,6 @@ fn bundle(c: *Context) Allocator.Error!model.BakeParams {
         .udts = c.udts,
         .src_files = c.src_files.list,
         .line_tables = c.line_tables,
+        .call_sites = c.call_sites.items,
     };
 }

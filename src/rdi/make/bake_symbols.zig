@@ -12,6 +12,7 @@ const chunk_list = @import("chunk_list.zig");
 const bytecode = @import("bytecode.zig");
 const lanes = @import("lanes.zig");
 const bake_state = @import("bake_state.zig");
+const bake_call_sites = @import("bake_call_sites.zig");
 
 const Allocator = std.mem.Allocator;
 const State = bake_state.State;
@@ -185,23 +186,26 @@ const SymbolCtx = struct {
 /// "bake symbols": the global variable, thread variable, procedure,
 /// constant and local variable tables. Location data is laid out chunk by
 /// chunk, as the reference does on one lane: each case reserves its
-/// bytecode and a stop byte, whatever its kind.
+/// bytecode and a stop byte, whatever its kind. The call sites' values,
+/// which are in no table of the format, come last.
 pub fn bakeSymbols(s: *State) Allocator.Error!void {
-    const lists = [_]struct { *model.SymbolChunkList, format.SectionKind }{
+    const lists = [_]struct { *model.SymbolChunkList, ?format.SectionKind }{
         .{ &s.all_global_variables, .global_variables },
         .{ &s.all_thread_variables, .thread_variables },
         .{ &s.all_procedures, .procedures },
         .{ &s.all_constants, .constants },
         .{ &s.all_locals, .local_variables },
+        .{ &s.call_site_values, null },
     };
     var chunks: std.ArrayList(ChunkLayout) = .empty;
     var bytecode_total: u64 = 0;
     var constant_total: u64 = 0;
     var set_total: u64 = 0;
+    var last: []const format.Symbol = &.{};
     for (lists) |entry| {
         const list, const kind = entry;
         const out = try bake_state.allocZeroed(s.arena, format.Symbol, list.total_count + 1);
-        s.put(kind, out);
+        if (kind) |k| s.put(k, out) else last = out;
         var it = list.first;
         while (it) |n| : (it = n.next) {
             try chunks.append(s.scratch, .{ .node = n, .out = out, .bytecode_off = bytecode_total, .constant_off = constant_total, .set_element_off = set_total });
@@ -226,4 +230,5 @@ pub fn bakeSymbols(s: *State) Allocator.Error!void {
     s.put(.locations_bytecode_data, ctx.bytecode_data);
     s.put(.locations_constant_data, ctx.constant_data);
     s.put(.locations_set_elements, ctx.set_elements);
+    try bake_call_sites.bake(s, last);
 }

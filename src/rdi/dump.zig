@@ -41,6 +41,8 @@ pub const Subset = enum(u5) {
     name_maps,
     namespaces,
     strings,
+    /// rstd's own table; nothing for a file without it.
+    call_sites,
 
     /// `RDI_DumpSubsetFlag_*`.
     pub fn flag(s: Subset) u32 {
@@ -67,7 +69,7 @@ const titles = [_][]const u8{
     "UNIT VMAP",            "TYPE NODES",       "USER DEFINED TYPES", "GLOBAL VARIABLES",
     "GLOBAL VARIABLE VMAP", "THREAD VARIABLES", "LOCAL VARIABLES",    "CONSTANTS",
     "PROCEDURES",           "SCOPES",           "SCOPE VMAP",         "INLINE SITES",
-    "NAME MAPS",            "NAMESPACES",       "STRINGS",
+    "NAME MAPS",            "NAMESPACES",       "STRINGS",            "CALL SITES",
 };
 
 /// One subset of the dump in its turn, and the symbol section it shows.
@@ -79,6 +81,7 @@ const steps = [_]Subset{
     .procedures,       .global_variables, .thread_variables,   .local_variables,
     .constants,        .local_variables,  .scopes,             .scope_vmap,
     .inline_sites,     .name_maps,        .namespaces,         .strings,
+    .call_sites,
 };
 
 /// The symbol section a symbol subset shows.
@@ -130,6 +133,7 @@ fn dumpSubset(gpa: Allocator, w: *Writer, p: *const Parsed, comptime s: Subset) 
         .name_maps => try records.nameMaps(w, p),
         .namespaces => try records.namespaces(gpa, w, p),
         .strings => try records.strings(w, p),
+        .call_sites => try records.callSites(w, p),
     }
 }
 

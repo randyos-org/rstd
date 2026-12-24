@@ -112,6 +112,48 @@ pub fn toLocation(env: Env, expression: []const u8) Allocator.Error!?model.Locat
     return .{ .kind = if (w.is_value) .val_bytecode_stream else .addr_bytecode_stream, .bytecode = w.code };
 }
 
+/// What an expression computes, as a value and not a place: DWARF's for
+/// what a call gives a parameter.
+pub fn toValue(env: Env, expression: []const u8) Allocator.Error!?model.Location {
+    const ops = try operations(env, expression) orelse return null;
+    if (ops.len == 0) return null;
+    var w: code.Writer = .{ .env = env };
+    if (!try w.write(ops, expression.len)) return null;
+    return .{ .kind = .val_bytecode_stream, .bytecode = w.code };
+}
+
+/// RDI's code of the register an expression is, and nothing else.
+pub fn registerOf(env: Env, expression: []const u8) Allocator.Error!?u8 {
+    const ops = try operations(env, expression) orelse return null;
+    if (ops.len != 1) return null;
+    return registerOp(ops[0]);
+}
+
+fn registerOp(op: Op) ?u8 {
+    return switch (op.code) {
+        OP.reg0...OP.reg31 => regCode(op.code - OP.reg0),
+        OP.regx => regCode(op.a),
+        else => null,
+    };
+}
+
+/// A register as the function began, with what an expression adds to it.
+pub const EntryRegister = struct { code: u8, off: i64 = 0 };
+
+/// The value of an `OP.entry_value`'s expression where it is of a register,
+/// which is all that compilers write.
+pub fn entryRegister(env: Env, expression: []const u8) Allocator.Error!?EntryRegister {
+    const ops = try operations(env, expression) orelse return null;
+    if (ops.len != 1) return null;
+    const op = ops[0];
+    if (registerOp(op)) |n| return .{ .code = n };
+    return switch (op.code) {
+        OP.breg0...OP.breg31 => .{ .code = regCode(op.code - OP.breg0) orelse return null, .off = op.signedA() },
+        OP.bregx => .{ .code = regCode(op.a) orelse return null, .off = op.signedB() },
+        else => null,
+    };
+}
+
 fn isPiece(op: Op) bool {
     return op.code == OP.piece or op.code == OP.bit_piece;
 }

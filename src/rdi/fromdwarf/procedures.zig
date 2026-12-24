@@ -5,6 +5,7 @@ const std = @import("std");
 const dwarf = @import("../../dwarf/__root__.zig");
 const model = @import("../make/model.zig");
 const building = @import("../make/building.zig");
+const call_sites = @import("call_sites.zig");
 const context = @import("context.zig");
 const expressions = @import("expressions.zig");
 const functions = @import("functions.zig");
@@ -125,6 +126,7 @@ fn children(env: expressions.Env, dst: *model.Unit, scope: *model.Scope, r: Ref,
                 try children(env, dst, in, child, depth + 1);
             },
             TAG.formal_parameter, TAG.variable, TAG.constant => try variables.local(env, scope, child),
+            TAG.call_site, TAG.GNU_call_site => if (c.has(.locals)) try call_sites.add(env, child),
             else => {},
         }
     }
