@@ -12,6 +12,7 @@ const helpers = @import("../frompdb/cv2r/helpers.zig");
 const context = @import("context.zig");
 const functions = @import("functions.zig");
 const procedures = @import("procedures.zig");
+const src_files = @import("src_files.zig");
 const type_table = @import("types/table.zig");
 const udts = @import("types/udts.zig");
 const units = @import("units.zig");
@@ -26,6 +27,9 @@ pub const Params = struct {
     exe_name: []const u8 = "",
     /// The image's bytes, which hold its DWARF.
     exe_data: []const u8,
+    /// The bytes of the `.dwo` files it names (`splitFiles`), as many as
+    /// there are; one that is not of this image is left out.
+    dwo_files: []const []const u8 = &.{},
     subset_flags: model.SubsetFlags = model.subset_flag_all,
     /// Leave out the producer's name.
     deterministic: bool = false,
@@ -53,11 +57,44 @@ pub fn hasDwarf(gpa: Allocator, data: []const u8) Allocator.Error!bool {
     return dwarf.Sections.fromPe(&info, data).hasInfo();
 }
 
+/// A file with a part of an image's DWARF.
+pub const SplitFile = struct {
+    path: []const u8,
+    /// The unit of the image's it is for.
+    id: u64,
+
+    /// Whether `data` is that file as it was when the image was made.
+    pub fn matches(s: *const SplitFile, gpa: Allocator, data: []const u8) Allocator.Error!bool {
+        var arena_state: std.heap.ArenaAllocator = .init(gpa);
+        defer arena_state.deinit();
+        return dwarf.split.hasUnit(arena_state.allocator(), &.fromDwo(data), s.id);
+    }
+};
+
+/// The files that `exe_data`'s DWARF names, for the caller to read; none
+/// for an image without any or one that does not read. All is allocated
+/// from `arena`.
+pub fn splitFiles(arena: Allocator, exe_data: []const u8) Allocator.Error![]const SplitFile {
+    if (!pe.BinInfo.checkMagic(exe_data)) return &.{};
+    const info = pe.BinInfo.init(arena, exe_data) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return &.{},
+    };
+    const sections: dwarf.Sections = .fromPe(&info, exe_data);
+    if (!sections.hasInfo()) return &.{};
+    const all = try dwarf.split.skeletons(arena, &sections);
+    const out = try arena.alloc(SplitFile, all.len);
+    for (out, all) |*o, s| o.* = .{ .path = try src_files.join(arena, &.{ s.comp_dir, s.name }), .id = s.id };
+    return out;
+}
+
 pub fn convert(arena: Allocator, p: Params) Error!model.BakeParams {
     const info: pe.BinInfo = try .init(arena, p.exe_data);
     if (info.machine != .AMD64) return error.UnsupportedMachine;
     const file = try arena.create(dwarf.File);
-    file.* = try .open(arena, .fromPe(&info, p.exe_data));
+    const dwos = try arena.alloc(dwarf.Sections, p.dwo_files.len);
+    for (dwos, p.dwo_files) |*s, data| s.* = .fromDwo(data);
+    file.* = try .openSplit(arena, .fromPe(&info, p.exe_data), dwos);
 
     var c: Context = .{ .arena = arena, .p = &p, .info = &info, .f = file };
     try units.build(&c);

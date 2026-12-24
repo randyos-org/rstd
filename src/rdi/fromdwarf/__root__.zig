@@ -15,6 +15,8 @@ const Allocator = std.mem.Allocator;
 pub const Params = driver.Params;
 pub const Error = driver.Error;
 pub const hasDwarf = driver.hasDwarf;
+pub const SplitFile = driver.SplitFile;
+pub const splitFiles = driver.splitFiles;
 
 /// `d2r_convert`: the bake parameters of the image `p.exe_data`. All is
 /// allocated from `arena` and points into it or into `p`'s slices; free it
@@ -48,4 +50,5 @@ test {
     _ = @import("_test/pieces.zig");
     _ = @import("_test/functions.zig");
     _ = @import("_test/variables.zig");
+    _ = @import("_test/splits.zig");
 }

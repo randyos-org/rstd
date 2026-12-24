@@ -22,6 +22,19 @@ pub const Abbrev = struct {
     attrs: []const Attr,
 };
 
+/// The tables of a `.debug_abbrev` read so far, by offset: the units of one
+/// program often share them.
+pub const Tables = std.AutoHashMapUnmanaged(u64, *const Table);
+
+/// The table at `off`, read where `tables` does not have it.
+pub fn tableAt(arena: Allocator, tables: *Tables, section: []const u8, off: u64) Error!*const Table {
+    if (tables.get(off)) |t| return t;
+    const t = try arena.create(Table);
+    t.* = try .parse(arena, section, off);
+    try tables.put(arena, off, t);
+    return t;
+}
+
 /// One unit's table, which others may share.
 pub const Table = struct {
     /// In the order declared.

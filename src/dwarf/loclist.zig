@@ -6,6 +6,7 @@ const cursor = @import("cursor.zig");
 const form = @import("form.zig");
 const ranges = @import("ranges.zig");
 const File = @import("File.zig");
+const Unit = @import("unit.zig").Unit;
 
 const LLE = std.dwarf.LLE;
 const Allocator = std.mem.Allocator;
@@ -13,6 +14,16 @@ const Cursor = cursor.Cursor;
 
 /// GCC's own entry of two view numbers, which say nothing here.
 const gnu_view_pair = 0x09;
+
+/// The entry kinds of `.debug_loc.dwo` (GCC's `DW_LLE_GNU_*`), which
+/// `std.dwarf` lacks.
+const gnu_split = struct {
+    const end_of_list = 0;
+    const base_address = 1;
+    const start_end = 2;
+    const start_length = 3;
+    const offset_pair = 4;
+};
 
 pub const Error = Allocator.Error || cursor.Error || error{
     /// An index past its table, or an entry kind this does not know.
@@ -31,9 +42,10 @@ pub fn read(arena: Allocator, f: *const File, unit: u32, v: form.Value) Error![]
     const u = &f.units[unit];
     const enc = u.header.encoding;
     var out: std.ArrayList(Entry) = .empty;
-    var base = ranges.baseAddress(f, unit);
+    var base = ranges.baseAddress(u);
     if (enc.version < 5) {
-        var c: Cursor = .at(f.sections.loc, v.toOffset() orelse return error.BadLocationList);
+        var c: Cursor = .at(u.sections.loc, v.toOffset() orelse return error.BadLocationList);
+        if (u.skeleton != null) return readSplit(arena, u, &c, base);
         // the largest address says that the other one is a new base
         const largest = ranges.largestAddress(enc.addr_size);
         while (true) {
@@ -49,7 +61,7 @@ pub fn read(arena: Allocator, f: *const File, unit: u32, v: form.Value) Error![]
         }
         return out.items;
     }
-    const section = f.sections.loclists;
+    const section = u.sections.loclists;
     var c: Cursor = .at(section, ranges.listOffset(section, u.loclists_base, enc, v) orelse return error.BadLocationList);
     while (true) {
         var min: u64 = undefined;
@@ -57,7 +69,7 @@ pub fn read(arena: Allocator, f: *const File, unit: u32, v: form.Value) Error![]
         switch (try c.int(u8)) {
             LLE.end_of_list => break,
             LLE.base_addressx => {
-                base = try indexed(f, unit, &c);
+                base = try indexed(u, &c);
                 continue;
             },
             LLE.base_address => {
@@ -74,11 +86,11 @@ pub fn read(arena: Allocator, f: *const File, unit: u32, v: form.Value) Error![]
                 continue;
             },
             LLE.startx_endx => {
-                min = try indexed(f, unit, &c);
-                max = try indexed(f, unit, &c);
+                min = try indexed(u, &c);
+                max = try indexed(u, &c);
             },
             LLE.startx_length => {
-                min = try indexed(f, unit, &c);
+                min = try indexed(u, &c);
                 max = min +% try c.uleb();
             },
             LLE.offset_pair => {
@@ -100,8 +112,41 @@ pub fn read(arena: Allocator, f: *const File, unit: u32, v: form.Value) Error![]
     return out.items;
 }
 
-fn indexed(f: *const File, unit: u32, c: *Cursor) Error!u64 {
-    return f.addressAt(unit, try c.uleb()) orelse error.BadLocationList;
+/// `.debug_loc.dwo`, a split unit's before DWARF 5: each entry begins with
+/// its kind, as since, and has a fixed size but for its expression.
+fn readSplit(arena: Allocator, u: *const Unit, c: *Cursor, unit_base: u64) Error![]const Entry {
+    var out: std.ArrayList(Entry) = .empty;
+    var base = unit_base;
+    while (true) {
+        var min: u64 = undefined;
+        var max: u64 = undefined;
+        switch (try c.int(u8)) {
+            gnu_split.end_of_list => break,
+            gnu_split.base_address => {
+                base = try indexed(u, c);
+                continue;
+            },
+            gnu_split.start_end => {
+                min = try indexed(u, c);
+                max = try indexed(u, c);
+            },
+            gnu_split.start_length => {
+                min = try indexed(u, c);
+                max = min +% try c.int(u32);
+            },
+            gnu_split.offset_pair => {
+                min = base +% try c.int(u32);
+                max = base +% try c.int(u32);
+            },
+            else => return error.BadLocationList,
+        }
+        try add(arena, &out, min, max, try c.bytes(try c.int(u16)));
+    }
+    return out.items;
+}
+
+fn indexed(u: *const Unit, c: *Cursor) Error!u64 {
+    return u.addressAt(try c.uleb()) orelse error.BadLocationList;
 }
 
 fn add(arena: Allocator, out: *std.ArrayList(Entry), min: u64, max: u64, expression: []const u8) Allocator.Error!void {

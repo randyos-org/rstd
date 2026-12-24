@@ -1,9 +1,10 @@
-//! The debug sections of an image, after the RAD Debugger's
+//! The debug sections of an image, or of a `.dwo` file, after the RAD Debugger's
 //! `dwarf/dwarf_parse_coff.c` (`dw_raw_from_coff_section_table`) at d33d0a49
 //! (MIT; Epic Games Tools).
 
 const std = @import("std");
 const bytes = @import("../bytes.zig");
+const cursor = @import("cursor.zig");
 const pe = @import("../pe/__root__.zig");
 
 /// Each section's bytes, empty where the image has none; a field `x` is
@@ -29,16 +30,35 @@ pub const Sections = struct {
     /// first of a name counts.
     pub fn fromPe(info: *const pe.BinInfo, data: []const u8) Sections {
         var out: Sections = .{};
-        for (info.sections, 0..) |s, i| {
-            const name = info.sectionName(data, i);
-            // the file pads a section past its size with zeros
-            const size = if (s.virtual_size != 0) @min(s.virtual_size, s.size_of_raw_data) else s.size_of_raw_data;
-            const content = bytes.clampedSlice(data, s.pointer_to_raw_data, @as(u64, s.pointer_to_raw_data) + size);
-            inline for (names) |f| {
-                if (@field(out, f).len == 0 and std.mem.eql(u8, name, ".debug_" ++ f)) @field(out, f) = content;
-            }
+        for (info.sections, 0..) |*s, i| out.put(info.sectionName(data, i), "", contentOf(s, data));
+        return out;
+    }
+
+    /// The sections of the `.dwo` file `data`, a COFF object as compilers for
+    /// Windows write it; none where it is not one.
+    pub fn fromDwo(data: []const u8) Sections {
+        var out: Sections = .{};
+        const h = bytes.readAt(std.coff.Header, data, 0) orelse return out;
+        // a symbol is 18 bytes; the strings follow the last
+        const strings = bytes.clampedSlice(data, @as(u64, h.pointer_to_symbol_table) + 18 * @as(u64, h.number_of_symbols), data.len);
+        const first = @sizeOf(std.coff.Header) + @as(u64, h.size_of_optional_header);
+        for (0..h.number_of_sections) |i| {
+            const s = bytes.readAt(pe.coff.SectionHeader, data, first + i * @sizeOf(pe.coff.SectionHeader)) orelse break;
+            out.put(pe.coff.sectionName(strings, &s), ".dwo", contentOf(&s, data));
         }
         return out;
+    }
+
+    fn contentOf(s: *const pe.coff.SectionHeader, data: []const u8) []const u8 {
+        // the file pads a section past its size with zeros
+        const size = if (s.virtual_size != 0) @min(s.virtual_size, s.size_of_raw_data) else s.size_of_raw_data;
+        return bytes.clampedSlice(data, s.pointer_to_raw_data, @as(u64, s.pointer_to_raw_data) + size);
+    }
+
+    fn put(out: *Sections, name: []const u8, comptime suffix: []const u8, content: []const u8) void {
+        inline for (names) |f| {
+            if (@field(out, f).len == 0 and std.mem.eql(u8, name, ".debug_" ++ f ++ suffix)) @field(out, f) = content;
+        }
     }
 
     /// Whether there is what every DWARF reader starts from.
@@ -46,3 +66,11 @@ pub const Sections = struct {
         return s.info.len != 0 and s.abbrev.len != 0;
     }
 };
+
+/// Entry `index`, of `size` bytes, of a table that starts at `base`.
+pub fn tableEntry(section: []const u8, base: u64, index: u64, size: u8) ?u64 {
+    const off = std.math.add(u64, base, std.math.mul(u64, index, size) catch return null) catch return null;
+    if (off >= section.len) return null;
+    var c: cursor.Cursor = .at(section, off);
+    return c.sized(size) catch null;
+}

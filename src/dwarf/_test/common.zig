@@ -83,8 +83,8 @@ pub const Lists = struct {
         var s = sections;
         s.abbrev = "\x01\x11\x01" ++ "\x11\x01" ++ "\x55\x17" ++ (if (version == 5) "\x74\x17" else "") ++ "\x00\x00" ++ "\x02\x0b\x00\x55\x23\x00\x00" ++ "\x00";
         const head = if (version == 5) "\x05\x00\x01\x08\x00\x00\x00\x00" else "\x04\x00\x00\x00\x00\x00\x08";
-        const body = head ++ "\x01" ++ word(0x1000) ++ "\x00\x00\x00\x00" ++ (if (version == 5) "\x0c\x00\x00\x00" ++ "\x02\x00" else "") ++ "\x00";
-        s.info = &[_]u8{ body.len, 0, 0, 0 } ++ body;
+        const body = comptime head ++ "\x01" ++ word(0x1000) ++ "\x00\x00\x00\x00" ++ (if (version == 5) "\x0c\x00\x00\x00" ++ "\x02\x00" else "") ++ "\x00";
+        s.info = comptime &[_]u8{ body.len, 0, 0, 0 } ++ body;
         l.file = try .open(l.arena_state.allocator(), s);
         try std.testing.expectEqual(@as(usize, 0), l.file.bad_unit_count);
     }

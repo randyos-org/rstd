@@ -27,7 +27,7 @@ pub fn build(c: *Context) Allocator.Error!void {
     var type_units: TypeUnits = .{};
     for (c.unit_states, 0..) |*state, i| {
         const unit: u32 = @intCast(i);
-        if (f.units[unit].header.unit_type == std.dwarf.UT.type) {
+        if (f.units[unit].header.hasType()) {
             state.* = try type_units.state(c, unit);
             continue;
         }
@@ -41,7 +41,7 @@ pub fn build(c: *Context) Allocator.Error!void {
 /// once.
 const TypeUnits = struct {
     dst: ?*model.Unit = null,
-    files: std.AutoHashMapUnmanaged(u64, src_files.UnitFiles) = .empty,
+    files: std.AutoHashMapUnmanaged(struct { source: u32, off: u64 }, src_files.UnitFiles) = .empty,
 
     fn state(t: *TypeUnits, c: *Context, unit: u32) Allocator.Error!context.UnitState {
         const dst = t.dst orelse blk: {
@@ -51,7 +51,7 @@ const TypeUnits = struct {
             break :blk fresh;
         };
         const v = c.f.attr(.{ .unit = unit, .die = 0 }, AT.stmt_list) orelse return .{ .dst = dst };
-        const gop = try t.files.getOrPut(c.arena, v.toOffset() orelse return .{ .dst = dst });
+        const gop = try t.files.getOrPut(c.arena, .{ .source = c.f.units[unit].source, .off = v.toOffset() orelse return .{ .dst = dst } });
         if (!gop.found_existing) gop.value_ptr.* = try filesOf(c, unit) orelse .{};
         return .{ .dst = dst, .files = gop.value_ptr.* };
     }
@@ -63,23 +63,19 @@ fn filesOf(c: *Context, unit: u32) Allocator.Error!?src_files.UnitFiles {
         error.OutOfMemory => return error.OutOfMemory,
         else => null,
     }) orelse return null;
-    return try .init(c.arena, rootString(c.f, unit, AT.comp_dir), table);
-}
-
-fn rootString(f: *const dwarf.File, unit: u32, name: u64) []const u8 {
-    const v = f.attr(.{ .unit = unit, .die = 0 }, name) orelse return "";
-    return f.string(unit, v) orelse "";
+    return try .init(c.arena, c.f.units[unit].rootString(AT.comp_dir), table);
 }
 
 fn fill(c: *Context, state: *context.UnitState, unit: u32) Allocator.Error!void {
     const f = c.f;
     const dst = state.dst;
     const root: dwarf.File.Ref = .{ .unit = unit, .die = 0 };
-    const name = rootString(f, unit, AT.name);
-    const comp_dir = rootString(f, unit, AT.comp_dir);
+    const u = &f.units[unit];
+    const name = u.rootString(AT.name);
+    const comp_dir = u.rootString(AT.comp_dir);
     const language = if (f.attr(root, AT.language)) |v| v.toUnsigned() orelse 0 else 0;
     dst.unit_name = helpers.skipLastSlash(name);
-    dst.compiler_name = rootString(f, unit, AT.producer);
+    dst.compiler_name = u.rootString(AT.producer);
     dst.source_file = if (name.len != 0) try src_files.join(c.arena, &.{ comp_dir, name }) else "";
     dst.build_path = comp_dir;
     dst.language = languageFromDwarf(language);

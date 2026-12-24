@@ -48,6 +48,13 @@ pub const UnitHeader = struct {
     /// A type unit's signature, and its type's offset in the unit.
     type_signature: u64 = 0,
     type_off: u64 = 0,
+    /// The identifier of a unit split in two since DWARF 5.
+    dwo_id: u64 = 0,
+
+    /// Whether the unit holds a type.
+    pub fn hasType(h: *const UnitHeader) bool {
+        return h.unit_type == UT.type or h.unit_type == UT.split_type;
+    }
 
     /// The header at `off` of `.debug_info`, or of `.debug_types` if
     /// `types`.
@@ -70,7 +77,7 @@ pub const UnitHeader = struct {
             h.encoding.addr_size = try c.int(u8);
             h.abbrev_off = try c.sized(off_size);
             switch (h.unit_type) {
-                UT.skeleton, UT.split_compile => _ = try c.int(u64),
+                UT.skeleton, UT.split_compile => h.dwo_id = try c.int(u64),
                 UT.type, UT.split_type => {
                     h.type_signature = try c.int(u64);
                     h.type_off = try c.sized(off_size);

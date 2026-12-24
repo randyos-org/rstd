@@ -37,7 +37,7 @@ fn expectMade(info_section: []const u8, types_section: []const u8, made: [2]u32,
     try o.init(image);
     defer o.deinit();
     const arena = o.arena();
-    var sections = o.file.sections;
+    var sections = o.file.sections.*;
     sections.abbrev = abbrevs;
     sections.info = info_section;
     sections.types = types_section;

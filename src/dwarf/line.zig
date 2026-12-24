@@ -8,6 +8,7 @@ const cursor = @import("cursor.zig");
 const form = @import("form.zig");
 const header = @import("header.zig");
 const File = @import("File.zig");
+const Unit = @import("unit.zig").Unit;
 
 const AT = std.dwarf.AT;
 const LNCT = std.dwarf.LNCT;
@@ -53,11 +54,12 @@ pub const Table = struct {
 /// The line table of unit `unit`, allocated from `arena`; null for a unit
 /// with none.
 pub fn ofUnit(arena: Allocator, f: *const File, unit: u32) Error!?Table {
-    const root: File.Ref = .{ .unit = unit, .die = 0 };
-    const v = f.attr(root, AT.stmt_list) orelse return null;
+    const u = &f.units[unit];
+    // a split unit's lines stay in the image
+    const own = u.skeleton orelse u;
+    const v = own.attr(0, AT.stmt_list) orelse return null;
     const off = v.toOffset() orelse return null;
-    const comp_dir = if (f.attr(root, AT.comp_dir)) |d| f.string(unit, d) orelse "" else "";
-    return try parse(arena, f, unit, off, comp_dir, f.name(root));
+    return try parse(arena, own, off, u.rootString(AT.comp_dir), u.rootString(AT.name));
 }
 
 /// How a program reads its numbers.
@@ -73,13 +75,13 @@ const Machine = struct {
     opcode_lengths: []const u8,
 };
 
-fn parse(arena: Allocator, f: *const File, unit: u32, off: u64, comp_dir: []const u8, unit_name: []const u8) Error!Table {
-    const section = f.sections.line;
+fn parse(arena: Allocator, u: *const Unit, off: u64, comp_dir: []const u8, unit_name: []const u8) Error!Table {
+    const section = u.sections.line;
     var c: Cursor = .at(section, off);
     const length: header.Length = try .read(&c);
     c = .at(section[0..@intCast(length.end)], c.pos());
     var m: Machine = undefined;
-    m.enc = .{ .version = try c.int(u16), .format = length.format, .addr_size = f.units[unit].header.encoding.addr_size };
+    m.enc = .{ .version = try c.int(u16), .format = length.format, .addr_size = u.header.encoding.addr_size };
     if (m.enc.version < 2 or m.enc.version > 5) return error.UnsupportedVersion;
     if (m.enc.version >= 5) {
         m.enc.addr_size = try c.int(u8);
@@ -99,8 +101,8 @@ fn parse(arena: Allocator, f: *const File, unit: u32, off: u64, comp_dir: []cons
     var dirs: std.ArrayList([]const u8) = .empty;
     var files: std.ArrayList(SourceFile) = .empty;
     if (m.enc.version >= 5) {
-        for (try entries(arena, f, unit, &c, m.enc)) |e| try dirs.append(arena, e.name);
-        try files.appendSlice(arena, try entries(arena, f, unit, &c, m.enc));
+        for (try entries(arena, u, &c, m.enc)) |e| try dirs.append(arena, e.name);
+        try files.appendSlice(arena, try entries(arena, u, &c, m.enc));
     } else {
         try dirs.append(arena, comp_dir);
         try files.append(arena, .{ .name = unit_name, .dir = 0 });
@@ -129,7 +131,7 @@ fn oldEntry(c: *Cursor, name: []const u8) cursor.Error!SourceFile {
 }
 
 /// A DWARF 5 table of directories or files, preceded by its columns.
-fn entries(arena: Allocator, f: *const File, unit: u32, c: *Cursor, enc: form.Encoding) Error![]SourceFile {
+fn entries(arena: Allocator, u: *const Unit, c: *Cursor, enc: form.Encoding) Error![]SourceFile {
     const Column = struct { content: u64, form: u64 };
     const columns = try arena.alloc(Column, try c.int(u8));
     for (columns) |*col| col.* = .{ .content = try c.uleb(), .form = try c.uleb() };
@@ -142,7 +144,7 @@ fn entries(arena: Allocator, f: *const File, unit: u32, c: *Cursor, enc: form.En
         for (columns) |col| {
             const v = try form.read(c, col.form, 0, enc);
             switch (col.content) {
-                LNCT.path => e.name = f.string(unit, v) orelse "",
+                LNCT.path => e.name = u.string(v) orelse "",
                 LNCT.directory_index => e.dir = v.toUnsigned() orelse 0,
                 LNCT.timestamp => e.timestamp = v.toUnsigned() orelse 0,
                 LNCT.MD5 => switch (v) {

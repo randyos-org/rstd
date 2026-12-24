@@ -30,6 +30,30 @@ const bins = [_]Bin{
     .{ .name = "dwarf5_cpp", .src = "dwarf.cpp", .kind = .exe, .ext = "exe", .dwarf = 5 },
 };
 
+/// `test/bins/dwarf.c`, optimized, twice for each DWARF version: `split<v>`
+/// with what `-gsplit-dwarf` leaves in the image and `split<v>_dwo` with the
+/// rest, and `whole<v>`, the same code with all of it in the image. Through
+/// `zig cc`, since a compile step keeps no `.dwo` file.
+const split_versions = [_]u8{ 4, 5 };
+
+fn addSplit(b: *Build, target: Build.ResolvedTarget, wf: *Build.Step.WriteFile, src: *std.ArrayList(u8), version: u8, split: bool) !void {
+    const name = b.fmt("{s}{d}", .{ if (split) "split" else "whole", version });
+    const cc = b.addSystemCommand(&.{ b.graph.zig_exe, "cc", "-target", "x86_64-windows-gnu", "-std=c11", "-O2", b.fmt("-gdwarf-{d}", .{version}) });
+    if (split) {
+        cc.addArgs(&.{ "-gsplit-dwarf", "-Xclang", "-split-dwarf-output", "-Xclang" });
+        _ = wf.addCopyFile(cc.addOutputFileArg(b.fmt("{s}.dwo", .{name})), b.fmt("{s}.dwo", .{name}));
+        try src.print(b.allocator, "pub const {s}_dwo = @embedFile(\"{s}.dwo\");\n", .{ name, name });
+    }
+    cc.addArg("-c");
+    cc.addFileArg(b.path("test/bins/dwarf.c"));
+    cc.addArg("-o");
+    const mod = b.createModule(.{ .root_source_file = null, .target = target, .optimize = .debug, .link_libc = true });
+    mod.addObjectFile(cc.addOutputFileArg(b.fmt("{s}.o", .{name})));
+    const exe = b.addExecutable(.{ .name = name, .root_module = mod, .use_llvm = true, .use_lld = true });
+    _ = wf.addCopyFile(exe.getEmittedBin(), b.fmt("{s}.exe", .{name}));
+    try src.print(b.allocator, "pub const {s}_image = @embedFile(\"{s}.exe\");\n", .{ name, name });
+}
+
 fn cFlags(b: *Build, bin: Bin) ![]const []const u8 {
     var flags: std.ArrayList([]const u8) = .empty;
     if (std.mem.endsWith(u8, bin.src, ".cpp")) {
@@ -43,7 +67,7 @@ var cached: ?*Module = null;
 
 /// `rstd_test_bins`, of `b` (rstd's builder, or its dependency's in a
 /// dependent): for each program, `<name>_image`, `<name>_pdb` (but
-/// for one with DWARF) and `<name>_src`, its bytes.
+/// for one with DWARF) and `<name>_src`, its bytes; then `addSplit`'s.
 pub fn module(b: *Build) !*Module {
     if (cached) |m| if (m.owner == b) return m;
     const target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu });
@@ -73,6 +97,9 @@ pub fn module(b: *Build) !*Module {
         try src.print(b.allocator, "pub const {s}_image = @embedFile(\"{s}\");\n", .{ bin.name, image });
         if (bin.dwarf == null) try src.print(b.allocator, "pub const {s}_pdb = @embedFile(\"{s}\");\n", .{ bin.name, pdb });
         try src.print(b.allocator, "pub const {s}_src = @embedFile(\"{s}\");\n", .{ bin.name, bin.src });
+    }
+    for (split_versions) |v| {
+        for ([_]bool{ true, false }) |split| try addSplit(b, target, wf, &src, v, split);
     }
     const m = b.createModule(.{ .root_source_file = wf.add("test_bins.zig", src.items) });
     cached = m;
