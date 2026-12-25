@@ -195,6 +195,26 @@ test "rdi frompdb: locals and parameters in the frame, where the PDB says" {
     try testing.expectEqual(rdi.types.TypeKind.s32, typeThrough(p, f.directTypeIdx(), &.{}).kind);
 }
 
+test "rdi frompdb: a 32-bit program's pointers and frames" {
+    var conv: common.Converted = try .init(bins.prog_c_x86_pdb, bins.prog_c_x86_image, 1);
+    defer conv.deinit();
+    const p = &conv.p;
+    try testing.expectEqual(rdi.format.Arch.x86, p.element(.top_level_info, 0).arch);
+    const ptr = typeThrough(p, (try procLocal(p, "prog_scale", "p")).type_idx, &.{});
+    try testing.expectEqual(rdi.types.TypeKind.ptr, ptr.kind);
+    try testing.expectEqual(4, ptr.byte_size);
+    try testing.expectEqualStrings("point", typeName(p, typeThrough(p, ptr.directTypeIdx(), &.{})));
+
+    // the parameters after the caller's ebp and the return address
+    const voff = lookup.firstVoffFromSourceFileLineNum(p, (conv.sourceFile("prog.c") orelse return error.NoSourceFile).file, common.cv_common.markLine(bins.prog_c_x86_src, "add_sum"));
+    for ([_][]const u8{ "a", "b" }, [_]i64{ 8, 12 }) |name, off| {
+        const loc = lookup.locationFromLocationVoff(p, (try procLocal(p, "prog_add", name)).location, voff);
+        try testing.expectEqual(rdi.location.LocationKind.addr_reg_plus_off, rdi.location.kind(loc));
+        try testing.expectEqual(rdi.regs.RegCodeX64.rbp, @as(rdi.regs.RegCodeX64, @fromBackingInt(rdi.location.regCode(loc))));
+        try testing.expectEqual(off, rdi.location.regOff(loc));
+    }
+}
+
 test "rdi frompdb: a Zig slice's and optional's types" {
     var conv: common.Converted = try .init(bins.prog_zig_pdb, bins.prog_zig_image, 1);
     defer conv.deinit();

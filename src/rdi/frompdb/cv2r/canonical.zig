@@ -10,20 +10,27 @@ const format = @import("../../format.zig");
 const types = @import("../../types.zig");
 const regs = @import("../../regs.zig");
 
-/// `cv2r_rdi_arch_from_cv_arch`: only x64 is converted, as in the
-/// reference.
+/// `cv2r_rdi_arch_from_cv_arch`: x64, and x86, which the reference does not
+/// convert.
 pub fn archFromCvArch(arch: codeview.Arch) format.Arch {
     return switch (arch) {
         .x64 => .x64,
+        .@"8086", .@"80286", .@"80386", .@"80486", .pentium, .pentiumii, .pentiumiii => .x86,
         else => .null,
     };
 }
 
+/// `CV_REG_XMM7`, and x86's `CV_REG_YMM0`.
+const last_shared_reg = 161;
+const x86_ymm0 = 252;
+
 /// `cv2r_rdi_reg_code_from_cv_reg_code`: the full register that holds
 /// CodeView register `reg`, as `CV_Reg_X64_XList` names it; 0 for an
-/// unknown register or another architecture than x64.
+/// unknown register or another architecture. x86's are x64's halves, with
+/// the same numbers up to the last xmm register's.
 pub fn regCodeFromCvReg(arch: format.Arch, reg: codeview.kinds.Reg) u8 {
-    if (arch != .x64) return 0;
+    if (arch == .x86 and reg > last_shared_reg) return if (reg >= x86_ymm0 and reg < x86_ymm0 + 8) @backingInt(regs.RegCodeX64.zmm0) + @as(u8, @intCast(reg - x86_ymm0)) else 0;
+    if (arch != .x64 and arch != .x86) return 0;
     const info = codeview.x64RegInfo(reg) orelse return 0;
     const code = std.meta.stringToEnum(regs.RegCodeX64, info.base) orelse return 0;
     return @backingInt(code);
@@ -95,7 +102,8 @@ pub fn binarySectionFlagsFromCoff(flags: std.coff.SectionHeader.Flags) u32 {
 
 test "rdi frompdb: canonical conversions" {
     try std.testing.expectEqual(format.Arch.x64, archFromCvArch(.x64));
-    try std.testing.expectEqual(format.Arch.null, archFromCvArch(.@"8086"));
+    try std.testing.expectEqual(format.Arch.x86, archFromCvArch(.pentiumiii));
+    try std.testing.expectEqual(format.Arch.null, archFromCvArch(.arm64));
     try std.testing.expectEqual(format.Language.cplusplus, languageFromCvLanguage(.cxx));
     try std.testing.expectEqual(types.TypeKind.s32, typeKindFromCvBasicType(.bool32));
     try std.testing.expectEqual(types.TypeKind.handle, typeKindFromCvBasicType(.ptr));
@@ -103,4 +111,6 @@ test "rdi frompdb: canonical conversions" {
     try std.testing.expectEqual(@backingInt(regs.RegCodeX64.rax), regCodeFromCvReg(.x64, @backingInt(codeview.X64Reg.eax)));
     try std.testing.expectEqual(@backingInt(regs.RegCodeX64.rsp), regCodeFromCvReg(.x64, @backingInt(codeview.X64Reg.rsp)));
     try std.testing.expectEqual(@as(u8, 0), regCodeFromCvReg(.x86, @backingInt(codeview.X64Reg.rsp)));
+    try std.testing.expectEqual(@backingInt(regs.RegCodeX64.rbp), regCodeFromCvReg(.x86, @backingInt(codeview.X64Reg.ebp)));
+    try std.testing.expectEqual(@backingInt(regs.RegCodeX64.zmm7), regCodeFromCvReg(.x86, x86_ymm0 + 7));
 }

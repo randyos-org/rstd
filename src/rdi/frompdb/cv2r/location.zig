@@ -17,13 +17,14 @@ const Allocator = std.mem.Allocator;
 const EncodedFramePtrReg = codeview.sym.EncodedFramePtrReg;
 
 /// `cv2r_reg_code_from_arch_encoded_fp_reg`: the register an encoded
-/// frame pointer names, 0 for none or another architecture than x64.
+/// frame pointer names, 0 for none or another architecture. x86's stack
+/// pointer is the virtual frame, which only frame data gives.
 pub fn regCodeFromEncodedFpReg(arch: format.Arch, encoded: EncodedFramePtrReg) u8 {
-    if (arch != .x64) return 0;
+    if (arch != .x64 and arch != .x86) return 0;
     const code: regs.RegCodeX64 = switch (encoded) {
-        .stack_ptr => .rsp,
+        .stack_ptr => if (arch == .x64) .rsp else .nil,
         .frame_ptr => .rbp,
-        .base_ptr => .r13,
+        .base_ptr => if (arch == .x64) .r13 else .rbx,
         else => .nil,
     };
     return @backingInt(code);

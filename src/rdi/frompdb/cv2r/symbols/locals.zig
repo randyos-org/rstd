@@ -55,7 +55,11 @@ pub fn regrel32(w: *Walker, record: Record) Allocator.Error!void {
 
     // a return value too large for a register has no type: it is the
     // procedure's return type, outside the frame
-    const is_stack_reg = c.arch == .x64 and (regrel.reg == @backingInt(X64Reg.rsp) or regrel.reg == @backingInt(X64Reg.rbp));
+    const is_stack_reg = switch (c.arch) {
+        .x64 => regrel.reg == @backingInt(X64Reg.rsp) or regrel.reg == @backingInt(X64Reg.rbp),
+        .x86 => regrel.reg == @backingInt(X64Reg.esp) or regrel.reg == @backingInt(X64Reg.ebp),
+        else => false,
+    };
     if (is_stack_reg) {
         if (w.frameprocs.of(w.procedure_num)) |frameproc| {
             if (var_off > frameproc.frame_size and regrel.itype == 0) {
@@ -71,7 +75,7 @@ pub fn regrel32(w: *Walker, record: Record) Allocator.Error!void {
     // the reference reads the whole register; its size and position are
     // not taken from the CodeView register
     const reg_code = canonical.regCodeFromCvReg(c.arch, regrel.reg);
-    const loc = try location.fromAddrRegOff(w.arena, c.arch, reg_code, 8, 0, @as(i32, @bitCast(var_off)), extra_indirection);
+    const loc = try location.fromAddrRegOff(w.arena, c.arch, reg_code, @intCast(c.arch.addrSize()), 0, @as(i32, @bitCast(var_off)), extra_indirection);
     try location.pushEverywhere(w.arena, &local.location_cases, loc);
 }
 

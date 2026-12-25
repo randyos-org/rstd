@@ -1,5 +1,5 @@
 //! The programs of the debug-format tests (`rstd.pe`, `rstd.pdb` and the
-//! formats after them): `test/bins`, compiled for x86_64-windows in Debug
+//! formats after them): `test/bins`, compiled for x86_64-windows, one also for x86, in Debug
 //! and not run, so any host can build them; only `rstd.reload`'s test
 //! loads the DLL. LLD writes a PDB beside each.
 
@@ -19,10 +19,12 @@ const Bin = struct {
     /// The DWARF version of a C or C++ program that has DWARF and no CodeView.
     dwarf: ?u8 = null,
     optimize: std.lang.Optimize = .debug,
+    arch: std.Target.Cpu.Arch = .x86_64,
 };
 
 const bins = [_]Bin{
     .{ .name = "prog_c", .src = "prog.c", .kind = .exe, .ext = "exe" },
+    .{ .name = "prog_c_x86", .src = "prog.c", .kind = .exe, .ext = "exe", .arch = .x86 },
     .{ .name = "lib_c", .src = "lib.c", .kind = .dll, .ext = "dll" },
     .{ .name = "prog_zig", .src = "prog.zig", .kind = .exe, .ext = "exe" },
     .{ .name = "dwarf4_c", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 4 },
@@ -79,7 +81,7 @@ pub fn module(b: *Build) !*Module {
         const is_zig = std.mem.endsWith(u8, bin.src, ".zig");
         const mod = b.createModule(.{
             .root_source_file = if (is_zig) b.path(b.fmt("test/bins/{s}", .{bin.src})) else null,
-            .target = target,
+            .target = if (bin.arch == .x86_64) target else b.resolveTargetQuery(.{ .cpu_arch = bin.arch, .os_tag = .windows, .abi = .gnu }),
             .optimize = bin.optimize,
             .link_libc = if (is_zig) null else true,
         });

@@ -38,9 +38,10 @@ const Alias = struct { name: []const u8, kind: TypeKind, cv: BasicType };
 /// `arch`.
 pub fn pushAliases(arena: Allocator, list: *model.TypeChunkList, t: *table.Table, arch: format.Arch, chunk_cap: u64) Allocator.Error!void {
     // the reference passes RDI's architecture where the base layer's is
-    // meant; their codes agree, and Windows is LLP64 on both
+    // meant, whose codes agree, and has 32-bit Windows as LLP64 too
     const dm: model.DataModel = switch (arch) {
-        .x64, .x86 => data_model.fromOsArch(.windows, .x86_64),
+        .x64 => data_model.fromOsArch(.windows, .x86_64),
+        .x86 => .ilp32,
         else => .null,
     };
     const aliases = [_]Alias{

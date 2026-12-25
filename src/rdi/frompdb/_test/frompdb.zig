@@ -29,6 +29,7 @@ const Program = struct {
 
 const programs = [_]Program{
     .{ .pdb = bins.prog_c_pdb, .image = bins.prog_c_image, .unit = "prog.obj", .src = bins.prog_c_src, .file = "prog.c", .own_mark = "add_sum" },
+    .{ .pdb = bins.prog_c_x86_pdb, .image = bins.prog_c_x86_image, .unit = "prog.obj", .src = bins.prog_c_x86_src, .file = "prog.c", .own_mark = "add_sum" },
     .{ .pdb = bins.lib_c_pdb, .image = bins.lib_c_image, .unit = "lib.obj", .src = bins.lib_c_src, .file = "lib.c", .own_mark = "lib_add_body" },
     .{ .pdb = bins.prog_zig_pdb, .image = bins.prog_zig_image, .unit = "prog_zig", .src = bins.prog_zig_src, .file = "prog.zig", .own_mark = "add_sum" },
 };
@@ -129,7 +130,7 @@ test "rdi frompdb: every marked line maps to code and back" {
 test "rdi frompdb: a global variable's address" {
     const cases = [_]struct { prog: Program, name: []const u8 }{
         .{ .prog = programs[0], .name = "prog_counter" },
-        .{ .prog = programs[1], .name = "lib_value" },
+        .{ .prog = programs[2], .name = "lib_value" },
     };
     for (cases) |c| {
         var conv: common.Converted = try .init(c.prog.pdb, c.prog.image, 1);
