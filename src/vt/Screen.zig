@@ -401,10 +401,12 @@ fn count(self: *Screen, kept: usize) void {
         kept -| before
     else if (c.ghostty_tracked_grid_ref_point(self.anchor, c.GHOSTTY_POINT_TAG_SCREEN, &p) == c.GHOSTTY_SUCCESS)
         (kept + (self.anchor_y -| p.y)) -| before
-    else if (kept < self.history.limit)
-        // a reset, not the limit, took the row
-        kept
+    else if (kept == 0)
+        // a reset
+        0
     else
+        // pages dropped, which may leave fewer than the limit, or a reset with
+        // output after it
         kept + self.rows;
     self.history.total +%= pushed;
     self.kept = kept;

@@ -190,23 +190,28 @@ test "vt history: a scroll region pushes no line, unless it is the whole screen"
 test "vt history: one change past the whole history leaves none of the lines before it" {
     const names = "abcd";
     var lost = false;
-    for ([_]usize{ 0, 3, 40, 60, 400, 900, 1500, 5000, 20000 }) |n| {
-        var s = try Screen.init(gpa, 80, 4, 50);
-        defer s.deinit();
-        s.feed("a\r\nb\r\nc\r\nd");
-        var burst: std.ArrayList(u8) = .empty;
-        defer burst.deinit(gpa);
-        for (0..n) |_| try burst.appendSlice(gpa, "\r\ny");
-        s.feed(burst.items);
-        // as a view moves the lines it holds
-        const dropped = s.history.total - s.history.count;
-        for (names, 0..) |name, i| {
-            const there = i >= dropped;
-            if (there) try testing.expectEqual(@as(u21, name), s.line(i - @as(usize, @intCast(dropped)))[0].char);
-            try testing.expectEqual(n < 50 + i + 1, there);
+    var short = false;
+    // columns by the limit: a page holds more lines of fewer columns
+    for ([_][2]u16{ .{ 80, 50 }, .{ 47, 2000 } }) |size| {
+        const limit = size[1];
+        for ([_]usize{ 0, 3, 40, 60, 400, 900, 1500, 2004, 5000, 20000 }) |n| {
+            var s = try Screen.init(gpa, size[0], 4, limit);
+            defer s.deinit();
+            s.feed("a\r\nb\r\nc\r\nd");
+            var burst: std.ArrayList(u8) = .empty;
+            defer burst.deinit(gpa);
+            for (0..n) |_| try burst.appendSlice(gpa, "\r\ny");
+            s.feed(burst.items);
+            // as a view moves the lines it holds
+            const dropped: usize = @intCast(s.history.total - s.history.count);
+            for (names, 0..) |name, i| {
+                if (i >= dropped) try testing.expectEqual(@as(u21, name), s.line(i - dropped)[0].char);
+                if (n > limit + i) try testing.expect(i < dropped);
+            }
+            if (s.kept < n) lost = true;
+            if (s.kept < n and s.kept < limit) short = true;
         }
-        if (s.kept < n) lost = true;
     }
-    // the terminal let the first of them go itself
-    try testing.expect(lost);
+    // the terminal let the first of them go itself, once to fewer than the limit
+    try testing.expect(lost and short);
 }
