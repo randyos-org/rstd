@@ -3,6 +3,7 @@
 //! late, an exception, memory, instructions, pause, and the end.
 
 const std = @import("std");
+const win32 = @import("win32");
 const paths = @import("rstd_dbgeng_debuggee");
 const begin = @import("../adapter/begin.zig");
 const harness = @import("harness.zig");
@@ -249,6 +250,8 @@ fn paused(bits: harness.Bits) !void {
     defer s.end(false);
     _ = try s.launch(bits, &.{"wait"}, .{}, harness.source, &.{});
     const running = (try s.ask(s.client.threads(gpa))).threads;
+    // into its loop, asleep
+    win32.kernel32.Sleep(300);
     _ = try s.ask(s.client.pause(gpa, running[0].id));
     const st = try s.until(.stopped);
     try testing.expectEqual(.pause, st.reason);
@@ -256,8 +259,14 @@ fn paused(bits: harness.Bits) !void {
     try testing.expect((try s.ask(s.client.threads(gpa))).threads.len >= 2);
     // asleep in Windows, with the program's own frames under it
     for (try s.frames(running[0].id)) |f| {
-        if (std.mem.eql(u8, f.name, "main")) break;
+        if (!std.mem.eql(u8, f.name, "main")) continue;
+        try testing.expect(std.mem.endsWith(u8, try s.value(f.id, "what"), " \"wait\""));
+        break;
     } else return error.NoMain;
+    // a step leaves the call it waits in, back in the program's bits
+    _ = try s.ask(s.client.next(gpa, running[0].id, .line));
+    try testing.expectEqual(.step, (try s.until(.stopped)).reason);
+    try testing.expect((try s.frames(running[0].id)).len > 1);
     // a breakpoint set as it runs
     _ = try s.ask(s.client.continueRun(gpa, running[0].id, false));
     const set = (try s.ask(s.client.setBreakpoints(gpa, harness.source, &.{.{ .line = mark("wait_round"), .hitCondition = "3" }}))).breakpoints;

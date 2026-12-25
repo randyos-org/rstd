@@ -41,12 +41,90 @@ fn attached(bits: harness.Bits) !void {
     try testing.expectEqual(std.process.Child.Term{ .exited = 21 }, try child.wait(io));
 }
 
+/// Halted, the program's own thread is shown, not Windows's that breaks in.
+fn halted(bits: harness.Bits) !void {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const program = try harness.program(arena.allocator(), bits);
+    var child = try std.process.spawn(io, .{ .argv = &.{ program, "wait" }, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore, .create_no_window = true });
+    defer child.kill(io);
+    const pid = win32.kernel32.GetProcessId(child.id orelse return error.NoProcess);
+    win32.kernel32.Sleep(300);
+    var s: Session = undefined;
+    try s.start(.{});
+    defer s.end(true);
+    _ = try s.ask(s.client.attach(gpa, .{ .pid = pid }));
+    try s.until(.initialized);
+    _ = try s.ask(s.client.configurationDone(gpa));
+    const running = (try s.ask(s.client.threads(gpa))).threads;
+    win32.kernel32.Sleep(300);
+    _ = try s.ask(s.client.pause(gpa, running[0].id));
+    const st = try s.until(.stopped);
+    try testing.expectEqual(.pause, st.reason);
+    for (try s.frames(st.thread orelse return error.NoThread)) |f| {
+        if (std.mem.eql(u8, f.name, "main")) return;
+    }
+    return error.NoMain;
+}
+
+test "dbgeng adapter: attached to and halted, 64 bits" {
+    try halted(.x64);
+}
+
+test "dbgeng adapter: attached to and halted, 32 bits" {
+    try halted(.x86);
+}
+
 test "dbgeng adapter: attached to a program that runs, 64 bits" {
     try attached(.x64);
 }
 
 test "dbgeng adapter: attached to a program that runs, 32 bits" {
     try attached(.x86);
+}
+
+fn writeDump(r: *harness.Run, a: std.mem.Allocator, path: []const u8) !void {
+    const command = try std.unicode.utf8ToUtf16LeAllocZ(a, try a.print(".dump /ma \"{s}\"", .{path}));
+    try r.e.check(r.e.control.ExecuteWide(win32.system.diagnostics.debug.DEBUG_OUTCTL_IGNORE, command, win32.system.diagnostics.debug.DEBUG_EXECUTE_NOT_LOGGED));
+}
+
+/// A dump of a program that waits: its thread is in Windows.
+fn waited(bits: harness.Bits) !void {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try std.Io.Dir.path.join(a, &.{ try tmp.dir.realPathFileAlloc(io, ".", a), "wait.dmp" });
+    {
+        var r: harness.Run = try .start(bits, "wait");
+        defer r.deinit();
+        try r.e.go(.go, null);
+        _ = try r.e.wait(a, 300);
+        r.e.interrupt();
+        if (try r.e.wait(a, 10_000) != .pause) return error.NoPause;
+        try writeDump(&r, a, path);
+    }
+    var s: Session = undefined;
+    try s.start(.{});
+    defer s.end(false);
+    _ = try s.ask(s.client.launch(gpa, .{ .dumpPath = path }));
+    try s.until(.initialized);
+    _ = try s.ask(s.client.configurationDone(gpa));
+    _ = try s.until(.stopped);
+    for ((try s.ask(s.client.threads(gpa))).threads) |t| for (try s.frames(t.id)) |f| {
+        if (!std.mem.eql(u8, f.name, "main")) continue;
+        return testing.expect(std.mem.endsWith(u8, try s.value(f.id, "what"), " \"wait\""));
+    };
+    return error.NoMain;
+}
+
+test "dbgeng adapter: a dump of a program that waits, 64 bits" {
+    try waited(.x64);
+}
+
+test "dbgeng adapter: a dump of a program that waits, 32 bits" {
+    try waited(.x86);
 }
 
 fn dumped(bits: harness.Bits) !void {
@@ -60,8 +138,7 @@ fn dumped(bits: harness.Bits) !void {
         var r: harness.Run = try .start(bits, "crash");
         defer r.deinit();
         if (try r.go(.go) != .exception) return error.NoCrash;
-        const command = try std.unicode.utf8ToUtf16LeAllocZ(a, try a.print(".dump /ma \"{s}\"", .{path}));
-        try r.e.check(r.e.control.ExecuteWide(win32.system.diagnostics.debug.DEBUG_OUTCTL_IGNORE, command, win32.system.diagnostics.debug.DEBUG_EXECUTE_NOT_LOGGED));
+        try writeDump(&r, a, path);
     }
     var s: Session = undefined;
     try s.start(.{});

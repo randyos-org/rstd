@@ -12,6 +12,7 @@ const kernel32 = win32.kernel32;
 const threading = win32.system.threading;
 const HANDLE = win32.foundation.HANDLE;
 const ok = Engine.ok;
+const L = std.unicode.utf8ToUtf16LeStringLiteral;
 
 pub const Launch = struct {
     /// Its path.
@@ -165,10 +166,8 @@ fn started(e: *Engine) Engine.Error!void {
     }
     var actual: u32 = 0;
     _ = e.control.GetActualProcessorType(&actual);
-    var is_32: i32 = 0;
-    if (e.own_handle) |own| _ = kernel32.IsWow64Process(own, &is_32);
     const info = win32.system.system_information;
-    e.wow64 = is_32 != 0;
+    e.wow64 = isWow64(e);
     e.machine = if (e.wow64) .x86 else switch (actual) {
         @backingInt(info.IMAGE_FILE_MACHINE_I386) => .x86,
         @backingInt(info.IMAGE_FILE_MACHINE_ARM64) => .arm64,
@@ -177,6 +176,14 @@ fn started(e: *Engine) Engine.Error!void {
     run.selectMachine(e);
     _ = e.system.GetCurrentThreadId(&e.state.thread);
     try e.findSymbols();
+}
+
+/// A dump has no process to ask, but `wow64.dll` is in each such program.
+fn isWow64(e: *Engine) bool {
+    if (e.dump) return ok(e.symbols.GetModuleByModuleNameWide(L("wow64"), 0, null, null));
+    var is_32: i32 = 0;
+    if (e.own_handle) |own| _ = kernel32.IsWow64Process(own, &is_32);
+    return is_32 != 0;
 }
 
 /// The ID of the process, Windows's.

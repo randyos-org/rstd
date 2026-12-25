@@ -24,6 +24,7 @@ const start = @import("start.zig");
 const symbols_mod = @import("symbols.zig");
 const types = @import("types.zig");
 const wide = @import("wide.zig");
+const wow64_mod = @import("wow64.zig");
 
 const Allocator = std.mem.Allocator;
 const dbg = win32.system.diagnostics.debug;
@@ -125,6 +126,8 @@ known: std.ArrayList(u64) = .empty,
 stop_arena: std.heap.ArenaAllocator,
 frames_thread: ?u32 = null,
 frames: []const Frame = &.{},
+/// The 32-bit registers of `frames_thread`, where the engine has not them.
+wow64_context: ?wow64_mod.Context = null,
 /// The frame `select` chose.
 selected: struct { frame_offset: u64 = 0, virtual_frame: ?u64 = null } = .{},
 /// What runs: `run.zig`'s.
@@ -334,7 +337,11 @@ pub fn stack(e: *Engine, thread: u32) Error![]const Frame {
     const a = e.stop_arena.allocator();
     const raw = try a.alloc(dbg.DEBUG_STACK_FRAME, max_frames);
     var filled: u32 = 0;
-    try e.check(e.control.GetStackTrace(0, 0, 0, raw.ptr, max_frames, &filled));
+    e.wow64_context = wow64_mod.context(e);
+    try e.check(if (e.wow64_context) |*c|
+        e.control.GetContextStackTrace(c, @sizeOf(wow64_mod.Context), raw.ptr, max_frames, null, 0, 0, &filled)
+    else
+        e.control.GetStackTrace(0, 0, 0, raw.ptr, max_frames, &filled));
     const out = try a.alloc(Frame, filled);
     for (raw[0..filled], out, 0..) |f, *o, i| {
         const place = if (i > 0 and f.InstructionOffset > 0) f.InstructionOffset - 1 else f.InstructionOffset;
@@ -360,6 +367,7 @@ pub fn select(e: *Engine, thread: u32, index: u32) Error!bool {
     const frames = try e.stack(thread);
     if (index >= frames.len) return false;
     try run.useThread(e, thread);
+    if (e.wow64_context) |*c| try e.check(e.symbols.SetScope(0, null, c, @sizeOf(wow64_mod.Context)));
     try e.check(e.symbols.SetScopeFrameByIndex(index));
     e.selected = .{ .frame_offset = frames[index].frame_offset };
     // by the call, not the return address, which may be in another block

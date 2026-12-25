@@ -5,6 +5,7 @@ const std = @import("std");
 const win32 = @import("win32");
 const Engine = @import("Engine.zig");
 const wide = @import("wide.zig");
+const wow64 = @import("wow64.zig");
 
 const Allocator = std.mem.Allocator;
 const Error = Engine.Error;
@@ -96,7 +97,13 @@ pub fn go(e: *Engine, how: Resume, thread: ?u32) Error!void {
     try start(e, how);
 }
 
-fn start(e: *Engine, how: Resume) Error!void {
+fn start(e: *Engine, asked: Resume) Error!void {
+    var thread: u32 = 0;
+    try e.check(e.system.GetCurrentThreadId(&thread));
+    const how: Resume = switch (asked) {
+        .over, .into => if (try wow64.isOutside(e, thread)) .out else asked,
+        .go, .out => asked,
+    };
     if (how == .out) try putWayOut(e);
     e.forgetStop();
     const unit: Unit = switch (how) {
@@ -347,6 +354,7 @@ pub fn detach(e: *Engine) void {
 
 /// Has `thread` go on from `address`.
 pub fn setInstruction(e: *Engine, thread: u32, address: u64) Error!void {
+    if (try wow64.isOutside(e, thread)) return error.EngineFailed;
     try useThread(e, thread);
     const name = switch (e.machine) {
         .x86 => L("eip"),

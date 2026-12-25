@@ -6,6 +6,7 @@ const win32 = @import("win32");
 const Engine = @import("Engine.zig");
 const run = @import("run.zig");
 const wide = @import("wide.zig");
+const wow64 = @import("wow64.zig");
 
 const Allocator = std.mem.Allocator;
 const Error = Engine.Error;
@@ -122,6 +123,7 @@ pub fn evaluate(e: *Engine, a: Allocator, expression: []const u8) Error!?Number 
 
 /// Gives the register `name` of `thread` itself `bytes`, 8 at most.
 pub fn setRegister(e: *Engine, thread: u32, name: []const u8, bytes: []const u8) Error!void {
+    if (try wow64.isOutside(e, thread)) return error.EngineFailed;
     try run.useThread(e, thread);
     var arena: std.heap.ArenaAllocator = .init(e.gpa);
     defer arena.deinit();
