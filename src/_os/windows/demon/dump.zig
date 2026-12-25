@@ -4,6 +4,7 @@
 const std = @import("std");
 const win32 = @import("win32");
 const context = @import("context.zig");
+const wow64 = @import("dump_wow64.zig");
 const Entity = @import("entity.zig").Entity;
 
 const kernel32 = win32.kernel32;
@@ -67,5 +68,9 @@ pub fn write(gpa: Allocator, process: *Entity, thread: ?*Entity, file: HANDLE, e
         break :have true;
     } else false;
     const kind = if (full_memory) full else small;
-    if (win32.dbghelp.MiniDumpWriteDump(p, @intCast(process.id), file, kind, if (with) &info else null, null, null) == 0) return error.DumpFailed;
+    var extra: wow64.Extra = if (process.arch == .x86 and !full_memory) try .init(gpa, process) else .{};
+    defer extra.deinit(gpa);
+    var callback = extra.callback();
+    const more = extra.ranges.len != 0;
+    if (win32.dbghelp.MiniDumpWriteDump(p, @intCast(process.id), file, kind, if (with) &info else null, null, if (more) &callback else null) == 0) return error.DumpFailed;
 }

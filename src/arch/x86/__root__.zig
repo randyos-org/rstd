@@ -32,6 +32,16 @@ pub fn fromX64(code: RegCode) RegCode {
     return code;
 }
 
+/// `b`, the registers of an x64 thread that runs 32-bit code, without what
+/// that code has not.
+pub fn fromX64Block(b: *const x64.RegBlock) x64.RegBlock {
+    var out = b.*;
+    inline for (.{ "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "rip" }) |n| @field(out, n) = @as(u32, @truncate(@field(b, n)));
+    inline for (.{ "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "fsbase", "gsbase" }) |n| @field(out, n) = 0;
+    for (out.zmm[8..]) |*z| z.* = .{ .u64 = @splat(0) };
+    return out;
+}
+
 /// Whether x86 has nothing of `code`'s.
 fn isX64Only(code: RegCode) bool {
     const name = @tagName(code);

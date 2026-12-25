@@ -4,6 +4,7 @@
 const std = @import("std");
 const minidump = @import("../../../../minidump/__root__.zig");
 const arch = @import("../../../../arch/__root__.zig");
+const debuggee = @import("rstd_demon_debuggee");
 const Demon = @import("../Demon.zig");
 const Harness = @import("demon.zig").Harness;
 
@@ -81,5 +82,47 @@ test "demon: a dump of a stopped program has its threads, modules and memory" {
             try testing.expectEqual(regs.rip, e.address);
             try testing.expectEqualSlices(u64, &.{ 1, 0x10 }, e.params());
         } else try testing.expectEqual(0, i);
+    }
+}
+
+test "demon: a dump of a 32-bit program has its registers, stack and thread block" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    _ = try h.d.launch(.{ .cmd_line = &.{ debuggee.path_x86, "loop" }, .path = "", .no_window = true, .job = h.job.handle });
+    _ = try h.runUntil(.{}, .handshake_complete, null);
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    // at the loader's breakpoint, then waiting in Windows's code
+    for (0..2) |round| {
+        if (round == 1) {
+            _ = try h.d.run(h.arena_state.allocator(), .{});
+            try testing.expect(h.d.halt(0, 0));
+            _ = try h.runUntil(.{}, .halt, null);
+        }
+        var regs: arch.x64.RegBlock = .{};
+        try testing.expect(try h.d.readRegs(h.main_thread, &regs));
+        const small = try written(&h, tmp.dir, "small.dmp", .{});
+        defer gpa.free(small);
+        const full = try written(&h, tmp.dir, "full.dmp", .{ .full_memory = true });
+        defer gpa.free(full);
+        for ([_][]const u8{ small, full }) |data| {
+            var d: Dump = try .init(gpa, data);
+            defer d.deinit(gpa);
+            try testing.expectEqual(arch.Arch.x86, d.programArch());
+            const t = for (d.threads) |*t| {
+                const got = d.threadRegisters(t) orelse continue;
+                if (got.rsp == regs.rsp) break t;
+            } else return error.NoThread;
+            const got = d.threadRegisters(t) orelse return error.NoThread;
+            try testing.expectEqual(regs.rip, got.rip);
+            try testing.expectEqual(regs.rbp, got.rbp);
+            var want: [256]u8 = undefined;
+            var stack: [256]u8 = undefined;
+            try testing.expectEqual(256, h.d.read(h.process, regs.rsp, &want));
+            try testing.expectEqual(256, d.read(regs.rsp, &stack));
+            try testing.expectEqualSlices(u8, &want, &stack);
+            try testing.expect(d.threadBlock(t) != 0);
+        }
     }
 }

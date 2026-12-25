@@ -171,3 +171,29 @@ test "minidump: a file that is none, or cut short, is told" {
     try testing.expectEqual(0, d.threads.len);
     try testing.expectError(error.TruncatedHeader, Dump.init(gpa, data[0..40]));
 }
+
+test "minidump: a 32-bit program's own dump has the x86 processor's registers" {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    var b: Builder = try .init(arena_state.allocator());
+    var regs: arch.x64.RegBlock = .{};
+    regs.rip = 0x0040_1234;
+    regs.rsp = 0x0019_ff00;
+    regs.zmm[1].u8[3] = 0xab;
+    var context: [arch.x86.wincontext.size]u8 = @splat(0);
+    _ = arch.x86.wincontext.write(&context, &regs);
+    const ctx: format.Location = .{ .foff = try b.put(&context), .size = context.len };
+    try b.stream(.system_info, &.{std.mem.asBytes(&format.SystemInfo{ .arch = 0, .processor_level = 0, .processor_revision = 0, .processor_count = 4, .product_type = 1, .major_version = 10, .minor_version = 0, .build_number = 26300, .platform_id = 2, .csd_version_foff = 0, .suite_mask = 0, .pad = 0 })});
+    try b.stream(.thread_list, &.{ &.{ 2, 0, 0, 0 }, std.mem.asBytes(&thread(11, 0x7000, 0x1000, ctx)), std.mem.asBytes(&thread(12, 0xa000, 0x100, .{ .foff = 0, .size = 0 })) });
+
+    var d: Dump = try .init(gpa, b.finish());
+    defer d.deinit(gpa);
+    try testing.expectEqual(arch.Arch.x86, d.arch());
+    try testing.expectEqual(arch.Arch.x86, d.programArch());
+    const got = d.threadRegisters(&d.threads[0]) orelse return error.NoRegisters;
+    try testing.expectEqual(0x0040_1234, got.rip);
+    try testing.expectEqual(0x0019_ff00, got.rsp);
+    try testing.expectEqual(0xab, got.zmm[1].u8[3]);
+    try testing.expect(d.threadRegisters(&d.threads[1]) == null);
+    try testing.expectEqual(0x9000, d.threadBlock(&d.threads[0]));
+}

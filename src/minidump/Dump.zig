@@ -10,6 +10,7 @@ const std = @import("std");
 const bytes = @import("../bytes.zig");
 const format = @import("format.zig");
 const arch_ = @import("../arch/__root__.zig");
+const wow64 = @import("wow64.zig");
 const debug_dir = @import("../pe/debug_dir.zig");
 
 const Allocator = std.mem.Allocator;
@@ -132,6 +133,30 @@ pub fn deinit(d: *Dump, gpa: Allocator) void {
     d.* = undefined;
 }
 
+/// What the program's code is for: a 32-bit one's dump that a 64-bit program
+/// wrote is of an x64 processor.
+pub fn programArch(d: *const Dump) arch_.Arch {
+    const a = d.arch();
+    return if (a == .x64 and wow64.is(d)) .x86 else a;
+}
+
+/// The registers of `t`, by the program's code; for the thread an exception
+/// stopped, those the exception found. Null where the dump has none.
+pub fn threadRegisters(d: *const Dump, t: *const Thread) ?arch_.x64.RegBlock {
+    var regs: ?arch_.x64.RegBlock = null;
+    if (d.exception) |e| if (e.thread_id == t.id) {
+        regs = d.registers(e.context);
+    };
+    const own = regs orelse d.registers(t.context) orelse return null;
+    return if (d.arch() == .x64 and wow64.is(d)) wow64.registers(d, t.teb, &own) else own;
+}
+
+/// The information block that the program's own code has of `t`; 0 where the
+/// dump does not say.
+pub fn threadBlock(d: *const Dump, t: *const Thread) u64 {
+    return if (d.arch() == .x64 and wow64.is(d)) wow64.threadBlock(d, t.teb) else t.teb;
+}
+
 /// The processor of the process.
 pub fn arch(d: *const Dump) arch_.Arch {
     const s = d.system orelse return .null;
@@ -144,11 +169,12 @@ pub fn arch(d: *const Dump) arch_.Arch {
     };
 }
 
-/// The registers in `context`, one of the dump's, of an x64 processor, the
-/// vector registers' upper halves too where it has them; null where it is
-/// too short.
+/// The registers in `context`, one of the dump's, of an x64 or x86
+/// processor, the vector registers' upper halves too where it has them; null
+/// where it is too short.
 pub fn registers(d: *const Dump, context: []const u8) ?arch_.x64.RegBlock {
     var out: arch_.x64.RegBlock = .{};
+    if (d.arch() == .x86) return if (arch_.x86.wincontext.read(&out, context)) out else null;
     if (!arch_.x64.wincontext.read(&out, context)) return null;
     _ = arch_.x64.wincontext.readExtended(&out, context, d.xstate);
     return out;
