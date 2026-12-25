@@ -215,6 +215,12 @@ const share_width = 32;
 /// quarter (Zen 5, #1766).
 const share_bytes = 6 << 20;
 
+/// The bytes of the parts' own copies of `A` from which they share it: glibc's
+/// `DEFAULT_MMAP_THRESHOLD_MAX` on 64-bit (`malloc/malloc.c`), past which
+/// `malloc` maps fresh pages each call; own copies of d at n = 512 to 640 on
+/// 16 workers ran 5 to 10 times slower there (Zen 5, #1768).
+const own_bytes = 32 << 20;
+
 /// `trmm` or, with `solve`, `trsm` on up to `want` workers: column
 /// panels of `B` on the left, row panels on the right, as OpenBLAS's
 /// `gemm_thread_n` and `gemm_thread_m` divide it and BLIS splits its `jc` and
@@ -222,7 +228,8 @@ const share_bytes = 6 << 20;
 /// through `threading.forEach`; parts start on `unroll_n` columns or
 /// `unroll_m` rows, so tiles are the serial ones. The parts share the packed
 /// `A` where that takes less space than a copy each and they are
-/// `share_width` wide or `A` takes `share_bytes` (#1435, #1766).
+/// `share_width` wide, `A` takes `share_bytes` or the copies `own_bytes`
+/// (#1435, #1766, #1768).
 fn parallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, comptime solve: bool, o: Tri, blk: Blocking, m: usize, n: usize, a: [*]T, lda: usize, s: ?T, b: [*]T, ldb: usize, want: u32, share: Share) Error!void {
     const W = Work(T);
     const Parts = struct {
@@ -270,7 +277,7 @@ fn parallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, c
     // the parts' own copies of `A`, the first part's as each one's
     const own = parts.lens(plan.chunks.get(0))[@intFromBool(!o.left)] * plan.chunks.count;
     const first = plan.chunks.get(0);
-    const narrow = first.end - first.start < share_width and k *| k *| @sizeOf(T) < share_bytes;
+    const narrow = first.end - first.start < share_width and k *| k *| @sizeOf(T) < share_bytes and own *| @sizeOf(T) < own_bytes;
     if (plan.chunks.count < 2 or (share == .auto and (narrow or bound[0] > own))) return threading.forEachPart(allocator, io, &plan, T, W.alignment, &parts, Parts.len, Parts.one);
     const buf = try allocator.alignedAlloc(T, .fromByteUnits(W.alignment), bound[0]);
     defer allocator.free(buf);
