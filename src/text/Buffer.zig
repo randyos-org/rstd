@@ -84,21 +84,20 @@ pub fn initText(gpa: Allocator, text: []const u8) Allocator.Error!Buffer {
     return initOwned(gpa, copy, copy);
 }
 
-/// A buffer of `text`, a part of `alloc`, an allocation of `gpa` it takes.
+/// A buffer of `text`, a part of `alloc`, an allocation of `gpa` it takes
+/// unless it fails.
 pub fn initOwned(gpa: Allocator, alloc: []u8, text: []const u8) Allocator.Error!Buffer {
     var b = try init(gpa);
     errdefer b.deinit();
-    b.original_alloc = alloc;
     b.original = text;
-    var nl: std.ArrayList(u64) = .empty;
-    errdefer nl.deinit(gpa);
+    const nl = &b.newlines[@backingInt(tree.Source.original)];
     var i: usize = 0;
     while (std.mem.findScalarPos(u8, text, i, '\n')) |at| : (i = at + 1) try nl.append(gpa, at);
-    b.newlines[@backingInt(tree.Source.original)] = nl;
     if (text.len != 0) {
         try b.reserveNodes(1);
         b.root = b.newNode(.{ .source = .original, .start = 0, .len = text.len, .lf_first = 0, .lf_count = nl.items.len });
     }
+    b.original_alloc = alloc;
     return b;
 }
 

@@ -220,3 +220,12 @@ test "text: typing after a save is a change" {
     try expectText(&b, "abc");
     try testing.expect(!b.isModified());
 }
+
+fn madeAndFreed(gpa: std.mem.Allocator) !void {
+    var b = try Buffer.initText(gpa, "a\nb\n");
+    b.deinit();
+}
+
+test "text buffer: memory running out leaves nothing behind" {
+    try testing.checkAllAllocationFailures(testing.allocator, madeAndFreed, .{});
+}
