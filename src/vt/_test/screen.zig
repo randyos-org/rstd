@@ -186,3 +186,27 @@ test "vt history: a scroll region pushes no line, unless it is the whole screen"
     s.feed("\x1b[1;1H\x1bM\x1bM");
     try testing.expectEqual(@as(u64, s.kept), s.history.total);
 }
+
+test "vt history: one change past the whole history leaves none of the lines before it" {
+    const names = "abcd";
+    var lost = false;
+    for ([_]usize{ 0, 3, 40, 60, 400, 900, 1500, 5000, 20000 }) |n| {
+        var s = try Screen.init(gpa, 80, 4, 50);
+        defer s.deinit();
+        s.feed("a\r\nb\r\nc\r\nd");
+        var burst: std.ArrayList(u8) = .empty;
+        defer burst.deinit(gpa);
+        for (0..n) |_| try burst.appendSlice(gpa, "\r\ny");
+        s.feed(burst.items);
+        // as a view moves the lines it holds
+        const dropped = s.history.total - s.history.count;
+        for (names, 0..) |name, i| {
+            const there = i >= dropped;
+            if (there) try testing.expectEqual(@as(u21, name), s.line(i - @as(usize, @intCast(dropped)))[0].char);
+            try testing.expectEqual(n < 50 + i + 1, there);
+        }
+        if (s.kept < n) lost = true;
+    }
+    // the terminal let the first of them go itself
+    try testing.expect(lost);
+}

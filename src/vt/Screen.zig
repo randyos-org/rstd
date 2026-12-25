@@ -392,7 +392,8 @@ fn sync(self: *Screen) void {
 
 /// The lines output pushed into the main screen's history since the last
 /// change, from where its first row (`anchor`) went: lines dropped from
-/// the top of what the terminal keeps move it up.
+/// the top of what the terminal keeps move it up. Where one change pushed so
+/// many that the row went itself, every line there was counts as dropped.
 fn count(self: *Screen, kept: usize) void {
     var p: c.GhosttyPointCoordinate = .{};
     const before = self.kept;
@@ -400,8 +401,11 @@ fn count(self: *Screen, kept: usize) void {
         kept -| before
     else if (c.ghostty_tracked_grid_ref_point(self.anchor, c.GHOSTTY_POINT_TAG_SCREEN, &p) == c.GHOSTTY_SUCCESS)
         (kept + (self.anchor_y -| p.y)) -| before
+    else if (kept < self.history.limit)
+        // a reset, not the limit, took the row
+        kept
     else
-        kept;
+        kept + self.rows;
     self.history.total +%= pushed;
     self.kept = kept;
     self.track() catch {};
