@@ -14,6 +14,7 @@ const blas = @import("__root__.zig");
 const Config = @import("Config.zig");
 const coretypes = @import("cpu/coretypes.zig");
 const osinfo = @import("cpu/osinfo.zig");
+const l3 = @import("cpu/detect/l3.zig");
 const rules = @import("threading/rules.zig");
 const chunking = @import("threading/chunks.zig");
 const region = @import("threading/region.zig");
@@ -72,6 +73,18 @@ pub fn cpuCount() u32 {
     if (comptime !has_cpu_count) return 1;
     const n = std.Thread.getCpuCount() catch return 1;
     return std.math.cast(u32, n) orelse std.math.maxInt(u32);
+}
+
+/// The L3s the `blas.init` CPUs may span, at least 1 (`cpu/detect/l3.zig`).
+pub fn l3Count() u32 {
+    const s = blas.config.l3_shift orelse return 1;
+    return @max(1, @as(u32, @intCast((@as(u64, blas.config.cpu_count) + (@as(u64, 1) << s) - 1) >> s)));
+}
+
+/// The L3 of the CPU running the caller, below `l3Count()`: a placement
+/// hint only, as the thread may move.
+pub fn l3Here() u32 {
+    return l3.here(blas.config.l3_shift) % l3Count();
 }
 
 /// 0 unknown, else the count.
