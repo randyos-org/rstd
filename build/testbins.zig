@@ -1,6 +1,7 @@
 //! The programs of the debug-format tests (`rstd.pe`, `rstd.pdb` and the
 //! formats after them): `test/bins`, compiled for x86_64-windows in Debug
-//! and never run, so any host can build them. LLD writes a PDB beside each.
+//! and not run, so any host can build them; only `rstd.reload`'s test
+//! loads the DLL. LLD writes a PDB beside each.
 
 const std = @import("std");
 const rstdbuild = @import("../src/buildutils/__root__.zig");

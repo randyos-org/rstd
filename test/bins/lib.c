@@ -1,5 +1,5 @@
 // A DLL for the debug-format tests: rstd's build compiles it for
-// x86_64-windows and never loads it.
+// x86_64-windows. Only `rstd.reload`'s test loads it.
 
 __declspec(dllexport) int lib_value = 42;
 
