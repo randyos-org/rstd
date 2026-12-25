@@ -1,6 +1,7 @@
 pub const clipboard = @import("clipboard.zig");
 pub const clipboard_image = @import("clipboard_image.zig");
 pub const commctrl = @import("commctrl.zig");
+pub const compressed_file = @import("compressed_file.zig");
 pub const console = @import("console.zig");
 /// `void` elsewhere, as `rstd.demon.Demon` is.
 pub const conserver = if (sysinfo.target.os.tag == .windows) @import("conserver/__root__.zig") else void;
