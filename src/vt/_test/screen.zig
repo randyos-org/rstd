@@ -190,7 +190,6 @@ test "vt history: a scroll region pushes no line, unless it is the whole screen"
 test "vt history: one change past the whole history leaves none of the lines before it" {
     const names = "abcd";
     var lost = false;
-    var short = false;
     // columns by the limit: a page holds more lines of fewer columns
     for ([_][2]u16{ .{ 80, 50 }, .{ 47, 2000 } }) |size| {
         const limit = size[1];
@@ -209,9 +208,31 @@ test "vt history: one change past the whole history leaves none of the lines bef
                 if (n > limit + i) try testing.expect(i < dropped);
             }
             if (s.kept < n) lost = true;
-            if (s.kept < n and s.kept < limit) short = true;
+            try testing.expectEqual(@min(n, limit), s.history.count);
         }
     }
-    // the terminal let the first of them go itself, once to fewer than the limit
-    try testing.expect(lost and short);
+    // the terminal let the first of them go itself
+    try testing.expect(lost);
+}
+
+test "vt history: as many lines as its limit, at any width and after a new one" {
+    // columns by the limit, and the columns it is resized to: many pages, and fewer or more lines to one
+    for ([_][3]u16{ .{ 80, 2000, 40 }, .{ 40, 2000, 80 }, .{ 200, 5000, 47 }, .{ 30, 100, 31 } }) |size| {
+        const limit = size[1];
+        var s = try Screen.init(gpa, size[0], 4, limit);
+        defer s.deinit();
+        for ([_]u16{ size[0], size[2] }) |columns| {
+            try s.resize(columns, 4);
+            try testing.expectEqual(@min(s.kept, limit), s.history.count);
+            // past the limit by up to several pages, seldom at a page's end
+            for (0..40) |i| {
+                for (0..331) |_| s.feed("y\r\n");
+                if ((i + 1) * 331 >= limit) try testing.expectEqual(limit, s.history.count);
+            }
+        }
+        // the memory past the limit is a page's
+        try testing.expect(s.kept <= limit + 2 * (400_000 / 8 / (@as(usize, size[2]) + 1)));
+        try s.resize(size[0], 4);
+        try testing.expectEqual(limit, s.history.count);
+    }
 }

@@ -128,8 +128,7 @@ pub fn init(gpa: Allocator, columns: u16, rows: u16, history_limit: usize) Alloc
     try must(c.ghostty_terminal_new(&effects.lib_gpa, &t, cols, r));
     errdefer c.ghostty_terminal_free(t);
     try orOom(effects.attach(t));
-    var limit: usize = history_limit;
-    try must(c.ghostty_terminal_set(t, c.GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &limit));
+    try keep(t, history_limit, cols);
     // the pseudo console keeps no history of its own, so a taller screen
     // pulls no lines back from it (`GHOSTTY_TERMINAL_OPT_RESIZE_PULL_SCROLLBACK`)
     var pull = false;
@@ -311,13 +310,32 @@ pub fn resize(self: *Screen, columns: u16, rows: u16) Allocator.Error!void {
     const cols = @max(columns, 1);
     const r = @max(rows, 1);
     if (cols == self.columns and r == self.rows) return;
+    // a page of fewer columns has more lines, and lines wrap into more
+    if (cols < self.columns) try keep(self.terminal, self.history.limit, cols);
     try must(c.ghostty_terminal_resize(self.terminal, cols, r, 1, 1));
+    if (cols > self.columns) try keep(self.terminal, self.history.limit, cols);
     self.columns = cols;
     self.rows = r;
     // lines wrapped again move the anchor without any going into the history
     self.resized = true;
     defer self.resized = false;
     self.refresh();
+}
+
+/// The most bytes the rows of one of libghostty-vt's pages take: 215 rows
+/// of 215 columns by its `std_capacity`, which other widths divide anew, and
+/// what aligning them may add.
+const page_bytes = 400_000;
+
+/// Has terminal `t` keep `limit` lines at `columns` columns. Once past its own
+/// limit it drops its oldest page whole, so that is a page more than `limit`;
+/// its limit in bytes, two pages where none is set, goes.
+fn keep(t: c.GhosttyTerminal, limit: usize, columns: u16) Allocator.Error!void {
+    const page_lines = page_bytes / (@sizeOf(c.GhosttyRow) + @as(usize, columns) * @sizeOf(c.GhosttyCell));
+    var lines = if (limit == 0) 0 else limit +| page_lines;
+    try must(c.ghostty_terminal_set(t, c.GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &lines));
+    var bytes: usize = std.math.maxInt(usize);
+    if (limit != 0) try must(c.ghostty_terminal_set(t, c.GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &bytes));
 }
 
 /// Reads what a change outside `feed` left (`host.zig`).
