@@ -27,6 +27,8 @@ modules: []const Module,
 /// By address, none overlapping another.
 memory: []const Memory,
 exception: ?Exception,
+/// Where the processor's XSAVE area has what differs between processors.
+xstate: arch_.x64.wincontext.Offsets,
 
 pub const Thread = struct {
     id: u32,
@@ -95,6 +97,7 @@ pub fn init(gpa: Allocator, data: []const u8) Error!Dump {
     var threads: []Thread = &.{};
     var names: []const u8 = "";
     var memory: std.ArrayList(Memory) = .empty;
+    var xstate: arch_.x64.wincontext.Offsets = .{};
     for (0..header.stream_count) |i| {
         const dir = bytes.readAt(format.Directory, data, header.directory_foff + i * @sizeOf(format.Directory)) orelse break;
         const stream = at(data, dir.location);
@@ -104,6 +107,7 @@ pub fn init(gpa: Allocator, data: []const u8) Error!Dump {
             .thread_names => names = stream,
             .module_list => modules = try readModules(arena, data, stream),
             .exception => exception = readException(data, stream),
+            .misc_info => xstate = readXState(stream),
             .memory_list => try addMemory(arena, &memory, data, stream),
             .memory64_list => try addMemory64(arena, &memory, data, stream),
             else => {},
@@ -119,6 +123,7 @@ pub fn init(gpa: Allocator, data: []const u8) Error!Dump {
         .modules = modules,
         .memory = separate(memory.items),
         .exception = exception,
+        .xstate = xstate,
     };
 }
 
@@ -137,6 +142,16 @@ pub fn arch(d: *const Dump) arch_.Arch {
         .arm => .arm32,
         .ia64, .unknown, _ => .null,
     };
+}
+
+/// The registers in `context`, one of the dump's, of an x64 processor, the
+/// vector registers' upper halves too where it has them; null where it is
+/// too short.
+pub fn registers(d: *const Dump, context: []const u8) ?arch_.x64.RegBlock {
+    var out: arch_.x64.RegBlock = .{};
+    if (!arch_.x64.wincontext.read(&out, context)) return null;
+    _ = arch_.x64.wincontext.readExtended(&out, context, d.xstate);
+    return out;
 }
 
 /// Reads `dst.len` bytes at `vaddr`, stopping at the first byte the dump
@@ -237,6 +252,19 @@ fn readException(data: []const u8, stream: []const u8) ?Exception {
         .parameters = s.exception.parameters,
         .context = at(data, s.context),
     };
+}
+
+/// The offsets the system that wrote the dump had, which older ones do not say.
+fn readXState(stream: []const u8) arch_.x64.wincontext.Offsets {
+    var out: arch_.x64.wincontext.Offsets = .{};
+    if (stream.len < format.misc_xstate_features + format.xstate_feature_count * @sizeOf(format.XStateFeature)) return out;
+    const Component = arch_.x64.XStateComponent;
+    for ([_]struct { Component, *u32 }{ .{ .opmask, &out.opmask }, .{ .zmm_h, &out.zmm_h }, .{ .zmm, &out.zmm } }) |x| {
+        const at_feature = format.misc_xstate_features + @as(usize, @backingInt(x[0])) * @sizeOf(format.XStateFeature);
+        const f = bytes.readAt(format.XStateFeature, stream, at_feature) orelse continue;
+        if (f.size != 0) x[1].* = f.offset;
+    }
+    return out;
 }
 
 fn addMemory(arena: Allocator, out: *std.ArrayList(Memory), data: []const u8, stream: []const u8) Allocator.Error!void {

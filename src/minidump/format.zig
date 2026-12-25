@@ -158,6 +158,13 @@ pub const SystemInfo = extern struct {
     pad: u16,
 };
 
+/// `XSTATE_FEATURE`: where the processor's XSAVE area has a component.
+pub const XStateFeature = extern struct { offset: u32, size: u32 };
+/// Where `MINIDUMP_MISC_INFO_5` has `XSTATE_CONFIG_FEATURE_MSC_INFO.Features`,
+/// and how many there are.
+pub const misc_xstate_features = 848;
+pub const xstate_feature_count = 64;
+
 comptime {
     if (@sizeOf(Header) != 32 or @sizeOf(Directory) != 12 or @sizeOf(Thread) != 48 or @sizeOf(Module) != 96 or
         @sizeOf(ExceptionStream) != 168 or @sizeOf(SystemInfo) != 32) @compileError("minidump layout");

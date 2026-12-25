@@ -36,8 +36,8 @@ comptime {
 }
 
 /// Fills `dst` from the `CONTEXT` in `context`; the upper halves of the
-/// vector registers and the rest of the extended state, which it does not
-/// have, are left as they are. False where `context` is too short.
+/// vector registers and the rest of the extended state, which come after it
+/// (`readExtended`), are left as they are. False where `context` is too short.
 pub fn read(dst: *regs.RegBlock, context: []const u8) bool {
     if (context.len < size) return false;
     const c = bytes.readAt(Layout, context, 0) orelse return false;
@@ -86,3 +86,67 @@ pub fn read(dst: *regs.RegBlock, context: []const u8) bool {
     for (dst.zmm[0..16], &x.xmm_space) |*d, *s| @memcpy(d.u8[0..16], s);
     return true;
 }
+
+/// Where the processor's standard XSAVE area has the components whose place
+/// is its own, from the area's start; Intel's unless told otherwise.
+pub const Offsets = struct {
+    opmask: u32 = 1088,
+    zmm_h: u32 = 1152,
+    zmm: u32 = 1664,
+};
+
+/// `CONTEXT_CHUNK`: a part of a context, from its `CONTEXT_EX` on.
+const Chunk = extern struct { offset: i32, len: u32 };
+/// `CONTEXT_EX`: all of it, the `CONTEXT` and the extended state.
+const ContextEx = extern struct { all: Chunk, legacy: Chunk, xstate: Chunk };
+
+const area_start = @sizeOf(xsave.FXSave);
+const header_size = @sizeOf(xsave.XSaveHeader);
+const compacted = @as(u64, 1) << 63;
+
+/// Fills the vector and mask registers' parts that a `CONTEXT` leaves out from
+/// the extended state behind the one in `context`, which begins at the XSAVE
+/// area's header; a part in its initial state is zero. Without one, nothing
+/// changes, and false.
+pub fn readExtended(dst: *regs.RegBlock, context: []const u8, standard: Offsets) bool {
+    const ex = bytes.readAt(ContextEx, context, size) orelse return false;
+    const start = std.math.cast(usize, @as(i64, size) + ex.xstate.offset) orelse return false;
+    const area = bytes.clampedSlice(context, start, start + ex.xstate.len);
+    if (start < size + @sizeOf(ContextEx) or area.len < header_size) return false;
+    const header = bytes.readAt(xsave.XSaveHeader, area, 0) orelse return false;
+    const x: Extended = .{ .area = area, .header = header };
+    for (dst.zmm[0..16], 0..) |*d, n| x.part(.avx, 576, n, d.u8[16..32]);
+    for (&dst.k, 0..) |*d, n| {
+        var k: [8]u8 = undefined;
+        x.part(.opmask, standard.opmask, n, &k);
+        d.* = std.mem.readInt(u64, &k, .little);
+    }
+    for (dst.zmm[0..16], 0..) |*d, n| x.part(.zmm_h, standard.zmm_h, n, d.u8[32..64]);
+    for (dst.zmm[16..32], 0..) |*d, n| x.part(.zmm, standard.zmm, n, &d.u8);
+    return true;
+}
+
+const Extended = struct {
+    area: []const u8,
+    header: xsave.XSaveHeader,
+
+    /// Component `c`'s register `n` into `dst`; zeros where it has none.
+    fn part(x: *const Extended, c: xsave.XStateComponent, standard: u32, n: usize, dst: []u8) void {
+        @memset(dst, 0);
+        if (x.header.xstate_bv & c.flag() == 0) return;
+        const at = (x.offset(c, standard) orelse return) + n * dst.len;
+        if (at + dst.len <= x.area.len) @memcpy(dst, x.area[at..][0..dst.len]);
+    }
+
+    fn offset(x: *const Extended, c: xsave.XStateComponent, standard: u32) ?usize {
+        if (x.header.xcomp_bv & compacted == 0) return if (standard < area_start + header_size) null else standard - area_start;
+        if (x.header.xcomp_bv & c.flag() == 0) return null;
+        // one after another, those from the third component on
+        const sizes = [_]u16{ 256, 64, 64, 64, 512, 1024 };
+        var at: usize = header_size;
+        for (sizes[0 .. @backingInt(c) - 2], 2..) |len, i| {
+            if (x.header.xcomp_bv & (@as(u64, 1) << @intCast(i)) != 0) at += len;
+        }
+        return at;
+    }
+};

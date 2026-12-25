@@ -31,6 +31,13 @@ test "demon: a dump of a stopped program has its threads, modules and memory" {
     try testing.expect(h.d.write(h.process, vaddr, std.mem.asBytes(&v)));
     var regs: arch.x64.RegBlock = .{};
     try testing.expect(try h.d.readRegs(h.main_thread, &regs));
+    for (&regs.zmm, 0..) |*z, n| for (&z.u8, 0..) |*b, k| {
+        b.* = @truncate(n * 64 + k * 3 + 1);
+    };
+    for (&regs.k, 1..) |*k, n| k.* = n;
+    try testing.expect(try h.d.writeRegs(h.main_thread, &regs));
+    // what this processor keeps of them
+    try testing.expect(try h.d.readRegs(h.main_thread, &regs));
 
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -54,13 +61,13 @@ test "demon: a dump of a stopped program has its threads, modules and memory" {
         try testing.expect(has_main);
         var found = false;
         for (d.threads) |t| {
-            var got: arch.x64.RegBlock = .{};
-            try testing.expect(arch.x64.wincontext.read(&got, t.context));
+            const got = d.registers(t.context) orelse return error.NoRegisters;
             if (got.rsp != regs.rsp) continue;
             found = true;
             try testing.expectEqual(regs.rip, got.rip);
             try testing.expectEqual(regs.rbx, got.rbx);
-            try testing.expectEqualSlices(u8, regs.zmm[0].u8[0..16], got.zmm[0].u8[0..16]);
+            for (&regs.zmm, &got.zmm) |*want, *z| try testing.expectEqualSlices(u8, &want.u8, &z.u8);
+            try testing.expectEqualSlices(u64, &regs.k, &got.k);
             var top: [8]u8 = undefined;
             var want: [8]u8 = undefined;
             try testing.expectEqual(8, d.read(regs.rsp, &top));

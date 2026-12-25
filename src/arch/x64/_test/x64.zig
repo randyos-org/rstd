@@ -88,3 +88,30 @@ test "x64: XSAVE's legacy components sit where the architecture puts them" {
     try testing.expectEqual(want, x64.xsaveOffset(both, .sse));
     try testing.expectEqual(0, x64.xsaveOffset(both, .fp));
 }
+
+test "x64: the vector registers' upper halves are read from the state behind a CONTEXT" {
+    const wc = x64.wincontext;
+    const area = 24;
+    for ([_]bool{ false, true }) |compact| {
+        var context: [wc.size + area + 64 + 256 + 64 + 512]u8 = @splat(0);
+        const ex = context[wc.size..];
+        std.mem.writeInt(i32, ex[16..20], area, .little);
+        std.mem.writeInt(u32, ex[20..24], context.len - wc.size - area, .little);
+        const x = ex[area..];
+        // AVX and the upper halves of zmm; k0 to k7 as they were at first
+        std.mem.writeInt(u64, x[0..8], 1 << 2 | 1 << 6, .little);
+        if (compact) std.mem.writeInt(u64, x[8..16], 1 << 63 | 1 << 2 | 1 << 5 | 1 << 6 | 1 << 7, .little);
+        x[64 + 16] = 0xa1; // ymm1
+        x[64 + 256 + 64 + 32] = 0xb1; // zmm1, right behind in both
+        var regs: x64.RegBlock = .{};
+        regs.k[0] = 5;
+        regs.zmm[16].u8[0] = 5;
+        try testing.expect(wc.readExtended(&regs, &context, .{ .opmask = 832, .zmm_h = 896, .zmm = 1408 }));
+        try testing.expectEqual(0xa1, regs.zmm[1].u8[16]);
+        try testing.expectEqual(0xb1, regs.zmm[1].u8[32]);
+        try testing.expectEqual(0, regs.k[0]);
+        try testing.expectEqual(0, regs.zmm[16].u8[0]);
+        try testing.expect(!wc.readExtended(&regs, context[0..wc.size], .{}));
+        try testing.expect(!wc.readExtended(&regs, context[0 .. wc.size + area + 32], .{}));
+    }
+}
