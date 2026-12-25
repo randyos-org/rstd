@@ -1306,11 +1306,3 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
-
----
-
-Microsoft.Windows.Console.ConPTY 1.25.261221001
-(https://github.com/microsoft/terminal, release v1.25.3551.0: conpty.dll and
-OpenConsole.exe, fetched by build/conpty and shipped unchanged beside programs
-that use rstd.pty; MIT): Microsoft's license is build/conpty/license.txt and
-its third-party notices are build/conpty/notice.txt

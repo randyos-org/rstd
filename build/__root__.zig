@@ -10,9 +10,6 @@ const wasmtest = @import("wasmtest.zig");
 const sshtest = @import("sshtest.zig");
 const testfonts = @import("testfonts.zig");
 const vtbuild = @import("vt.zig");
-/// Microsoft's newer console host, which a dependent that uses `rstd.pty`
-/// installs beside its program: `conpty.install(b, dep.builder, target)`.
-pub const conpty = @import("conpty/__root__.zig");
 /// The debug-format tests' programs, for dependents' tests too:
 /// `testbins.module(dep.builder)`.
 pub const testbins = @import("testbins.zig");
@@ -73,9 +70,6 @@ pub fn addRstdModule(
     return mod;
 }
 
-/// `-Dconpty`, which `build` reads before any test is added.
-var with_conpty = false;
-
 /// `-Drstd-tsan`, which `build` reads before any test is added.
 pub var tsan = false;
 
@@ -110,9 +104,6 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
         rstdbuild.addWin32ToModIfWinTgt(b, target, conpty_child.root_module);
         const child_opts = b.addOptions();
         child_opts.addOptionPath("path", conpty_child.getEmittedBin());
-        // the packaged console host, which that test and `rstd.pty`'s run on too
-        if (with_conpty) if (conpty.folder(b, target)) |f| child_opts.addOptionPathDirectory("host_folder", f);
-        child_opts.addOption(bool, "has_host", with_conpty);
         test_mod.addImport("rstd_conpty_child", child_opts.createModule());
         // the program in the console server's consoles, also of 32 bits (src/_os/windows/conserver/_test)
         const conserver_opts = b.addOptions();
@@ -188,8 +179,6 @@ pub fn build(b: *Build) !void {
     testfonts.enabled = b.option(bool, "test-fonts", "Fetch rgui's fonts and embed them in rstd's tests, for the font-backed tests and hint-refs") orelse false;
     // libghostty-vt for rstd.vt (fetched and built from source), on for rstd's own builds
     vtbuild.enabled = b.option(bool, "vt", "Fetch libghostty-vt and build rstd.vt on it (default: on unless rstd is a dependency)") orelse b.isRoot();
-
-    with_conpty = b.option(bool, "conpty", "Fetch Microsoft's newer console host for the tests of rstd.pty on it (default: on unless rstd is a dependency)") orelse b.isRoot();
 
     // Debug builds link only the target's BLAS kernels, which is far faster
     // to compile; `-Dblas-cores=all` builds every core to test dispatch.

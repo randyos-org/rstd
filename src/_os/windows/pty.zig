@@ -5,7 +5,6 @@ const std = @import("std");
 const win32 = @import("win32");
 const pty = @import("../../pty/__root__.zig");
 const pc = @import("conpty.zig");
-const Api = @import("conpty_host.zig").Api;
 const environment = @import("environment.zig");
 const Job = @import("job.zig").Job;
 const Server = @import("conserver/Server.zig");
@@ -28,11 +27,6 @@ pub const Pty = struct {
 
     pub fn openWith(size: pty.Size, options: pty.Options) pty.OpenError!Pty {
         if (options.host == .server) return openServer(size, options.shared orelse return error.CannotOpen);
-        const api: Api = switch (options.host orelse .packaged) {
-            .packaged => Api.packaged(options.host_folder) orelse if (options.host == null) .system else return error.CannotOpen,
-            .system => .system,
-            .server => unreachable,
-        };
         const job = Job.create() catch return error.CannotOpen;
         errdefer job.close();
         const widths: pc.Widths = switch (options.widths) {
@@ -41,7 +35,7 @@ pub const Pty = struct {
             .wcswidth => .wcswidth,
             .console => .console,
         };
-        const console = pc.PseudoConsole.create(.{ .columns = size.columns, .rows = size.rows }, widths, api) catch return error.CannotOpen;
+        const console = pc.PseudoConsole.create(.{ .columns = size.columns, .rows = size.rows }, widths) catch return error.CannotOpen;
         return .{ .console = .{ .pipes = console }, .job = job };
     }
 
@@ -59,7 +53,7 @@ pub const Pty = struct {
     /// The console host in use.
     pub fn host(self: *const Pty) pty.Host {
         return switch (self.console) {
-            .pipes => |c| c.api.host,
+            .pipes => .system,
             .server => .server,
         };
     }
@@ -133,7 +127,7 @@ pub const Pty = struct {
         if (self.hung_up) return;
         self.hung_up = true;
         switch (self.console) {
-            .pipes => |c| c.api.close(c.handle),
+            .pipes => |c| kernel32.ClosePseudoConsole(c.handle),
             .server => |s| {
                 s.release();
                 s.hangUp();

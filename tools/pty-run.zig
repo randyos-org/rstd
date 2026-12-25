@@ -1,11 +1,10 @@
 //! `pty-run <host> <columns>x<rows> <script> <out> <command line>`: runs a
-//! program on one of `rstd.pty`'s console hosts (`packaged`, `system`,
+//! program on one of `rstd.pty`'s console hosts (`system`,
 //! `server`), types what the script says and writes what its screen shows to
 //! `<out>`, so that the hosts can be compared with real programs. On `server`
 //! the console calls the program made go to `<out>.calls`: how often each,
 //! with which answer, and then one by one.
 //!
-//! The environment `PTY_RUN_CONPTY` names the folder of the packaged host.
 //! With `PTY_RUN_QUIET` set no calls are written, for measuring. A line of the
 //! script is one of these; an empty one or one with `#` is passed over:
 //!
@@ -377,7 +376,7 @@ pub fn main(init: std.process.Init) !u8 {
     const gpa = std.heap.smp_allocator;
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len != 6) {
-        std.debug.print("usage: pty-run <packaged|system|server> <columns>x<rows> <script> <out> <command line>\n", .{});
+        std.debug.print("usage: pty-run <system|server> <columns>x<rows> <script> <out> <command line>\n", .{});
         return 2;
     }
     const host = std.meta.stringToEnum(pty.Host, args[1]) orelse return error.NoHost;
@@ -391,7 +390,7 @@ pub fn main(init: std.process.Init) !u8 {
     if (init.environ_map.get("PTY_RUN_QUIET") == null) conserver.Server.trace = Calls.told;
     // Ctrl+C ignored here would be ignored by the program too, which inherits it
     _ = rstd.win32.kernel32.SetConsoleCtrlHandler(null, 0);
-    self.p = try pty.Pty.openWith(size, .{ .host = host, .host_folder = init.environ_map.get("PTY_RUN_CONPTY"), .shared = .{ .io = io, .screen = &self.screen, .lock = &self.lock } });
+    self.p = try pty.Pty.openWith(size, .{ .host = host, .shared = .{ .io = io, .screen = &self.screen, .lock = &self.lock } });
     try self.p.spawn(gpa, args[5], null, null);
     const reader: ?std.Thread = if (host == .server) null else try std.Thread.spawn(.{}, Runner.read, .{&self});
     var lines = std.mem.tokenizeAny(u8, script, "\r\n");

@@ -149,7 +149,7 @@ fn info(r: *Report, name: []const u8) void {
     var h: console.CONSOLE_HISTORY_INFO = .{ .cbSize = @sizeOf(console.CONSOLE_HISTORY_INFO), .HistoryBufferSize = 0, .NumberOfHistoryBuffers = 0, .dwFlags = 0 };
     r.line("{s}", .{name});
     r.check("  info", kernel32.GetConsoleHistoryInfo(&h));
-    // the flags of the packaged host are whatever was there
+    // the flags of Microsoft's host are whatever was there
     r.line("  {d} of {d}", .{ h.NumberOfHistoryBuffers, h.HistoryBufferSize });
 }
 

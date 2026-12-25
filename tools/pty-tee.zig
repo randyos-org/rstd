@@ -23,7 +23,6 @@ const threading = win32.system.threading;
 const fs = win32.storage.file_system;
 const HANDLE = win32.foundation.HANDLE;
 const COORD = console.COORD;
-const Conpty = rstd.windows.conpty_host.Api;
 const L = rstd.bytes.L;
 
 /// The size used when stdout is not a console.
@@ -33,6 +32,22 @@ var out: ?HANDLE = null;
 var log: HANDLE = undefined;
 var pc: ?console.HPCON = null;
 var conpty: Conpty = undefined;
+
+/// The pseudoconsole's calls: Windows' own, or those of the DLL at a path.
+const Conpty = struct {
+    create: *const @TypeOf(k32.CreatePseudoConsole) = &k32.CreatePseudoConsole,
+    resize: *const @TypeOf(k32.ResizePseudoConsole) = &k32.ResizePseudoConsole,
+    close: *const @TypeOf(k32.ClosePseudoConsole) = &k32.ClosePseudoConsole,
+
+    fn open(path: [:0]const u16) ?Conpty {
+        var lib: rstd.dll.WinDll = .{ .handle = k32.LoadLibraryExW(path, null, .{}) orelse return null };
+        return .{
+            .create = lib.lookup(@FieldType(Conpty, "create"), "ConptyCreatePseudoConsole") orelse return null,
+            .resize = lib.lookup(@FieldType(Conpty, "resize"), "ConptyResizePseudoConsole") orelse return null,
+            .close = lib.lookup(@FieldType(Conpty, "close"), "ConptyClosePseudoConsole") orelse return null,
+        };
+    }
+};
 
 const usage = "usage: pty-tee [--conpty <conpty.dll>] <log> <command line>\n";
 
@@ -50,7 +65,7 @@ pub fn main() void {
         next = skipToken(cmdline, i, &arg);
     } else conpty = Conpty.open(L("conpty.dll")) orelse inbox: {
         std.debug.print("pty-tee: no conpty.dll beside pty-tee or on PATH; Windows' own pseudoconsole redraws the output, so the log is not the command's bytes\n", .{});
-        break :inbox .system;
+        break :inbox .{};
     };
     if (next == i or cmdline[next] == 0) usageExit();
     const log_path = arg;

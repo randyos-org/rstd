@@ -6,7 +6,6 @@
 const std = @import("std");
 const win32 = @import("win32");
 const Job = @import("job.zig").Job;
-const Api = @import("conpty_host.zig").Api;
 
 const kernel32 = win32.kernel32;
 const threading = win32.system.threading;
@@ -17,7 +16,8 @@ pub const Size = struct { columns: u16, rows: u16 };
 
 /// How the console measures text: the creation flags of microsoft/terminal's
 /// `src/inc/conpty-static.h` (`PSEUDOCONSOLE_GLYPH_WIDTH_*`), which its own
-/// console host reads. `host` passes none and leaves it to the host.
+/// console host reads; Windows' own ignores them, as of build 26300. `host`
+/// passes none and leaves it to the host.
 pub const Widths = enum(u32) {
     host = 0,
     graphemes = 0x08,
@@ -26,8 +26,6 @@ pub const Widths = enum(u32) {
 };
 
 pub const PseudoConsole = struct {
-    /// Whose console host it is, and its calls.
-    api: Api,
     handle: HPCON,
     /// The screen's text and VT sequences, to read; it ends once the console
     /// is closed.
@@ -35,9 +33,9 @@ pub const PseudoConsole = struct {
     /// The keys as VT sequences, to write.
     input: HANDLE,
 
-    /// A console of `size` on the host of `api` that measures text as
-    /// `widths` says, where the host knows the flag; others ignore it.
-    pub fn create(size: Size, widths: Widths, api: Api) error{CannotCreate}!PseudoConsole {
+    /// A console of `size` that measures text as `widths` says, where
+    /// Windows' host knows the flag.
+    pub fn create(size: Size, widths: Widths) error{CannotCreate}!PseudoConsole {
         var in_read: ?HANDLE = null;
         var in_write: ?HANDLE = null;
         if (kernel32.CreatePipe(&in_read, &in_write, null, 0) == 0) return error.CannotCreate;
@@ -50,10 +48,9 @@ pub const PseudoConsole = struct {
         defer _ = kernel32.CloseHandle(out_write);
         errdefer _ = kernel32.CloseHandle(out_read);
         var hpc: ?HPCON = null;
-        const hr = api.create(coord(size), in_read, out_write, @backingInt(widths), &hpc);
+        const hr = kernel32.CreatePseudoConsole(coord(size), in_read, out_write, @backingInt(widths), &hpc);
         if (hr.failed) return error.CannotCreate;
         return .{
-            .api = api,
             .handle = hpc orelse return error.CannotCreate,
             .output = out_read orelse return error.CannotCreate,
             .input = in_write orelse return error.CannotCreate,
@@ -62,7 +59,7 @@ pub const PseudoConsole = struct {
 
     /// Gives the console a new size, which its programs see.
     pub fn resize(self: PseudoConsole, size: Size) void {
-        _ = self.api.resize(self.handle, coord(size));
+        _ = kernel32.ResizePseudoConsole(self.handle, coord(size));
     }
 
     /// Starts `command_line` in the console (`startIn`).
@@ -74,7 +71,7 @@ pub const PseudoConsole = struct {
     /// pipes' ends. Its output is to be read until it ends meanwhile, on
     /// another thread, as closing waits for it on Windows 10.
     pub fn close(self: PseudoConsole) void {
-        self.api.close(self.handle);
+        kernel32.ClosePseudoConsole(self.handle);
         _ = kernel32.CloseHandle(self.input);
         _ = kernel32.CloseHandle(self.output);
     }

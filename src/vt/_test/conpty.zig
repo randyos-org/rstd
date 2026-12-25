@@ -1,5 +1,5 @@
-//! Widths: where the pseudo console's host, Windows' own and the packaged
-//! one (`build/conpty`), and the screen put text. A
+//! Widths: where the pseudo console's host, Windows' own and rstd's
+//! server, and the screen put text. A
 //! program built for this test (`conpty_child.zig`) writes each sample
 //! (`conpty_samples.zig`) on a row of its own, through `WriteConsoleW` and
 //! again as UTF-8 through `WriteFile`, then a marker, and prints the column
@@ -8,7 +8,7 @@
 //! the two counts agree, both columns are the sample's width past the `[`;
 //! where they differ, the host's column is its own count, and the marker
 //! lands in the screen at libghostty-vt's (chasingdaylight/riptide#522).
-//! The packaged host agrees on every sample.
+//! rstd's server, whose buffer the screen is, agrees on every sample.
 const std = @import("std");
 const sysinfo = @import("builtin");
 const Screen = @import("../Screen.zig");
@@ -22,7 +22,6 @@ const io = testing.io;
 const has_child = sysinfo.target.os.tag == .windows and sysinfo.target.cpu.arch == .x86_64;
 const child = if (has_child) @import("rstd_conpty_child") else struct {
     const path = "";
-    const has_host = false;
 };
 
 const columns = 80;
@@ -63,7 +62,7 @@ const Measured = struct {
 fn hostWidth(s: samples.Sample, on: pty.Host) u16 {
     return switch (on) {
         .system => s.host,
-        .packaged, .server => s.width,
+        .server => s.width,
     };
 }
 
@@ -137,13 +136,6 @@ test "vt conpty: Windows' host's columns and the screen's, sample by sample" {
     var p = pty.Pty.openWith(.{ .columns = columns, .rows = rows }, .{ .host = .system }) catch return error.SkipZigTest;
     defer p.close();
     try check(&p, .system);
-}
-
-test "vt conpty: the packaged host's columns are the screen's on every sample" {
-    if (!has_child or !child.has_host) return error.SkipZigTest;
-    var p = try pty.Pty.openWith(.{ .columns = columns, .rows = rows }, .{ .host = .packaged, .host_folder = child.host_folder });
-    defer p.close();
-    try check(&p, .packaged);
 }
 
 test "vt conpty: rstd's own server's columns are the screen's on every sample" {

@@ -6,7 +6,6 @@ pub const console = @import("console.zig");
 /// `void` elsewhere, as `rstd.demon.Demon` is.
 pub const conserver = if (sysinfo.target.os.tag == .windows) @import("conserver/__root__.zig") else void;
 pub const conpty = @import("conpty.zig");
-pub const conpty_host = @import("conpty_host.zig");
 /// `void` elsewhere, as `conserver` is.
 pub const dbgeng = if (sysinfo.target.os.tag == .windows) @import("dbgeng/__root__.zig") else void;
 pub const environment = @import("environment.zig");

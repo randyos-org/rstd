@@ -1,0 +1,168 @@
+bad flags: error 87
+a new one
+  info: ok
+  size 40x10 at 0,0 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 2 2
+  mode 7 cursor 25 1
+  row: 12 [            ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [            ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [            ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+the first
+  info: ok
+  size 40x10 at 3,1 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 2 f5
+  mode 7 cursor 25 1
+  row: 12 [first       ]
+  looks { 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 }
+  row: 12 [in green    ]
+  looks { 7, 7, 7, 2, 2, 2, 2, 2, 7, 7, 7, 7 }
+  row: 12 [            ]
+  looks { 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 }
+written
+  info: ok
+  size 40x10 at 3,1 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 4 2
+  mode 7 cursor 25 0
+  row: 12 [one         ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [red         ]
+  looks { 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [            ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+the first after it
+  info: ok
+  size 40x10 at 3,1 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 2 f5
+  mode 7 cursor 25 1
+  row: 12 [first       ]
+  looks { 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 }
+  row: 12 [in green    ]
+  looks { 7, 7, 7, 2, 2, 2, 2, 2, 7, 7, 7, 7 }
+  row: 12 [            ]
+  looks { 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 }
+CONOUT$ before
+  info: ok
+  size 40x10 at 3,1 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 2 f5
+  mode 7 cursor 25 1
+  row: 12 [first       ]
+  looks { 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 }
+  row: 12 [in green    ]
+  looks { 7, 7, 7, 2, 2, 2, 2, 2, 7, 7, 7, 7 }
+  row: 12 [            ]
+  looks { 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 }
+show one
+  shown: ok
+show one again
+  shown: ok
+CONOUT$ after
+  info: ok
+  size 40x10 at 3,1 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 4 2
+  mode 7 cursor 25 0
+  row: 12 [one         ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [red         ]
+  looks { 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [            ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+the first behind
+  info: ok
+  size 40x10 at 9,1 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 2 f5
+  mode 7 cursor 25 1
+  row: 12 [first       ]
+  looks { 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 }
+  row: 12 [in behind   ]
+  looks { 7, 7, 7, 2, 2, 2, 2, 2, 2, 7, 7, 7 }
+  row: 12 [            ]
+  looks { 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 }
+one
+  info: ok
+  size 40x10 at 5,2 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 4 2
+  mode 7 cursor 25 0
+  row: 12 [one         ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [red         ]
+  looks { 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [            ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+another
+  info: ok
+  size 40x10 at 0,0 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 4 4
+  mode 7 cursor 25 1
+  row: 12 [            ]
+  looks { 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 }
+  row: 12 [            ]
+  looks { 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 }
+  row: 12 [            ]
+  looks { 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 }
+show two
+  shown: ok
+after two
+  info: ok
+  size 40x10 at 5,2 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 4 2
+  mode 7 cursor 25 0
+  row: 12 [one         ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [red         ]
+  looks { 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [            ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+show first
+  shown: ok
+the first again
+  info: ok
+  size 40x10 at 9,1 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 2 f5
+  mode 7 cursor 25 1
+  row: 12 [first       ]
+  looks { 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 }
+  row: 12 [in behind   ]
+  looks { 7, 7, 7, 2, 2, 2, 2, 2, 2, 7, 7, 7 }
+  row: 12 [            ]
+  looks { 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 }
+one, not shown
+  info: ok
+  size 40x10 at 5,2 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 4 2
+  mode 7 cursor 25 0
+  row: 12 [one         ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [red         ]
+  looks { 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [            ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+show one only read
+  shown: error 5
+cursor with it: error 5
+show the input
+  shown: error 6
+show one
+  shown: ok
+after one
+  info: ok
+  size 40x10 at 0,0 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 2 2
+  mode 7 cursor 25 1
+  row: 12 [            ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [            ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [            ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+after one that left its own
+  info: ok
+  size 40x10 at 1,0 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 2 2
+  mode 7 cursor 25 1
+  row: 12 [!           ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [            ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+  row: 12 [            ]
+  looks { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }
+== screen
+0: first
+1: in <2>behind<7> 
+2: 
+3: 
+4: 
+5: 
+6: 
+7: 
+8: 
+9: 
+cursor 9,1

@@ -1,6 +1,6 @@
 //! Probes of the console's size, asked for and given, and of the calls about
-//! a window. The packaged host takes another size from a program; what is
-//! after one is compared in `sizes` alone.
+//! a window. Microsoft's host takes another size from a program; what is
+//! after one is in `sizes` alone.
 const std = @import("std");
 const win32 = @import("win32");
 const Report = @import("Report.zig");

@@ -8,7 +8,7 @@ pub const Sample = struct {
     /// Cells, as libghostty-vt counts them with mode 2027 on.
     width: u16,
     /// Cells, as Windows' own console host counts them (build 26300: one or
-    /// two per code point); the packaged host counts as `width`. A test
+    /// two per code point); Microsoft's newer one, 1.25, counts as `width`. A test
     /// failure here means that host changed its counting: revisit these and
     /// chasingdaylight/riptide#522's note in RIPTIDE's design.
     host: u16,

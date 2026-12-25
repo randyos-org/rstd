@@ -483,6 +483,6 @@ test {
         _ = @import("Aliases.zig");
         _ = @import("Layout.zig");
         _ = @import("units.zig");
-        _ = @import("_test/compare.zig");
+        _ = @import("_test/recorded.zig");
     }
 }

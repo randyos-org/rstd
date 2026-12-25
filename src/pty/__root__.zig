@@ -49,24 +49,18 @@ pub const Env = struct {
 pub const Widths = enum { host, graphemes, wcswidth, console };
 
 /// The program that keeps the terminal: Windows' own console host
-/// (`system`; on POSIX the system's pseudo terminal), or Microsoft's newer
-/// one shipped with the program (`packaged`; rstd's `build/conpty`). Windows'
-/// own ignores `Widths`, as of build 26300; the newer one honors it.
-/// `server` is rstd's own on Windows (`rstd.windows.conserver`), a thread of
-/// this process: it is used only where asked for, with `Options.shared`.
-pub const Host = enum { packaged, system, server };
+/// (`system`; on POSIX the system's pseudo terminal), which ignores `Widths`
+/// as of build 26300, or `server`, rstd's own on Windows (`rstd.windows.conserver`), a thread of
+/// this process, which needs `Options.shared`.
+pub const Host = enum { system, server };
 
 pub const Shared = @import("Shared.zig");
 
 pub const Options = struct {
     widths: Widths = .graphemes,
-    /// Windows only. Null takes the packaged host where its files are, else
-    /// Windows' own; `packaged` fails without them.
-    host: ?Host = null,
-    /// Where the packaged host's files are; null is the folder `conpty`
-    /// beside the program.
-    host_folder: ?[]const u8 = null,
-    /// The screen the host `server` writes into; the others take none.
+    /// Windows only.
+    host: Host = .system,
+    /// The screen the host `server` writes into; the other takes none.
     shared: ?Shared = null,
 };
 
