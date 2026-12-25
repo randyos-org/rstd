@@ -204,9 +204,16 @@ pub fn scaleIf(comptime T: type, vt: *const Vtable, s: ?T, m: usize, n: usize, b
 
 // ---- threaded --------------------------------------------------------------------
 
-/// The narrowest part that shares `A`: narrower ones wait on the shared blocks
-/// longer than packing their own takes (Zen 5, 16 workers at n = 256; #1435).
+/// The narrowest part that shares a small `A`: narrower ones wait on the
+/// shared blocks longer than packing their own takes (Zen 5, 16 workers at
+/// n = 256; #1435).
 const share_width = 32;
+
+/// The bytes of `A` from which parts of any width share it: 14 to 28 columns
+/// wide, d at n = 896 to 1280 (6.1 to 12.5 MiB) and s at 1280 ran 1.1 to 2.2
+/// times as fast shared on 24 and 32 workers, while z at 512 (4 MiB) lost a
+/// quarter (Zen 5, #1766).
+const share_bytes = 6 << 20;
 
 /// `trmm` or, with `solve`, `trsm` on up to `want` workers: column
 /// panels of `B` on the left, row panels on the right, as OpenBLAS's
@@ -215,7 +222,7 @@ const share_width = 32;
 /// through `threading.forEach`; parts start on `unroll_n` columns or
 /// `unroll_m` rows, so tiles are the serial ones. The parts share the packed
 /// `A` where that takes less space than a copy each and they are
-/// `share_width` wide (#1435).
+/// `share_width` wide or `A` takes `share_bytes` (#1435, #1766).
 fn parallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, comptime solve: bool, o: Tri, blk: Blocking, m: usize, n: usize, a: [*]T, lda: usize, s: ?T, b: [*]T, ldb: usize, want: u32, share: Share) Error!void {
     const W = Work(T);
     const Parts = struct {
@@ -263,7 +270,8 @@ fn parallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, c
     // the parts' own copies of `A`, the first part's as each one's
     const own = parts.lens(plan.chunks.get(0))[@intFromBool(!o.left)] * plan.chunks.count;
     const first = plan.chunks.get(0);
-    if (plan.chunks.count < 2 or (share == .auto and (first.end - first.start < share_width or bound[0] > own))) return threading.forEachPart(allocator, io, &plan, T, W.alignment, &parts, Parts.len, Parts.one);
+    const narrow = first.end - first.start < share_width and k *| k *| @sizeOf(T) < share_bytes;
+    if (plan.chunks.count < 2 or (share == .auto and (narrow or bound[0] > own))) return threading.forEachPart(allocator, io, &plan, T, W.alignment, &parts, Parts.len, Parts.one);
     const buf = try allocator.alignedAlloc(T, .fromByteUnits(W.alignment), bound[0]);
     defer allocator.free(buf);
     const blocks = try allocator.alloc(threading.Progress, bound[1]);
