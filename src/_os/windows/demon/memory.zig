@@ -104,6 +104,15 @@ pub fn cstring16(gpa: Allocator, process: HANDLE, vaddr: u64) Allocator.Error![]
     return out.toOwnedSlice(gpa);
 }
 
+/// The thread information block of a thread of `a`, from the 64-bit one
+/// Windows says: a WOW64 thread's own, where the other's exception list is.
+pub fn threadBlock(process: HANDLE, a: arch.Arch, tlb_vaddr: u64) u64 {
+    if (a != .x86) return tlb_vaddr;
+    const at = readValue(u64, process, tlb_vaddr) orelse return 0;
+    // NT_TIB32's Self
+    return if ((readValue(u32, process, at +% 0x18) orelse 0) == at) at else 0;
+}
+
 /// The base of a thread's stack, from its thread information block;
 /// `w32_dmn_thread_stack_base_vaddr_from_tlb_vaddr`, whose read lands in a
 /// shadowed local, so that it always gives 0; here the read is kept.
@@ -111,6 +120,7 @@ pub fn stackBaseVaddr(process: HANDLE, a: arch.Arch, tlb_vaddr: u64) u64 {
     return switch (a) {
         // NT_TIB's StackBase
         .x64 => readValue(u64, process, tlb_vaddr + 8) orelse 0,
+        .x86 => readValue(u32, process, tlb_vaddr + 4) orelse 0,
         else => 0,
     };
 }
@@ -120,6 +130,7 @@ pub fn stackBaseVaddr(process: HANDLE, a: arch.Arch, tlb_vaddr: u64) u64 {
 pub fn tlsRootVaddr(a: arch.Arch, tlb_vaddr: u64) u64 {
     return switch (a) {
         .x64 => tlb_vaddr + 88,
+        .x86 => tlb_vaddr + 44,
         else => 0,
     };
 }

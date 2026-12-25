@@ -11,6 +11,7 @@ const arch = @import("../../../arch/__root__.zig");
 const kernel32 = win32.kernel32;
 const services = win32.system.system_services;
 const HANDLE = win32.foundation.HANDLE;
+const wow64 = @import("wow64.zig");
 const CONTEXT = win32.system.diagnostics.debug.CONTEXT;
 const x64 = arch.x64;
 const Allocator = std.mem.Allocator;
@@ -72,9 +73,16 @@ fn asBytes(v: anytype) []u8 {
     return std.mem.asBytes(v);
 }
 
-/// Reads `thread`'s registers into `dst`; false where Windows refuses;
-/// `w32_dmn_thread_read_reg_block` for x64.
-pub fn readRegBlock(gpa: Allocator, thread: HANDLE, dst: *x64.RegBlock) Allocator.Error!bool {
+/// Whether the registers of a thread of `a` are read and written: x64, and
+/// x86 as WOW64 runs it.
+pub fn supports(a: arch.Arch) bool {
+    return a == .x64 or a == .x86;
+}
+
+/// Reads the registers of `thread`, one of `a`, into `dst`; false where
+/// Windows refuses; `w32_dmn_thread_read_reg_block`.
+pub fn readRegBlock(gpa: Allocator, thread: HANDLE, a: arch.Arch, dst: *x64.RegBlock) Allocator.Error!bool {
+    if (a == .x86) return wow64.readRegBlock(gpa, thread, dst);
     const features = kernel32.GetEnabledXStateFeatures();
     const xstate_enabled = features & (xstate_mask_avx | xstate_mask_avx512 | xstate_mask_cet_u) != 0;
     const flags = ctx_x64_all | (if (xstate_enabled) ctx_xstate else 0);
@@ -121,9 +129,10 @@ pub fn readRegBlock(gpa: Allocator, thread: HANDLE, dst: *x64.RegBlock) Allocato
     return true;
 }
 
-/// Writes `src` to `thread`'s registers; false where Windows refuses;
-/// `w32_dmn_thread_write_reg_block` for x64.
-pub fn writeRegBlock(gpa: Allocator, thread: HANDLE, src: *const x64.RegBlock) Allocator.Error!bool {
+/// Writes `src` to the registers of `thread`, one of `a`; false where
+/// Windows refuses; `w32_dmn_thread_write_reg_block`.
+pub fn writeRegBlock(gpa: Allocator, thread: HANDLE, a: arch.Arch, src: *const x64.RegBlock) Allocator.Error!bool {
+    if (a == .x86) return wow64.writeRegBlock(gpa, thread, src);
     const features = kernel32.GetEnabledXStateFeatures();
     const xstate_enabled = features & (xstate_mask_avx | xstate_mask_avx512) != 0;
     const flags = ctx_x64_all | (if (xstate_enabled) ctx_xstate else 0);
@@ -225,7 +234,8 @@ pub fn writeDebugRegs(gpa: Allocator, thread: HANDLE, regs: DebugRegs) Allocator
 
 /// Sets or clears RFLAGS's trap bit of `thread`, through a context of its
 /// control registers only; the reference's single-step fast path.
-pub fn setTrapFlag(gpa: Allocator, thread: HANDLE, on: bool) Allocator.Error!void {
+pub fn setTrapFlag(gpa: Allocator, thread: HANDLE, a: arch.Arch, on: bool) Allocator.Error!void {
+    if (a == .x86) return wow64.setTrapFlag(thread, on);
     const c = try Ctx.init(gpa, ctx_x64 | ctx_control) orelse return;
     defer c.deinit(gpa);
     if (kernel32.GetThreadContext(thread, c.ctx) == 0) return;
@@ -235,12 +245,13 @@ pub fn setTrapFlag(gpa: Allocator, thread: HANDLE, on: bool) Allocator.Error!voi
     _ = kernel32.SetThreadContext(thread, c.ctx);
 }
 
-/// Moves `thread`'s RIP to `rip`, through a context of its control
+/// Moves `thread`'s instruction pointer to `ip`, through a context of its control
 /// registers only; the reference's rollback fast path.
-pub fn setRip(gpa: Allocator, thread: HANDLE, rip: u64) Allocator.Error!void {
+pub fn setIp(gpa: Allocator, thread: HANDLE, a: arch.Arch, ip: u64) Allocator.Error!void {
+    if (a == .x86) return wow64.setIp(thread, ip);
     const c = try Ctx.init(gpa, ctx_x64 | ctx_control) orelse return;
     defer c.deinit(gpa);
     if (kernel32.GetThreadContext(thread, c.ctx) == 0) return;
-    c.ctx.Rip = rip;
+    c.ctx.Rip = ip;
     _ = kernel32.SetThreadContext(thread, c.ctx);
 }

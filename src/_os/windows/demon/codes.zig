@@ -3,6 +3,8 @@
 //! `W32_DMN_FAST_FAIL_*` of `src/win32/demon/win32_demon.h`, commit
 //! d33d0a49 of EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
 
+const Arch = @import("../../../arch/__root__.zig").Arch;
+
 pub const Exception = struct {
     pub const breakpoint: u32 = 0x80000003;
     pub const single_step: u32 = 0x80000004;
@@ -52,6 +54,26 @@ pub const Exception = struct {
     pub const raddbg_set_vaddr_range_note: u32 = 0x00524156;
     pub const raddbg_load_module: u32 = 0x00524157;
 };
+
+/// `STATUS_WX86_BREAKPOINT` and `STATUS_WX86_SINGLE_STEP`: what 32-bit code
+/// in a WOW64 process raises instead of the two.
+const wx86_breakpoint: u32 = 0x4000001F;
+const wx86_single_step: u32 = 0x4000001E;
+
+/// `code`, a 32-bit one as the other programs' is.
+pub fn fromWow64(code: u32) u32 {
+    return switch (code) {
+        wx86_breakpoint => Exception.breakpoint,
+        wx86_single_step => Exception.single_step,
+        else => code,
+    };
+}
+
+/// The code that raised a breakpoint or a step of this `code`: in a WOW64
+/// process, some of it is 64-bit.
+pub fn archOf(code: u32) Arch {
+    return if (fromWow64(code) == code) .x64 else .x86;
+}
 
 /// Why a `__fastfail` ended a process: the first parameter of a
 /// `stack_buffer_overrun` exception.

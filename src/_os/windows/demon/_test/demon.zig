@@ -131,8 +131,8 @@ test "demon: a program's first events, its main module, and its exit" {
     try testing.expectEqual(@as(usize, 1), handshakes);
 }
 
-test "demon: the programs one starts are debugged too, and one of 32 bits goes on by itself" {
-    for ([_][]const u8{ debuggee.path, debuggee.path_x86 }, [_]usize{ 2, 1 }) |program, processes| {
+test "demon: the programs one starts are debugged too, of 64 and of 32 bits" {
+    for ([_][]const u8{ debuggee.path, debuggee.path_x86 }) |program| {
         var h: Harness = undefined;
         try h.init();
         defer h.deinit();
@@ -145,17 +145,15 @@ test "demon: the programs one starts are debugged too, and one of 32 bits goes o
             .job = h.job.handle,
         });
         var seen: std.ArrayList(Event) = .empty;
-        if (processes == 2) {
-            const child = try h.runUntil(.{}, .exit_process, &seen);
-            try testing.expectEqual(@as(u32, 7), child.code);
-            try testing.expect(!child.process.eql(h.process));
-        }
+        const child = try h.runUntil(.{}, .exit_process, &seen);
+        try testing.expectEqual(@as(u32, 7), child.code);
+        try testing.expect(!child.process.eql(h.process));
         const exit = try h.runUntil(.{}, .exit_process, &seen);
         try testing.expect(exit.process.eql(h.process));
         try testing.expectEqual(@as(u32, 17), exit.code);
         var created: usize = 0;
         for (seen.items) |e| created += @intFromBool(e.kind == .create_process);
-        try testing.expectEqual(processes, created);
+        try testing.expectEqual(2, created);
     }
 }
 

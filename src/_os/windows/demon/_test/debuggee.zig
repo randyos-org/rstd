@@ -76,11 +76,12 @@ pub fn main() void {
     if (std.mem.endsWith(u8, cmd, "signal")) {
         var buf: [64]u8 = undefined;
         const name = std.mem.printSentinel(&buf, "rstd-demon-{d}", .{kernel32.GetCurrentProcessId()}, 0) catch std.process.exit(1);
-        signal = kernel32.CreateEventA(null, 1, 0, name.ptr) orelse std.process.exit(1);
         for (0..3) |_| {
             const t = std.Thread.spawn(.{}, sleepOn, .{}) catch std.process.exit(1);
             t.detach();
         }
+        // the tests go on once it is there
+        signal = kernel32.CreateEventA(null, 1, 0, name.ptr) orelse std.process.exit(1);
         waitFor(20_000, signaled);
         std.process.exit(if (signaled()) 21 else 3);
     }

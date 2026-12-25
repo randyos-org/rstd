@@ -36,6 +36,8 @@ pub const Entity = struct {
     // processes
     injection_address: u64 = 0,
     did_first_bp: bool = false,
+    /// Attached to, not started.
+    attached: bool = false,
     // threads
     thread_local_base: u64 = 0,
     last_name_hash: u64 = 0,

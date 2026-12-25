@@ -25,10 +25,15 @@ const Program = struct {
 
     /// Starts `signal` in the job, and waits until it runs.
     fn start(job: job_mod.Job) !Program {
+        return startFrom(job, debuggee.path);
+    }
+
+    /// `start`, for one of the program's builds.
+    fn startFrom(job: job_mod.Job, path: []const u8) !Program {
         var arena: std.heap.ArenaAllocator = .init(testing.allocator);
         defer arena.deinit();
         const a = arena.allocator();
-        const cmd = try std.unicode.utf8ToUtf16LeAllocZ(a, try a.print("\"{s}\" signal", .{debuggee.path}));
+        const cmd = try std.unicode.utf8ToUtf16LeAllocZ(a, try a.print("\"{s}\" signal", .{path}));
         var startup = std.mem.zeroes(threading.STARTUPINFOW);
         startup.cb = @sizeOf(threading.STARTUPINFOW);
         var info = std.mem.zeroes(threading.PROCESS_INFORMATION);
@@ -97,6 +102,25 @@ test "demon: attach to a program, then detach, and it goes on" {
         if (e.kind == .create_thread) threads += 1;
     }
     try testing.expect(threads >= 4);
+    try testing.expect(try h.d.detach(h.process));
+    try expectGone(&h);
+    try testing.expectEqual(@as(u32, 21), try p.end());
+}
+
+test "demon: attach to a 32-bit program, halt it, then detach, and it goes on" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    const p = try Program.startFrom(h.job, debuggee.path_x86);
+    defer p.deinit();
+    try h.d.attach(p.pid);
+    var seen: std.ArrayList(demon.Event) = .empty;
+    _ = try h.runUntil(.{}, .handshake_complete, &seen);
+    for (seen.items) |e| if (e.kind == .create_thread) try testing.expect(e.arch == .x86 and e.stack_pointer != 0);
+    try testing.expect(h.d.halt(0, 0));
+    seen.clearRetainingCapacity();
+    _ = try h.runUntil(.{}, .halt, &seen);
+    for (seen.items) |e| try testing.expect(e.kind != .trap and e.kind != .handshake_complete);
     try testing.expect(try h.d.detach(h.process));
     try expectGone(&h);
     try testing.expectEqual(@as(u32, 21), try p.end());

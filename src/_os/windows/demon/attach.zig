@@ -33,26 +33,19 @@ pub const AttachError = error{
     NotRunning,
     /// Windows does not let this user debug it.
     AccessDenied,
-    /// A 32-bit program, which is not debugged.
-    ThirtyTwoBit,
     /// Windows could not attach for another reason.
     AttachFailed,
 };
 
 /// `Demon.attach`.
 pub fn attach(d: *Demon, pid: u32) AttachError!void {
-    if (kernel32.OpenProcess(.{ .QUERY_LIMITED_INFORMATION = 1 }, 0, pid)) |h| {
-        defer _ = kernel32.CloseHandle(h);
-        var wow: i32 = 0;
-        _ = kernel32.IsWow64Process(h, &wow);
-        if (wow != 0) return error.ThirtyTwoBit;
-    }
     if (kernel32.DebugActiveProcess(pid) == 0) return switch (kernel32.GetLastError()) {
         .ERROR_INVALID_PARAMETER => error.NotRunning,
         .ERROR_ACCESS_DENIED => error.AccessDenied,
         else => error.AttachFailed,
     };
     d.new_process_pending = true;
+    d.attach_pending = true;
 }
 
 /// `Demon.detach`.
@@ -83,12 +76,12 @@ pub fn detach(d: *Demon, process: Handle) Allocator.Error!bool {
 }
 
 /// Puts the code a halting thread runs, a `ret`, into `p`, where it has
-/// none.
+/// none; x86's takes the thread's argument off the stack.
 pub fn putHaltCode(p: *Entity) void {
     if (p.injection_address != 0) return;
     const h = p.handle orelse return;
     var code: [Demon.injected_code_size]u8 = @splat(0xcc);
-    code[0] = 0xc3;
+    if (p.arch == .x86) code[0..3].* = .{ 0xc2, 4, 0 } else code[0] = 0xc3;
     const at = kernel32.VirtualAllocEx(h, null, code.len, .{ .COMMIT = 1, .RESERVE = 1 }, vmem.PAGE_EXECUTE) orelse return;
     if (memory.write(h, @intFromPtr(at), &code)) {
         p.injection_address = @intFromPtr(at);
@@ -176,13 +169,14 @@ fn nextOf(d: *Demon, pid: u32) Allocator.Error!?debug.DEBUG_EVENT {
 /// run's, taken out since.
 fn answered(d: *Demon, p: *Entity, evt: *const debug.DEBUG_EVENT) Allocator.Error!bool {
     const rec = &evt.u.Exception.ExceptionRecord;
-    const code: u32 = @backingInt(rec.ExceptionCode);
+    const raw: u32 = @backingInt(rec.ExceptionCode);
+    const code = codes.fromWow64(raw);
     if (code == codes.Exception.single_step) return true;
     if (code != codes.Exception.breakpoint) return false;
     const at = @intFromPtr(rec.ExceptionAddress);
     const t = d.entities.fromKindId(.thread, evt.dwThreadId) orelse return true;
-    if (p.did_first_bp and t.arch == .x64 and !memory.isInt3(p.handle orelse return true, at)) {
-        if (t.handle) |h| try context.setRip(d.gpa, h, at);
+    if (p.did_first_bp and context.supports(t.arch) and !memory.isInt3(p.handle orelse return true, at)) {
+        if (t.handle) |h| try context.setIp(d.gpa, h, codes.archOf(raw), at);
     }
     return true;
 }

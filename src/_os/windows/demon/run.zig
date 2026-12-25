@@ -89,18 +89,18 @@ fn processHandle(d: *Demon, h: Handle) ?HANDLE {
     return if (p.kind == .process) p.handle else null;
 }
 
-fn singleStepThread(r: *Run) ?HANDLE {
+fn singleStepThread(r: *Run) ?*entity.Entity {
     if (r.ctrls.single_step_thread.isZero()) return null;
     const t = r.d.entities.fromHandle(r.ctrls.single_step_thread) orelse return null;
-    if (t.kind != .thread or t.arch != .x64) return null;
-    return t.handle;
+    if (t.kind != .thread or !context.supports(t.arch)) return null;
+    return t;
 }
 
 fn running(r: *Run) Allocator.Error!void {
     const d = r.d;
     const ctrls = r.ctrls;
 
-    if (singleStepThread(r)) |h| try context.setTrapFlag(d.gpa, h, true);
+    if (singleStepThread(r)) |t| if (t.handle) |h| try context.setTrapFlag(d.gpa, h, t.arch, true);
 
     // each software trap's byte, then an int3 in its place
     const swap = try r.scratch.alloc(u8, ctrls.traps.len);
@@ -206,7 +206,7 @@ fn running(r: *Run) Allocator.Error!void {
     }
     for (r.flagged.items) |task| try clearDebugRegs(d, task);
 
-    if (singleStepThread(r)) |h| try context.setTrapFlag(d.gpa, h, false);
+    if (singleStepThread(r)) |t| if (t.handle) |h| try context.setTrapFlag(d.gpa, h, t.arch, false);
 }
 
 /// The threads that run: all but those frozen by `ctrls`, or only the
@@ -270,7 +270,7 @@ fn setDebugRegs(d: *Demon, task: FlaggedTask) Allocator.Error!void {
     const process = d.entities.fromHandle(task.process) orelse return;
     var it = process.children();
     while (it.nextEntity()) |t| {
-        if (t.kind != .thread or t.arch != .x64) continue;
+        if (t.kind != .thread or !context.supports(t.arch)) continue;
         const h = t.handle orelse continue;
         var regs = try context.readDebugRegs(d.gpa, h) orelse continue;
         for (task.traps.items[0..@min(4, task.traps.items.len)], 0..) |trap, i| setTrapBits(&regs, i, trap);
@@ -283,7 +283,7 @@ fn clearDebugRegs(d: *Demon, task: FlaggedTask) Allocator.Error!void {
     const process = d.entities.fromHandle(task.process) orelse return;
     var it = process.children();
     while (it.nextEntity()) |t| {
-        if (t.kind != .thread or t.arch != .x64) continue;
+        if (t.kind != .thread or !context.supports(t.arch)) continue;
         const h = t.handle orelse continue;
         try context.writeDebugRegs(d.gpa, h, .{});
     }

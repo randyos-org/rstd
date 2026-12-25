@@ -58,6 +58,8 @@ detach_processes: std.ArrayList(Handle) = .empty,
 /// Read while a process was let go, for the next runs.
 waiting_events: std.ArrayList(win32.system.diagnostics.debug.DEBUG_EVENT) = .empty,
 new_process_pending: bool = false,
+/// The process pending is one attached to.
+attach_pending: bool = false,
 exception_not_handled: bool = false,
 /// The debug event to continue at the next run.
 resume_needed: bool = false,
@@ -160,8 +162,6 @@ pub const LaunchError = Allocator.Error || error{
     InvalidUtf8,
     /// Windows could not start the program.
     StartFailed,
-    /// A 32-bit program, which is not debugged.
-    ThirtyTwoBit,
     /// The process could not be put in `LaunchParams.job` or `inner_job`.
     CannotAssignJob,
 };
@@ -218,13 +218,6 @@ pub fn launch(d: *Demon, params: demon.LaunchParams) LaunchError!u32 {
             _ = kernel32.TerminateProcess(process, 0xffffffff);
             return error.CannotAssignJob;
         }
-    }
-    var wow: i32 = 0;
-    _ = kernel32.IsWow64Process(process, &wow);
-    if (wow != 0) {
-        _ = kernel32.DebugActiveProcessStop(info.dwProcessId);
-        _ = kernel32.TerminateProcess(process, 0xffffffff);
-        return error.ThirtyTwoBit;
     }
     d.new_process_pending = true;
     return info.dwProcessId;
@@ -402,24 +395,24 @@ pub fn write(d: *Demon, process: Handle, vaddr: u64, src: []const u8) bool {
     return memory.write(h, vaddr, src);
 }
 
-/// Reads an x64 thread's registers; `dmn_thread_read_reg_block`.
+/// Reads an x64 or x86 thread's registers; `dmn_thread_read_reg_block`.
 pub fn readRegs(d: *Demon, thread: Handle, dst: *arch.x64.RegBlock) Allocator.Error!bool {
     const open = d.accessOpen();
     defer d.accessClose();
     if (!open) return false;
     const t = d.entities.fromHandle(thread) orelse return false;
-    if (t.kind != .thread or t.arch != .x64) return false;
-    return context.readRegBlock(d.gpa, t.handle orelse return false, dst);
+    if (t.kind != .thread or !context.supports(t.arch)) return false;
+    return context.readRegBlock(d.gpa, t.handle orelse return false, t.arch, dst);
 }
 
-/// Writes an x64 thread's registers; `dmn_thread_write_reg_block`.
+/// Writes an x64 or x86 thread's registers; `dmn_thread_write_reg_block`.
 pub fn writeRegs(d: *Demon, thread: Handle, src: *const arch.x64.RegBlock) Allocator.Error!bool {
     const open = d.accessOpen();
     defer d.accessClose();
     if (!open) return false;
     const t = d.entities.fromHandle(thread) orelse return false;
-    if (t.kind != .thread or t.arch != .x64) return false;
-    return context.writeRegBlock(d.gpa, t.handle orelse return false, src);
+    if (t.kind != .thread or !context.supports(t.arch)) return false;
+    return context.writeRegBlock(d.gpa, t.handle orelse return false, t.arch, src);
 }
 
 pub const DumpOptions = struct {
@@ -499,4 +492,5 @@ test {
     _ = @import("_test/demon.zig");
     _ = @import("_test/attach.zig");
     _ = @import("_test/dump.zig");
+    _ = @import("_test/wow64.zig");
 }

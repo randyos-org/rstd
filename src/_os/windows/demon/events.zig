@@ -6,7 +6,6 @@
 const std = @import("std");
 const win32 = @import("win32");
 const demon = @import("../../../demon/__root__.zig");
-const arch = @import("../../../arch/__root__.zig");
 const Demon = @import("Demon.zig");
 const entity = @import("entity.zig");
 const memory = @import("memory.zig");
@@ -23,7 +22,6 @@ const Entity = entity.Entity;
 const Store = entity.Store;
 const Run = run_mod.Run;
 const Exception = codes.Exception;
-const x64 = arch.x64;
 
 fn addr(p: ?*anyopaque) u64 {
     return if (p) |q| @intFromPtr(q) else 0;
@@ -59,11 +57,10 @@ fn createProcess(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     const d = r.d;
     const asked = d.new_process_pending;
     d.new_process_pending = false;
+    const attached = asked and d.attach_pending;
+    if (asked) d.attach_pending = false;
     const info = evt.u.CreateProcessInfo;
     const ph = info.hProcess orelse return;
-    var wow: i32 = 0;
-    _ = kernel32.IsWow64Process(ph, &wow);
-    if (!asked and wow != 0) return letGo(d, evt);
     const base = addr(info.lpBaseOfImage);
     const name_vaddr = addr(info.lpImageName);
     const unicode = info.fUnicode != 0;
@@ -80,6 +77,7 @@ fn createProcess(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     const process = try d.entities.alloc(d.gpa, d.entities.root(), .process, evt.dwProcessId);
     process.handle = ph;
     process.arch = mi.arch;
+    process.attached = attached;
     const module = try d.entities.alloc(d.gpa, process, .module, base);
     module.handle = info.hFile;
     module.arch = mi.arch;
@@ -91,7 +89,7 @@ fn createProcess(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     const thread = try d.entities.alloc(d.gpa, process, .thread, evt.dwThreadId);
     thread.handle = info.hThread;
     thread.arch = mi.arch;
-    thread.thread_local_base = addr(info.lpThreadLocalBase);
+    thread.thread_local_base = memory.threadBlock(ph, mi.arch, addr(info.lpThreadLocalBase));
     const stack_base = memory.stackBaseVaddr(ph, mi.arch, thread.thread_local_base);
     const tls_root = memory.tlsRootVaddr(mi.arch, thread.thread_local_base);
 
@@ -124,9 +122,9 @@ fn createProcess(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     });
 }
 
-/// A program that one debugged started and that is not debugged goes on by
-/// itself, where the reference debugs it: one of 32 bits, and the host of
-/// a console, whose window would stand still at each stop.
+/// The host of a console, which a program debugged started, goes on by
+/// itself, where the reference debugs it: its window would stand still at
+/// each stop.
 fn letGo(d: *Demon, evt: *const debug.DEBUG_EVENT) void {
     if (evt.u.CreateProcessInfo.hFile) |f| _ = kernel32.CloseHandle(f);
     // its first event is answered by letting it go
@@ -169,7 +167,7 @@ fn createThread(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     const thread = try d.entities.alloc(d.gpa, process, .thread, evt.dwThreadId);
     thread.handle = info.hThread;
     thread.arch = process.arch;
-    thread.thread_local_base = addr(info.lpThreadLocalBase);
+    thread.thread_local_base = if (process.handle) |h| memory.threadBlock(h, thread.arch, addr(info.lpThreadLocalBase)) else 0;
 
     // the halting thread runs and keeps the run going until it exits;
     // others are suspended as they come
@@ -288,13 +286,16 @@ fn exception(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     const ph = process.handle orelse return;
     const edi = &evt.u.Exception;
     const rec = &edi.ExceptionRecord;
-    const code: u32 = @backingInt(rec.ExceptionCode);
+    const raw: u32 = @backingInt(rec.ExceptionCode);
+    const code = codes.fromWow64(raw);
     const ip = addr(rec.ExceptionAddress);
     const p = Store.handleOf(process);
 
     // the loader's breakpoint, which says the debugger is attached
     var first_bp = false;
     if (!process.did_first_bp and code == Exception.breakpoint) {
+        // the 64-bit loader's comes first in a 32-bit program, then its own
+        if (process.arch == .x86 and raw == code and !process.attached) return;
         process.did_first_bp = true;
         first_bp = true;
     }
@@ -302,7 +303,7 @@ fn exception(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
 
     // A trap is the caller's, or one in the program's code; any other is
     // one this thread hit in an earlier run, queued since, and skipped.
-    // The caller's and those skipped had their int3 run, so RIP goes back.
+    // The caller's and those skipped had their int3 run, so it goes back.
     var user_trap: ?u64 = null;
     if (is_trap) for (r.ctrls.traps) |t| {
         if (t.process.eql(p) and t.vaddr == ip) {
@@ -312,8 +313,8 @@ fn exception(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     };
     var explicit = false;
     if (is_trap and user_trap == null) explicit = memory.isInt3(ph, ip);
-    if ((user_trap != null or (is_trap and !explicit)) and thread.arch == .x64) {
-        if (thread.handle) |h| try context.setRip(d.gpa, h, ip);
+    if ((user_trap != null or (is_trap and !explicit)) and context.supports(thread.arch)) {
+        if (thread.handle) |h| try context.setIp(d.gpa, h, codes.archOf(raw), ip);
     }
     if (is_trap and user_trap == null and !explicit) return;
 
@@ -412,13 +413,11 @@ fn exception(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
 fn singleStep(r: *Run, thread: *Entity, e: *Event) Allocator.Error!void {
     e.kind = .single_step;
     var index: usize = 0;
-    if (thread.arch == .x64) if (thread.handle) |h| {
-        var regs: x64.RegBlock = .{};
-        _ = try context.readRegBlock(r.d.gpa, h, &regs);
+    if (context.supports(thread.arch)) if (thread.handle) |h| {
+        const regs: context.DebugRegs = try context.readDebugRegs(r.d.gpa, h) orelse .{};
         if (regs.dr6 & 0xf != 0) {
             e.kind = .breakpoint;
-            const addrs = [_]u64{ regs.dr0, regs.dr1, regs.dr2, regs.dr3 };
-            for (addrs, 0..) |a, i| {
+            for (regs.addrs, 0..) |a, i| {
                 const enabled = regs.dr7 & (@as(u64, 1) << @intCast(2 * i)) != 0;
                 if (enabled and regs.dr6 & (@as(u64, 1) << @intCast(i)) != 0) {
                     index = i;
