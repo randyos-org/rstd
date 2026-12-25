@@ -4,7 +4,7 @@
 //! DEFRANGE_REGISTER, DEFRANGE_FRAMEPOINTER_REL,
 //! DEFRANGE_SUBFIELD_REGISTER, DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE and
 //! DEFRANGE_REGISTER_REL cases of symbols pass 2) at d33d0a49 (MIT; Epic
-//! Games Tools).
+//! Games Tools); and LLVM 23's DEFRANGE_REGISTER_REL_INDIR.
 
 const std = @import("std");
 const codeview = @import("../../../../codeview/__root__.zig");
@@ -78,6 +78,15 @@ pub fn defrange(w: *Walker, record: Record) Allocator.Error!void {
             // the reference reads the whole register here too
             const reg_code = canonical.regCodeFromCvReg(arch, d.reg);
             const loc = try location.fromAddrRegOff(arena, arch, reg_code, @intCast(arch.addrSize()), 0, d.reg_off, false);
+            try location.pushOverRange(arena, cases, loc, voffRange(w, d.range), gaps);
+        },
+        // not the reference's, which does not know the record
+        .defrange_register_rel_indir => {
+            const d = helpers.recHeader(sym.DefrangeRegisterRelIndir, record) orelse return;
+            const gaps = gapsAfter(sym.DefrangeRegisterRelIndir, record);
+            // a part of the local is not supported
+            if (d.offsetParent() != 0) return;
+            const loc = try location.fromAddrAtRegOff(arena, arch, canonical.regCodeFromCvReg(arch, d.reg), d.reg_off, d.udt_off);
             try location.pushOverRange(arena, cases, loc, voffRange(w, d.range), gaps);
         },
         else => {},

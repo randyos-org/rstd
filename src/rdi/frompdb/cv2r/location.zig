@@ -48,6 +48,20 @@ pub fn fromAddrRegOff(arena: Allocator, arch: format.Arch, reg_code: u8, reg_byt
     return .{ .kind = .addr_bytecode_stream, .bytecode = code };
 }
 
+/// The address read from register `reg_code` plus `offset`, plus `after`.
+pub fn fromAddrAtRegOff(arena: Allocator, arch: format.Arch, reg_code: u8, offset: i64, after: i64) Allocator.Error!model.Location {
+    const size: u8 = @intCast(arch.addrSize());
+    if (after == 0) return fromAddrRegOff(arena, arch, reg_code, size, 0, offset, true);
+    var code: model.EvalBytecode = .{};
+    _ = try bytecode.pushOp(arena, &code, .reg_read, eval.encodeRegReadParam(reg_code, size, 0));
+    for ([_]i64{ offset, after }, 0..) |o, i| {
+        if (i == 1) _ = try bytecode.pushOp(arena, &code, .mem_read, size);
+        try bytecode.pushSconst(arena, &code, o);
+        _ = try bytecode.pushOp(arena, &code, .add, 0);
+    }
+    return .{ .kind = .addr_bytecode_stream, .bytecode = code };
+}
+
 /// `cv2r_location_case_list_push_over_lvar_addr_range`: `loc` over
 /// `voff_range` but for its gaps, which are the `LvarAddrGap`s that fill
 /// `gaps`.

@@ -157,7 +157,7 @@ pub const Walker = struct {
                 .regrel32 => try locals.regrel32(w, record),
                 .lthread32, .gthread32 => if (w.c.make_thread_vars) try globals.thread32(w, record),
                 .local => try locals.localRecord(w, record),
-                .defrange_register, .defrange_framepointer_rel, .defrange_subfield_register, .defrange_framepointer_rel_full_scope, .defrange_register_rel => try defranges.defrange(w, record),
+                .defrange_register, .defrange_framepointer_rel, .defrange_subfield_register, .defrange_framepointer_rel_full_scope, .defrange_register_rel, .defrange_register_rel_indir => try defranges.defrange(w, record),
                 // a global modification is not made, here as in the reference
                 .filestatic => w.defrange_target = null,
                 .inlinesite, .inlinesite2 => try inline_site_syms.inlineSite(w, record),

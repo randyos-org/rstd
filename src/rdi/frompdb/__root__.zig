@@ -58,4 +58,5 @@ test {
     _ = @import("cv2r/units.zig");
     _ = @import("_test/frompdb.zig");
     _ = @import("_test/types_scopes.zig");
+    _ = @import("_test/defranges.zig");
 }

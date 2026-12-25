@@ -168,6 +168,8 @@ pub const SymKind = enum(u16) {
     defrange_subfield_register = 0x1143,
     defrange_framepointer_rel_full_scope = 0x1144,
     defrange_register_rel = 0x1145,
+    /// LLVM 23's, not the reference's.
+    defrange_register_rel_indir = 0x1177,
     lproc32_id = 0x1146,
     gproc32_id = 0x1147,
     lprocmips_id = 0x1148,
@@ -255,6 +257,7 @@ pub const SymKind = enum(u16) {
             .defrange_subfield_register => @sizeOf(sym.DefrangeSubfieldRegister),
             .defrange_framepointer_rel_full_scope => @sizeOf(sym.DefrangeFramepointerRelFullScope),
             .defrange_register_rel => @sizeOf(sym.DefrangeRegisterRel),
+            .defrange_register_rel_indir => @sizeOf(sym.DefrangeRegisterRelIndir),
             .buildinfo => @sizeOf(sym.BuildInfo),
             .inlinesite => @sizeOf(sym.InlineSite),
             .filestatic => @sizeOf(sym.FileStatic),

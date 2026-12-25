@@ -574,6 +574,21 @@ pub const DefrangeRegisterRel = extern struct {
     }
 };
 
+/// DEFRANGE_REGISTER_REL_INDIR, LLVM 23's (`DefRangeRegisterRelIndirHeader`
+/// in its `SymbolRecord.h`): at `*(reg + reg_off) + udt_off`.
+pub const DefrangeRegisterRelIndir = extern struct {
+    reg: Reg align(1),
+    /// As in `DefrangeRegisterRel`.
+    flags: u16 align(1),
+    reg_off: i32 align(1),
+    udt_off: i32 align(1),
+    range: LvarAddrRange align(1),
+
+    pub fn offsetParent(d: DefrangeRegisterRelIndir) u16 {
+        return (d.flags >> 4) & 0xfff;
+    }
+};
+
 /// BUILDINFO.
 pub const BuildInfo = extern struct {
     id: ItemId align(1),
