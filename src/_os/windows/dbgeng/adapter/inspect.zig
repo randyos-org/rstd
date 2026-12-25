@@ -94,7 +94,7 @@ pub fn scopes(s: *Adapter, a: Allocator, r: Request) Error!void {
     const Told = struct { name: []const u8, presentationHint: []const u8, variablesReference: u64, expensive: bool };
     var out: std.ArrayList(Told) = .empty;
     for (try s.options.language.scopes(e, a, at)) |x| try out.append(a, .{ .name = x.name, .presentationHint = @tagName(x.kind), .variablesReference = x.reference, .expensive = false });
-    try out.append(a, .{ .name = "Registers", .presentationHint = "registers", .variablesReference = registers_reference + frameId(at), .expensive = true });
+    try out.append(a, .{ .name = "Registers", .presentationHint = "registers", .variablesReference = registers_reference + frameId(at), .expensive = false });
     try s.respond(r, .{ .scopes = out.items });
 }
 

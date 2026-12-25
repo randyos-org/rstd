@@ -53,7 +53,7 @@ program: Program = .{},
 threads: std.heap.ArenaAllocator,
 thread_list: []const Thread = &.{},
 /// The modules told of, by base.
-modules: std.ArrayList(u64) = .empty,
+modules: std.ArrayList(struct { base: u64, symbols: @FieldType(Engine.Module, "symbols") }) = .empty,
 /// What the last `gotoTargets` offered.
 targets: std.ArrayList(u64) = .empty,
 done: bool = false,

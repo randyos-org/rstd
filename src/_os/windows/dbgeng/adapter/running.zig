@@ -233,13 +233,19 @@ pub fn lookAround(s: *Adapter, a: Allocator) Error!void {
     try s.breakpoints.resolve(s);
     const list = try e.modules(a);
     for (list) |m| {
-        if (std.mem.findScalar(u64, s.modules.items, m.base) != null) continue;
-        try s.modules.append(s.gpa, m.base);
-        try s.event("module", .{ .reason = "new", .module = try moduleOf(a, m) });
+        const known = for (s.modules.items) |*k| {
+            if (k.base == m.base) break k;
+        } else null;
+        if (known) |k| {
+            // the engine reads most symbols once they are needed
+            if (k.symbols == m.symbols) continue;
+            k.symbols = m.symbols;
+        } else try s.modules.append(s.gpa, .{ .base = m.base, .symbols = m.symbols });
+        try s.event("module", .{ .reason = if (known == null) "new" else "changed", .module = try moduleOf(a, m) });
     }
     var i: usize = 0;
     while (i < s.modules.items.len) {
-        const base = s.modules.items[i];
+        const base = s.modules.items[i].base;
         const there = for (list) |m| {
             if (m.base == base) break true;
         } else false;
@@ -269,8 +275,8 @@ pub fn moduleOf(a: Allocator, m: Engine.Module) Allocator.Error!Told {
         .path = path,
         .symbolStatus = switch (m.symbols) {
             .none => "No symbols",
-            .not_loaded => "Symbols not read yet",
-            .exports => "Exports only",
+            .not_loaded => "Deferred",
+            .exports => "No symbols, exports only",
             .loaded => "Symbols loaded",
         },
         .symbolFilePath = if (m.symbol_file.len == 0) null else m.symbol_file,

@@ -33,6 +33,14 @@ fn values(bits: harness.Bits) !void {
     defer s.end(false);
     const set = try s.launch(bits, &.{"values"}, .{}, harness.source, &.{.{ .line = mark("values_after") }});
     try testing.expect(set[0].verified);
+    // its symbols were read for the breakpoint
+    while (true) {
+        const m = try s.until(.module);
+        if (!std.mem.startsWith(u8, m.module.name, "dbgeng-debuggee")) continue;
+        try testing.expectEqual(.changed, m.reason);
+        try testing.expectEqualStrings("Symbols loaded", m.module.symbol_status orelse "");
+        break;
+    }
     const st = try s.until(.stopped);
     try testing.expectEqual(.breakpoint, st.reason);
     try testing.expectEqual(set[0].id orelse 0, st.hit_breakpoints[0]);
@@ -44,6 +52,7 @@ fn values(bits: harness.Bits) !void {
 
     const scopes = (try s.ask(s.client.scopes(gpa, frames[0].id))).scopes;
     try testing.expectEqual(3, scopes.len);
+    for (scopes) |x| try testing.expect(!x.expensive);
     const args = (try s.ask(s.client.variables(gpa, scopes[0].variables))).variables;
     try testing.expectEqualStrings("3", (try child(args, "seed")).value);
     const locals = (try s.ask(s.client.variables(gpa, scopes[1].variables))).variables;
