@@ -10,6 +10,7 @@ const Sfnt = @import("../../sfnt/Sfnt.zig");
 const Engine = @import("Engine.zig");
 const GraphicsState = @import("GraphicsState.zig");
 const definitions = @import("definitions.zig");
+const Kept = @import("errors.zig").Kept;
 const zone = @import("zone.zig");
 const vary = @import("../vary/__root__.zig");
 
@@ -50,7 +51,7 @@ engine: Engine,
 /// the settings `prep` left.
 gs: GraphicsState = .{},
 /// `fpgm`'s or `prep`'s error, which fails every hinted load.
-failed: ?Engine.Error = null,
+failed: ?Kept = null,
 /// `prep` turned hinting off (INSTCTRL bit 1).
 hinting_off: bool = false,
 /// v40's backward compatibility for each load (`tt_loader_init`).
@@ -166,7 +167,7 @@ fn runFontProgram(inst: *Instance) void {
     e.gs = .{};
     e.zones[1] = .{};
     e.run(.font) catch |err| {
-        inst.failed = err;
+        inst.failed = .of(err);
     };
 }
 
@@ -191,7 +192,7 @@ fn runControlValueProgram(inst: *Instance, cvt_raw: []const u8) Allocator.Error!
     e.gs = .{};
     e.zones[1] = .{};
     e.run(.control_value) catch |err| {
-        inst.failed = err;
+        inst.failed = .of(err);
         return;
     };
     const g = e.gs;

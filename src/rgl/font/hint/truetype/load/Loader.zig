@@ -51,7 +51,7 @@ vadvance: u16 = 0,
 /// or `prep` fails a hinted load; a failed glyph program keeps what it did
 /// unless the instance is pedantic, as in FreeType.
 pub fn load(allocator: Allocator, inst: *Instance, gid: u16, hinted: bool) Error!Glyph {
-    if (hinted) if (inst.failed) |err| return err;
+    if (hinted) if (inst.failed) |kept| return kept.again();
     var l: Loader = .{ .allocator = allocator, .inst = inst, .hinted = hinted, .scale = if (hinted) inst.scale else inst.unhinted_scale, .run = hinted and !inst.hinting_off };
     defer l.points.deinit(allocator);
     defer l.tags.deinit(allocator);
