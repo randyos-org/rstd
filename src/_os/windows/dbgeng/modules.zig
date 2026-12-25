@@ -10,6 +10,7 @@ const wide = @import("wide.zig");
 const Allocator = std.mem.Allocator;
 const Error = Engine.Error;
 const ok = Engine.ok;
+const L = std.unicode.utf8ToUtf16LeStringLiteral;
 const dbg = win32.system.diagnostics.debug;
 const kernel32 = win32.kernel32;
 
@@ -125,6 +126,9 @@ pub fn findSymbols(e: *Engine) Error!void {
             break;
         }
     }
+    // all at once: one alone is found by its name only, which the two
+    // ntdll.dll of a 32-bit program share
+    if (e.dump) _ = e.symbols.ReloadWide(L(""));
 }
 
 fn isThere(a: Allocator, path: []const u8) Error!bool {
@@ -132,14 +136,14 @@ fn isThere(a: Allocator, path: []const u8) Error!bool {
 }
 
 /// Has the engine read the symbols of the module at `base` again, also from
-/// `folder`.
+/// `folder`; a dump's when all its modules' folders are known.
 fn readFrom(e: *Engine, a: Allocator, base: u64, image: []const u8, folder: []const u8) Error!void {
     _ = e.symbols.AppendSymbolPathWide(try wide.from(a, folder));
+    if (e.dump) return;
     _ = e.symbols.ReloadWide(try wide.from(a, try a.print("/u {s}", .{try nameOf(e, a, dbg.DEBUG_MODNAME_MODULE, base)})));
     const name = std.Io.Dir.path.basenameWindows(image);
-    // by its base, as a renamed one is not found by name; in a dump that
-    // finds no image file
-    _ = e.symbols.ReloadWide(try wide.from(a, if (e.dump) name else try a.print("{s}=0x{x}", .{ name, base })));
+    // by its base, as a renamed one is not found by name
+    _ = e.symbols.ReloadWide(try wide.from(a, try a.print("{s}=0x{x}", .{ name, base })));
 }
 
 /// `IMAGE_NT_HEADERS64`, and where its data directories are.

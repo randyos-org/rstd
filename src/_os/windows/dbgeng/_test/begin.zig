@@ -113,6 +113,8 @@ fn waited(bits: harness.Bits) !void {
     _ = try s.ask(s.client.configurationDone(gpa));
     _ = try s.until(.stopped);
     for ((try s.ask(s.client.threads(gpa))).threads) |t| for (try s.frames(t.id)) |f| {
+        // Windows's own functions have names too
+        try testing.expect(!std.mem.startsWith(u8, f.name, "0x"));
         if (!std.mem.eql(u8, f.name, "main")) continue;
         return testing.expect(std.mem.endsWith(u8, try s.value(f.id, "what"), " \"wait\""));
     };
