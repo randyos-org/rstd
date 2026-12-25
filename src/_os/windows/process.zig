@@ -60,9 +60,16 @@ pub fn spawnTogether(gpa: Allocator, io: Io, options: std.process.SpawnOptions) 
     return child;
 }
 
-/// A pipe whose read end is overlapped, as `Io` reads a child's: one with
-/// a name, since `CreatePipe` makes none like it.
-fn onePipe(io: Io) error{SystemResources}!struct { read: HANDLE, write: HANDLE } {
+/// How much a pipe of `onePipe` holds before a write waits, in bytes.
+pub const pipe_size = 1 << 16;
+
+/// The two ends of a pipe, for the caller to close.
+pub const PipeEnds = struct { read: HANDLE, write: HANDLE };
+
+/// A pipe whose read end is overlapped, as `Io` reads a child's, and whose
+/// write end is not: one with a name, since `CreatePipe` makes none like
+/// it. Neither end is inherited.
+pub fn onePipe(io: Io) error{SystemResources}!PipeEnds {
     var bytes: [16]u8 = undefined;
     io.random(&bytes);
     var name_buf: [64]u8 = undefined;
@@ -77,7 +84,7 @@ fn onePipe(io: Io) error{SystemResources}!struct { read: HANDLE, write: HANDLE }
     open.FILE_ATTRIBUTE_PINNED = 1;
     var mode = pipes.PIPE_REJECT_REMOTE_CLIENTS;
     mode.NOWAIT = 0;
-    const read = kernel32.CreateNamedPipeW(&name16, open, mode, 1, 1 << 16, 1 << 16, 0, null);
+    const read = kernel32.CreateNamedPipeW(&name16, open, mode, 1, pipe_size, pipe_size, 0, null);
     if (read == win32.foundation.INVALID_HANDLE_VALUE) return error.SystemResources;
     const generic_write: u32 = 0x40000000;
     const write = kernel32.CreateFileW(&name16, @bitCast(generic_write), fs.FILE_SHARE_NONE, null, fs.OPEN_EXISTING, .{}, null);
