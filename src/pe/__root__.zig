@@ -17,6 +17,7 @@ pub const unwind_codes = @import("unwind_codes.zig");
 
 pub const DataDirectoryIndex = format.DataDirectoryIndex;
 pub const Guid = format.Guid;
+pub const CodeView = debug_dir.CodeView;
 pub const DebugInfo = debug_dir.DebugInfo;
 pub const debugInfos = debug_dir.debugInfos;
 pub const exportsFromData = exports.exportsFromData;

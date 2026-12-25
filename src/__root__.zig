@@ -42,6 +42,7 @@ pub const math = @import("math/__root__.zig");
 pub const mcp = @import("mcp/__root__.zig");
 pub const metadesk = @import("metadesk/__root__.zig");
 pub const mem = @import("mem.zig");
+pub const minidump = @import("minidump/__root__.zig");
 pub const msoffice = @import("msoffice/__root__.zig");
 pub const pdb = @import("pdb/__root__.zig");
 pub const pe = @import("pe/__root__.zig");

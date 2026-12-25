@@ -9,6 +9,7 @@ const xsave = @import("xsave.zig");
 const flags = @import("flags.zig");
 
 pub const exceptions = @import("exceptions.zig");
+pub const wincontext = @import("wincontext.zig");
 
 pub const U80 = regs.U80;
 pub const U512 = regs.U512;

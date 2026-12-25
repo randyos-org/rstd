@@ -15,6 +15,11 @@ const CONTEXT = win32.system.diagnostics.debug.CONTEXT;
 const x64 = arch.x64;
 const Allocator = std.mem.Allocator;
 
+comptime {
+    if (@sizeOf(CONTEXT) != x64.wincontext.size or @offsetOf(CONTEXT, "Anonymous") != x64.wincontext.fxsave_offset)
+        @compileError("CONTEXT layout");
+}
+
 /// `W32_DMN_CTX_*`: winnt.h's `CONTEXT_*` flags for x64.
 pub const ctx_x64: u32 = 0x00100000;
 pub const ctx_control: u32 = 0x0001;
@@ -80,50 +85,7 @@ pub fn readRegBlock(gpa: Allocator, thread: HANDLE, dst: *x64.RegBlock) Allocato
     var mask: u64 = 0;
     _ = kernel32.GetXStateFeaturesMask(c.ctx, &mask);
 
-    const ctx = c.ctx;
-    const xsave = &ctx.Anonymous.FltSave;
-    dst.rax = ctx.Rax;
-    dst.rcx = ctx.Rcx;
-    dst.rdx = ctx.Rdx;
-    dst.rbx = ctx.Rbx;
-    dst.rsp = ctx.Rsp;
-    dst.rbp = ctx.Rbp;
-    dst.rsi = ctx.Rsi;
-    dst.rdi = ctx.Rdi;
-    dst.r8 = ctx.R8;
-    dst.r9 = ctx.R9;
-    dst.r10 = ctx.R10;
-    dst.r11 = ctx.R11;
-    dst.r12 = ctx.R12;
-    dst.r13 = ctx.R13;
-    dst.r14 = ctx.R14;
-    dst.r15 = ctx.R15;
-    dst.rip = ctx.Rip;
-    dst.cs = ctx.SegCs;
-    dst.ds = ctx.SegDs;
-    dst.es = ctx.SegEs;
-    dst.fs = ctx.SegFs;
-    dst.gs = ctx.SegGs;
-    dst.ss = ctx.SegSs;
-    dst.dr0 = ctx.Dr0;
-    dst.dr1 = ctx.Dr1;
-    dst.dr2 = ctx.Dr2;
-    dst.dr3 = ctx.Dr3;
-    dst.dr6 = ctx.Dr6;
-    dst.dr7 = ctx.Dr7;
-    // as the reference: bit 1 is always set
-    dst.rflags = ctx.EFlags | 0x2;
-    dst.fcw = xsave.ControlWord;
-    dst.fsw = xsave.StatusWord;
-    dst.ftw = xsave.TagWord;
-    dst.fop = xsave.ErrorOpcode;
-    // the 64-bit FXSAVE's FIP and FDP span the offset, selector and pad
-    @memcpy(asBytes(&dst.fip), asBytes(xsave)[@offsetOf(@TypeOf(xsave.*), "ErrorOffset")..][0..8]);
-    @memcpy(asBytes(&dst.fdp), asBytes(xsave)[@offsetOf(@TypeOf(xsave.*), "DataOffset")..][0..8]);
-    dst.mxcsr = xsave.MxCsr;
-    dst.mxcsr_mask = xsave.MxCsr_Mask;
-    for (&dst.st, &xsave.FloatRegisters) |*d, *s| @memcpy(asBytes(d), asBytes(s)[0..10]);
-    for (dst.zmm[0..16], &xsave.XmmRegisters) |*d, *s| @memcpy(d.u8[0..16], asBytes(s));
+    _ = x64.wincontext.read(dst, asBytes(c.ctx));
 
     if (mask & xstate_mask_avx != 0) {
         if (c.feature(services.XSTATE_AVX, 16 * 16)) |avx| {
