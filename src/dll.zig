@@ -32,16 +32,20 @@ pub const WinDll = struct {
 
     /// Trusts the file. Malicious file will be able to execute arbitrary code.
     pub fn open(path: []const u8) Error!Self {
-        var buf: [std.Io.Dir.max_path_bytes:0]u8 = undefined;
-        const path_z = std.mem.printSentinel(&buf, "{s}", .{path}, 0) catch return error.FileNotFound;
-        return openZ(path_z);
+        // the code page's call would lose what the code page lacks
+        var buf: [std.os.windows.PATH_MAX_WIDE:0]u16 = undefined;
+        if (path.len > buf.len) return error.FileNotFound;
+        const n = std.unicode.wtf8ToWtf16Le(&buf, path) catch return error.FileNotFound;
+        std.mem.replaceScalar(u16, buf[0..n], '/', '\\');
+        buf[n] = 0;
+        const handle = win32.kernel32.LoadLibraryW(buf[0..n :0]) orelse
+            return error.FileNotFound;
+        return .{ .handle = handle };
     }
 
     /// Trusts the file. Malicious file will be able to execute arbitrary code.
     pub fn openZ(path_c: [*:0]const u8) Error!Self {
-        const handle = win32.kernel32.LoadLibraryA(path_c) orelse
-            return error.FileNotFound;
-        return .{ .handle = handle };
+        return open(std.mem.span(path_c));
     }
 
     /// Trusts the file.
@@ -53,7 +57,7 @@ pub const WinDll = struct {
     pub fn lookup(self: *Self, comptime T: type, name: [:0]const u8) ?T {
         const proc = win32.kernel32.GetProcAddress(self.handle, name.ptr) orelse
             return null;
-        return @as(T, @ptrCast(proc));
+        return @as(T, @ptrCast(@alignCast(@constCast(proc))));
     }
 };
 
