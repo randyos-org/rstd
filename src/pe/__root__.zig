@@ -10,6 +10,7 @@ pub const coff = @import("coff.zig");
 pub const BinInfo = @import("BinInfo.zig");
 pub const debug_dir = @import("debug_dir.zig");
 pub const exports = @import("exports.zig");
+pub const loaded = @import("loaded.zig");
 pub const tls = @import("tls.zig");
 pub const pdata = @import("pdata.zig");
 pub const symbols = @import("symbols.zig");
@@ -30,9 +31,11 @@ test {
     _ = BinInfo;
     _ = debug_dir;
     _ = exports;
+    _ = loaded;
     _ = tls;
     _ = pdata;
     _ = symbols;
     _ = unwind_codes;
     _ = @import("_test/pe.zig");
+    _ = @import("_test/loaded.zig");
 }
