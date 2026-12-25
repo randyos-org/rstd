@@ -38,7 +38,8 @@ pub fn original(gpa: Allocator, buf: *const Buffer) Allocator.Error!Snapshot {
     return fromRuns(gpa, runs);
 }
 
-fn fromRuns(gpa: Allocator, runs: []Run) Allocator.Error!Snapshot {
+/// The snapshot of `runs`, in the text's order, which it takes, and frees if it fails.
+pub fn fromRuns(gpa: Allocator, runs: []Run) Allocator.Error!Snapshot {
     errdefer gpa.free(runs);
     const order = try gpa.alloc(u32, runs.len);
     for (order, 0..) |*o, i| o.* = @intCast(i);

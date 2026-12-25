@@ -8,6 +8,7 @@ const edit_mod = @import("edit.zig");
 pub const Buffer = @import("Buffer.zig");
 pub const History = @import("History.zig");
 pub const Range = @import("Range.zig");
+pub const Saved = @import("Saved.zig");
 pub const Selection = @import("Selection.zig");
 pub const Snapshot = @import("Snapshot.zig");
 pub const clusters = @import("clusters.zig");
@@ -42,6 +43,7 @@ test {
     _ = @import("_test/history_graph.zig");
     _ = @import("_test/lines.zig");
     _ = @import("_test/pattern.zig");
+    _ = @import("_test/saved.zig");
     _ = @import("_test/search.zig");
     _ = @import("_test/snapshot.zig");
     _ = @import("_test/unusual.zig");
