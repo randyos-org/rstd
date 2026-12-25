@@ -12,6 +12,7 @@ const std = @import("std");
 const jsonrpc = @import("../lsp/jsonrpc.zig");
 const types = @import("types.zig");
 const options = @import("options.zig");
+const sessions = @import("sessions.zig");
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;
@@ -25,7 +26,7 @@ pub const request_cancelled = -32800;
 pub const invalid_params = -32602;
 
 /// What a request of the client's asked.
-pub const Asked = enum { initialize, authenticate, new_session, load_session, resume_session, prompt, set_option, set_mode };
+pub const Asked = enum { initialize, authenticate, new_session, load_session, resume_session, list_sessions, prompt, set_option, set_mode };
 
 /// `mode` the mode asked for by `session/set_mode`, whose answer does not
 /// say it.
@@ -69,6 +70,8 @@ pub const Event = union(enum) {
     authenticated,
     /// A session made or taken up again, by its ID, with its options and modes.
     session: struct { id: []const u8, state: options.State },
+    /// A page of the sessions the agent has.
+    sessions: sessions.Page,
     /// An option set: all the options as they are now.
     options: struct { session: []const u8, options: []const options.Option },
     /// The mode set.
@@ -176,6 +179,14 @@ pub fn loadSession(self: *Client, gpa: Allocator, id: []const u8, cwd: []const u
 /// conversation. Only where the agent offers `resume_session`.
 pub fn resumeSession(self: *Client, gpa: Allocator, id: []const u8, cwd: []const u8, servers: []const types.McpServer) Allocator.Error![]u8 {
     return self.ask(gpa, .resume_session, id, "session/resume", .{ .sessionId = id, .cwd = cwd, .mcpServers = servers });
+}
+
+/// `session/list`'s body, in `gpa`: the agent's sessions in the folder
+/// `cwd`, which is absolute, or in all for null; the first page, or the one
+/// `cursor`, an earlier page's `next`, asks for. Only where the agent
+/// offers `list_sessions`.
+pub fn listSessions(self: *Client, gpa: Allocator, cwd: ?[]const u8, cursor: ?[]const u8) Allocator.Error![]u8 {
+    return self.ask(gpa, .list_sessions, "", "session/list", .{ .cwd = cwd, .cursor = cursor });
 }
 
 /// `session/prompt`'s body for `session`, in `gpa`.
@@ -292,6 +303,10 @@ fn answered(self: *Client, arena: Allocator, id: Id, result: ?Value, err: ?jsonr
         .authenticate => .authenticated,
         .new_session => .{ .session = .{ .id = types.optString(res, "sessionId") orelse return bad, .state = try options.state(arena, res) } },
         .load_session, .resume_session => .{ .session = .{ .id = session, .state = try options.state(arena, res) } },
+        .list_sessions => .{ .sessions = sessions.page(arena, res) catch |e| switch (e) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.BadParams => return bad,
+        } },
         .set_option => .{ .options = .{ .session = session, .options = try options.read(arena, types.get(res, "configOptions")) } },
         .set_mode => .{ .mode = .{ .session = session, .mode = try arena.dupe(u8, p.mode) } },
         .prompt => .{ .turn_ended = .{ .session = session, .reason = types.enumOf(types.StopReason, res, "stopReason", .other) } },

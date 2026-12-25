@@ -164,7 +164,7 @@ const Editor = struct {
                     for (1..(r.line orelse 1)) |_| _ = it.next();
                     try self.write(try Client.answerRead(self.gpa, r.id, it.next() orelse ""));
                 },
-                .create_terminal, .terminal, .options, .mode => return error.NotOffered,
+                .create_terminal, .terminal, .options, .mode, .sessions => return error.NotOffered,
                 .write_file => |w| {
                     if (self.written) |old| self.gpa.free(old);
                     self.written = try self.gpa.dupe(u8, w.content);

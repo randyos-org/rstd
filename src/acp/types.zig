@@ -118,6 +118,8 @@ pub const Agent = struct {
     /// (`session/load`), or not (`session/resume`).
     load_session: bool = false,
     resume_session: bool = false,
+    /// Whether it lists its sessions (`session/list`).
+    list_sessions: bool = false,
     image: bool = false,
     audio: bool = false,
     embedded_context: bool = false,
@@ -359,6 +361,7 @@ pub fn agent(arena: Allocator, v: Value) ReadError!Agent {
         .agent_version = optString(info, "version") orelse "",
         .load_session = optBool(caps, "loadSession"),
         .resume_session = has(get(caps, "sessionCapabilities"), "resume"),
+        .list_sessions = has(get(caps, "sessionCapabilities"), "list"),
         .image = optBool(prompt_caps, "image"),
         .audio = optBool(prompt_caps, "audio"),
         .embedded_context = optBool(prompt_caps, "embeddedContext"),
