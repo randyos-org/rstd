@@ -172,6 +172,10 @@ pub const RunCtrls = struct {
     ignore_previous_exception: bool = false,
     run_entities_are_unfrozen: bool = false,
     run_entities_are_processes: bool = false,
+    /// Not the reference's: each debug string is an event of its own, the
+    /// program stopped at it, instead of those of a tenth of a second in
+    /// one, so that they can be told among the program's other output.
+    debug_strings_apart: bool = false,
 };
 
 /// How a process is launched; the reference's `ProcessLaunchParams`, and

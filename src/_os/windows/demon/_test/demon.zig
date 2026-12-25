@@ -251,6 +251,18 @@ test "demon: a program's memory read and written, and kept from other threads du
     try testing.expectEqual(@as(u32, 42), exit.code);
 }
 
+test "demon: each debug string an event of its own, where that is asked for" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    try h.launch("say");
+    for ([_][]const u8{ "one", "two", "three" }) |want| {
+        const said = try h.runUntil(.{ .debug_strings_apart = true }, .debug_string, null);
+        try testing.expectEqualStrings(want, said.string);
+    }
+    try testing.expectEqual(@as(u32, 5), (try h.runUntil(.{}, .exit_process, null)).code);
+}
+
 fn haltFromOtherThread(d: *Demon, ok: *bool) void {
     ok.* = d.halt(5, 6);
 }

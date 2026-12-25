@@ -4,6 +4,7 @@
 //! - `exit`: exits with 7.
 //! - `poke`: says where a variable is with `OutputDebugStringA`, waits up
 //!   to five seconds for the debugger to write it, and exits with it.
+//! - `say`: three debug strings, then exits with 5.
 //! - `loop`: waits five seconds and exits with 3.
 //! - `signal`: four threads sleep a little over and over; exits with 21
 //!   once the event `rstd-demon-<its ID>` is set, with 3 after 20 seconds.
@@ -63,6 +64,10 @@ pub fn main() void {
         waitFor(5000, wasPoked);
         const p: *volatile u32 = &poked;
         std.process.exit(@truncate(p.*));
+    }
+    if (std.mem.endsWith(u8, cmd, "say")) {
+        for ([_][*:0]const u8{ "one", "two", "three" }) |s| kernel32.OutputDebugStringA(s);
+        std.process.exit(5);
     }
     if (std.mem.endsWith(u8, cmd, "loop")) {
         waitFor(5000, never);

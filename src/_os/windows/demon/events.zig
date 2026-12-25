@@ -288,7 +288,7 @@ fn debugString(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
         r.debug_strings_event = r.list.items.len - 1;
     }
     try r.debug_strings.appendSlice(r.scratch, s);
-    r.keep_going = r.debug_strings.items.len < 4096;
+    r.keep_going = !r.ctrls.debug_strings_apart and r.debug_strings.items.len < 4096;
 }
 
 fn exception(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
