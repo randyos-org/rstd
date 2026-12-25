@@ -24,6 +24,7 @@ const entity = @import("entity.zig");
 const env_block = @import("env_block.zig");
 const memory = @import("memory.zig");
 const context = @import("context.zig");
+const dump = @import("dump.zig");
 const run_mod = @import("run.zig");
 const attach_mod = @import("attach.zig");
 
@@ -154,6 +155,8 @@ fn osHandle(d: *Demon, h: Handle, kind: entity.Kind) ?HANDLE {
 }
 
 pub const AttachError = attach_mod.AttachError;
+pub const DumpException = dump.Exception;
+pub const DumpError = dump.Error;
 
 pub const LaunchError = Allocator.Error || error{
     /// Text that is not UTF-8.
@@ -406,6 +409,27 @@ pub fn writeRegs(d: *Demon, thread: Handle, src: *const arch.x64.RegBlock) Alloc
     return context.writeRegBlock(d.gpa, t.handle orelse return false, src);
 }
 
+pub const DumpOptions = struct {
+    /// What the process is stopped at, and the thread where it happened.
+    exception: ?DumpException = null,
+    thread: Handle = .zero,
+    /// All the process has allocated; without it the threads' stacks, what
+    /// they point to and the modules' global variables.
+    full_memory: bool = false,
+};
+
+/// Writes a minidump of `process`, which is stopped, to `file`, opened for
+/// writing.
+pub fn writeDump(d: *Demon, process: Handle, file: HANDLE, options: DumpOptions) DumpError!void {
+    const open = d.accessOpen();
+    defer d.accessClose();
+    if (!open) return error.NoSuchProcess;
+    const p = d.entities.fromHandle(process) orelse return error.NoSuchProcess;
+    if (p.kind != .process) return error.NoSuchProcess;
+    const t = if (d.entities.fromHandle(options.thread)) |t| (if (t.kind == .thread and t.parent == p) t else null) else null;
+    return dump.write(d.gpa, p, t, file, options.exception, options.full_memory);
+}
+
 /// Where a module's thread-local storage is for a thread;
 /// `dmn_thread_get_module_tls_vaddr`.
 pub fn moduleTlsVaddr(d: *Demon, thread: Handle, module: Handle) ?u64 {
@@ -461,4 +485,5 @@ test {
     _ = env_block;
     _ = @import("_test/demon.zig");
     _ = @import("_test/attach.zig");
+    _ = @import("_test/dump.zig");
 }

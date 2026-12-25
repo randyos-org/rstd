@@ -54,7 +54,7 @@ pub const Harness = struct {
         }
     }
 
-    fn launch(h: *Harness, mode: []const u8) !void {
+    pub fn launch(h: *Harness, mode: []const u8) !void {
         _ = try h.d.launch(.{
             .cmd_line = &.{ debuggee.path, mode },
             .path = "",
