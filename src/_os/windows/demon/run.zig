@@ -8,7 +8,6 @@
 const std = @import("std");
 const win32 = @import("win32");
 const demon = @import("../../../demon/__root__.zig");
-const arch = @import("../../../arch/__root__.zig");
 const Demon = @import("Demon.zig");
 const entity = @import("entity.zig");
 const memory = @import("memory.zig");
@@ -24,7 +23,6 @@ const Handle = demon.Handle;
 const Event = demon.Event;
 const Trap = demon.Trap;
 const Store = entity.Store;
-const x64 = arch.x64;
 
 /// A process's traps with flags, for its threads' debug registers; the
 /// first four count.
@@ -246,9 +244,8 @@ fn contains(list: []const Handle, h: Handle) bool {
 
 /// DR7's bits for trap `i` (of 0 to 3): enabled locally, with the
 /// reference's bits 8 to 10 set and 14 and 15 cleared.
-fn setTrapBits(regs: *x64.RegBlock, i: usize, t: Trap) void {
-    const addrs = [_]*u64{ &regs.dr0, &regs.dr1, &regs.dr2, &regs.dr3 };
-    addrs[i].* = t.vaddr;
+fn setTrapBits(regs: *context.DebugRegs, i: usize, t: Trap) void {
+    regs.addrs[i] = t.vaddr;
     const shift: u6 = @intCast(i * 4);
     regs.dr7 |= (1 << 8) | (1 << 9) | (1 << 10);
     regs.dr7 |= @as(u64, 1) << @intCast(i * 2);
@@ -275,23 +272,20 @@ fn setDebugRegs(d: *Demon, task: FlaggedTask) Allocator.Error!void {
     while (it.nextEntity()) |t| {
         if (t.kind != .thread or t.arch != .x64) continue;
         const h = t.handle orelse continue;
-        var regs: x64.RegBlock = .{};
-        _ = try context.readRegBlock(d.gpa, h, &regs);
+        var regs = try context.readDebugRegs(d.gpa, h) orelse continue;
         for (task.traps.items[0..@min(4, task.traps.items.len)], 0..) |trap, i| setTrapBits(&regs, i, trap);
-        _ = try context.writeRegBlock(d.gpa, h, &regs);
+        try context.writeDebugRegs(d.gpa, h, regs);
     }
 }
 
+/// Leaves nothing of the traps, where the reference clears DR7 alone.
 fn clearDebugRegs(d: *Demon, task: FlaggedTask) Allocator.Error!void {
     const process = d.entities.fromHandle(task.process) orelse return;
     var it = process.children();
     while (it.nextEntity()) |t| {
         if (t.kind != .thread or t.arch != .x64) continue;
         const h = t.handle orelse continue;
-        var regs: x64.RegBlock = .{};
-        _ = try context.readRegBlock(d.gpa, h, &regs);
-        regs.dr7 = 0;
-        _ = try context.writeRegBlock(d.gpa, h, &regs);
+        try context.writeDebugRegs(d.gpa, h, .{});
     }
 }
 

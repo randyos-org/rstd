@@ -193,6 +193,36 @@ pub fn writeRegBlock(gpa: Allocator, thread: HANDLE, src: *const x64.RegBlock) A
     return kernel32.SetThreadContext(thread, c.ctx) != 0;
 }
 
+/// A thread's debug registers.
+pub const DebugRegs = struct {
+    /// DR0 to DR3.
+    addrs: [4]u64 = @splat(0),
+    dr6: u64 = 0,
+    dr7: u64 = 0,
+};
+
+/// Reads `thread`'s debug registers; null where Windows refuses.
+pub fn readDebugRegs(gpa: Allocator, thread: HANDLE) Allocator.Error!?DebugRegs {
+    const c = try Ctx.init(gpa, ctx_x64 | ctx_debug) orelse return null;
+    defer c.deinit(gpa);
+    if (kernel32.GetThreadContext(thread, c.ctx) == 0) return null;
+    return .{ .addrs = .{ c.ctx.Dr0, c.ctx.Dr1, c.ctx.Dr2, c.ctx.Dr3 }, .dr6 = c.ctx.Dr6, .dr7 = c.ctx.Dr7 };
+}
+
+/// Writes `thread`'s debug registers and no others.
+pub fn writeDebugRegs(gpa: Allocator, thread: HANDLE, regs: DebugRegs) Allocator.Error!void {
+    const c = try Ctx.init(gpa, ctx_x64 | ctx_debug) orelse return;
+    defer c.deinit(gpa);
+    c.ctx.ContextFlags = @bitCast(ctx_x64 | ctx_debug);
+    c.ctx.Dr0 = regs.addrs[0];
+    c.ctx.Dr1 = regs.addrs[1];
+    c.ctx.Dr2 = regs.addrs[2];
+    c.ctx.Dr3 = regs.addrs[3];
+    c.ctx.Dr6 = regs.dr6;
+    c.ctx.Dr7 = regs.dr7;
+    _ = kernel32.SetThreadContext(thread, c.ctx);
+}
+
 /// Sets or clears RFLAGS's trap bit of `thread`, through a context of its
 /// control registers only; the reference's single-step fast path.
 pub fn setTrapFlag(gpa: Allocator, thread: HANDLE, on: bool) Allocator.Error!void {

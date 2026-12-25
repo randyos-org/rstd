@@ -212,6 +212,27 @@ test "demon: a trap at the entry point, then a single step" {
     try testing.expectEqual(@as(u32, 9), exit.code);
 }
 
+test "demon: a hardware breakpoint leaves nothing in the debug registers" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    try h.launch("exit");
+    const main = try h.runUntil(.{}, .load_module, null);
+    // zwanzig-disable-next-line optional-unwrap -- load_module events carry their module's info
+    const entry = main.address + main.module_info.?.entry_point_voff;
+    _ = try h.runUntil(.{}, .handshake_complete, null);
+    // Windows resets the first thread's debug registers on its way to the entry point
+    const at_entry = [_]demon.Trap{.{ .process = h.process, .vaddr = entry, .id = 11 }};
+    const start = try h.runUntil(.{ .traps = &at_entry }, .breakpoint, null);
+    var regs: arch.x64.RegBlock = .{};
+    try testing.expect(try h.d.readRegs(start.thread, &regs));
+    const traps = [_]demon.Trap{.{ .process = h.process, .vaddr = regs.rsp - 8, .id = 12, .flags = demon.TrapFlags.break_on_write, .size = 8 }};
+    const hit = try h.runUntil(.{ .traps = &traps }, .breakpoint, null);
+    try testing.expectEqual(@as(u64, 12), hit.user_data);
+    try testing.expect(try h.d.readRegs(hit.thread, &regs));
+    for ([_]u64{ regs.dr0, regs.dr1, regs.dr2, regs.dr3, regs.dr7, regs.dr6 & 0xf }) |v| try testing.expectEqual(@as(u64, 0), v);
+}
+
 fn readFromOtherThread(d: *Demon, process: demon.Handle, vaddr: u64, got: *u64) void {
     var v: [4]u8 = undefined;
     got.* = d.read(process, vaddr, &v);
