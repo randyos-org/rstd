@@ -329,7 +329,7 @@ pub const max_frames = 512;
 /// The frames of `thread`, innermost first, kept until the program goes on.
 pub fn stack(e: *Engine, thread: u32) Error![]const Frame {
     if (e.frames_thread == thread) return e.frames;
-    try e.check(e.system.SetCurrentThreadId(thread));
+    try run.useThread(e, thread);
     e.frames_thread = null;
     const a = e.stop_arena.allocator();
     const raw = try a.alloc(dbg.DEBUG_STACK_FRAME, max_frames);
@@ -359,7 +359,7 @@ pub fn stack(e: *Engine, thread: u32) Error![]const Frame {
 pub fn select(e: *Engine, thread: u32, index: u32) Error!bool {
     const frames = try e.stack(thread);
     if (index >= frames.len) return false;
-    try e.check(e.system.SetCurrentThreadId(thread));
+    try run.useThread(e, thread);
     try e.check(e.symbols.SetScopeFrameByIndex(index));
     e.selected = .{ .frame_offset = frames[index].frame_offset };
     // by the call, not the return address, which may be in another block

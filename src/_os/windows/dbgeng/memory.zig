@@ -4,6 +4,7 @@
 const std = @import("std");
 const win32 = @import("win32");
 const Engine = @import("Engine.zig");
+const run = @import("run.zig");
 const wide = @import("wide.zig");
 
 const Allocator = std.mem.Allocator;
@@ -121,7 +122,7 @@ pub fn evaluate(e: *Engine, a: Allocator, expression: []const u8) Error!?Number 
 
 /// Gives the register `name` of `thread` itself `bytes`, 8 at most.
 pub fn setRegister(e: *Engine, thread: u32, name: []const u8, bytes: []const u8) Error!void {
-    try e.check(e.system.SetCurrentThreadId(thread));
+    try run.useThread(e, thread);
     var arena: std.heap.ArenaAllocator = .init(e.gpa);
     defer arena.deinit();
     var index: u32 = 0;

@@ -212,7 +212,7 @@ test "dbgeng adapter: a breakpoint in a library that comes late" {
     try testing.expectEqual(13, try s.until(.exited));
 }
 
-test "dbgeng adapter: an exception, what the program writes, and a pause" {
+test "dbgeng adapter: an exception, and what the program writes" {
     {
         var s: Session = undefined;
         try s.start(.{});
@@ -233,16 +233,31 @@ test "dbgeng adapter: an exception, what the program writes, and a pause" {
         try testing.expectEqual(5, try s.until(.exited));
         for ([_][]const u8{ "said once", "an error line", "two words in a variable" }) |t| try testing.expect(std.mem.find(u8, s.output.items, t) != null);
     }
+}
+
+test "dbgeng adapter: a pause, and a breakpoint set as it runs, 64 bits" {
+    try paused(.x64);
+}
+
+test "dbgeng adapter: a pause, and a breakpoint set as it runs, 32 bits" {
+    try paused(.x86);
+}
+
+fn paused(bits: harness.Bits) !void {
     var s: Session = undefined;
     try s.start(.{});
     defer s.end(false);
-    _ = try s.launch(.x64, &.{"wait"}, .{}, harness.source, &.{});
+    _ = try s.launch(bits, &.{"wait"}, .{}, harness.source, &.{});
     const running = (try s.ask(s.client.threads(gpa))).threads;
     _ = try s.ask(s.client.pause(gpa, running[0].id));
     const st = try s.until(.stopped);
     try testing.expectEqual(.pause, st.reason);
     try testing.expectEqual(running[0].id, st.thread orelse 0);
     try testing.expect((try s.ask(s.client.threads(gpa))).threads.len >= 2);
+    // asleep in Windows, with the program's own frames under it
+    for (try s.frames(running[0].id)) |f| {
+        if (std.mem.eql(u8, f.name, "main")) break;
+    } else return error.NoMain;
     // a breakpoint set as it runs
     _ = try s.ask(s.client.continueRun(gpa, running[0].id, false));
     const set = (try s.ask(s.client.setBreakpoints(gpa, harness.source, &.{.{ .line = mark("wait_round"), .hitCondition = "3" }}))).breakpoints;

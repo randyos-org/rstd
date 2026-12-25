@@ -85,7 +85,7 @@ const max_left = 64;
 /// Lets the program go on, `thread` first where given.
 pub fn go(e: *Engine, how: Resume, thread: ?u32) Error!void {
     if (thread) |t| {
-        try e.check(e.system.SetCurrentThreadId(t));
+        try useThread(e, t);
         e.state.thread = t;
     }
     e.state.how = how;
@@ -182,7 +182,7 @@ pub fn wait(e: *Engine, a: Allocator, ms: u32) Error!Stop {
                 if (e.state.break_in_waits) {
                     // the stop it was for was another's: on as before
                     e.state.break_in_waits = false;
-                    if (e.threadIsThere(e.state.thread)) _ = e.system.SetCurrentThreadId(e.state.thread);
+                    if (e.threadIsThere(e.state.thread)) useThread(e, e.state.thread) catch {};
                     try start(e, e.state.how);
                     return .running;
                 }
@@ -261,7 +261,7 @@ fn stopped(e: *Engine, thread: u32) void {
 /// The thread stopped last, or `thread` where it has ended.
 fn aliveOr(e: *Engine, thread: u32) u32 {
     if (!e.threadIsThere(e.state.thread)) return thread;
-    _ = e.system.SetCurrentThreadId(e.state.thread);
+    useThread(e, e.state.thread) catch {};
     return e.state.thread;
 }
 
@@ -318,6 +318,13 @@ pub fn selectMachine(e: *Engine) void {
     if (e.wow64) _ = e.control.SetEffectiveProcessorType(@backingInt(win32.system.system_information.IMAGE_FILE_MACHINE_I386));
 }
 
+/// Makes `thread` the one looked at. The engine then takes the processor's
+/// own code again.
+pub fn useThread(e: *Engine, thread: u32) Error!void {
+    try e.check(e.system.SetCurrentThreadId(thread));
+    selectMachine(e);
+}
+
 /// Runs the program to the first of its breaks that `code` names, for
 /// `limit` milliseconds at most; false where it did not come.
 pub fn toBreak(e: *Engine, limit: u32) Error!bool {
@@ -340,7 +347,7 @@ pub fn detach(e: *Engine) void {
 
 /// Has `thread` go on from `address`.
 pub fn setInstruction(e: *Engine, thread: u32, address: u64) Error!void {
-    try e.check(e.system.SetCurrentThreadId(thread));
+    try useThread(e, thread);
     const name = switch (e.machine) {
         .x86 => L("eip"),
         .x64 => L("rip"),
