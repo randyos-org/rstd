@@ -18,6 +18,7 @@ pub const messages = @import("messages.zig");
 pub const present = @import("present.zig");
 pub const process = @import("process.zig");
 pub const shell = @import("shell.zig");
+pub const stdio = @import("stdio.zig");
 
 const sysinfo = @import("builtin");
 const zigstd = @import("../../zigstd.zig");

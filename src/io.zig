@@ -1,6 +1,7 @@
 const sysinfo = @import("builtin");
 const std = @import("std");
 const buildutils_io = @import("buildutils/io.zig");
+const windows_stdio = @import("_os/windows/stdio.zig");
 
 const impl = switch (sysinfo.target.os.tag) {
     .uefi => @import("_os/uefi/io/__root__.zig"),
@@ -13,10 +14,25 @@ const impl = switch (sysinfo.target.os.tag) {
 pub const io_inst: ?std.Io = if (@hasDecl(impl, "io_inst")) impl.io_inst else null;
 pub const init: ?fn () void = if (@hasDecl(impl, "init")) impl.init else null;
 pub const stop: ?fn () void = if (@hasDecl(impl, "stop")) impl.stop else null;
-pub const stdout = std.Io.File.stdout;
-pub const stderr = std.Io.File.stderr;
-pub const stdin = std.Io.File.stdin;
 pub const cwd = std.Io.Dir.cwd;
+
+/// The standard files, on Windows with their flags as their handles were
+/// opened (`_os/windows/stdio.zig`).
+pub fn stdout() std.Io.File {
+    return asOpened(.stdout());
+}
+
+pub fn stderr() std.Io.File {
+    return asOpened(.stderr());
+}
+
+pub fn stdin() std.Io.File {
+    return asOpened(.stdin());
+}
+
+fn asOpened(file: std.Io.File) std.Io.File {
+    return if (sysinfo.target.os.tag == .windows) windows_stdio.asOpened(file) else file;
+}
 
 pub fn printout(local_io: std.Io, msg: []const u8) !void {
     try stdout().writeStreamingAll(local_io, msg);
