@@ -3,12 +3,13 @@
 //! and stack pointers read and written through those ranges. A port of the
 //! RAD Debugger's `src/arch/arch.h`, `arch.c` and its `Arch` (from
 //! `src/base/base_core.h`), commit d33d0a49 of EpicGames/raddebugger; MIT,
-//! Copyright (c) Epic Games Tools. x64 is the one architecture with
-//! registers (`x64`), as there.
+//! Copyright (c) Epic Games Tools. x64 has registers (`x64`), as there, and
+//! x86 (`x86`), which the reference lacks.
 
 const std = @import("std");
 
 pub const x64 = @import("x64/__root__.zig");
+pub const x86 = @import("x86/__root__.zig");
 const rdi_ = @import("rdi.zig");
 
 pub const fromRdiArch = rdi_.fromRdiArch;
@@ -101,7 +102,8 @@ const x64_info: Info = .{
 pub fn infoFromArch(arch: Arch) *const Info {
     return switch (arch) {
         .x64 => &x64_info,
-        .null, .x86, .arm64, .arm32 => &info_nil,
+        .x86 => &x86.info,
+        .null, .arm64, .arm32 => &info_nil,
     };
 }
 
@@ -175,5 +177,6 @@ pub fn writeSp(info: *const Info, block: []u8, sp: u64) bool {
 
 test {
     _ = x64;
+    _ = x86;
     _ = @import("_test/arch.zig");
 }

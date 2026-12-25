@@ -46,12 +46,25 @@ pub const rdi_reg_code_from_x64: [arch.x64.reg_code_count]RdiRegCodeX64 = blk: {
     break :blk t;
 };
 
+/// x86's, whose files here have x64's codes: a general register's is that
+/// of the x64 one it is half of.
+const rdi_reg_code_from_x86: [arch.x64.reg_code_count]RdiRegCodeX64 = blk: {
+    @setEvalBranchQuota(10_000);
+    var t: [arch.x64.reg_code_count]RdiRegCodeX64 = @splat(.nil);
+    for (rdi_reg_code_from_x64, 0..) |rdi_code, i| {
+        const code = @backingInt(arch.x86.fromX64(@fromBackingInt(i)));
+        if (rdi_code != .nil and arch.x86.info.names[code].len != 0) t[code] = rdi_code;
+    }
+    break :blk t;
+};
+
 /// `arch_rdi_from_reg_code_table_from_arch`: the RDI code of each of
 /// `a`'s register codes; one `nil` for an architecture with no table.
 pub fn rdiFromRegCodeTable(a: Arch) []const u8 {
     return switch (a) {
         .x64 => std.mem.sliceAsBytes(&rdi_reg_code_from_x64),
-        .null, .x86, .arm64, .arm32 => &.{0},
+        .x86 => std.mem.sliceAsBytes(&rdi_reg_code_from_x86),
+        .null, .arm64, .arm32 => &.{0},
     };
 }
 
