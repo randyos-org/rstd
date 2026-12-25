@@ -42,9 +42,6 @@ const Store = entity.Store;
 /// `W32_DMN_INJECTED_CODE_SIZE`.
 pub const injected_code_size = 32;
 
-/// What a halt writes after the injected code; `W32_DMN_InjectedBreak`.
-pub const InjectedBreak = extern struct { code: u64, user_data: u64 };
-
 /// The process a halt goes to, kept by the control thread so that a
 /// halting thread reads no entity; not the reference's, which reads them.
 pub const HaltTarget = struct { process: Handle, handle: HANDLE, injection_address: u64 };
@@ -277,6 +274,23 @@ pub fn updateHaltTarget(d: *Demon) void {
     }
 }
 
+/// Keeps halts from `process`, which is about to be let go; one under way
+/// goes on; the control thread's.
+pub fn stopHalts(d: *Demon, process: Handle) void {
+    kernel32.AcquireSRWLockExclusive(&d.halt_lock);
+    defer kernel32.ReleaseSRWLockExclusive(&d.halt_lock);
+    if (d.halt_target) |t| {
+        if (t.process.eql(process)) d.halt_target = null;
+    }
+}
+
+/// Whether a halt is under way in `process`.
+pub fn isHalting(d: *Demon, process: Handle) bool {
+    kernel32.AcquireSRWLockExclusive(&d.halt_lock);
+    defer kernel32.ReleaseSRWLockExclusive(&d.halt_lock);
+    return d.halter_process.eql(process);
+}
+
 /// Ends a halt; the control thread's.
 pub fn haltDone(d: *Demon) void {
     kernel32.AcquireSRWLockExclusive(&d.halt_lock);
@@ -289,14 +303,13 @@ pub fn haltDone(d: *Demon) void {
 /// injected `ret`, whose exit ends the run with a `halt` event; false
 /// where a halt is under way or there is no process; `dmn_halt`. The
 /// thread is started suspended, its ID kept, then let go, so that the run
-/// knows it when it comes.
-pub fn halt(d: *Demon, code: u64, user_data: u64) bool {
+/// knows it when it comes. The two words are the reference's, which writes
+/// them after the `ret`, where nothing reads them; here they go nowhere.
+pub fn halt(d: *Demon, _: u64, _: u64) bool {
     kernel32.AcquireSRWLockExclusive(&d.halt_lock);
     defer kernel32.ReleaseSRWLockExclusive(&d.halt_lock);
     if (!d.halter_process.isZero()) return false;
     const t = d.halt_target orelse return false;
-    const injection: InjectedBreak = .{ .code = code, .user_data = user_data };
-    _ = memory.write(t.handle, t.injection_address + injected_code_size, std.mem.asBytes(&injection));
     const start: threading.LPTHREAD_START_ROUTINE = @ptrFromInt(t.injection_address);
     var tid: u32 = 0;
     const suspended: u32 = @bitCast(threading.THREAD_CREATION_FLAGS{ .THREAD_CREATE_SUSPENDED = 1 });

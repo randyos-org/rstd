@@ -13,10 +13,10 @@ const memory = @import("memory.zig");
 const context = @import("context.zig");
 const codes = @import("codes.zig");
 const run_mod = @import("run.zig");
+const attach_mod = @import("attach.zig");
 
 const kernel32 = win32.kernel32;
 const debug = win32.system.diagnostics.debug;
-const vmem = win32.system.memory;
 const Allocator = std.mem.Allocator;
 const Event = demon.Event;
 const Entity = entity.Entity;
@@ -98,17 +98,7 @@ fn createProcess(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     // suspended, as every thread is between runs
     _ = kernel32.SuspendThread(info.hThread);
 
-    // the code a halting thread runs: a `ret`
-    var code: [Demon.injected_code_size]u8 = @splat(0xcc);
-    code[0] = 0xc3;
-    const size = Demon.injected_code_size + @sizeOf(Demon.InjectedBreak);
-    if (kernel32.VirtualAllocEx(ph, null, size, .{ .COMMIT = 1, .RESERVE = 1 }, vmem.PAGE_EXECUTE)) |at| {
-        if (memory.write(ph, @intFromPtr(at), &code)) {
-            process.injection_address = @intFromPtr(at);
-        } else {
-            _ = kernel32.VirtualFreeEx(ph, at, 0, .RELEASE);
-        }
-    }
+    attach_mod.putHaltCode(process);
     d.updateHaltTarget();
 
     const p = Store.handleOf(process);

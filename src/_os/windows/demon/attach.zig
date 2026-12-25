@@ -4,7 +4,7 @@
 //! EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools. Unlike the
 //! reference's, `detach` first answers what the process's threads wait on
 //! the debugger for: Windows gives an exception nobody answered back to
-//! the program, which a breakpoint's ends.
+//! the program, which a breakpoint's ends. It also takes out the code halts run.
 
 const std = @import("std");
 const win32 = @import("win32");
@@ -17,9 +17,11 @@ const codes = @import("codes.zig");
 const kernel32 = win32.kernel32;
 const foundation = win32.foundation;
 const debug = win32.system.diagnostics.debug;
+const vmem = win32.system.memory;
 const Allocator = std.mem.Allocator;
 const Handle = @import("../../../demon/__root__.zig").Handle;
 const Entity = entity.Entity;
+const Store = entity.Store;
 
 /// How long to wait for one more event of a process let go, and for all
 /// of them.
@@ -58,6 +60,13 @@ pub fn detach(d: *Demon, process: Handle) Allocator.Error!bool {
     const p = d.entities.fromHandle(process) orelse return false;
     if (p.kind != .process) return false;
     try d.detach_processes.ensureUnusedCapacity(d.gpa, 1);
+    d.stopHalts(process);
+    // where it stays, halts go on
+    var gone = false;
+    defer if (!gone) {
+        putHaltCode(p);
+        d.updateHaltTarget();
+    };
     var ended = try settle(d, p);
     var it = p.children();
     while (it.nextEntity()) |t| {
@@ -65,9 +74,54 @@ pub fn detach(d: *Demon, process: Handle) Allocator.Error!bool {
     }
     // a thread suspended between its int3 and the event of it says it now
     if (!ended) ended = try settle(d, p);
+    takeHaltCode(d, p);
     if (kernel32.DebugActiveProcessStop(@intCast(p.id)) == 0 and !ended) return false;
     d.detach_processes.appendAssumeCapacity(process);
+    dropWaiting(d, @intCast(p.id));
+    gone = true;
     return true;
+}
+
+/// Puts the code a halting thread runs, a `ret`, into `p`, where it has
+/// none.
+pub fn putHaltCode(p: *Entity) void {
+    if (p.injection_address != 0) return;
+    const h = p.handle orelse return;
+    var code: [Demon.injected_code_size]u8 = @splat(0xcc);
+    code[0] = 0xc3;
+    const at = kernel32.VirtualAllocEx(h, null, code.len, .{ .COMMIT = 1, .RESERVE = 1 }, vmem.PAGE_EXECUTE) orelse return;
+    if (memory.write(h, @intFromPtr(at), &code)) {
+        p.injection_address = @intFromPtr(at);
+    } else {
+        _ = kernel32.VirtualFreeEx(h, at, 0, .RELEASE);
+    }
+}
+
+/// Takes that code out again, but where a halt's thread may still run it.
+fn takeHaltCode(d: *Demon, p: *Entity) void {
+    const at = p.injection_address;
+    if (at == 0 or d.isHalting(Store.handleOf(p))) return;
+    const h = p.handle orelse return;
+    if (kernel32.VirtualFreeEx(h, @ptrFromInt(@as(usize, @intCast(at))), 0, .RELEASE) != 0) p.injection_address = 0;
+}
+
+/// Forgets the events of a process let go: its ID may be debugged again.
+fn dropWaiting(d: *Demon, pid: u32) void {
+    var i: usize = 0;
+    while (i < d.waiting_events.items.len) {
+        const evt = &d.waiting_events.items[i];
+        if (evt.dwProcessId != pid) {
+            i += 1;
+            continue;
+        }
+        const file = switch (evt.dwDebugEventCode) {
+            .LOAD_DLL_DEBUG_EVENT => evt.u.LoadDll.hFile,
+            .CREATE_PROCESS_DEBUG_EVENT => evt.u.CreateProcessInfo.hFile,
+            else => null,
+        };
+        if (file) |f| _ = kernel32.CloseHandle(f);
+        _ = d.waiting_events.orderedRemove(i);
+    }
 }
 
 /// Answers the event `p` is stopped at and those its threads have waiting,
@@ -93,6 +147,7 @@ fn settle(d: *Demon, p: *Entity) Allocator.Error!bool {
             .LOAD_DLL_DEBUG_EVENT => if (evt.u.LoadDll.hFile) |f| {
                 _ = kernel32.CloseHandle(f);
             },
+            .EXIT_THREAD_DEBUG_EVENT => if (evt.dwThreadId == d.halter_tid.load(.acquire)) d.haltDone(),
             else => {},
         }
         _ = kernel32.ContinueDebugEvent(pid, evt.dwThreadId, code);

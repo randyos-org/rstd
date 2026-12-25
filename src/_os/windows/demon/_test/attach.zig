@@ -14,6 +14,7 @@ const Harness = @import("demon.zig").Harness;
 const testing = std.testing;
 const kernel32 = win32.kernel32;
 const threading = win32.system.threading;
+const vmem = win32.system.memory;
 const HANDLE = win32.foundation.HANDLE;
 
 /// A program started without a debugger, and the event it ends at.
@@ -97,6 +98,27 @@ test "demon: attach to a program, then detach, and it goes on" {
     }
     try testing.expect(threads >= 4);
     try testing.expect(try h.d.detach(h.process));
+    try expectGone(&h);
+    try testing.expectEqual(@as(u32, 21), try p.end());
+}
+
+test "demon: a detach takes out the code halts run, and no halt comes after it" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    const p = try Program.start(h.job);
+    defer p.deinit();
+    try h.d.attach(p.pid);
+    _ = try h.runUntil(.{}, .handshake_complete, null);
+    try testing.expect(h.d.halt(0, 0));
+    _ = try h.runUntil(.{}, .halt, null);
+    const at = (h.d.entities.fromHandle(h.process) orelse return error.NoProcess).injection_address;
+    try testing.expect(at != 0);
+    try testing.expect(try h.d.detach(h.process));
+    try testing.expect(!h.d.halt(0, 0));
+    var info: vmem.MEMORY_BASIC_INFORMATION = undefined;
+    try testing.expect(kernel32.VirtualQueryEx(p.handle, @ptrFromInt(at), &info, @sizeOf(vmem.MEMORY_BASIC_INFORMATION)) != 0);
+    try testing.expect(info.State.FREE == 1);
     try expectGone(&h);
     try testing.expectEqual(@as(u32, 21), try p.end());
 }
