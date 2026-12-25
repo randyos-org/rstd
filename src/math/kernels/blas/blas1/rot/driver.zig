@@ -94,10 +94,9 @@ fn Fallback(comptime F: type, comptime fuse: bool) type {
 
 /// Elements the strided loop takes in one vector: GCC vectorizes
 /// `rot_compute`'s loop, and element by element `srot` at stride 2 ran at
-/// 0.82 of it on Zen 5, 1.02 with 4; `drot` was level at 2, slower at 4 (#1663).
-fn stridedWidth(comptime F: type) comptime_int {
-    return 16 / @sizeOf(F);
-}
+/// 0.82 of it on Zen 5, 1.02 with 4 (#1663); `drot` four wide ran at 1.02 to
+/// 1.08 of it, two wide at 0.78 to 0.84 (#1742).
+const strided_width = 4;
 
 /// Whether `n` elements `inc_x` and `inc_y` apart from `x` and `y` are all
 /// distinct, so a block's loads may go before its stores and give the
@@ -116,23 +115,36 @@ fn span(comptime F: type, n: BlasLong, p: [*]F, inc: BlasLong) [2]usize {
     return .{ @min(a, b), @max(a, b) + @sizeOf(F) };
 }
 
-/// `stridedWidth(F)` elements from `ix` and `iy` rotated as `rotate` does, all
-/// loaded first, in vectors as GCC's loop does; then `y`, then `x`.
-inline fn stridedBlock(comptime F: type, comptime fuse: bool, x: [*]F, ix: BlasLong, inc_x: BlasLong, y: [*]F, iy: BlasLong, inc_y: BlasLong, c: F, s: F) void {
-    const w = comptime stridedWidth(F);
+/// The whole `strided_width` blocks of `n` elements rotated as `rotate`
+/// does, each loaded first, in vectors as GCC's loop does, then stored `y`
+/// first; the count done. Pointers step by byte strides: element offsets
+/// cost each block address arithmetic that left Zen 5's loop waiting on its
+/// front end (#1742).
+fn strided(comptime F: type, comptime fuse: bool, n: BlasLong, x: [*]F, inc_x: BlasLong, y: [*]F, inc_y: BlasLong, c: F, s: F) BlasLong {
+    const w = strided_width;
     const V = @Vector(w, F);
-    var xv: V = undefined;
-    var yv: V = undefined;
-    inline for (0..w) |k| {
-        xv[k] = util.at(F, x, ix + @as(BlasLong, k) * inc_x).*;
-        yv[k] = util.at(F, y, iy + @as(BlasLong, k) * inc_y).*;
-    }
+    const sx: usize = @bitCast(inc_x *% @sizeOf(F));
+    const sy: usize = @bitCast(inc_y *% @sizeOf(F));
+    var px = @intFromPtr(x);
+    var py = @intFromPtr(y);
     const cv: V = @splat(c);
     const sv: V = @splat(s);
-    const xo = fma.madd(fuse, V, cv, xv, sv * yv);
-    const yo = fma.madd(fuse, V, cv, yv, -(sv * xv));
-    inline for (0..w) |k| util.at(F, y, iy + @as(BlasLong, k) * inc_y).* = yo[k];
-    inline for (0..w) |k| util.at(F, x, ix + @as(BlasLong, k) * inc_x).* = xo[k];
+    const blocks: usize = @intCast(@divTrunc(n, w));
+    for (0..blocks) |_| {
+        var xv: V = undefined;
+        var yv: V = undefined;
+        inline for (0..w) |k| {
+            xv[k] = @as(*const F, @ptrFromInt(px +% k *% sx)).*;
+            yv[k] = @as(*const F, @ptrFromInt(py +% k *% sy)).*;
+        }
+        const xo = fma.madd(fuse, V, cv, xv, sv * yv);
+        const yo = fma.madd(fuse, V, cv, yv, -(sv * xv));
+        inline for (0..w) |k| @as(*F, @ptrFromInt(py +% k *% sy)).* = yo[k];
+        inline for (0..w) |k| @as(*F, @ptrFromInt(px +% k *% sx)).* = xo[k];
+        px +%= w *% sx;
+        py +%= w *% sy;
+    }
+    return @intCast(blocks * w);
 }
 
 /// `CNAME` (`rot_compute` on one thread) of `slot` around `B`.
@@ -145,16 +157,10 @@ fn Driver(comptime slot: Slot, comptime B: type, comptime fuse: bool) type {
                 B.run(n, x, y, c, s);
                 return 0;
             }
-            var ix: BlasLong = 0;
-            var iy: BlasLong = 0;
             var i: BlasLong = 0;
-            if (apart(F, n, x, inc_x, y, inc_y)) {
-                while (i + stridedWidth(F) <= n) : (i += stridedWidth(F)) {
-                    stridedBlock(F, fuse, x, ix, inc_x, y, iy, inc_y, c, s);
-                    ix += stridedWidth(F) * inc_x;
-                    iy += stridedWidth(F) * inc_y;
-                }
-            }
+            if (apart(F, n, x, inc_x, y, inc_y)) i = strided(F, fuse, n, x, inc_x, y, inc_y, c, s);
+            var ix = i * inc_x;
+            var iy = i * inc_y;
             while (i < n) : (i += 1) {
                 rotate(F, fuse, util.at(F, x, ix), util.at(F, y, iy), c, s);
                 ix += inc_x;
