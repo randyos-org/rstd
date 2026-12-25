@@ -14,6 +14,7 @@ const bytes = @import("../bytes.zig");
 
 pub const MemoryMap = @import("MemoryMap.zig");
 pub const pe_x64 = @import("pe_x64.zig");
+pub const pe_x86 = @import("pe_x86.zig");
 pub const entry = @import("entry/__root__.zig");
 
 const Arch = arch_mod.Arch;
@@ -25,6 +26,8 @@ pub const Unwinder = enum(u8) {
     null,
     /// By the image's `.pdata` and unwind codes.
     pe_x64,
+    /// By the chain of frame pointers of 32-bit code.
+    pe_x86,
 };
 
 /// `UWND_StepStatus`.
@@ -48,6 +51,9 @@ pub const ModuleInfo = struct {
     /// The `.pdata` entries, sorted by their first offset; null where the
     /// module's unwind information is not known.
     pdata: ?[]const u8 = null,
+    /// The frame is the thread's own, stopped at any instruction, where its
+    /// callers are at the one after a call; only x86's unwinder asks.
+    is_top: bool = false,
 };
 
 /// Steps out of a frame by the return address at the stack pointer;
@@ -75,6 +81,7 @@ pub fn step(unwinder: Unwinder, arch: Arch, map: *const MemoryMap, module: Modul
     const r = switch (unwinder) {
         .null => stepModuleless(arch, map, regs),
         .pe_x64 => pe_x64.step(arch, map, module, regs),
+        .pe_x86 => pe_x86.step(map, module, regs),
     };
     if (r.status == .good) cfa.* = arch_mod.spFromBlock(arch_mod.infoFromArch(arch), regs);
     return r;
@@ -83,6 +90,7 @@ pub fn step(unwinder: Unwinder, arch: Arch, map: *const MemoryMap, module: Modul
 test {
     _ = MemoryMap;
     _ = pe_x64;
+    _ = @import("_test/x86.zig");
     _ = entry;
     _ = @import("_test/unwind.zig");
 }
