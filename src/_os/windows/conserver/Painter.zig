@@ -48,7 +48,9 @@ fn use(self: *Painter, style: cell.Style) void {
 
 /// Draws `cells` from `column` on. A half of a wide character with the other
 /// one outside them draws both where it says which, else a blank; what they
-/// leave of one there before is a blank too.
+/// leave of one there before is a blank too. Plain blanks up to the row's end
+/// are erased, not written: a narrower screen wraps spaces as it does text,
+/// and a screen cleared by filling it would push what it shows out at the top.
 pub fn row(self: *Painter, column: u16, r: u16, cells: []const Cell) void {
     if (cells.len == 0) return;
     const after = column + cells.len;
@@ -62,7 +64,8 @@ pub fn row(self: *Painter, column: u16, r: u16, cells: []const Cell) void {
         self.place(column - 1, r, &.{ .style = host.cellAt(self.screen, column - 1, r).style });
     }
     host.putCursor(self.screen, @intCast(column + i), r);
-    while (i < cells.len) {
+    const text = if (after == self.screen.columns) @max(i, textEnd(cells)) else cells.len;
+    while (i < text) {
         const c = &cells[i];
         const last = i + 1 == cells.len;
         const wide = c.part == .left and (isWide(c) or c.joined().len != 0) and if (last) after < self.screen.columns else cells[i + 1].part == .right;
@@ -71,9 +74,24 @@ pub fn row(self: *Painter, column: u16, r: u16, cells: []const Cell) void {
         const taken: usize = if (wide) 2 else 1;
         i += taken;
         // the terminal's own width of it may be another
-        if (drawn != taken and i < cells.len) host.putCursor(self.screen, @intCast(column + i), r);
+        if (drawn != taken and i < text) host.putCursor(self.screen, @intCast(column + i), r);
+    }
+    if (text < cells.len) {
+        host.putCursor(self.screen, @intCast(column + text), r);
+        self.use(.{});
+        host.put(self.screen, "\x1b[K");
     }
     if (next) |c| self.place(@intCast(after), r, &.{ .style = c.style });
+}
+
+/// Where the plain blanks at the end of `cells` begin.
+fn textEnd(cells: []const Cell) usize {
+    var n = cells.len;
+    while (n > 0) : (n -= 1) {
+        const c = &cells[n - 1];
+        if (c.part != .whole or c.char > ' ' or c.joined().len != 0 or !std.meta.eql(c.style, .{})) break;
+    }
+    return n;
 }
 
 fn isWide(c: *const Cell) bool {
@@ -99,4 +117,8 @@ fn draw(self: *Painter, c: *const Cell) usize {
     }
     host.put(self.screen, buf[0..n]);
     return width.cluster(points[0 .. marks.len + 1]).width;
+}
+
+test {
+    if (@import("../../../vt/ghostty.zig").available) _ = @import("_test/painter.zig");
 }
