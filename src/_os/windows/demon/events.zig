@@ -57,9 +57,13 @@ pub fn handle(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
 
 fn createProcess(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     const d = r.d;
+    const asked = d.new_process_pending;
     d.new_process_pending = false;
     const info = evt.u.CreateProcessInfo;
     const ph = info.hProcess orelse return;
+    var wow: i32 = 0;
+    _ = kernel32.IsWow64Process(ph, &wow);
+    if (!asked and wow != 0) return letGo(d, evt);
     const base = addr(info.lpBaseOfImage);
     const name_vaddr = addr(info.lpImageName);
     const unicode = info.fUnicode != 0;
@@ -70,6 +74,7 @@ fn createProcess(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
         .name_pointer_vaddr = name_vaddr,
         .name_is_unicode = unicode,
     }, base, 0);
+    if (!asked and std.ascii.eqlIgnoreCase(std.fs.path.basenameWindows(mi.module_path), "conhost.exe")) return letGo(d, evt);
 
     // the main module and thread come with the process, not as events
     const process = try d.entities.alloc(d.gpa, d.entities.root(), .process, evt.dwProcessId);
@@ -127,6 +132,18 @@ fn createProcess(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
         .string = mi.module_path,
         .module_info = mi,
     });
+}
+
+/// A program that one debugged started and that is not debugged goes on by
+/// itself, where the reference debugs it: one of 32 bits, and the host of
+/// a console, whose window would stand still at each stop.
+fn letGo(d: *Demon, evt: *const debug.DEBUG_EVENT) void {
+    if (evt.u.CreateProcessInfo.hFile) |f| _ = kernel32.CloseHandle(f);
+    // its first event is answered by letting it go
+    d.resume_needed = false;
+    d.resume_pid = 0;
+    d.resume_tid = 0;
+    _ = kernel32.DebugActiveProcessStop(evt.dwProcessId);
 }
 
 fn exitProcess(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {

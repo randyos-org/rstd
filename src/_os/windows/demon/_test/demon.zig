@@ -131,6 +131,34 @@ test "demon: a program's first events, its main module, and its exit" {
     try testing.expectEqual(@as(usize, 1), handshakes);
 }
 
+test "demon: the programs one starts are debugged too, and one of 32 bits goes on by itself" {
+    for ([_][]const u8{ debuggee.path, debuggee.path_x86 }, [_]usize{ 2, 1 }) |program, processes| {
+        var h: Harness = undefined;
+        try h.init();
+        defer h.deinit();
+        const quoted = try h.arena_state.allocator().print("\"{s}\"", .{program});
+        _ = try h.d.launch(.{
+            .cmd_line = &.{ debuggee.path, quoted, "start" },
+            .path = "",
+            .no_window = true,
+            .debug_subprocesses = true,
+            .job = h.job.handle,
+        });
+        var seen: std.ArrayList(Event) = .empty;
+        if (processes == 2) {
+            const child = try h.runUntil(.{}, .exit_process, &seen);
+            try testing.expectEqual(@as(u32, 7), child.code);
+            try testing.expect(!child.process.eql(h.process));
+        }
+        const exit = try h.runUntil(.{}, .exit_process, &seen);
+        try testing.expect(exit.process.eql(h.process));
+        try testing.expectEqual(@as(u32, 17), exit.code);
+        var created: usize = 0;
+        for (seen.items) |e| created += @intFromBool(e.kind == .create_process);
+        try testing.expectEqual(processes, created);
+    }
+}
+
 test "demon: a program in a job of its own inside another, which ends it alone" {
     var h: Harness = undefined;
     try h.init();

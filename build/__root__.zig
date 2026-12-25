@@ -87,16 +87,19 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
     if (tsan and target.result.os.tag == .linux and target.result.abi.isGnu()) test_mod.sanitize_thread = true;
     test_mod.addImport("rstd_test_fonts", try testfonts.module(b));
     test_mod.addImport("rstd_test_bins", try testbins.module(b));
-    // the program `rstd.demon`'s tests debug (src/_os/windows/demon/_test)
+    // the program `rstd.demon`'s tests debug, also of 32 bits (src/_os/windows/demon/_test)
     if (target.result.os.tag == .windows and target.result.cpu.arch == .x86_64) {
-        const debuggee = b.addExecutable(.{ .name = "demon-debuggee", .root_module = b.createModule(.{
-            .root_source_file = b.path("src/_os/windows/demon/_test/debuggee.zig"),
-            .target = target,
-            .optimize = optimize,
-        }) });
-        rstdbuild.addWin32ToModIfWinTgt(b, target, debuggee.root_module);
+        const x86 = b.resolveTargetQuery(.{ .cpu_arch = .x86, .os_tag = .windows, .abi = target.result.abi });
         const opts = b.addOptions();
-        opts.addOptionPath("path", debuggee.getEmittedBin());
+        for ([_]ResolvedTarget{ target, x86 }, [_][]const u8{ "path", "path_x86" }) |t, name| {
+            const debuggee = b.addExecutable(.{ .name = "demon-debuggee", .root_module = b.createModule(.{
+                .root_source_file = b.path("src/_os/windows/demon/_test/debuggee.zig"),
+                .target = t,
+                .optimize = optimize,
+            }) });
+            rstdbuild.addWin32ToModIfWinTgt(b, t, debuggee.root_module);
+            opts.addOptionPath(name, debuggee.getEmittedBin());
+        }
         test_mod.addImport("rstd_demon_debuggee", opts.createModule());
         // the program the pseudo console's width test runs (src/vt/_test/conpty.zig)
         const conpty_child = b.addExecutable(.{ .name = "conpty-child", .root_module = b.createModule(.{
@@ -113,7 +116,6 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
         test_mod.addImport("rstd_conpty_child", child_opts.createModule());
         // the program in the console server's consoles, also of 32 bits (src/_os/windows/conserver/_test)
         const conserver_opts = b.addOptions();
-        const x86 = b.resolveTargetQuery(.{ .cpu_arch = .x86, .os_tag = .windows, .abi = target.result.abi });
         for ([_]ResolvedTarget{ target, x86 }, [_][]const u8{ "path", "path_x86" }) |t, name| {
             const child = b.addExecutable(.{ .name = "conserver-child", .root_module = b.createModule(.{
                 .root_source_file = b.path("src/_os/windows/conserver/_test/child.zig"),

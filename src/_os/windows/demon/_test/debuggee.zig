@@ -7,6 +7,8 @@
 //! - `loop`: waits five seconds and exits with 3.
 //! - `signal`: four threads sleep a little over and over; exits with 21
 //!   once the event `rstd-demon-<its ID>` is set, with 3 after 20 seconds.
+//! - `"PROGRAM" start`: starts PROGRAM with `exit`, and exits with its code
+//!   and 10.
 
 const std = @import("std");
 const win32 = @import("win32");
@@ -39,6 +41,19 @@ fn never() bool {
     return false;
 }
 
+fn startAndWait(program: []const u8) u8 {
+    var buf: [1024]u8 = undefined;
+    const cmd = std.mem.printSentinel(&buf, "\"{s}\" exit", .{program}, 0) catch return 1;
+    var startup = std.mem.zeroes(win32.system.threading.STARTUPINFOA);
+    startup.cb = @sizeOf(win32.system.threading.STARTUPINFOA);
+    var info = std.mem.zeroes(win32.system.threading.PROCESS_INFORMATION);
+    if (kernel32.CreateProcessA(null, cmd.ptr, null, null, 0, .{}, null, null, &startup, &info) == 0) return 1;
+    if (kernel32.WaitForSingleObject(info.hProcess, 10_000) != .NO_ERROR) return 2;
+    var code: u32 = 0;
+    _ = kernel32.GetExitCodeProcess(info.hProcess, &code);
+    return @truncate(code + 10);
+}
+
 pub fn main() void {
     const cmd = std.mem.span(kernel32.GetCommandLineA() orelse std.process.exit(1));
     if (std.mem.endsWith(u8, cmd, "poke")) {
@@ -63,6 +78,12 @@ pub fn main() void {
         }
         waitFor(20_000, signaled);
         std.process.exit(if (signaled()) 21 else 3);
+    }
+    if (std.mem.endsWith(u8, cmd, "start")) {
+        // "itself" "PROGRAM" start
+        var parts = std.mem.splitScalar(u8, cmd, '"');
+        for (0..3) |_| _ = parts.next();
+        std.process.exit(startAndWait(parts.next() orelse ""));
     }
     std.process.exit(7);
 }
