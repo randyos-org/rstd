@@ -50,8 +50,9 @@ pub const Event = union(enum) {
     module: struct { reason: ModuleReason, module: types.Module },
     output: struct { category: OutputCategory, output: []const u8 },
     breakpoint: struct { reason: BreakpointReason, breakpoint: types.Breakpoint },
-    /// The debuggee, by its name and its process ID where it has one.
-    process: struct { name: []const u8, id: ?i64 = null },
+    /// The debuggee, by its name, its process ID where it has one, and the
+    /// bits of its addresses where the adapter says them.
+    process: struct { name: []const u8, id: ?i64 = null, pointer_size: ?i64 = null },
     /// The debuggee's exit code.
     exited: i64,
     terminated,
@@ -88,6 +89,7 @@ pub fn read(arena: Allocator, name: []const u8, body: ?Value) types.ReadError!?E
         .process => .{ .process = .{
             .name = types.optString(body, "name") orelse "",
             .id = types.optInt(body, "systemProcessId"),
+            .pointer_size = types.optInt(body, "pointerSize"),
         } },
         .exited => .{ .exited = types.optInt(body, "exitCode") orelse return error.BadParams },
         .terminated => .terminated,
