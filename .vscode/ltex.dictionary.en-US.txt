@@ -2922,3 +2922,6 @@ srvinit
 conserver
 ntdll
 conhost
+dbghelp
+wincontext
+eflags
