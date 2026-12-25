@@ -53,6 +53,20 @@ test "order, length, kind and the roots' number count" {
     try zigstd.testExpectTrue(try layout.hashNodes(gpa, &.{u}) != try layout.hashNodes(gpa, &.{ u, u }));
 }
 
+test "a C function's parameters and result count, a Zig function's do not" {
+    const hash = layout.hash;
+    try zigstd.testExpectTrue(try hash(gpa, *const fn (u32) callconv(.c) u8) != try hash(gpa, *const fn (i32) callconv(.c) u8));
+    try zigstd.testExpectTrue(try hash(gpa, *const fn (u32) callconv(.c) u8) != try hash(gpa, *const fn (u32) callconv(.c) i8));
+    try zigstd.testExpectEqual(try hash(gpa, *const fn (u32) u8), try hash(gpa, *const fn (i32) error{Failed}!u8));
+}
+
+test "reach gives each type once" {
+    const nodes = try layout.reach(gpa, &.{layout.of(Holder(List))});
+    defer gpa.free(nodes);
+    for (nodes, 0..) |n, i| try zigstd.testExpectTrue(std.mem.findScalar(*const layout.Node, nodes[i + 1 ..], n) == null);
+    try zigstd.testExpectTrue(std.mem.findScalar(*const layout.Node, nodes, layout.of(Mode)) != null);
+}
+
 test "std's types and what cannot be looked into" {
     const Mixed = struct {
         list: std.ArrayList(u8),

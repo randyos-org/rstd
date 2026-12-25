@@ -4,7 +4,9 @@
 //! types out alike, which Zig does not promise for a plain struct. The hash
 //! takes the names, places and sizes of the fields, through what they hold
 //! and point to. Not in it: the types' own names, which are numbered per
-//! compilation for unnamed ones, defaults, and what a function takes.
+//! compilation for unnamed ones, defaults, and what a Zig function takes; a
+//! C function's parameters and result are in it, as only it can be called
+//! across two compilations.
 //!
 //! An error's number is given per compilation, so an error set's errors are
 //! hashed with their numbers: a type that holds one is alike in two
@@ -26,7 +28,7 @@ pub const Node = struct {
     /// A container's fields, an enum's tags, an error set's errors.
     fields: []const Field = &.{},
     /// Held or pointed to without a field: an optional's, an array's and a
-    /// pointer's child, a tag's type.
+    /// pointer's child, a tag's type, a C function's result and parameters.
     children: []const *const Node = &.{},
 };
 
@@ -67,28 +69,44 @@ pub fn hash(gpa: Allocator, comptime T: type) Allocator.Error!u64 {
     return hashNodes(gpa, &.{of(T)});
 }
 
+/// Every type `roots` reach, each once, for a program that asks what its
+/// types hold; the caller's to free.
+pub fn reach(gpa: Allocator, roots: []const *const Node) Allocator.Error![]*const Node {
+    var met: Met = .{};
+    defer met.numbers.deinit(gpa);
+    errdefer met.queue.deinit(gpa);
+    for (roots) |root| _ = try met.number(gpa, root);
+    var next: usize = 0;
+    while (next < met.queue.items.len) : (next += 1) {
+        const n = met.queue.items[next];
+        for (n.fields) |f| if (f.type) |t| {
+            _ = try met.number(gpa, t);
+        };
+        for (n.children) |c| _ = try met.number(gpa, c);
+    }
+    return met.queue.toOwnedSlice(gpa);
+}
+
 /// The hash of several types' layouts, in this order.
 pub fn hashNodes(gpa: Allocator, roots: []const *const Node) Allocator.Error!u64 {
     var hasher: std.hash.Wyhash = .init(0);
     // a type is hashed where it is first met and named by its number after
-    var numbers: std.AutoHashMapUnmanaged(*const Node, u32) = .empty;
-    defer numbers.deinit(gpa);
-    var queue: std.ArrayList(*const Node) = .empty;
-    defer queue.deinit(gpa);
+    var met: Met = .{};
+    defer met.numbers.deinit(gpa);
+    defer met.queue.deinit(gpa);
     word(&hasher, roots.len);
-    for (roots) |root| try name(gpa, &hasher, &numbers, &queue, root);
+    for (roots) |root| word(&hasher, try met.number(gpa, root));
     var next: usize = 0;
-    while (next < queue.items.len) : (next += 1) {
-        const n = queue.items[next];
+    while (next < met.queue.items.len) : (next += 1) {
+        const n = met.queue.items[next];
         for ([_]u64{ @backingInt(n.kind), n.detail, n.size, n.alignment, n.fields.len, n.children.len }) |v| word(&hasher, v);
         for (n.fields) |f| {
             word(&hasher, f.name.len);
             hasher.update(f.name);
             word(&hasher, f.place);
-            word(&hasher, @intFromBool(f.type != null));
-            if (f.type) |t| try name(gpa, &hasher, &numbers, &queue, t);
+            word(&hasher, if (f.type) |t| try met.number(gpa, t) else std.math.maxInt(u32));
         }
-        for (n.children) |c| try name(gpa, &hasher, &numbers, &queue, c);
+        for (n.children) |c| word(&hasher, try met.number(gpa, c));
     }
     return hasher.final();
 }
@@ -97,20 +115,21 @@ fn word(hasher: *std.hash.Wyhash, v: u64) void {
     hasher.update(std.mem.asBytes(&std.mem.nativeToLittle(u64, v)));
 }
 
-fn name(
-    gpa: Allocator,
-    hasher: *std.hash.Wyhash,
-    numbers: *std.AutoHashMapUnmanaged(*const Node, u32),
-    queue: *std.ArrayList(*const Node),
-    node: *const Node,
-) Allocator.Error!void {
-    const got = try numbers.getOrPut(gpa, node);
-    if (!got.found_existing) {
-        got.value_ptr.* = @intCast(queue.items.len);
-        try queue.append(gpa, node);
+/// The types met, numbered in the order they were.
+const Met = struct {
+    numbers: std.AutoHashMapUnmanaged(*const Node, u32) = .empty,
+    queue: std.ArrayList(*const Node) = .empty,
+
+    fn number(met: *Met, gpa: Allocator, node: *const Node) Allocator.Error!u32 {
+        const got = try met.numbers.getOrPut(gpa, node);
+        if (!got.found_existing) {
+            errdefer _ = met.numbers.remove(node);
+            got.value_ptr.* = @intCast(met.queue.items.len);
+            try met.queue.append(gpa, node);
+        }
+        return got.value_ptr.*;
     }
-    word(hasher, got.value_ptr.*);
-}
+};
 
 fn Described(comptime T: type) type {
     return struct {
@@ -190,7 +209,7 @@ fn describe(comptime T: type) Node {
             .fields = unionFields(u),
             .children = if (u.tag_type) |t| &.{of(t)} else &.{},
         },
-        .@"fn" => .{ .kind = .function },
+        .@"fn" => |f| .{ .kind = .function, .children = if (f.attrs.@"callconv".eql(.c)) signature(f) else &.{} },
         .@"opaque" => .{ .kind = .@"opaque" },
         else => .{ .kind = .other },
     };
@@ -202,6 +221,12 @@ fn structFields(comptime T: type, comptime s: std.lang.Type.Struct) []const Fiel
         if (attrs.@"comptime") continue;
         out = out ++ &[_]Field{.{ .name = n, .place = @bitOffsetOf(T, n), .type = of(F) }};
     }
+    return out;
+}
+
+fn signature(comptime f: std.lang.Type.Fn) []const *const Node {
+    comptime var out: []const *const Node = &.{of(f.return_type.?)};
+    inline for (f.param_types) |P| out = out ++ &[_]*const Node{of(P.?)};
     return out;
 }
 
