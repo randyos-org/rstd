@@ -7,6 +7,8 @@ pub const console = @import("console.zig");
 pub const conserver = if (sysinfo.target.os.tag == .windows) @import("conserver/__root__.zig") else void;
 pub const conpty = @import("conpty.zig");
 pub const conpty_host = @import("conpty_host.zig");
+/// `void` elsewhere, as `conserver` is.
+pub const dbgeng = if (sysinfo.target.os.tag == .windows) @import("dbgeng/__root__.zig") else void;
 pub const environment = @import("environment.zig");
 pub const FontFallback = @import("FontFallback.zig");
 pub const fonts = @import("fonts.zig");

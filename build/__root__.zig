@@ -126,6 +126,28 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
             conserver_opts.addOptionPath(name, child.getEmittedBin());
         }
         test_mod.addImport("rstd_conserver_child", conserver_opts.createModule());
+        // the program the Debugger Engine's tests debug, with a PDB beside it, also of 32 bits (src/_os/windows/dbgeng/_test)
+        const dbgeng_opts = b.addOptions();
+        for ([_]std.Target.Cpu.Arch{ .x86_64, .x86 }, [_][]const u8{ "path", "path_x86" }) |arch, name| {
+            const mod_c = b.createModule(.{
+                .root_source_file = null,
+                .target = b.resolveTargetQuery(.{ .cpu_arch = arch, .os_tag = .windows, .abi = .gnu }),
+                .optimize = .debug,
+                .link_libc = true,
+            });
+            mod_c.addCSourceFile(.{ .file = b.path("src/_os/windows/dbgeng/_test/debuggee.c"), .flags = &.{ "-std=c11", "-gcodeview", "-fno-sanitize=all" } });
+            const debuggee = b.addExecutable(.{ .name = "dbgeng-debuggee", .root_module = mod_c, .use_llvm = true, .use_lld = true });
+            _ = debuggee.getEmittedPdb();
+            dbgeng_opts.addOptionPath(name, debuggee.getEmittedBin());
+        }
+        dbgeng_opts.addOptionPath("source", b.path("src/_os/windows/dbgeng/_test/debuggee.c"));
+        const plugin_mod = b.createModule(.{ .root_source_file = null, .target = target, .optimize = .debug, .link_libc = true });
+        plugin_mod.addCSourceFile(.{ .file = b.path("src/_os/windows/dbgeng/_test/plugin.c"), .flags = &.{ "-std=c11", "-gcodeview", "-fno-sanitize=all" } });
+        const plugin = b.addLibrary(.{ .name = "dbgeng-plugin", .root_module = plugin_mod, .linkage = .dynamic, .use_llvm = true, .use_lld = true });
+        _ = plugin.getEmittedPdb();
+        dbgeng_opts.addOptionPath("plugin", plugin.getEmittedBin());
+        dbgeng_opts.addOptionPath("plugin_source", b.path("src/_os/windows/dbgeng/_test/plugin.c"));
+        test_mod.addImport("rstd_dbgeng_debuggee", dbgeng_opts.createModule());
     }
     const t = b.addTest(.{ .root_module = test_mod, .filters = filters });
     // x86_64 ELF defaults to the self-hosted backend, which fails the MRRR
