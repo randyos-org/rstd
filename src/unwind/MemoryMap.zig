@@ -24,20 +24,37 @@ pub const Chunk = struct {
 };
 
 chunks: std.ArrayList(Chunk) = .empty,
+/// What the process has no memory at, not the reference's: a step that can do
+/// without it does.
+absent: std.ArrayList(Range) = .empty,
 
 pub fn deinit(m: *MemoryMap, gpa: Allocator) void {
     m.chunks.deinit(gpa);
+    m.absent.deinit(gpa);
 }
 
 /// Forgets every chunk; their bytes are the caller's.
 pub fn clear(m: *MemoryMap) void {
     m.chunks.clearRetainingCapacity();
+    m.absent.clearRetainingCapacity();
 }
 
 /// Adds `data`, the bytes at `vaddr`, kept by the caller while the map is
 /// read; `memory_map_push`.
 pub fn push(m: *MemoryMap, gpa: Allocator, vaddr: u64, data: []const u8) Allocator.Error!void {
     try m.chunks.append(gpa, .{ .vaddr = vaddr, .data = data });
+}
+
+/// Notes that `r` cannot be read; false where that was known.
+pub fn markAbsent(m: *MemoryMap, gpa: Allocator, r: Range) Allocator.Error!bool {
+    if (m.isAbsent(r.min)) return false;
+    try m.absent.append(gpa, r);
+    return true;
+}
+
+pub fn isAbsent(m: *const MemoryMap, vaddr: u64) bool {
+    for (m.absent.items) |r| if (r.contains(vaddr)) return true;
+    return false;
 }
 
 /// Whether a chunk covers exactly `r`.

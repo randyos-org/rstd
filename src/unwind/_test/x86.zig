@@ -30,7 +30,7 @@ fn expectCaller(ip_off: u32, sp_off: u32, has_frame: bool) !void {
     // what it lacks is asked for
     var r = unwind.step(.pe_x86, .x86, &map, .{ .is_top = true }, 0, regs.bytes(), &cfa);
     try testing.expectEqual(unwind.StepStatus.failed_memory_read, r.status);
-    try testing.expectEqual(code_at + ip_off - 1, r.missed_read.min);
+    try testing.expectEqual(code_at + ip_off, r.missed_read.min);
     try map.push(testing.allocator, code_at, &code);
     try map.push(testing.allocator, stack_at, &stack);
     r = unwind.step(.pe_x86, .x86, &map, .{ .is_top = true }, 0, regs.bytes(), &cfa);
