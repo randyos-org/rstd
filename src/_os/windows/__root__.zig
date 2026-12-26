@@ -21,6 +21,8 @@ pub const present = @import("present.zig");
 pub const process = @import("process.zig");
 pub const shell = @import("shell.zig");
 pub const stdio = @import("stdio.zig");
+/// `void` elsewhere, as `conserver` is.
+pub const undecorate = if (sysinfo.target.os.tag == .windows) @import("undecorate.zig") else void;
 
 const sysinfo = @import("builtin");
 const zigstd = @import("../../zigstd.zig");

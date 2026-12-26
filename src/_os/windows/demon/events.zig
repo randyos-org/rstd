@@ -330,6 +330,8 @@ fn exception(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     const info = rec.ExceptionInformation;
     const n = rec.NumberParameters;
     const first_chance = edi.dwFirstChance != 0;
+    e.exception_param_count = @intCast(@min(n, e.exception_params.len));
+    for (e.exception_params[0..e.exception_param_count], info[0..e.exception_param_count]) |*to, from| to.* = from;
     switch (code) {
         Exception.breakpoint => e.kind = if (first_bp) .handshake_complete else if (user_trap != null) .breakpoint else .trap,
         // with `FastFail.control_invalid_return_address`, a shadow stack

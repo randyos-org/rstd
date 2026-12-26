@@ -124,6 +124,9 @@ pub const Event = struct {
     stack_pointer: u64 = 0,
     user_data: u64 = 0,
     exception_repeated: bool = false,
+    /// The first of an exception's parameters, where it has some.
+    exception_params: [4]u64 = @splat(0),
+    exception_param_count: u8 = 0,
     module_info: ?*const ModuleInfo = null,
     tls_root_vaddr: u64 = 0,
 
