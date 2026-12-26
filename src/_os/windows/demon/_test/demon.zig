@@ -119,6 +119,7 @@ test "demon: a program's first events, its main module, and its exit" {
     const main = seen.items[2];
     try testing.expectEqual(demon.EventKind.load_module, main.kind);
     try testing.expect(std.ascii.endsWithIgnoreCase(main.string, "demon-debuggee.exe"));
+    try testing.expect(main.thread.eql(seen.items[1].thread) and !main.thread.isZero());
     // zwanzig-disable-next-line optional-unwrap -- load_module events carry their module's info
     const info = main.module_info.?;
     try testing.expectEqual(arch.Arch.x64, info.arch);
@@ -127,6 +128,9 @@ test "demon: a program's first events, its main module, and its exit" {
     var handshakes: usize = 0;
     for (seen.items) |e| {
         if (e.kind == .handshake_complete) handshakes += 1;
+        if (e.kind == .load_module) try testing.expect(!e.thread.isZero());
+        // the process's end has them all go
+        if (e.kind == .unload_module and e.module.eql(main.module)) try testing.expect(e.thread.isZero());
     }
     try testing.expectEqual(@as(usize, 1), handshakes);
 }

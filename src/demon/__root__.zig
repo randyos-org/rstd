@@ -110,6 +110,8 @@ pub const Event = struct {
     memory_kind: MemoryEventKind = .null,
     exception_kind: ExceptionKind = .null,
     process: Handle = .zero,
+    /// Of a module's load or unload the one that did it; none where the
+    /// process ends or is let go.
     thread: Handle = .zero,
     module: Handle = .zero,
     arch: Arch = .null,

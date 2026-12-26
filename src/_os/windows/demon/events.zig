@@ -113,6 +113,7 @@ fn createProcess(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     _ = try r.push(.{
         .kind = .load_module,
         .process = p,
+        .thread = Store.handleOf(thread),
         .module = Store.handleOf(module),
         .arch = mi.arch,
         .address = base,
@@ -245,6 +246,7 @@ fn loadDll(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     _ = try r.push(.{
         .kind = .load_module,
         .process = Store.handleOf(process),
+        .thread = handleOf(d.entities.fromKindId(.thread, evt.dwThreadId)),
         .module = Store.handleOf(module),
         .arch = mi.arch,
         .address = base,
@@ -258,7 +260,8 @@ fn unloadDll(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     const d = r.d;
     // spurious unloads of modules never seen happen, perhaps by antivirus
     const module = d.entities.fromKindId(.module, addr(evt.u.UnloadDll.lpBaseOfDll)) orelse return;
-    _ = try r.push(.{ .kind = .unload_module, .process = handleOf(module.parent), .module = Store.handleOf(module) });
+    const thread = handleOf(d.entities.fromKindId(.thread, evt.dwThreadId));
+    _ = try r.push(.{ .kind = .unload_module, .process = handleOf(module.parent), .thread = thread, .module = Store.handleOf(module) });
     d.entities.release(module);
 }
 
