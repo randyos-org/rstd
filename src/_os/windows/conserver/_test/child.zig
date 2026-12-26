@@ -9,6 +9,7 @@
 //! - `member EVENT`: what the probe `ctrl` starts
 //! - `leave`: what the probe `buffers` starts
 //! - `lowly`: what the probe `low` starts
+//! - `lines`: reads two lines, with half a second between them
 //! - `close`: waits for the console to close, writes and ends with 12
 const std = @import("std");
 const win32 = @import("win32");
@@ -85,6 +86,17 @@ fn closed(out: ?HANDLE) void {
     fail(11);
 }
 
+/// Reads as a shell does: a line, some work, a line.
+fn lines(out: ?HANDLE) void {
+    say(out, "ready\r\n");
+    for (0..2) |i| {
+        if (i > 0) kernel32.Sleep(500);
+        var buf: [64]u8 = undefined;
+        var n: u32 = 0;
+        if (kernel32.ReadFile(kernel32.GetStdHandle(console.STD_INPUT_HANDLE), &buf, buf.len, &n, null) == 0) fail(13);
+    }
+}
+
 /// Much text in one write: 128 KiB of lines.
 fn bulk(out: ?HANDLE) void {
     const Text = struct {
@@ -140,7 +152,7 @@ pub fn main() void {
     const out = kernel32.GetStdHandle(console.STD_OUTPUT_HANDLE);
     if (std.mem.find(u16, line, L(" probe "))) |i| return probe(line[i + 7 ..]);
     if (std.mem.find(u16, line, L(" member "))) |i| return @import("probe/ctrl.zig").member(line[i + 8 ..]);
-    const modes = .{ .{ L(" output"), &output }, .{ L(" tree"), &tree }, .{ L(" ctrl"), &ctrl }, .{ L(" flood"), &flood }, .{ L(" close"), &closed }, .{ L(" leave"), &leave }, .{ L(" bulk"), &bulk }, .{ L(" lowly"), &@import("probe/low.zig").lowly } };
+    const modes = .{ .{ L(" output"), &output }, .{ L(" tree"), &tree }, .{ L(" ctrl"), &ctrl }, .{ L(" flood"), &flood }, .{ L(" close"), &closed }, .{ L(" leave"), &leave }, .{ L(" bulk"), &bulk }, .{ L(" lines"), &lines }, .{ L(" lowly"), &@import("probe/low.zig").lowly } };
     inline for (modes) |m| {
         if (std.mem.endsWith(u16, line, m[0])) return m[1](out);
     }

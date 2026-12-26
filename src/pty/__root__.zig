@@ -21,6 +21,9 @@
 //!   Windows 10 it waits for the reader, so a thread must be reading);
 //! - `close(self)`, which kills, hangs up if not done, and frees it all.
 //!
+//! On Windows alone: `programs(self, gpa)`, the IDs of the processes in the
+//! terminal, and `reading(self) Reading`.
+//!
 //! The host `server` has no bytes to read: it writes what programs write into
 //! the caller's screen (`Shared`), answers from it, and gives it its size in
 //! `resize`; `read` is 0 at once, and what the screen answers (`takeReplies`)
@@ -55,6 +58,12 @@ pub const Widths = enum { host, graphemes, wcswidth, console };
 pub const Host = enum { system, server };
 
 pub const Shared = @import("Shared.zig");
+
+/// Whether a program waits for input by a call that waits, as `cmd` and
+/// PowerShell do at their prompts. One that did so `before`, but not `now`, is
+/// at work; of one that `never` did, as those of Cygwin, which ask again and
+/// again, nothing is known. `unknown` with the host `system`.
+pub const Reading = enum { unknown, never, before, now };
 
 pub const Options = struct {
     widths: Widths = .graphemes,

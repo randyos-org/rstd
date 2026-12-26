@@ -50,6 +50,14 @@ const Terminal = struct {
         return error.TestTimedOut;
     }
 
+    fn waitForReading(self: *Terminal, want: pty.Reading) !void {
+        for (0..1000) |_| {
+            if (self.p.reading() == want) return;
+            try io.sleep(.fromMilliseconds(5), .awake);
+        }
+        return error.TestTimedOut;
+    }
+
     fn says(self: *Terminal, r: u16, want: []const u8) bool {
         self.lock.lockUncancelable(io);
         defer self.lock.unlock(io);
@@ -68,6 +76,9 @@ test "pty server: keys and a size in, the screen out, and the end" {
     var buf: [8]u8 = undefined;
     try testing.expectEqual(0, t.p.read(&buf));
     try t.waitFor(0, "ready");
+    const ids = try t.p.programs(gpa);
+    defer gpa.free(ids);
+    try testing.expectEqual(1, ids.len);
     t.p.resize(.{ .columns = 50, .rows = 12 });
     try testing.expect(t.changed.take());
     try testing.expectEqual(null, t.p.exitCode());
@@ -78,6 +89,17 @@ test "pty server: keys and a size in, the screen out, and the end" {
     try testing.expectEqual(0, t.p.exitCode());
     t.p.hangUp();
     try testing.expectEqual(50, t.screen.columns);
+}
+
+test "pty server: whether a program waits for a line, or works after one" {
+    if (!has_child) return error.SkipZigTest;
+    var t: Terminal = undefined;
+    try t.start("lines");
+    defer t.end();
+    try t.waitForReading(.now);
+    try t.p.write("one\r");
+    try t.waitForReading(.before);
+    try t.waitForReading(.now);
 }
 
 test "pty server: a program that writes on and on tells once until it is looked at" {

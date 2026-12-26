@@ -13,6 +13,7 @@ const Shared = @import("../../../pty/Shared.zig");
 const Driver = @import("Driver.zig");
 const Console = @import("Console.zig");
 const Wanted = @import("object.zig").Wanted;
+const Reading = @import("../../../pty/__root__.zig").Reading;
 const Request = @import("Request.zig");
 const Utf16 = @import("Utf16.zig");
 const answers = @import("answers.zig");
@@ -50,6 +51,8 @@ keys: Decoder = .{},
 /// The calls that wait, in the order they came: reads for input, writes for
 /// the output to go on.
 waits: std.ArrayList(*Request) = .empty,
+/// Whether a read ever waited here.
+read_waited: bool = false,
 /// Whether programs were told that there is input.
 ready: bool = false,
 /// Where the next message goes while the last one waits.
@@ -133,6 +136,15 @@ pub fn input(self: *Server, bytes: []const u8) Allocator.Error!void {
         rest = rest[i + 1 ..];
     }
     if (rest.len != 0) try self.keys.feed(&self.console.input, rest);
+}
+
+/// Whether a program's read waits for input, without `lock` held; from any
+/// thread.
+pub fn reading(self: *Server) Reading {
+    self.lock.lockUncancelable(self.io);
+    defer self.lock.unlock(self.io);
+    for (self.waits.items) |request| if (request.call != .write) return .now;
+    return if (self.read_waited) .before else .never;
 }
 
 /// Gives the screen another size and tells the programs, without `lock`
@@ -398,6 +410,7 @@ fn first(self: *Server, request: *Request) messages.Status {
     next.* = .{};
     self.spare = next;
     self.waits.appendAssumeCapacity(request);
+    if (request.call != .write) self.read_waited = true;
     return .pending;
 }
 

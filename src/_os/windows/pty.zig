@@ -119,6 +119,22 @@ pub const Pty = struct {
         return p.exitCode();
     }
 
+    /// The IDs of the program, first if it still runs, and of those it
+    /// started that do.
+    pub fn programs(self: *const Pty, gpa: Allocator) (Allocator.Error || error{CannotQuery})![]u32 {
+        const ids = try self.job.processIds(gpa);
+        if (self.process) |p| if (std.mem.findScalar(u32, ids, p.id)) |i| std.mem.swap(u32, &ids[0], &ids[i]);
+        return ids;
+    }
+
+    /// Whether one of them waits for a key; until `close`.
+    pub fn reading(self: *const Pty) pty.Reading {
+        return switch (self.console) {
+            .pipes => .unknown,
+            .server => |s| s.reading(),
+        };
+    }
+
     pub fn kill(self: *const Pty) void {
         self.job.terminate(1);
     }
