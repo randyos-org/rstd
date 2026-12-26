@@ -7,6 +7,7 @@ const std = @import("std");
 const eval = @import("../eval.zig");
 const chunk_list = @import("chunk_list.zig");
 const model = @import("model.zig");
+const layout = @import("type_layout.zig");
 
 const Allocator = std.mem.Allocator;
 const EvalOp = eval.EvalOp;
@@ -46,6 +47,39 @@ pub fn pushSconst(arena: Allocator, bytecode: *EvalBytecode, x: i64) Allocator.E
     } else {
         _ = try pushOp(arena, bytecode, .const_u64, bits);
     }
+}
+
+/// The bits of a `ty` from `min` to `max` that are in no place, as pieces:
+/// unknown ones, and 0 where they are padding.
+pub fn pushMissing(arena: Allocator, bytecode: *EvalBytecode, ty: ?*const model.Type, min: u64, max: u64) Allocator.Error!void {
+    if (min % 8 != 0 or max % 8 != 0) {
+        if (min >= max) return;
+        return if (layout.isPadding(ty, min, max)) pushZeroPiece(arena, bytecode, max - min) else pushUnknownPiece(arena, bytecode, max - min);
+    }
+    var at = min;
+    while (at < max) {
+        const is_padding = layout.isPadding(ty, at, at + 8);
+        var end = at + 8;
+        while (end < max and layout.isPadding(ty, end, end + 8) == is_padding) end += 8;
+        if (is_padding) try pushZeroPiece(arena, bytecode, end - at) else try pushUnknownPiece(arena, bytecode, end - at);
+        at = end;
+    }
+}
+
+/// A piece of `bits` bits that is 0.
+fn pushZeroPiece(arena: Allocator, bytecode: *EvalBytecode, bits: u64) Allocator.Error!void {
+    if (bits == 0) return;
+    try pushUconst(arena, bytecode, 0);
+    if (bits % 8 == 0) {
+        _ = try pushOp(arena, bytecode, .partial_value, bits / 8);
+    } else _ = try pushOp(arena, bytecode, .partial_value_bit, bits << 32);
+}
+
+/// A piece of `bits` bits that is not known (`eval.unknown_piece`).
+fn pushUnknownPiece(arena: Allocator, bytecode: *EvalBytecode, bits: u64) Allocator.Error!void {
+    if (bits == 0) return;
+    try pushUconst(arena, bytecode, 0);
+    _ = try pushOp(arena, bytecode, .partial_value_bit, bits << 32 | eval.unknown_piece);
 }
 
 /// `rdim_bytecode_push_convert`.

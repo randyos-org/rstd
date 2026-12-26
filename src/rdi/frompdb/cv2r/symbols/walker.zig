@@ -18,6 +18,7 @@ const procs = @import("procs.zig");
 const globals = @import("globals.zig");
 const locals = @import("locals.zig");
 const defranges = @import("defranges.zig");
+const parts = @import("parts.zig");
 const constant_syms = @import("constants.zig");
 const typedefs = @import("typedefs.zig");
 const inline_site_syms = @import("inline_sites.zig");
@@ -98,6 +99,8 @@ pub const Walker = struct {
     regrel_idx: u64 = 0,
     curr_proc_symbol: ?*model.Symbol = null,
     defrange_target: ?*model.Symbol = null,
+    /// The locals in parts so far.
+    parts: parts.Locals = .empty,
 
     pub fn sections(w: *const Walker) []const params.Section {
         return w.c.sections();
@@ -235,4 +238,5 @@ pub fn convertUnit(c: *const Context, arena: Allocator, unit_idx: usize, unit: *
         .inline_line_table = c.unit_first_inline_line_tables[unit_idx],
     };
     try w.run(sym);
+    c.unit_parts[unit_idx] = w.parts;
 }

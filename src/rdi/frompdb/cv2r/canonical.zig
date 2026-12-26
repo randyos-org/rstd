@@ -36,6 +36,23 @@ pub fn regCodeFromCvReg(arch: format.Arch, reg: codeview.kinds.Reg) u8 {
     return @backingInt(code);
 }
 
+/// The bytes of a full register that a CodeView register names.
+pub const Register = struct {
+    /// RDI's of the full register.
+    code: u8,
+    pos: u8,
+    size: u8,
+};
+
+/// Null for a register `regCodeFromCvReg` does not know.
+pub fn registerFromCvReg(arch: format.Arch, reg: codeview.kinds.Reg) ?Register {
+    const code = regCodeFromCvReg(arch, reg);
+    if (code == 0) return null;
+    if (arch == .x86 and reg > last_shared_reg) return .{ .code = code, .pos = 0, .size = 32 };
+    const info = codeview.x64RegInfo(reg) orelse return null;
+    return .{ .code = code, .pos = info.pos, .size = info.size };
+}
+
 /// `cv2r_rdi_language_from_cv_language`.
 pub fn languageFromCvLanguage(language: codeview.kinds.Language) format.Language {
     return switch (language) {
@@ -113,4 +130,7 @@ test "rdi frompdb: canonical conversions" {
     try std.testing.expectEqual(@as(u8, 0), regCodeFromCvReg(.x86, @backingInt(codeview.X64Reg.rsp)));
     try std.testing.expectEqual(@backingInt(regs.RegCodeX64.rbp), regCodeFromCvReg(.x86, @backingInt(codeview.X64Reg.ebp)));
     try std.testing.expectEqual(@backingInt(regs.RegCodeX64.zmm7), regCodeFromCvReg(.x86, x86_ymm0 + 7));
+    try std.testing.expectEqual(Register{ .code = @backingInt(regs.RegCodeX64.zmm7), .pos = 0, .size = 32 }, registerFromCvReg(.x86, x86_ymm0 + 7));
+    try std.testing.expectEqual(Register{ .code = @backingInt(regs.RegCodeX64.rax), .pos = 1, .size = 1 }, registerFromCvReg(.x64, @backingInt(codeview.X64Reg.ah)));
+    try std.testing.expectEqual(null, registerFromCvReg(.x86, @backingInt(codeview.X64Reg.rsp)));
 }

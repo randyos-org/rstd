@@ -1,7 +1,8 @@
 //! DWARF's location expressions as RDI locations: the few shapes RDI has a
 //! form for as that, everything else as bytecode. An expression that needs
-//! what a debugger does not know (another frame's registers, a part that
-//! was optimized away) has no location.
+//! what a debugger does not know (another frame's registers) has no
+//! location, and a piece of a variable that needs it, or was optimized away,
+//! is marked as unknown.
 
 const std = @import("std");
 const dwarf = @import("../../dwarf/__root__.zig");
@@ -13,7 +14,6 @@ const bytecode = @import("../make/bytecode.zig");
 const location = @import("../frompdb/cv2r/location.zig");
 const context = @import("context.zig");
 const code = @import("expression_code.zig");
-const padding = @import("types/padding.zig");
 
 const OP = std.dwarf.OP;
 const Allocator = std.mem.Allocator;
@@ -99,8 +99,8 @@ pub fn toLocation(env: Env, expression: []const u8) Allocator.Error!?model.Locat
     if (ops.len == 0) return null;
     const first = ops[0];
     if (ops.len == 1) switch (first.code) {
-        OP.reg0...OP.reg31 => return regValue(c, first.code - OP.reg0),
-        OP.regx => return regValue(c, first.a),
+        OP.reg0...OP.reg31 => return regValue(env, first.code - OP.reg0),
+        OP.regx => return regValue(env, first.a),
         OP.breg0...OP.breg31 => return regAddress(c, first.code - OP.breg0, first.signedA()),
         OP.bregx => return regAddress(c, first.a, first.signedB()),
         OP.fbreg => if (env.frame == .reg) {
@@ -108,7 +108,7 @@ pub fn toLocation(env: Env, expression: []const u8) Allocator.Error!?model.Locat
             return try location.fromAddrRegOff(c.arena, c.arch(), f.code, c.addressSize(), 0, f.off +% first.signedA(), false);
         },
         OP.addr, OP.addrx, OP.GNU_addr_index => return .{ .kind = .module_off, .offset = c.voffFromAddress(address(env, first) orelse return null) orelse return null },
-        OP.implicit_value => return .{ .kind = .constant_data_off, .value_data = first.block },
+        OP.implicit_value => return if (first.block.len < env.size) null else .{ .kind = .constant_data_off, .value_data = first.block },
         else => {},
     };
     if (ops.len == 2 and isTls(ops[1])) {
@@ -116,7 +116,7 @@ pub fn toLocation(env: Env, expression: []const u8) Allocator.Error!?model.Locat
     }
     for (ops) |op| if (isPiece(op)) return pieces(env, ops);
     var w: code.Writer = .{ .env = env };
-    if (!try w.write(ops, expression.len)) return null;
+    if (!try compute(&w, ops, expression.len, env.size)) return null;
     return .{ .kind = if (w.is_value) .val_bytecode_stream else .addr_bytecode_stream, .bytecode = w.code };
 }
 
@@ -168,43 +168,70 @@ fn isPiece(op: Op) bool {
     return op.code == OP.piece or op.code == OP.bit_piece;
 }
 
+/// Writes `ops`, which end at byte `end`, as `Writer.write` does; false also
+/// where they compute a value of less than `size` bytes.
+fn compute(w: *code.Writer, ops: []const Op, end: u64, size: u64) Allocator.Error!bool {
+    if (ops.len == 2 and ops[1].code == OP.stack_value and w.env.c.addressSize() < size and size <= 8) {
+        // compilers mean all of a constant, more than a 32-bit address has
+        if (constant(w.env, ops[0])) |x| {
+            try bytecode.pushUconst(w.env.c.arena, &w.code, x);
+            w.is_value = true;
+            return true;
+        }
+    }
+    if (!try w.write(ops, end)) return false;
+    return !w.is_value or size <= w.stack.items[0].size;
+}
+
 /// The bits a value of RDI's bytecode can have.
 const max_value_bits = 512;
 
 /// A variable in pieces (DWARF 5, 2.6.1.2) as bytecode that computes each
-/// one and takes it into the value, from the lowest on; null where one is
-/// nowhere and not padding, since RDI cannot say so of a part.
+/// one and takes it into the value, from the lowest on, a piece that is
+/// nowhere or cannot be computed as an unknown one; null where all are.
 fn pieces(env: Env, ops: []const Op) Allocator.Error!?model.Location {
     if (env.size == 0) return null;
     // no jump from one piece to another
     for (ops) |op| if (op.code == OP.bra or op.code == OP.skip) return null;
-    var w: code.Writer = .{ .env = env };
+    var out: model.EvalBytecode = .{};
+    var known = false;
     var total: u64 = 0;
     var first: usize = 0;
     for (ops, 0..) |op, i| {
         if (!isPiece(op)) continue;
-        if (op.a > max_value_bits) return null;
-        const part: Part = if (op.code == OP.piece) .{ .size = op.a * 8 } else .{ .size = op.a, .off = op.b };
-        const at = total;
+        const room = max_value_bits - total;
+        const part: Part = if (op.code == OP.piece) .{ .size = @min(op.a, room / 8) * 8 } else .{ .size = @min(op.a, room), .off = op.b };
+        var w: code.Writer = .{ .env = env };
+        if (part.size != 0 and i != first and !isShared(env, ops, first) and try piece(&w, ops[first..i], op.off, part)) {
+            bytecode.concatInPlace(&out, &w.code);
+            known = true;
+        } else try bytecode.pushMissing(env.c.arena, &out, env.type, total, total + part.size);
         total += part.size;
-        if (total > max_value_bits) return null;
-        if (i != first) {
-            if (!try piece(&w, ops[first..i], op.off, part)) return null;
-        } else if (padding.isPadding(env.type, at, total)) {
-            try nothing(&w, part.size);
-        } else return null;
         first = i + 1;
     }
-    if (first != ops.len or w.code.op_count == 0) return null;
-    if (total < @as(u64, env.size) * 8 and !padding.isPadding(env.type, total, @as(u64, env.size) * 8)) return null;
-    return .{ .kind = .val_bytecode_stream, .bytecode = w.code };
+    if (first != ops.len or !known) return null;
+    try bytecode.pushMissing(env.c.arena, &out, env.type, total, @min(@as(u64, env.size) * 8, max_value_bits));
+    return .{ .kind = .val_bytecode_stream, .bytecode = out };
 }
 
-/// A piece of zeros.
-fn nothing(w: *code.Writer, size: u64) Allocator.Error!void {
-    if (size == 0) return;
-    try bytecode.pushUconst(w.env.c.arena, &w.code, 0);
-    try w.piece(size, 0);
+/// Whether the piece at `ops[at]` is a register that another piece is too:
+/// LLVM says so of pieces it computes from one, and which of them is in it,
+/// if any, is not known.
+fn isShared(env: Env, ops: []const Op, at: usize) bool {
+    const reg = registerPiece(env, ops, at) orelse return false;
+    var first: usize = 0;
+    for (ops, 0..) |op, i| {
+        if (!isPiece(op)) continue;
+        if (first != at) if (registerPiece(env, ops, first)) |other| if (std.meta.eql(reg, other)) return true;
+        first = i + 1;
+    }
+    return false;
+}
+
+/// The register, and the first bit of it, that the piece at `ops[at]` is.
+fn registerPiece(env: Env, ops: []const Op, at: usize) ?struct { u8, u64 } {
+    if (at + 1 >= ops.len or !isPiece(ops[at + 1])) return null;
+    return .{ registerOp(env, ops[at]) orelse return null, if (ops[at + 1].code == OP.bit_piece) ops[at + 1].b else 0 };
 }
 
 /// The bits a piece takes of what its operations place.
@@ -237,10 +264,8 @@ fn piece(w: *code.Writer, ops: []const Op, end: u64, part: Part) Allocator.Error
         OP.implicit_value => return implicitPiece(w, op.block, len, part),
         else => {},
     };
-    if (!try w.write(ops, end)) return false;
-    if (w.is_value) {
-        if (len > 8) return false;
-    } else _ = try w.push(.mem_read, len);
+    if (!try compute(w, ops, end, len)) return false;
+    if (!w.is_value) _ = try w.push(.mem_read, len);
     try w.piece(part.size, part.off);
     return true;
 }
@@ -262,8 +287,11 @@ fn implicitPiece(w: *code.Writer, data: []const u8, len: u64, part: Part) Alloca
     return true;
 }
 
-fn regValue(c: *const Context, n: u64) ?model.Location {
-    return .{ .kind = .val_reg, .reg_code = regCode(c.arch(), n) orelse return null };
+/// Null where the register has not all of it.
+fn regValue(env: Env, n: u64) ?model.Location {
+    const reg = regCode(env.c.arch(), n) orelse return null;
+    if (env.size > registerSize(env.c, reg)) return null;
+    return .{ .kind = .val_reg, .reg_code = reg };
 }
 
 fn regAddress(c: *const Context, n: u64, off: i64) Allocator.Error!?model.Location {

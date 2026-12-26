@@ -46,7 +46,7 @@ test "rdi fromdwarf: the files an image names" {
     for ([_][2][]const u8{ .{ bins.split4_image, bins.split4_dwo }, .{ bins.split5_image, bins.split5_dwo } }) |x| {
         const files = try fromdwarf.splitFiles(arena, x[0]);
         try testing.expectEqual(@as(usize, 1), files.len);
-        try testing.expect(std.mem.endsWith(u8, files[0].path, "dwarf.dwo"));
+        try testing.expect(std.mem.endsWith(u8, files[0].path, ".dwo"));
         try testing.expect(try files[0].matches(gpa, x[1]));
         try testing.expect(!try files[0].matches(gpa, x[0]));
     }

@@ -14,6 +14,7 @@ const c13_info = @import("c13_info.zig");
 const src_files = @import("src_files.zig");
 const table = @import("types/table.zig");
 const ns_map = @import("namespaces/map.zig");
+const parts = @import("symbols/parts.zig");
 
 const Allocator = std.mem.Allocator;
 const Subset = model.Subset;
@@ -42,6 +43,8 @@ pub const Context = struct {
     namespaces: ns_map.Map = .{},
     /// Each unit's typedefs; only the first unit's has any.
     unit_typedefs: []model.TypeChunkList = &.{},
+    /// Each unit's locals in parts, which wait for the members of types.
+    unit_parts: []parts.Locals = &.{},
     /// Each unit's procedures whose names are namespaces'.
     unit_scope_namespaces: []std.ArrayList(ns_map.ScopeNamespace) = &.{},
 

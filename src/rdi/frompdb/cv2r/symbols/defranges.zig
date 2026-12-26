@@ -4,7 +4,9 @@
 //! DEFRANGE_REGISTER, DEFRANGE_FRAMEPOINTER_REL,
 //! DEFRANGE_SUBFIELD_REGISTER, DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE and
 //! DEFRANGE_REGISTER_REL cases of symbols pass 2) at d33d0a49 (MIT; Epic
-//! Games Tools); and LLVM 23's DEFRANGE_REGISTER_REL_INDIR.
+//! Games Tools); and LLVM 23's DEFRANGE_REGISTER_REL_INDIR. A part of a
+//! local, which the reference takes for the whole or drops, waits with the
+//! others (`parts.zig`).
 
 const std = @import("std");
 const codeview = @import("../../../../codeview/__root__.zig");
@@ -12,6 +14,7 @@ const model = @import("../../../make/model.zig");
 const helpers = @import("../helpers.zig");
 const canonical = @import("../canonical.zig");
 const location = @import("../location.zig");
+const parts = @import("parts.zig");
 const walker = @import("walker.zig");
 
 const Allocator = std.mem.Allocator;
@@ -37,6 +40,7 @@ fn atFramePointer(w: *const Walker, target: *const model.Symbol, offset: i32, vo
     const encoded = codeview.info.pickFpEncoding(frameproc, target.is_param);
     if (w.c.arch == .x86 and encoded == .stack_ptr) return atVirtualFrame(w, offset, voff);
     const reg_code = location.regCodeFromEncodedFpReg(w.c.arch, encoded);
+    if (reg_code == 0) return null;
     return try location.fromAddrRegOff(w.arena, w.c.arch, reg_code, @intCast(w.c.arch.addrSize()), 0, offset, false);
 }
 
@@ -44,6 +48,12 @@ fn atFramePointer(w: *const Walker, target: *const model.Symbol, offset: i32, vo
 pub fn atVirtualFrame(w: *const Walker, offset: i32, voff: u64) Allocator.Error!?model.Location {
     const frame = w.c.p.frames.virtualFrame(voff) orelse return null;
     return try location.fromVirtualFrame(w.arena, frame, offset);
+}
+
+/// Whether a DEFRANGE_REGISTER_REL's flags are those of a part, which may be
+/// the first one.
+fn isPart(flags: u16) bool {
+    return flags & (sym.DefrangeRegisterRelFlags.spilled_out_udt_member | 0xfff0) != 0;
 }
 
 /// A DEFRANGE record, for the last LOCAL; one without a LOCAL before it
@@ -57,7 +67,8 @@ pub fn defrange(w: *Walker, record: Record) Allocator.Error!void {
         .defrange_register => {
             const d = helpers.recHeader(sym.DefrangeRegister, record) orelse return;
             const gaps = gapsAfter(sym.DefrangeRegister, record);
-            const loc: model.Location = .{ .kind = .val_reg, .reg_code = canonical.regCodeFromCvReg(arch, d.reg) };
+            const r = canonical.registerFromCvReg(arch, d.reg) orelse return;
+            const loc = try parts.inRegister(arena, r, target.type) orelse return;
             try location.pushOverRange(arena, cases, loc, voffRange(w, d.range), gaps);
         },
         .defrange_framepointer_rel => {
@@ -70,10 +81,8 @@ pub fn defrange(w: *Walker, record: Record) Allocator.Error!void {
         .defrange_subfield_register => {
             const d = helpers.recHeader(sym.DefrangeSubfieldRegister, record) orelse return;
             const gaps = gapsAfter(sym.DefrangeSubfieldRegister, record);
-            // a part of the local in a register is not supported
-            if (d.field_offset != 0) return;
-            const loc: model.Location = .{ .kind = .val_reg, .reg_code = canonical.regCodeFromCvReg(arch, d.reg) };
-            try location.pushOverRange(arena, cases, loc, voffRange(w, d.range), gaps);
+            const r = canonical.registerFromCvReg(arch, d.reg) orelse return;
+            try parts.push(arena, &w.parts, target, d.parentOffset(), .{ .register = r }, voffRange(w, d.range), gaps);
         },
         .defrange_framepointer_rel_full_scope => {
             const d = helpers.recHeader(sym.DefrangeFramepointerRelFullScope, record) orelse return;
@@ -84,12 +93,19 @@ pub fn defrange(w: *Walker, record: Record) Allocator.Error!void {
             const d = helpers.recHeader(sym.DefrangeRegisterRel, record) orelse return;
             const gaps = gapsAfter(sym.DefrangeRegisterRel, record);
             const range = voffRange(w, d.range);
+            const part = isPart(d.flags);
             if (arch == .x86 and d.reg == @backingInt(codeview.kinds.AllReg.vframe)) {
+                if (part) {
+                    const frame = w.c.p.frames.virtualFrame(range.min) orelse return;
+                    return parts.push(arena, &w.parts, target, d.offsetParent(), .{ .frame = .{ .frame = frame, .off = d.reg_off } }, range, gaps);
+                }
                 const loc = try atVirtualFrame(w, d.reg_off, range.min) orelse return;
                 return location.pushOverRange(arena, cases, loc, range, gaps);
             }
             // the reference reads the whole register here too
             const reg_code = canonical.regCodeFromCvReg(arch, d.reg);
+            if (reg_code == 0) return;
+            if (part) return parts.push(arena, &w.parts, target, d.offsetParent(), .{ .memory = .{ .code = reg_code, .off = d.reg_off } }, range, gaps);
             const loc = try location.fromAddrRegOff(arena, arch, reg_code, @intCast(arch.addrSize()), 0, d.reg_off, false);
             try location.pushOverRange(arena, cases, loc, range, gaps);
         },
@@ -97,10 +113,12 @@ pub fn defrange(w: *Walker, record: Record) Allocator.Error!void {
         .defrange_register_rel_indir => {
             const d = helpers.recHeader(sym.DefrangeRegisterRelIndir, record) orelse return;
             const gaps = gapsAfter(sym.DefrangeRegisterRelIndir, record);
-            // a part of the local is not supported
-            if (d.offsetParent() != 0) return;
-            const loc = try location.fromAddrAtRegOff(arena, arch, canonical.regCodeFromCvReg(arch, d.reg), d.reg_off, d.udt_off);
-            try location.pushOverRange(arena, cases, loc, voffRange(w, d.range), gaps);
+            const range = voffRange(w, d.range);
+            const reg_code = canonical.regCodeFromCvReg(arch, d.reg);
+            if (reg_code == 0) return;
+            if (isPart(d.flags)) return parts.push(arena, &w.parts, target, d.offsetParent(), .{ .indirect = .{ .code = reg_code, .off = d.reg_off, .after = d.udt_off } }, range, gaps);
+            const loc = try location.fromAddrAtRegOff(arena, arch, reg_code, d.reg_off, d.udt_off);
+            try location.pushOverRange(arena, cases, loc, range, gaps);
         },
         else => {},
     }

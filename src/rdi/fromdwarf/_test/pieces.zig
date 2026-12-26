@@ -9,7 +9,7 @@ const regs = @import("../../regs.zig");
 const model = @import("../../make/model.zig");
 const context = @import("../context.zig");
 const expressions = @import("../expressions.zig");
-const padding = @import("../types/padding.zig");
+const layout = @import("../../make/type_layout.zig");
 const type_table = @import("../types/table.zig");
 const udts = @import("../types/udts.zig");
 const units = @import("../units.zig");
@@ -83,6 +83,11 @@ const Bench = struct {
     }
 };
 
+/// A piece of `bytes` bytes that is not known, after its 0.
+fn unknown(bytes: u64) Step {
+    return .{ .partial_value_bit, bytes * 8 << 32 | eval.unknown_piece };
+}
+
 fn reg(code: RegCode, size: u8) u64 {
     return eval.encodeRegReadParam(@backingInt(code), size, 0);
 }
@@ -113,16 +118,38 @@ test "rdi fromdwarf: a value whose pieces are not all known" {
     var b: Bench = undefined;
     try b.init();
     defer b.opened.deinit();
+    const eax: [2]Step = .{ .{ .reg_read, reg(.rax, 4) }, .{ .partial_value, 4 } };
+    const zero: Step = .{ .const_u8, 0 };
+    // a piece that is nowhere, too few
+    try b.expectValue(null, 8, "\x50\x93\x04\x93\x04", &(eax ++ .{ zero, unknown(4) }));
+    try b.expectValue(null, 8, "\x50\x93\x04", &(eax ++ .{ zero, unknown(4) }));
+    // one that cannot be computed, a register's of a frame not known
+    try b.expectValue(null, 12, "\x90\x3f\x93\x08\x50\x93\x04", &(.{ zero, unknown(8) } ++ eax));
+    // two pieces said to be in one register, beside one in another
+    try b.expectValue(null, 24, "\x50\x93\x08\x53\x93\x08\x50\x93\x08", &.{
+        zero, unknown(8), .{ .reg_read, reg(.rbx, 8) }, .{ .partial_value, 8 }, zero, unknown(8),
+    });
+    // more than a value holds
+    try b.expectValue(null, 72, "\x76\x00\x93\x40\x50\x93\x08", &.{
+        .{ .reg_read, reg(.rbp, 8) }, .{ .mem_read, 64 }, .{ .partial_value, 64 },
+    });
+    // a rest, nothing known, a branch
     for ([_]struct { u32, []const u8 }{
-        // a piece that is nowhere, too few, a rest, more of a register
-        // than it has, a branch, more than a value holds
-        .{ 8, "\x50\x93\x04\x93\x04" },
-        .{ 8, "\x50\x93\x04" },
         .{ 8, "\x50\x93\x04\x51" },
         .{ 16, "\x50\x93\x10\x93\x00" },
         .{ 8, "\x31\x28\x00\x00\x50\x93\x08" },
-        .{ 72, "\x76\x00\x93\x40\x50\x93\x08" },
     }) |w| try testing.expectEqual(null, try b.at(null, w[0], w[1]));
+}
+
+test "rdi fromdwarf: a value of fewer bytes than its variable" {
+    var b: Bench = undefined;
+    try b.init();
+    defer b.opened.deinit();
+    // a register, a constant, bytes
+    for ([_][]const u8{ "\x50", "\x35\x9f", "\x9e\x02\x01\x02" }) |x| {
+        try testing.expectEqual(null, try b.at(null, 16, x));
+    }
+    try testing.expectEqual(.val_reg, (try b.at(null, 16, "\x61") orelse return error.NoLocation).kind);
 }
 
 test "rdi fromdwarf: a piece that is padding" {
@@ -132,20 +159,24 @@ test "rdi fromdwarf: a piece that is padding" {
     const node = try b.typeOf(TAG.typedef, "node_t");
     // a pointer, an int, 4 bytes of nothing, a double
     try testing.expectEqual(@as(u32, 24), node.byte_size);
-    try testing.expect(padding.isPadding(node, 96, 128));
-    try testing.expect(padding.isPadding(node, 192, 256));
-    for ([_][2]u64{ .{ 0, 8 }, .{ 88, 100 }, .{ 96, 129 }, .{ 184, 192 } }) |r| try testing.expect(!padding.isPadding(node, r[0], r[1]));
+    try testing.expect(layout.isPadding(node, 96, 128));
+    try testing.expect(layout.isPadding(node, 192, 256));
+    for ([_][2]u64{ .{ 0, 8 }, .{ 88, 100 }, .{ 96, 129 }, .{ 184, 192 } }) |r| try testing.expect(!layout.isPadding(node, r[0], r[1]));
     const flags = try b.typeOf(TAG.structure_type, "flags");
-    try testing.expect(padding.isPadding(flags, 15, 16));
-    try testing.expect(!padding.isPadding(flags, 14, 16));
-    try testing.expect(!padding.isPadding(null, 0, 8));
+    try testing.expect(layout.isPadding(flags, 15, 16));
+    try testing.expect(!layout.isPadding(flags, 14, 16));
+    try testing.expect(!layout.isPadding(null, 0, 8));
 
     try b.expectValue(node, 24, "\x53\x93\x08\x50\x93\x04\x93\x04\x61\x93\x08", &.{
         .{ .reg_read, reg(.rbx, 8) }, .{ .partial_value, 8 }, .{ .reg_read, reg(.rax, 4) },  .{ .partial_value, 4 },
         .{ .const_u8, 0 },            .{ .partial_value, 4 }, .{ .reg_read, reg(.zmm0, 8) }, .{ .partial_value, 8 },
     });
     // the int is nowhere
-    try testing.expectEqual(null, try b.at(node, 24, "\x53\x93\x08\x93\x08\x61\x93\x08"));
+    try b.expectValue(node, 24, "\x53\x93\x08\x93\x08\x61\x93\x08", &.{
+        .{ .reg_read, reg(.rbx, 8) },  .{ .partial_value, 8 }, .{ .const_u8, 0 },
+        unknown(4),                    .{ .const_u8, 0 },      .{ .partial_value, 4 },
+        .{ .reg_read, reg(.zmm0, 8) }, .{ .partial_value, 8 },
+    });
 }
 
 test "rdi fromdwarf: values of the types an expression names" {

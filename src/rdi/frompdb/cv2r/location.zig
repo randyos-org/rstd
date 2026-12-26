@@ -85,10 +85,34 @@ pub fn fromAddrAtRegOff(arena: Allocator, arch: format.Arch, reg_code: u8, offse
     return .{ .kind = .addr_bytecode_stream, .bytecode = code };
 }
 
+/// Adds to `code` what computes the address `loc`, which `fromAddrRegOff`
+/// or one of the others here made.
+pub fn pushAddress(arena: Allocator, code: *model.EvalBytecode, arch: format.Arch, loc: model.Location) Allocator.Error!void {
+    switch (loc.kind) {
+        .addr_reg_plus_off, .addr_addr_reg_plus_off => {
+            const size: u8 = @intCast(arch.addrSize());
+            _ = try bytecode.pushOp(arena, code, .reg_read, eval.encodeRegReadParam(loc.reg_code, size, 0));
+            try bytecode.pushSconst(arena, code, @bitCast(loc.offset));
+            _ = try bytecode.pushOp(arena, code, .add, 0);
+            if (loc.kind == .addr_addr_reg_plus_off) _ = try bytecode.pushOp(arena, code, .mem_read, size);
+        },
+        else => {
+            var ops = loc.bytecode;
+            bytecode.concatInPlace(code, &ops);
+        },
+    }
+}
+
 /// `cv2r_location_case_list_push_over_lvar_addr_range`: `loc` over
 /// `voff_range` but for its gaps, which are the `LvarAddrGap`s that fill
 /// `gaps`.
 pub fn pushOverRange(arena: Allocator, cases: *model.LocationCaseList, loc: model.Location, voff_range: model.Rng1U64, gaps: []const u8) Allocator.Error!void {
+    for (try rangesLessGaps(arena, voff_range, gaps)) |r| try building.locationCaseListPush(arena, cases, loc, r);
+}
+
+/// `voff_range` less the `LvarAddrGap`s that fill `gaps`.
+pub fn rangesLessGaps(arena: Allocator, voff_range: model.Rng1U64, gaps: []const u8) Allocator.Error![]const model.Rng1U64 {
+    var out: std.ArrayList(model.Rng1U64) = .empty;
     var cursor = voff_range.min;
     const gap_size = @sizeOf(codeview.sym.LvarAddrGap);
     var i: usize = 0;
@@ -97,10 +121,11 @@ pub fn pushOverRange(arena: Allocator, cases: *model.LocationCaseList, loc: mode
         const len = std.mem.readInt(u16, gaps[i + 2 ..][0..2], .little);
         const gap_first = voff_range.min +% off;
         const gap_opl = gap_first +% len;
-        if (cursor < gap_first) try building.locationCaseListPush(arena, cases, loc, .{ .min = cursor, .max = gap_first });
+        if (cursor < gap_first) try out.append(arena, .{ .min = cursor, .max = gap_first });
         cursor = gap_opl;
     }
-    if (cursor < voff_range.max) try building.locationCaseListPush(arena, cases, loc, .{ .min = cursor, .max = voff_range.max });
+    if (cursor < voff_range.max) try out.append(arena, .{ .min = cursor, .max = voff_range.max });
+    return out.items;
 }
 
 /// `loc` at every address.

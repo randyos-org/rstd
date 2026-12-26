@@ -22,6 +22,7 @@ fn casesOf(arena: std.mem.Allocator, d: Indir, gaps: []const cv.sym.LvarAddrGap)
     w.c = &c;
     w.arena = arena;
     w.defrange_target = &local;
+    w.parts = .empty;
     const data = try std.mem.concat(arena, u8, &.{ std.mem.asBytes(&d), std.mem.sliceAsBytes(gaps) });
     try defranges.defrange(&w, .{ .header = .{ .size = @intCast(data.len + 2), .kind = 0x1177 }, .data = data, .consumed = data.len + 4 });
     return local.location_cases;

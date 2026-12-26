@@ -241,6 +241,15 @@ pub fn encodeRegReadParam(reg: u8, byte_size: u8, byte_pos: u8) u32 {
     return @as(u32, reg) | (@as(u32, byte_size) << 8) | (@as(u32, byte_pos) << 16);
 }
 
+/// The offset of a `partial_value_bit` whose piece is not known, after a 0
+/// that stands for it: rstd's own, which a reader that does not know it
+/// finds to be no piece of a value.
+pub const unknown_piece: u32 = 0xffffffff;
+
+/// Marks what a location's bytecode computes as a guess: rstd's own, which
+/// does nothing for a reader that does not know it.
+pub const guess: EvalOp = .noop;
+
 /// The bytes a location's bytecode takes in `stream`, up to its `stop`.
 /// `rdi_size_from_bytecode_stream` (`lib_rdi/rdi_parse.c`), which counts
 /// from the byte after the location kind that starts `stream`.

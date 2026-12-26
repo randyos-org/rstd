@@ -19,7 +19,7 @@ const Record = codeview.Record;
 const X64Reg = codeview.X64Reg;
 
 /// A local of `scope`, pushed into its locals.
-fn pushLocal(w: *Walker, scope: *model.Scope, name: []const u8, ty: ?*model.Type, is_param: bool) Allocator.Error!*model.Symbol {
+pub fn pushLocal(w: *Walker, scope: *model.Scope, name: []const u8, ty: ?*model.Type, is_param: bool) Allocator.Error!*model.Symbol {
     const local = try scope.locals.push(w.arena, 8);
     local.container_scope = scope;
     local.is_param = is_param;

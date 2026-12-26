@@ -47,6 +47,7 @@ fn localOf(arena: std.mem.Allocator, kind: u16, data: []const u8) !?Local {
     w.stack = .empty;
     try w.push(&scope);
     w.defrange_target = &target;
+    w.parts = .empty;
     w.procedure_num = 1;
     w.procedure_base_voff = 0x1000;
     w.frameprocs = .{ .list = &frameproc };

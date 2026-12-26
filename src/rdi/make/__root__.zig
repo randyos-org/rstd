@@ -11,6 +11,7 @@ pub const model = @import("model.zig");
 pub const building = @import("building.zig");
 pub const bytecode = @import("bytecode.zig");
 pub const data_model = @import("data_model.zig");
+pub const type_layout = @import("type_layout.zig");
 pub const sorting = @import("sorting.zig");
 pub const strings = @import("strings.zig");
 pub const idx_runs = @import("idx_runs.zig");
@@ -67,6 +68,7 @@ test {
     _ = building;
     _ = bytecode;
     _ = data_model;
+    _ = type_layout;
     _ = sorting;
     _ = strings;
     _ = idx_runs;

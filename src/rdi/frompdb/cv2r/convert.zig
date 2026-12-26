@@ -20,6 +20,7 @@ const src_files = @import("src_files.zig");
 const units = @import("units.zig");
 const inline_lines = @import("inline_lines.zig");
 const walker = @import("symbols/walker.zig");
+const parts = @import("symbols/parts.zig");
 const pubs = @import("symbols/pubs.zig");
 const fwd_map = @import("types/fwd_map.zig");
 const chains = @import("types/chains.zig");
@@ -135,6 +136,8 @@ pub fn convert(arena: Allocator, p: *const params.ConvertParams) Error!model.Bak
     @memset(c.unit_typedefs, .{});
     c.unit_scope_namespaces = try arena.alloc(std.ArrayList(ns_map.ScopeNamespace), p.comp_units.len);
     @memset(c.unit_scope_namespaces, .empty);
+    c.unit_parts = try arena.alloc(parts.Locals, p.comp_units.len);
+    @memset(c.unit_parts, .empty);
     if (makes_symbols) try parallel.run(p.thread_count, p.comp_units.len, &c, symbolStage);
     if (p.comp_units.len != 0 and c.units.len != 0) try pubs.produceStubs(&c, arena, &c.units[0]);
 
@@ -143,6 +146,7 @@ pub fn convert(arena: Allocator, p: *const params.ConvertParams) Error!model.Bak
     ns_build.upgradeWithContainers(&c, &all_namespaces);
     for (c.unit_typedefs) |*list| all_types.concatInPlace(list);
     const all_udts = try udt_build.build(&c);
+    if (makes_symbols) try parallel.run(p.thread_count, p.comp_units.len, &c, partsStage);
 
     return bundle(&c, .{ .units = all_units, .line_tables = all_line_tables, .namespaces = all_namespaces, .types = all_types, .udts = all_udts });
 }
@@ -189,6 +193,10 @@ fn symbolStage(c: *Context, i: usize) Allocator.Error!void {
     // without units the symbols are made and dropped, as in the reference
     var empty: model.Unit = .{};
     try walker.convertUnit(c, c.arena, i, &empty);
+}
+
+fn partsStage(c: *Context, i: usize) Allocator.Error!void {
+    try parts.finish(c.arena, c.arch, c.unit_parts[i].items);
 }
 
 /// The lists the stages made.

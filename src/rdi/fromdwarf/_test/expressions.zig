@@ -154,6 +154,7 @@ test "rdi fromdwarf: a piece that is the whole variable" {
     try testing.expectEqual(.val_reg, reg.kind);
     try testing.expectEqual(@backingInt(regs.RegCodeX64.rbx), reg.reg_code);
     // a part of it alone, and one of an unknown size
-    try testing.expectEqual(null, try expressions.toLocation(.{ .c = &b.c, .unit = 0, .size = 8 }, expression));
+    const part = (try expressions.toLocation(.{ .c = &b.c, .unit = 0, .size = 8 }, expression)) orelse return error.NoLocation;
+    try testing.expectEqual(.val_bytecode_stream, part.kind);
     try b.expectNone(expression);
 }
