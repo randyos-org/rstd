@@ -18,6 +18,9 @@ pub const has_demon = sysinfo.target.os.tag == .windows and sysinfo.target.cpu.a
 /// The Windows debugger, or `void` where there is none.
 pub const Demon = if (has_demon) @import("../_os/windows/demon/Demon.zig") else void;
 
+/// The same operations on another machine, over a connection.
+pub const link = @import("link/__root__.zig");
+
 /// A process, thread or module, as an index and a generation, so a handle
 /// to something gone matches nothing; `DMN_Handle`.
 pub const Handle = extern struct {
@@ -236,6 +239,7 @@ pub const ProcessInfo = struct {
 };
 
 test {
+    _ = link;
     _ = @import("_test/demon.zig");
     if (has_demon) _ = Demon;
 }
