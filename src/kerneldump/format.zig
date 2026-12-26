@@ -6,7 +6,7 @@
 //! kdmp-parser reads them (github.com/0vercl0k/kdmp-parser, MIT), the small
 //! dump's as Ghidra and ntoseye do (github.com/NationalSecurityAgency/ghidra,
 //! Apache 2.0; github.com/dmaivel/ntoseye, MIT).
-// cspell:ignore kdmp ntoseye dmaivel PAGEDU PAGEDUMP FDMP SDMP RDMP KLDR GBDK
+// cspell:ignore PAGEDUMP GBDK
 
 const std = @import("std");
 
