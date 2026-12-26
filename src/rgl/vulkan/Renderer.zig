@@ -120,7 +120,7 @@ pub fn record(r: *Renderer, dev: vk.DeviceProxy, cmd: vk.CommandBuffer, canvas: 
             };
             if (again) {
                 if (!r.blur.record(dev, cmd, canvas, o, bi)) return error.NotPrepared;
-            } else r.blur.putBack(dev, cmd, canvas, bi, limit);
+            } else r.blur.putBack(dev, cmd, bi, limit);
             bi += 1;
         },
     };

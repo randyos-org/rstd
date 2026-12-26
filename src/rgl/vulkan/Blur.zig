@@ -1,13 +1,14 @@
 //! `VkSurface`'s blurs on the device (N345), as `rgl.blur` blurs on the
 //! software surface: across, the canvas read into a float scratch image;
-//! down, the scratch read back onto the canvas inside the area's mask
-//! (`shaders/blur.zig`). Both read a texel at a time through a nearest
-//! sampler that clamps to the edges. Each blur's result is kept in an
-//! image of its own, and put back in its place on a frame that draws only
-//! part of the canvas and leaves what it reads as it was (#506), as
-//! `Damage` does on the software surface. `prepare` once the canvas is
-//! known, `record` or `putBack` between two render passes of it. Analyzed
-//! only with `-Dvulkan`, as `gpu.zig`.
+//! down, the scratch read into an image of the blur's own, which is then
+//! drawn on the canvas inside the area's mask (`shaders/blur.zig`). All
+//! read a texel at a time through a nearest sampler that clamps to the
+//! edges. That image keeps the result: a frame that draws only part of the
+//! canvas and leaves what the blur reads as it was (#506) draws it again,
+//! as `Damage` puts it back on the software surface; drawn and not copied,
+//! as a copy costs a device far more than its pixels (N500). `prepare`
+//! once the canvas is known, `record` or `putBack` in a render pass of it.
+//! Analyzed only with `-Dvulkan`, as `gpu.zig`.
 
 const std = @import("std");
 const vk = @import("vulkan");
@@ -28,8 +29,10 @@ pub const scratch_format: vk.Format = .r32g32b32a32_sfloat;
 
 /// Into the scratch, as is.
 across: gpu.Pipeline,
-/// Onto the canvas, straight alpha: 0 outside the mask keeps the canvas.
+/// Into a blur's own image, as is.
 down: gpu.Pipeline,
+/// Onto the canvas, straight alpha: 0 outside the mask keeps the canvas.
+onto: gpu.Pipeline,
 /// The scratch's render passes' kind, for `across`.
 scratch_pass: vk.RenderPass,
 sampler: vk.Sampler,
@@ -47,8 +50,26 @@ kept: std.ArrayList(Kept) = .empty,
 /// A blur's last result, in an image of the canvas's size and format.
 const Kept = struct {
     canvas: Canvas,
+    pool: vk.DescriptorPool,
+    /// Reading `canvas`.
+    set: vk.DescriptorSet,
     /// Where it holds the result; null before the first.
     box: ?PixelBox = null,
+    /// What draws it on the canvas.
+    globals: rglvk.BlurGlobals = undefined,
+
+    fn init(ctx: Texture.Context, onto: gpu.Pipeline, sampler: vk.Sampler, like: Canvas) !Kept {
+        const canvas = try Canvas.init(ctx.dev, ctx.mem_props, like.format, like.width, like.height);
+        errdefer canvas.deinit(ctx.dev);
+        const pool = try Texture.descriptorPool(ctx.dev, 1);
+        errdefer ctx.dev.destroyDescriptorPool(pool, null);
+        return .{ .canvas = canvas, .pool = pool, .set = try Texture.viewSet(ctx.dev, pool, onto, canvas.view, sampler) };
+    }
+
+    fn deinit(k: Kept, dev: vk.DeviceProxy) void {
+        dev.destroyDescriptorPool(k.pool, null);
+        k.canvas.deinit(dev);
+    }
 };
 
 pub fn create(dev: vk.DeviceProxy, canvas_pass: vk.RenderPass) !Blur {
@@ -57,18 +78,21 @@ pub fn create(dev: vk.DeviceProxy, canvas_pass: vk.RenderPass) !Blur {
     const options: gpu.PipelineOptions = .{ .blend = .none, .push_size = @sizeOf(rglvk.BlurGlobals) };
     const across = try gpu.createPipelineWith(dev, scratch_pass, shaders.blur_vert, shaders.blur_frag, &.{}, 0, true, options);
     errdefer across.deinit(dev);
-    var down_options = options;
-    down_options.blend = .straight;
-    const down = try gpu.createPipelineWith(dev, canvas_pass, shaders.blur_vert, shaders.blur_frag, &.{}, 0, true, down_options);
+    const down = try gpu.createPipelineWith(dev, canvas_pass, shaders.blur_vert, shaders.blur_frag, &.{}, 0, true, options);
     errdefer down.deinit(dev);
+    var onto_options = options;
+    onto_options.blend = .straight;
+    const onto = try gpu.createPipelineWith(dev, canvas_pass, shaders.blur_vert, shaders.blur_frag, &.{}, 0, true, onto_options);
+    errdefer onto.deinit(dev);
     const sampler = try Texture.sampler(dev, .nearest, .clamp_to_edge);
-    return .{ .across = across, .down = down, .scratch_pass = scratch_pass, .sampler = sampler };
+    return .{ .across = across, .down = down, .onto = onto, .scratch_pass = scratch_pass, .sampler = sampler };
 }
 
 pub fn deinit(b: *Blur, gpa: Allocator, dev: vk.DeviceProxy) void {
     b.forget(dev);
     b.kept.deinit(gpa);
     dev.destroySampler(b.sampler, null);
+    b.onto.deinit(dev);
     b.down.deinit(dev);
     b.across.deinit(dev);
     dev.destroyRenderPass(b.scratch_pass, null);
@@ -78,7 +102,7 @@ pub fn deinit(b: *Blur, gpa: Allocator, dev: vk.DeviceProxy) void {
 pub fn forget(b: *Blur, dev: vk.DeviceProxy) void {
     if (b.pool != .null) dev.destroyDescriptorPool(b.pool, null);
     if (b.scratch) |s| s.deinit(dev);
-    for (b.kept.items) |k| k.canvas.deinit(dev);
+    for (b.kept.items) |k| k.deinit(dev);
     b.kept.clearRetainingCapacity();
     b.pool = .null;
     b.scratch = null;
@@ -102,7 +126,7 @@ pub fn prepare(b: *Blur, gpa: Allocator, ctx: Texture.Context, canvas: Canvas, c
         b.for_view = canvas.view;
     }
     try b.kept.ensureTotalCapacity(gpa, count);
-    while (b.kept.items.len < count) b.kept.appendAssumeCapacity(.{ .canvas = try Canvas.init(dev, ctx.mem_props, canvas.format, canvas.width, canvas.height) });
+    while (b.kept.items.len < count) b.kept.appendAssumeCapacity(try .init(ctx, b.onto, b.sampler, canvas));
 }
 
 /// Whether blur `i` of a frame on `canvas` can be put back: its result is
@@ -148,51 +172,35 @@ pub fn record(b: *Blur, dev: vk.DeviceProxy, cmd: vk.CommandBuffer, canvas: Canv
     dev.cmdEndRenderPass(cmd);
     scratch.barrier(dev, cmd, .color_attachment_optimal, .shader_read_only_optimal);
 
-    canvas.barrier(dev, cmd, .shader_read_only_optimal, .color_attachment_optimal);
-    canvas.begin(dev, cmd, null);
+    // down, kept for a frame that puts it back
+    const k = &b.kept.items[i];
+    k.canvas.beginIn(dev, cmd, .{ 0, 0, 0, 0 }, Canvas.rect2D(area.box));
     scissor(dev, cmd, area.box);
     g.direction = .{ 0, 1 };
-    g.mask = 1;
     pass(dev, cmd, b.down, b.scratch_set, g);
-
-    // kept, for a frame that puts it back
-    const k = &b.kept.items[i];
     dev.cmdEndRenderPass(cmd);
-    canvas.barrier(dev, cmd, .color_attachment_optimal, .transfer_src_optimal);
-    k.canvas.barrier(dev, cmd, .undefined, .transfer_dst_optimal);
-    copyBox(dev, cmd, canvas, k.canvas, area.box);
-    k.canvas.barrier(dev, cmd, .transfer_dst_optimal, .transfer_src_optimal);
-    canvas.barrier(dev, cmd, .transfer_src_optimal, .color_attachment_optimal);
+    k.canvas.barrier(dev, cmd, .color_attachment_optimal, .shader_read_only_optimal);
     k.box = area.box;
+    // one texel at its full weight
+    g.count = 1;
+    g.scale = 1;
+    g.mask = 1;
+    k.globals = g;
+
+    canvas.barrier(dev, cmd, .shader_read_only_optimal, .color_attachment_optimal);
     canvas.begin(dev, cmd, null);
+    b.putBack(dev, cmd, i, area.box);
     return true;
 }
 
-/// Blur `i`'s last result put back on `canvas` within `within`, in place of
-/// blurring again, as `record` leaves the canvas; only after `canPutBack`.
-pub fn putBack(b: *const Blur, dev: vk.DeviceProxy, cmd: vk.CommandBuffer, canvas: Canvas, i: usize, within: PixelBox) void {
-    const k = b.kept.items[i];
+/// Blur `i`'s last result drawn on the canvas within `within`, in a render
+/// pass of it: `record`'s last step, and in place of blurring again after
+/// `canPutBack`.
+pub fn putBack(b: *const Blur, dev: vk.DeviceProxy, cmd: vk.CommandBuffer, i: usize, within: PixelBox) void {
+    const k = &b.kept.items[i];
     const kept_box = k.box orelse return;
-    const box = kept_box.intersect(within) orelse return;
-    dev.cmdEndRenderPass(cmd);
-    canvas.barrier(dev, cmd, .color_attachment_optimal, .transfer_dst_optimal);
-    copyBox(dev, cmd, k.canvas, canvas, box);
-    canvas.barrier(dev, cmd, .transfer_dst_optimal, .color_attachment_optimal);
-    canvas.begin(dev, cmd, null);
-}
-
-/// `box` of `from`, in `transfer_src_optimal`, copied to the same place of
-/// `to`, in `transfer_dst_optimal`.
-fn copyBox(dev: vk.DeviceProxy, cmd: vk.CommandBuffer, from: Canvas, to: Canvas, box: PixelBox) void {
-    const offset: vk.Offset3D = .{ .x = @intCast(box.x0), .y = @intCast(box.y0), .z = 0 };
-    const region = [_]vk.ImageCopy{.{
-        .src_subresource = Canvas.color_layers,
-        .src_offset = offset,
-        .dst_subresource = Canvas.color_layers,
-        .dst_offset = offset,
-        .extent = .{ .width = box.x1 - box.x0, .height = box.y1 - box.y0, .depth = 1 },
-    }};
-    dev.cmdCopyImage(cmd, from.image, .transfer_src_optimal, to.image, .transfer_dst_optimal, &region);
+    scissor(dev, cmd, kept_box.intersect(within) orelse return);
+    pass(dev, cmd, b.onto, k.set, k.globals);
 }
 
 fn scissor(dev: vk.DeviceProxy, cmd: vk.CommandBuffer, box: PixelBox) void {
