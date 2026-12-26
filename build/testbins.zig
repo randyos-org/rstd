@@ -38,12 +38,17 @@ const bins = [_]Bin{
 /// `test/bins/dwarf.c`, optimized, twice for each DWARF version: `split<v>`
 /// with what `-gsplit-dwarf` leaves in the image and `split<v>_dwo` with the
 /// rest, and `whole<v>`, the same code with all of it in the image. Through
-/// `zig cc`, since a compile step keeps no `.dwo` file.
+/// `zig clang`, since a compile step keeps no `.dwo` file, and `zig cc` finds
+/// the object alone in its cache where another build folder made it.
 const split_versions = [_]u8{ 4, 5 };
 
 fn addSplit(b: *Build, target: Build.ResolvedTarget, wf: *Build.Step.WriteFile, src: *std.ArrayList(u8), version: u8, split: bool) !void {
     const name = b.fmt("{s}{d}", .{ if (split) "split" else "whole", version });
-    const cc = b.addSystemCommand(&.{ b.graph.zig_exe, "cc", "-target", "x86_64-windows-gnu", "-std=c11", "-O2", b.fmt("-gdwarf-{d}", .{version}) });
+    const cc = b.addSystemCommand(&.{ b.graph.zig_exe, "clang", "-target", "x86_64-windows-gnu", "-std=c11", "-O2", b.fmt("-gdwarf-{d}", .{version}), "-nostdinc", "-D_UCRT" });
+    for ([_][]const u8{ "include", "libc/include/any-windows-any" }) |dir| {
+        cc.addArg("-isystem");
+        cc.addDirectoryArg(.{ .relative = .{ .base = .zig_lib, .sub_path = dir } });
+    }
     if (split) {
         cc.addArgs(&.{ "-gsplit-dwarf", "-Xclang", "-split-dwarf-output", "-Xclang" });
         _ = wf.addCopyFile(cc.addOutputFileArg(b.fmt("{s}.dwo", .{name})), b.fmt("{s}.dwo", .{name}));
