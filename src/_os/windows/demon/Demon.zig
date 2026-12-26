@@ -386,6 +386,16 @@ pub fn read(d: *Demon, process: Handle, vaddr: u64, dst: []u8) u64 {
     return memory.read(h, vaddr, dst);
 }
 
+/// The first pages of a process at or past `vaddr` that can be read, or
+/// their part from there on; null past the last. Not the reference's.
+pub fn nextReadable(d: *Demon, process: Handle, vaddr: u64) ?demon.Range {
+    const open = d.accessOpen();
+    defer d.accessClose();
+    if (!open) return null;
+    const h = d.osHandle(process, .process) orelse return null;
+    return memory.nextReadable(h, vaddr);
+}
+
 /// Writes `src` into a process's memory at `vaddr`; `dmn_process_write`.
 pub fn write(d: *Demon, process: Handle, vaddr: u64, src: []const u8) bool {
     const open = d.accessOpen();

@@ -202,6 +202,15 @@ pub fn nextReadable(d: *const Dump, vaddr: u64) ?u64 {
     return if (i < d.memory.len) @max(vaddr, d.memory[i].vaddr.min) else null;
 }
 
+/// The first bytes at or past `vaddr` that the dump has in one piece, or
+/// their part from there on; null past the last.
+pub fn nextRange(d: *const Dump, vaddr: u64) ?Range {
+    const i = firstEndingAfter(d.memory, vaddr);
+    if (i == d.memory.len) return null;
+    const m = d.memory[i].vaddr;
+    return .{ .min = @max(vaddr, m.min), .max = m.max };
+}
+
 /// The thread with the ID `id`.
 pub fn threadById(d: *const Dump, id: u32) ?*const Thread {
     for (d.threads) |*t| if (t.id == id) return t;

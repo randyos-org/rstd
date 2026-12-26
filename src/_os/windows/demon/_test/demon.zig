@@ -248,6 +248,10 @@ test "demon: a program's memory read and written, and kept from other threads du
 
     var v: u32 = 1;
     try testing.expectEqual(@as(u64, 4), h.d.read(h.process, vaddr, std.mem.asBytes(&v)));
+    const pages = h.d.nextReadable(h.process, vaddr) orelse return error.TestUnexpectedResult;
+    try testing.expect(pages.min == vaddr and pages.max >= vaddr + 4);
+    // the first pages of a process are never there
+    try testing.expect((h.d.nextReadable(h.process, 0) orelse return error.TestUnexpectedResult).min >= 0x10000);
     try testing.expectEqual(@as(u32, 0), v);
 
     // another thread reads between runs, and not during one

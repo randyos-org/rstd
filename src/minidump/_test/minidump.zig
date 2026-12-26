@@ -148,6 +148,10 @@ test "minidump: memory is read across runs that touch, up to a gap" {
     try testing.expectEqual(0x1003, d.nextReadable(0x1003));
     try testing.expectEqual(0x2000, d.nextReadable(0x100a));
     try testing.expectEqual(null, d.nextReadable(0x3003));
+    const r = d.nextRange(0x1003) orelse return error.TestUnexpectedResult;
+    try testing.expectEqual(0x1003, r.min);
+    try testing.expectEqual(0x1006, r.max);
+    try testing.expectEqual(null, d.nextRange(0x3003));
 }
 
 test "minidump: a file that is none, or cut short, is told" {

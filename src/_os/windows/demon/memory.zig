@@ -15,6 +15,7 @@ const arch = @import("../../../arch/__root__.zig");
 
 const kernel32 = win32.kernel32;
 const coff = std.coff;
+const vmem = win32.system.memory;
 const HANDLE = win32.foundation.HANDLE;
 const Allocator = std.mem.Allocator;
 const ModuleInfo = demon.ModuleInfo;
@@ -38,6 +39,21 @@ pub fn read(process: HANDLE, vaddr: u64, dst: []u8) u64 {
         done += got;
     }
     return done;
+}
+
+/// The pages from `vaddr` on that are committed and can be read: the first
+/// range of them, as Windows keeps them, or its part from `vaddr` on.
+pub fn nextReadable(process: HANDLE, vaddr: u64) ?demon.Range {
+    var at = vaddr;
+    while (std.math.cast(usize, at)) |addr| {
+        var info: vmem.MEMORY_BASIC_INFORMATION = undefined;
+        if (kernel32.VirtualQueryEx(process, @ptrFromInt(addr), &info, @sizeOf(vmem.MEMORY_BASIC_INFORMATION)) == 0) return null;
+        const max = @as(u64, @intFromPtr(info.BaseAddress)) +| info.RegionSize;
+        if (max <= at) return null;
+        if (info.State.COMMIT != 0 and info.Protect.PAGE_NOACCESS == 0 and info.Protect.PAGE_GUARD == 0) return .{ .min = at, .max = max };
+        at = max;
+    }
+    return null;
 }
 
 /// Reads a `T` at `vaddr`, or null where it cannot all be read.
