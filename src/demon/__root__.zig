@@ -181,6 +181,10 @@ pub const RunCtrls = struct {
     /// program stopped at it, instead of those of a tenth of a second in
     /// one, so that they can be told among the program's other output.
     debug_strings_apart: bool = false,
+    /// Not the reference's: how long the run goes on with nothing to report,
+    /// in milliseconds, before it ends without an event; null for as long as
+    /// it takes. A halt under way is waited for.
+    time_limit_ms: ?u64 = null,
 };
 
 /// How a process is launched; the reference's `ProcessLaunchParams`, and

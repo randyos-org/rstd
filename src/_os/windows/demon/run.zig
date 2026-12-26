@@ -171,7 +171,7 @@ fn running(r: *Run) Allocator.Error!void {
             if (d.waiting_events.items.len != 0) {
                 evt = d.waiting_events.orderedRemove(0);
                 evt_good = true;
-            } else evt_good = kernel32.WaitForDebugEvent(&evt, if (priority_mode) 30 else 100) != 0;
+            } else evt_good = kernel32.WaitForDebugEvent(&evt, waitFor(ctrls.time_limit_ms, begin_ms, if (priority_mode) 30 else 100)) != 0;
             if (evt_good) {
                 d.resume_needed = true;
                 d.resume_pid = evt.dwProcessId;
@@ -189,6 +189,7 @@ fn running(r: *Run) Allocator.Error!void {
         // nothing to report yet; and debug strings go out after a while
         if (!r.keep_going and r.list.items.len == 0 and r.debug_strings.items.len == 0) r.keep_going = true;
         if (kernel32.GetTickCount64() >= begin_ms + 100 and r.debug_strings.items.len != 0) r.keep_going = false;
+        if (!evt_good and isOver(ctrls.time_limit_ms, begin_ms)) r.keep_going = false;
     }
     if (r.debug_strings.items.len != 0) try r.flushDebugStrings();
 
@@ -207,6 +208,16 @@ fn running(r: *Run) Allocator.Error!void {
     for (r.flagged.items) |task| try clearDebugRegs(d, task);
 
     if (singleStepThread(r)) |t| if (t.handle) |h| try context.setTrapFlag(d.gpa, h, t.arch, false);
+}
+
+fn isOver(limit_ms: ?u64, begin_ms: u64) bool {
+    return kernel32.GetTickCount64() >= begin_ms +| (limit_ms orelse return false);
+}
+
+/// How long to wait for the next event: `most`, or what is left of the limit.
+fn waitFor(limit_ms: ?u64, begin_ms: u64, most: u32) u32 {
+    const limit = limit_ms orelse return most;
+    return @intCast(@min(most, begin_ms +| limit -| kernel32.GetTickCount64()));
 }
 
 /// The threads that run: all but those frozen by `ctrls`, or only the

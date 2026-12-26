@@ -290,6 +290,25 @@ test "demon: each debug string an event of its own, where that is asked for" {
     try testing.expectEqual(@as(u32, 5), (try h.runUntil(.{}, .exit_process, null)).code);
 }
 
+test "demon: a run ends at its limit in time with nothing to report" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    try h.launch("loop");
+    _ = try h.runUntil(.{}, .handshake_complete, null);
+    // the loader's own events come first
+    const begin = kernel32.GetTickCount64();
+    for (0..100) |_| {
+        const evs = try h.d.run(h.arena_state.allocator(), .{ .time_limit_ms = 250 });
+        if (evs.len == 0) break;
+    } else return error.TestUnexpectedResult;
+    try testing.expect(kernel32.GetTickCount64() >= begin + 250);
+    // it is stopped, and goes on to its end
+    const pages = h.d.nextReadable(h.process, 0);
+    try testing.expect(pages != null);
+    try testing.expectEqual(@as(u32, 3), (try h.runUntil(.{}, .exit_process, null)).code);
+}
+
 fn haltFromOtherThread(d: *Demon, ok: *bool) void {
     ok.* = d.halt(5, 6);
 }
