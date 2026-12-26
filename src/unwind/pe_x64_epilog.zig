@@ -103,7 +103,7 @@ pub fn unwindEpilog(code: []const u8, map: *const MemoryMap, block: []u8) StepRe
             0x58...0x5f => {
                 const value = map.readInt(u64, rsp) orelse return .missed(rsp, 8);
                 regs.set(block, regs.gprCode(@intCast((b - 0x58) + (rex & 1) * 8)), value);
-                regs.set(block, .rsp, rsp + 8);
+                regs.set(block, .rsp, rsp +% 8);
             },
             // add $nnnn,%rsp
             0x81 => {
@@ -139,14 +139,14 @@ pub fn unwindEpilog(code: []const u8, map: *const MemoryMap, block: []u8) StepRe
                 const new_ip = map.readInt(u64, rsp) orelse return .missed(rsp, 8);
                 const imm = intAt(u16, code, off) orelse return .{};
                 regs.set(block, .rip, new_ip);
-                regs.set(block, .rsp, rsp + 8 + imm);
+                regs.set(block, .rsp, rsp +% 8 +% imm);
                 return .{ .status = .good };
             },
             // ret
             0xc3 => {
                 const new_ip = map.readInt(u64, rsp) orelse return .missed(rsp, 8);
                 regs.set(block, .rip, new_ip);
-                regs.set(block, .rsp, rsp + 8);
+                regs.set(block, .rsp, rsp +% 8);
                 return .{ .status = .good };
             },
             // rep; ret, jmp nnnn, jmp n: the reference leaves the registers

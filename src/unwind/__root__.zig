@@ -40,7 +40,7 @@ pub const StepResult = struct {
     missed_read: Range = .{},
 
     pub fn missed(vaddr: u64, size: u64) StepResult {
-        return .{ .status = .failed_memory_read, .missed_read = .{ .min = vaddr, .max = vaddr + size } };
+        return .{ .status = .failed_memory_read, .missed_read = .{ .min = vaddr, .max = vaddr +| size } };
     }
 };
 
@@ -66,7 +66,7 @@ pub fn stepModuleless(arch: Arch, map: *const MemoryMap, regs: []u8) StepResult 
     if (addr_size == 0 or map.read(sp, buf[0..addr_size]) != addr_size) return .missed(sp, addr_size);
     const new_ip = std.mem.readInt(u64, &buf, .little);
     _ = arch_mod.writeIp(info, regs, new_ip);
-    _ = arch_mod.writeSp(info, regs, sp + addr_size);
+    _ = arch_mod.writeSp(info, regs, sp +% addr_size);
     return .{ .status = .good };
 }
 

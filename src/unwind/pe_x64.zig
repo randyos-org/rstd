@@ -111,7 +111,7 @@ fn unwindByCodes(map: *const MemoryMap, base: u64, first: IntelPdata, rip_voff: 
                 uc.OpCode.push_nonvol => {
                     const value = map.readInt(u64, rsp) orelse return .missed(rsp, 8);
                     regs.set(block, regs.gprCode(op_info), value);
-                    regs.set(block, .rsp, rsp + 8);
+                    regs.set(block, .rsp, rsp +% 8);
                 },
                 uc.OpCode.alloc_large => {
                     const size: u64 = switch (op_info) {
@@ -141,11 +141,11 @@ fn unwindByCodes(map: *const MemoryMap, base: u64, first: IntelPdata, rip_voff: 
                 uc.OpCode.push_machframe => {
                     // found by stepping through kernel code after an exception (the reference's note)
                     if (op_info > 1) return .{};
-                    const sp_adj = rsp + @as(u64, if (op_info == 1) 8 else 0);
+                    const sp_adj = rsp +% @as(u64, if (op_info == 1) 8 else 0);
                     const ip = map.readInt(u64, sp_adj) orelse return .missed(sp_adj, 8);
-                    const ss = map.readInt(u16, sp_adj + 8) orelse return .missed(sp_adj + 8, 2);
-                    const rflags = map.readInt(u64, sp_adj + 16) orelse return .missed(sp_adj + 16, 8);
-                    const sp = map.readInt(u64, sp_adj + 24) orelse return .missed(sp_adj + 24, 8);
+                    const ss = map.readInt(u16, sp_adj +% 8) orelse return .missed(sp_adj +% 8, 2);
+                    const rflags = map.readInt(u64, sp_adj +% 16) orelse return .missed(sp_adj +% 16, 8);
+                    const sp = map.readInt(u64, sp_adj +% 24) orelse return .missed(sp_adj +% 24, 8);
                     regs.set(block, .rip, ip);
                     regs.set(block, .ss, ss);
                     regs.set(block, .rflags, rflags);
