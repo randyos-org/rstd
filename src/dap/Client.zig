@@ -41,6 +41,8 @@ pub const Asked = enum {
     set_expression,
     goto_targets,
     goto,
+    restart_frame,
+    step_in_targets,
     write_memory,
     terminate,
     disconnect,
@@ -64,6 +66,7 @@ pub const Result = union(enum) {
     /// What a variable or an expression set is now.
     set: types.ValueSet,
     goto_targets: []const types.GotoTarget,
+    step_in_targets: []const types.StepInTarget,
     /// The bytes `writeMemory` wrote, where the adapter says how many.
     written: ?u64,
 };
@@ -208,6 +211,21 @@ pub fn stepIn(self: *Client, gpa: Allocator, thread: i64, granularity: Granulari
     return self.ask(gpa, .step_in, "stepIn", .{ .threadId = thread, .granularity = granularity });
 }
 
+/// `stepIn`'s body for the call `target` of those `stepInTargets` gave.
+pub fn stepInTarget(self: *Client, gpa: Allocator, thread: i64, target: i64) Allocator.Error![]u8 {
+    return self.ask(gpa, .step_in, "stepIn", .{ .threadId = thread, .targetId = target });
+}
+
+/// `stepInTargets`' body: the calls a step into can choose from in `frame`.
+pub fn stepInTargets(self: *Client, gpa: Allocator, frame: i64) Allocator.Error![]u8 {
+    return self.ask(gpa, .step_in_targets, "stepInTargets", .{ .frameId = frame });
+}
+
+/// `restartFrame`'s body: `frame` is begun again.
+pub fn restartFrame(self: *Client, gpa: Allocator, frame: i64) Allocator.Error![]u8 {
+    return self.ask(gpa, .restart_frame, "restartFrame", .{ .frameId = frame });
+}
+
 pub fn stepOut(self: *Client, gpa: Allocator, thread: i64, granularity: Granularity) Allocator.Error![]u8 {
     return self.ask(gpa, .step_out, "stepOut", .{ .threadId = thread, .granularity = granularity });
 }
@@ -343,8 +361,9 @@ fn answer(arena: Allocator, asked: Asked, body: ?Value) types.ReadError!Result {
         .read_memory => .{ .memory = try types.memory(arena, body) },
         .set_variable, .set_expression => .{ .set = try types.valueSet(body) },
         .goto_targets => .{ .goto_targets = try types.gotoTargets(arena, body) },
+        .step_in_targets => .{ .step_in_targets = try types.stepInTargets(arena, body) },
         .write_memory => .{ .written = types.bytesWritten(body) },
-        .launch, .attach, .configuration_done, .next, .step_in, .step_out, .pause, .goto, .terminate, .disconnect => .done,
+        .launch, .attach, .configuration_done, .next, .step_in, .step_out, .pause, .goto, .restart_frame, .terminate, .disconnect => .done,
     };
 }
 

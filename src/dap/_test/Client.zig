@@ -4,6 +4,7 @@
 const std = @import("std");
 const Client = @import("../Client.zig");
 const messages = @import("../messages.zig");
+const types = @import("../types.zig");
 const member = @import("member.zig").member;
 
 const Allocator = std.mem.Allocator;
@@ -140,6 +141,19 @@ test "dap client: values, memory and the next statement set" {
     try testing.expectEqual(2, (try c.handle(a, try ok(a, 6, "writeMemory", .{ .bytesWritten = 2 }))).answered.result.written);
     _ = try c.writeMemory(a, "0x1000", 0, &.{1});
     try testing.expectEqual(null, (try c.handle(a, try ok(a, 7, "writeMemory", null))).answered.result.written);
+
+    const st = try checkRequest(a, try c.stepInTargets(a, 1000), 8, "stepInTargets");
+    try testing.expectEqual(1000, (try member(st, &.{"frameId"})).integer);
+    const calls = try c.handle(a, try ok(a, 8, "stepInTargets", .{ .targets = &[_]struct { id: i64, label: []const u8, column: u64 }{ .{ .id = 5, .label = "g", .column = 9 }, .{ .id = 6, .label = "f", .column = 7 } } }));
+    try testing.expectEqualStrings("f", calls.answered.result.step_in_targets[1].label);
+    try testing.expectEqual(9, calls.answered.result.step_in_targets[0].column);
+    const si = try checkRequest(a, try c.stepInTarget(a, 1, 6), 9, "stepIn");
+    try testing.expectEqual(6, (try member(si, &.{"targetId"})).integer);
+    const rf = try checkRequest(a, try c.restartFrame(a, 1001), 10, "restartFrame");
+    try testing.expectEqual(1001, (try member(rf, &.{"frameId"})).integer);
+    try testing.expect((try c.handle(a, try ok(a, 10, "restartFrame", null))).answered.result == .done);
+    const caps = types.capabilities(try parse(a, "{\"supportsRestartFrame\":true,\"supportsStepInTargetsRequest\":true}"));
+    try testing.expect(caps.restart_frame and caps.step_in_targets);
 }
 
 test "dap client: failures, events, and the adapter's requests" {

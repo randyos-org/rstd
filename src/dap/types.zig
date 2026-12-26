@@ -38,6 +38,8 @@ pub const Capabilities = struct {
     set_variable: bool = false,
     set_expression: bool = false,
     goto_targets: bool = false,
+    restart_frame: bool = false,
+    step_in_targets: bool = false,
     stepping_granularity: bool = false,
     single_thread: bool = false,
     disassemble: bool = false,
@@ -151,6 +153,15 @@ pub const GotoTarget = struct {
     instruction_pointer: ?[]const u8 = null,
 };
 
+/// A call a step can go into (`stepIn`'s `targetId`).
+pub const StepInTarget = struct {
+    id: i64,
+    label: []const u8,
+    /// 0 where the adapter does not say it.
+    line: u64 = 0,
+    column: u64 = 0,
+};
+
 fn optBool(v: ?Value, name: []const u8) bool {
     const b = get(v, name) orelse return false;
     return b == .bool and b.bool;
@@ -192,6 +203,8 @@ pub fn capabilities(v: ?Value) Capabilities {
         .set_variable = optBool(v, "supportsSetVariable"),
         .set_expression = optBool(v, "supportsSetExpression"),
         .goto_targets = optBool(v, "supportsGotoTargetsRequest"),
+        .restart_frame = optBool(v, "supportsRestartFrame"),
+        .step_in_targets = optBool(v, "supportsStepInTargetsRequest"),
         .stepping_granularity = optBool(v, "supportsSteppingGranularity"),
         .single_thread = optBool(v, "supportsSingleThreadExecutionRequests"),
         .disassemble = optBool(v, "supportsDisassembleRequest"),
@@ -382,6 +395,20 @@ fn gotoTarget(v: Value) ReadError!GotoTarget {
         .label = try reqString(v, "label"),
         .line = optU64(v, "line") orelse 0,
         .instruction_pointer = optString(v, "instructionPointerReference"),
+    };
+}
+
+/// `stepInTargets`' body.
+pub fn stepInTargets(arena: Allocator, body: ?Value) ReadError![]const StepInTarget {
+    return each(StepInTarget, arena, body, "targets", stepInTarget);
+}
+
+fn stepInTarget(v: Value) ReadError!StepInTarget {
+    return .{
+        .id = try reqInt(v, "id"),
+        .label = try reqString(v, "label"),
+        .line = optU64(v, "line") orelse 0,
+        .column = optU64(v, "column") orelse 0,
     };
 }
 
