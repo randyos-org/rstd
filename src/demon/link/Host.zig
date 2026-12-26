@@ -5,6 +5,7 @@
 const std = @import("std");
 
 const handshake = @import("handshake.zig");
+const socket = @import("socket.zig");
 const limited = @import("limited.zig").limited;
 const Link = @import("Link.zig");
 const Server = @import("Server.zig");
@@ -154,8 +155,8 @@ fn shakeHands(h: *Host, stream: net.Stream) Said {
     }, &nonce);
 
     // the proof's bytes and no more are read
-    var in = stream.reader(h.io, &.{});
-    var out = stream.writer(h.io, &.{});
+    var in: socket.Reader = .init(stream, h.io, &.{});
+    var out: socket.Writer = .init(stream, h.io, &.{});
     out.interface.writeAll(&hello) catch return .stranger;
     out.interface.flush() catch return .stranger;
     if (second) return .second;

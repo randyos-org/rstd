@@ -7,6 +7,7 @@ const std = @import("std");
 const abort = @import("abort.zig").abort;
 const limited = @import("limited.zig").limited;
 const messages = @import("messages.zig");
+const socket = @import("socket.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -44,8 +45,8 @@ stream: net.Stream,
 opts: Options,
 in_buf: [16 << 10]u8 = undefined,
 out_buf: [16 << 10]u8 = undefined,
-in: net.Stream.Reader = undefined,
-out: net.Stream.Writer = undefined,
+in: socket.Reader = undefined,
+out: socket.Writer = undefined,
 writing: Io.Mutex = .init,
 /// When something last came, in milliseconds.
 heard: std.atomic.Value(i64) = .init(0),
@@ -62,8 +63,8 @@ is_cut: std.atomic.Value(bool) = .init(false),
 /// place.
 pub fn start(l: *Link, io: Io, stream: net.Stream, opts: Options, reader: Reader) StartError!void {
     l.* = .{ .io = io, .stream = stream, .opts = opts, .reader = reader };
-    l.in = stream.reader(io, &l.in_buf);
-    l.out = stream.writer(io, &l.out_buf);
+    l.in = .init(stream, io, &l.in_buf);
+    l.out = .init(stream, io, &l.out_buf);
     l.hear();
     l.task = try io.concurrent(readOn, .{l});
     errdefer {

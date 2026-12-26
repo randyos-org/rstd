@@ -18,4 +18,5 @@ test {
     _ = @import("_test/handshake.zig");
     _ = @import("_test/messages.zig");
     _ = @import("_test/connection.zig");
+    _ = @import("_test/socket.zig");
 }

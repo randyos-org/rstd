@@ -10,6 +10,7 @@ const codec = @import("codec.zig");
 const demon = @import("../__root__.zig");
 const handshake = @import("handshake.zig");
 const messages = @import("messages.zig");
+const socket = @import("socket.zig");
 const limited = @import("limited.zig").limited;
 const Link = @import("Link.zig");
 const RegBlock = @import("../../arch/x64/__root__.zig").RegBlock;
@@ -107,8 +108,8 @@ pub fn close(c: *Client) void {
 
 fn prove(io: Io, stream: net.Stream, secret: *const handshake.Secret, version: []const u8, about: *handshake.About) OpenError!void {
     // exactly what is asked for is read, as the link reads what follows
-    var in = stream.reader(io, &.{});
-    var out = stream.writer(io, &.{});
+    var in: socket.Reader = .init(stream, io, &.{});
+    var out: socket.Writer = .init(stream, io, &.{});
     var hello: [handshake.hello_size]u8 = undefined;
     in.interface.readSliceAll(&hello) catch return error.NoStub;
     const said = handshake.readHello(&hello) orelse return error.NoStub;
