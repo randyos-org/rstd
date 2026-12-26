@@ -108,7 +108,7 @@ pub fn run(h: *Host) End {
             stream.close(h.io);
             return .stopped;
         }
-        h.endSession(.if_over);
+        h.endSession(.if_gone);
         var said = limited(h.io, h.opts.proof_ms, shakeHands, .{ h, stream }) catch .stranger;
         const let_in = said == .connected;
         if (!let_in) stream.close(h.io);
@@ -193,10 +193,11 @@ fn serve(h: *Host, s: *Session) void {
     h.watcher.said(h.watcher.ctx, .{ .disconnected = why });
 }
 
-/// Takes the session away once it is over, which is waited for or not.
-fn endSession(h: *Host, how: enum { wait, if_over }) void {
+/// Takes the session away once it is over, which is waited for, but where
+/// its debugger is still there and `how` says so.
+fn endSession(h: *Host, how: enum { wait, if_gone }) void {
     const s = h.session orelse return;
-    if (how == .if_over and !s.over.load(.acquire)) return;
+    if (how == .if_gone and !s.server.gone.load(.acquire) and !s.over.load(.acquire)) return;
     s.thread.join();
     h.mutex.lockUncancelable(h.io);
     defer h.mutex.unlock(h.io);

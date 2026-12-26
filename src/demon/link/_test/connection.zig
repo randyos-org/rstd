@@ -302,7 +302,8 @@ test "demon link: one debugger at a time" {
     try testing.expect(s.wait(2) == .second);
     try testing.expect(try c.kill(process, 3));
     c.close();
-    _ = s.wait(3);
+    // one that comes back at once finds no other there
+    for (0..20) |_| (try s.open(&s.secret, &heard, .{})).close();
 }
 
 test "demon link: strangers are sent away without a word of theirs taken" {

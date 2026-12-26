@@ -63,6 +63,8 @@ gpa: Allocator,
 io: Io,
 target: Target,
 link: Link = undefined,
+/// Whether the debugger is gone; said before its end sees this one's.
+gone: std.atomic.Value(bool) = .init(false),
 
 /// Guards what follows.
 mutex: Io.Mutex = .init,
@@ -119,6 +121,7 @@ pub fn output(s: *Server, pid: u32, bytes: []const u8) void {
 fn readAll(ctx: *anyopaque) void {
     const s: *Server = @ptrCast(@alignCast(ctx));
     const why = s.readOn();
+    s.gone.store(true, .release);
     s.link.cut();
     s.mutex.lockUncancelable(s.io);
     defer s.mutex.unlock(s.io);
