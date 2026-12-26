@@ -115,3 +115,29 @@ test "x64: the vector registers' upper halves are read from the state behind a C
         try testing.expect(!wc.readExtended(&regs, context[0 .. wc.size + area + 32], .{}));
     }
 }
+
+test "x64: a CONTEXT written is read back the same" {
+    const wc = x64.wincontext;
+    // zeroed, as the bytes between the fields are compared too
+    var regs = std.mem.zeroes(x64.RegBlock);
+    regs.rax = 1;
+    regs.r15 = 15;
+    regs.rip = 0x1234;
+    regs.rflags = 0x246;
+    regs.cs = 0x33;
+    regs.dr7 = 0x401;
+    regs.fcw = 0x27f;
+    regs.ftw = 0x80;
+    regs.mxcsr = 0x1f80;
+    @memset(std.mem.asBytes(&regs.st[7]), 0x3e);
+    regs.zmm[3].u8[0] = 1;
+    regs.zmm[3].u8[20] = 2;
+    regs.zmm[3].u8[40] = 3;
+    regs.zmm[31].u8[63] = 4;
+    regs.k[7] = 5;
+    var context: [wc.extended_size]u8 = undefined;
+    wc.write(&context, &regs);
+    var got = std.mem.zeroes(x64.RegBlock);
+    try testing.expect(wc.read(&got, &context) and wc.readExtended(&got, &context, .{}));
+    try testing.expectEqualSlices(u8, std.mem.asBytes(&regs), std.mem.asBytes(&got));
+}

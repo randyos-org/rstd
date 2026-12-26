@@ -150,3 +150,80 @@ const Extended = struct {
         return at;
     }
 };
+
+/// `CONTEXT_AMD64` and all its parts, the extended state's too.
+const all_flags = 0x10005f;
+/// Where `write` puts the extended state, 64-aligned, and its components in
+/// the compacted form: the AVX halves, the masks, then the rest of the ZMMs.
+const xstate_offset = std.mem.alignForward(usize, size + @sizeOf(ContextEx), 64);
+const written = [_]struct { component: xsave.XStateComponent, len: usize }{
+    .{ .component = .avx, .len = 256 },
+    .{ .component = .opmask, .len = 64 },
+    .{ .component = .zmm_h, .len = 512 },
+    .{ .component = .zmm, .len = 1024 },
+};
+/// The size of a `CONTEXT` with its extended state, as `write` makes it.
+pub const extended_size = blk: {
+    var n = xstate_offset + header_size;
+    for (written) |w| n += w.len;
+    break :blk n;
+};
+
+/// The `CONTEXT` of `src` and the extended state behind it, as `read` and
+/// `readExtended` take them.
+pub fn write(dst: *[extended_size]u8, src: *const regs.RegBlock) void {
+    @memset(dst, 0);
+    const c: Layout = .{
+        .home = @splat(0),
+        .flags = all_flags,
+        .mxcsr = src.mxcsr,
+        .cs = src.cs,
+        .ds = src.ds,
+        .es = src.es,
+        .fs = src.fs,
+        .gs = src.gs,
+        .ss = src.ss,
+        .eflags = @truncate(src.rflags),
+        .dr = .{ src.dr0, src.dr1, src.dr2, src.dr3, src.dr6, src.dr7 },
+        .gpr = .{ src.rax, src.rcx, src.rdx, src.rbx, src.rsp, src.rbp, src.rsi, src.rdi, src.r8, src.r9, src.r10, src.r11, src.r12, src.r13, src.r14, src.r15 },
+        .rip = src.rip,
+    };
+    @memcpy(dst[0..@sizeOf(Layout)], std.mem.asBytes(&c));
+    var x = std.mem.zeroes(xsave.FXSave);
+    x.fcw = src.fcw;
+    x.fsw = src.fsw;
+    x.ftw = @truncate(src.ftw);
+    x.fop = src.fop;
+    x.fip = src.fip;
+    x.fdp = src.fdp;
+    x.mxcsr = src.mxcsr;
+    x.mxcsr_mask = src.mxcsr_mask;
+    for (&x.st_space, &src.st) |*d, *s| @memcpy(d[0..10], std.mem.asBytes(s)[0..10]);
+    for (&x.xmm_space, src.zmm[0..16]) |*d, *s| @memcpy(d, s.u8[0..16]);
+    @memcpy(dst[fxsave_offset..][0..@sizeOf(xsave.FXSave)], std.mem.asBytes(&x));
+
+    const ex: ContextEx = .{
+        .all = .{ .offset = -size, .len = extended_size },
+        .legacy = .{ .offset = -size, .len = size },
+        .xstate = .{ .offset = xstate_offset - size, .len = extended_size - xstate_offset },
+    };
+    @memcpy(dst[size..][0..@sizeOf(ContextEx)], std.mem.asBytes(&ex));
+    var header = std.mem.zeroes(xsave.XSaveHeader);
+    header.xcomp_bv = compacted;
+    var at = xstate_offset + header_size;
+    for (written) |w| {
+        header.xcomp_bv |= w.component.flag();
+        const part = dst[at..][0..w.len];
+        switch (w.component) {
+            .avx => for (src.zmm[0..16], 0..) |*s, n| @memcpy(part[n * 16 ..][0..16], s.u8[16..32]),
+            .opmask => for (&src.k, 0..) |k, n| std.mem.writeInt(u64, part[n * 8 ..][0..8], k, .little),
+            .zmm_h => for (src.zmm[0..16], 0..) |*s, n| @memcpy(part[n * 32 ..][0..32], s.u8[32..64]),
+            .zmm => for (src.zmm[16..32], 0..) |*s, n| @memcpy(part[n * 64 ..][0..64], &s.u8),
+            else => unreachable,
+        }
+        // one in its initial state is left out, as the processor does
+        if (!std.mem.allEqual(u8, part, 0)) header.xstate_bv |= w.component.flag();
+        at += w.len;
+    }
+    @memcpy(dst[xstate_offset..][0..header_size], std.mem.asBytes(&header));
+}
