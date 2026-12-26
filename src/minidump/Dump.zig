@@ -12,6 +12,7 @@ const format = @import("format.zig");
 const arch_ = @import("../arch/__root__.zig");
 const wow64 = @import("wow64.zig");
 const debug_dir = @import("../pe/debug_dir.zig");
+const runs = @import("runs.zig");
 
 const Allocator = std.mem.Allocator;
 const Range = bytes.Range;
@@ -54,10 +55,7 @@ pub const Module = struct {
 };
 
 /// A run of the process's memory and where its bytes are in the file.
-pub const Memory = struct {
-    vaddr: Range,
-    foff: u64,
-};
+pub const Memory = runs.Memory;
 
 pub const Exception = struct {
     thread_id: u32,
@@ -122,7 +120,7 @@ pub fn init(gpa: Allocator, data: []const u8) Error!Dump {
         .system = system,
         .threads = threads,
         .modules = modules,
-        .memory = separate(memory.items),
+        .memory = runs.separate(memory.items),
         .exception = exception,
         .xstate = xstate,
     };
@@ -183,46 +181,24 @@ pub fn registers(d: *const Dump, context: []const u8) ?arch_.x64.RegBlock {
 /// Reads `dst.len` bytes at `vaddr`, stopping at the first byte the dump
 /// does not have; the count read.
 pub fn read(d: *const Dump, vaddr: u64, dst: []u8) u64 {
-    var done: usize = 0;
-    var i = firstEndingAfter(d.memory, vaddr);
-    while (done < dst.len and i < d.memory.len) : (i += 1) {
-        const m = d.memory[i];
-        const from = vaddr +% done;
-        if (!m.vaddr.contains(from)) break;
-        const n: usize = @intCast(@min(dst.len - done, m.vaddr.max - from));
-        @memcpy(dst[done..][0..n], d.data[@intCast(m.foff + (from - m.vaddr.min))..][0..n]);
-        done += n;
-    }
-    return done;
+    return runs.read(d.memory, d.data, vaddr, dst);
 }
 
 /// The first address past `vaddr` whose byte the dump has, or null.
 pub fn nextReadable(d: *const Dump, vaddr: u64) ?u64 {
-    const i = firstEndingAfter(d.memory, vaddr);
-    return if (i < d.memory.len) @max(vaddr, d.memory[i].vaddr.min) else null;
+    return if (d.nextRange(vaddr)) |r| r.min else null;
 }
 
 /// The first bytes at or past `vaddr` that the dump has in one piece, or
 /// their part from there on; null past the last.
 pub fn nextRange(d: *const Dump, vaddr: u64) ?Range {
-    const i = firstEndingAfter(d.memory, vaddr);
-    if (i == d.memory.len) return null;
-    const m = d.memory[i].vaddr;
-    return .{ .min = @max(vaddr, m.min), .max = m.max };
+    return runs.nextRange(d.memory, vaddr);
 }
 
 /// The thread with the ID `id`.
 pub fn threadById(d: *const Dump, id: u32) ?*const Thread {
     for (d.threads) |*t| if (t.id == id) return t;
     return null;
-}
-
-fn firstEndingAfter(memory: []const Memory, vaddr: u64) usize {
-    return std.sort.partitionPoint(Memory, memory, vaddr, struct {
-        fn endsBefore(v: u64, m: Memory) bool {
-            return m.vaddr.max <= v;
-        }
-    }.endsBefore);
 }
 
 fn at(data: []const u8, loc: format.Location) []const u8 {
@@ -305,7 +281,7 @@ fn readXState(stream: []const u8) arch_.x64.wincontext.Offsets {
 fn addMemory(arena: Allocator, out: *std.ArrayList(Memory), data: []const u8, stream: []const u8) Allocator.Error!void {
     for (0..listCount(u32, stream, 4, @sizeOf(format.MemoryDescriptor))) |i| {
         const m = bytes.readAt(format.MemoryDescriptor, stream, 4 + i * @sizeOf(format.MemoryDescriptor)) orelse break;
-        try addRun(arena, out, data, m.start, m.location.size, m.location.foff);
+        try runs.add(arena, out, data, m.start, m.location.size, m.location.foff);
     }
 }
 
@@ -313,34 +289,9 @@ fn addMemory64(arena: Allocator, out: *std.ArrayList(Memory), data: []const u8, 
     var foff = bytes.readAt(u64, stream, 8) orelse return;
     for (0..listCount(u64, stream, 16, @sizeOf(format.MemoryDescriptor64))) |i| {
         const m = bytes.readAt(format.MemoryDescriptor64, stream, 16 + i * @sizeOf(format.MemoryDescriptor64)) orelse break;
-        try addRun(arena, out, data, m.start, m.size, foff);
+        try runs.add(arena, out, data, m.start, m.size, foff);
         foff +|= m.size;
     }
-}
-
-fn addRun(arena: Allocator, out: *std.ArrayList(Memory), data: []const u8, start: u64, size: u64, foff: u64) Allocator.Error!void {
-    const n = @min(size, data.len -| foff);
-    if (n == 0) return;
-    try out.append(arena, .{ .vaddr = .{ .min = start, .max = start +| n }, .foff = foff });
-}
-
-/// Sorts `memory` by address and cuts from each run what one before it has.
-fn separate(memory: []Memory) []const Memory {
-    std.mem.sort(Memory, memory, {}, struct {
-        fn lessThan(_: void, a: Memory, b: Memory) bool {
-            return a.vaddr.min < b.vaddr.min;
-        }
-    }.lessThan);
-    var n: usize = 0;
-    var end: u64 = 0;
-    for (memory) |m| {
-        const cut = end -| m.vaddr.min;
-        if (cut >= m.vaddr.len()) continue;
-        memory[n] = .{ .vaddr = .{ .min = m.vaddr.min + cut, .max = m.vaddr.max }, .foff = m.foff + cut };
-        end = m.vaddr.max;
-        n += 1;
-    }
-    return memory[0..n];
 }
 
 /// The `MINIDUMP_STRING` at `foff` in UTF-8; empty where it is not UTF-16.
