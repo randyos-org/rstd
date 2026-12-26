@@ -321,9 +321,8 @@ pub fn constant(env: Env, op: Op) ?u64 {
 /// The offset in a thread's storage of what a compiler gives as an address
 /// in the image's template of it (LLVM) or as an offset already (GCC).
 pub fn tlsOffset(c: *const Context, v: u64) ?u64 {
-    const tls = c.info.tls_header;
-    const size = (tls.raw_data_end -| tls.raw_data_start) + tls.zero_fill_size;
+    const size = c.image.tls_size;
     if (v < size) return v;
-    const off = std.math.sub(u64, v, tls.raw_data_start) catch return null;
+    const off = std.math.sub(u64, v, c.image.tls_start) catch return null;
     return if (off < size) off else null;
 }

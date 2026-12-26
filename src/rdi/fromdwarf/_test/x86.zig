@@ -4,7 +4,7 @@
 const std = @import("std");
 const bins = @import("rstd_test_bins");
 const rdi = @import("../../__root__.zig");
-const pe = @import("../../../pe/__root__.zig");
+const Image = @import("../Image.zig");
 const eval = @import("../../eval.zig");
 const context = @import("../context.zig");
 const expressions = @import("../expressions.zig");
@@ -77,8 +77,8 @@ test "rdi fromdwarf: expressions of a 32-bit program" {
     var opened: common.dwarf_common.Opened = undefined;
     try opened.init(programs[0].image);
     defer opened.deinit();
-    const info: pe.BinInfo = try .init(opened.arena(), programs[0].image);
-    var c: context.Context = .{ .arena = opened.arena(), .p = undefined, .info = &info, .f = &opened.file };
+    const read_image: Image = try .read(opened.arena(), programs[0].image);
+    var c: context.Context = .{ .arena = opened.arena(), .p = undefined, .image = &read_image, .f = &opened.file };
     const env: expressions.Env = .{ .c = &c, .unit = 0, .frame = .cfa };
 
     // its registers are in another order: DW_OP_reg1 is ecx, reg5 ebp,

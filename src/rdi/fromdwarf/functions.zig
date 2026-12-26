@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const pe = @import("../../pe/__root__.zig");
+const format = @import("../format.zig");
 const model = @import("../make/model.zig");
 const building = @import("../make/building.zig");
 const context = @import("context.zig");
@@ -14,19 +15,18 @@ const Range = @import("../../dwarf/__root__.zig").File.Range;
 
 const chunk_cap = 1024;
 
-/// `link_name` is the name as the linker has it.
-pub const Function = struct { voff: u64, name: []const u8, link_name: []const u8 };
+/// `link_name` is the name as the linker has it, `size` 0 where that is not
+/// known.
+pub const Function = struct { voff: u64, size: u64 = 0, name: []const u8, link_name: []const u8 };
 
 /// The functions of the image's symbol table, by where they are; of two at
 /// one place the first counts.
 pub fn read(c: *Context) Allocator.Error![]const Function {
     var out: std.ArrayList(Function) = .empty;
-    var it: pe.symbols.Iterator = .init(c.info, c.p.exe_data);
-    while (it.next()) |s| {
-        if (!s.isFunction() or s.name.len == 0) continue;
-        const voff = s.voff(c.info) orelse continue;
-        const section = &c.info.sections[pe.coff.sectionFromVoff(c.info.sections, voff) orelse continue];
-        if (section.flags.MEM_EXECUTE) try out.append(c.arena, .{ .voff = voff, .name = if (c.arch() == .x86) undecorated(s.name) else s.name, .link_name = s.name });
+    for (c.image.symbols) |s| {
+        const section = c.image.sectionAt(s.voff) orelse continue;
+        if (section.flags & format.BinarySectionFlags.execute == 0) continue;
+        try out.append(c.arena, .{ .voff = s.voff, .size = s.size, .name = if (c.arch() == .x86) undecorated(s.name) else s.name, .link_name = s.name });
     }
     std.mem.sort(Function, out.items, {}, struct {
         fn before(_: void, a: Function, b: Function) bool {
@@ -67,7 +67,6 @@ pub fn nameAt(functions: []const Function, voff: u64) []const u8 {
 pub fn build(c: *Context) Allocator.Error!void {
     if (!c.has(.procedures) and !c.has(.scopes)) return;
     const covered = try coveredCode(c);
-    const raw_pdata = pe.BinInfo.directory(c.info, c.p.exe_data, .exceptions) catch "";
     var dst: ?*model.Unit = null;
     var i: usize = 0;
     for (c.functions, 0..) |f, n| {
@@ -85,20 +84,23 @@ pub fn build(c: *Context) Allocator.Error!void {
         const scope = try unit.scopes.push(c.arena, chunk_cap);
         scope.symbol = symbol;
         symbol.root_scope = scope;
-        try building.scopePushVoffRange(c.arena, &unit.scopes, scope, .{ .min = f.voff, .max = @min(after, end(c, raw_pdata, f.voff)) });
+        try building.scopePushVoffRange(c.arena, &unit.scopes, scope, .{ .min = f.voff, .max = @min(after, end(c, f)) });
     }
 }
 
-/// Where the function at `voff` ends as the function table has it, or else
+/// Where a function ends as its symbol or the function table has it, or else
 /// its section.
-fn end(c: *const Context, raw_pdata: []const u8, voff: u64) u64 {
+fn end(c: *const Context, f: Function) u64 {
+    const voff = f.voff;
+    if (f.size != 0) return voff +| f.size;
+    const raw_pdata = c.image.pdata;
     if (pe.pdata.offFromVoff(raw_pdata, voff)) |off| {
         if (pe.pdata.entry(raw_pdata, off / @sizeOf(pe.format.IntelPdata))) |e| {
             if (e.voff_first == voff) return e.voff_one_past_last;
         }
     }
-    const section = &c.info.sections[pe.coff.sectionFromVoff(c.info.sections, voff) orelse return voff + 1];
-    return @as(u64, section.virtual_address) + section.virtual_size;
+    const section = c.image.sectionAt(voff) orelse return voff + 1;
+    return section.voff + section.size;
 }
 
 /// The code of the procedures made so far, in the order of offsets.

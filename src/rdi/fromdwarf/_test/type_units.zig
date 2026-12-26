@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const dwarf = @import("../../../dwarf/__root__.zig");
-const pe = @import("../../../pe/__root__.zig");
+const Image = @import("../Image.zig");
 const context = @import("../context.zig");
 const type_table = @import("../types/table.zig");
 const udts = @import("../types/udts.zig");
@@ -44,8 +44,8 @@ fn expectMade(info_section: []const u8, types_section: []const u8, made: [2]u32,
     const file: dwarf.File = try .open(arena, sections);
     try testing.expectEqual(@as(usize, 3), file.units.len);
 
-    const info: pe.BinInfo = try .init(arena, image);
-    var c: context.Context = .{ .arena = arena, .p = &.{ .exe_data = image }, .info = &info, .f = &file };
+    const read_image: Image = try .read(arena, image);
+    var c: context.Context = .{ .arena = arena, .p = &.{ .exe_data = image }, .image = &read_image, .f = &file };
     try units.build(&c);
     try type_table.build(&c);
     try udts.build(&c);

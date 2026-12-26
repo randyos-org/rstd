@@ -54,4 +54,5 @@ test {
     _ = @import("_test/call_sites.zig");
     _ = @import("frames.zig");
     _ = @import("_test/x86.zig");
+    _ = @import("_test/elf.zig");
 }

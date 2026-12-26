@@ -1,6 +1,6 @@
 //! The programs of the debug-format tests (`rstd.pe`, `rstd.pdb` and the
-//! formats after them): `test/bins`, compiled for x86_64-windows, some also for x86,
-//! and not run, so any host can build them; only `rstd.reload`'s test
+//! formats after them): `test/bins`, compiled for x86_64-windows, some also for x86
+//! or as ELF images, and not run, so any host can build them; only `rstd.reload`'s test
 //! loads the DLL. LLD writes a PDB beside each.
 
 const std = @import("std");
@@ -20,6 +20,8 @@ const Bin = struct {
     dwarf: ?u8 = null,
     optimize: std.lang.Optimize = .debug,
     arch: std.Target.Cpu.Arch = .x86_64,
+    /// An ELF image of no operating system, optimized without frame pointers.
+    elf: bool = false,
 };
 
 const bins = [_]Bin{
@@ -32,6 +34,8 @@ const bins = [_]Bin{
     .{ .name = "dwarf5_opt_c", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 5, .optimize = .fast },
     .{ .name = "dwarf4_c_x86", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 4, .arch = .x86 },
     .{ .name = "dwarf5_opt_c_x86", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 5, .optimize = .fast, .arch = .x86 },
+    .{ .name = "elf_c", .src = "elf.c", .kind = .exe, .ext = "elf", .dwarf = 5, .elf = true },
+    .{ .name = "elf_opt_c", .src = "elf.c", .kind = .exe, .ext = "elf", .dwarf = 4, .optimize = .fast, .elf = true },
     .{ .name = "dwarf5_cpp", .src = "dwarf.cpp", .kind = .exe, .ext = "exe", .dwarf = 5 },
 };
 
@@ -88,9 +92,11 @@ pub fn module(b: *Build) !*Module {
         const is_zig = std.mem.endsWith(u8, bin.src, ".zig");
         const mod = b.createModule(.{
             .root_source_file = if (is_zig) b.path(b.fmt("test/bins/{s}", .{bin.src})) else null,
-            .target = if (bin.arch == .x86_64) target else b.resolveTargetQuery(.{ .cpu_arch = bin.arch, .os_tag = .windows, .abi = .gnu }),
+            .target = if (bin.elf) b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .freestanding, .abi = .none }) else if (bin.arch == .x86_64) target else b.resolveTargetQuery(.{ .cpu_arch = bin.arch, .os_tag = .windows, .abi = .gnu }),
             .optimize = bin.optimize,
-            .link_libc = if (is_zig) null else true,
+            .link_libc = if (is_zig or bin.elf) null else true,
+            .unwind_tables = if (bin.elf) .none else null,
+            .omit_frame_pointer = if (bin.elf) bin.optimize != .debug else null,
         });
         const flags = try cFlags(b, bin);
         if (!is_zig) mod.addCSourceFile(.{ .file = b.path(b.fmt("test/bins/{s}", .{bin.src})), .flags = flags });

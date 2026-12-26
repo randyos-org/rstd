@@ -5,8 +5,9 @@
 //! `.c`), commit d33d0a49 of EpicGames/raddebugger; MIT, Copyright (c) Epic
 //! Games Tools. Memory comes from a `MemoryMap` filled by the caller: a
 //! step that needs bytes it lacks says which, so that the caller reads
-//! them and steps again. Plain data, no OS calls. The reference's
-//! `.eh_frame` unwinder, which serves ELF images, is not ported.
+//! them and steps again. Plain data, no OS calls. ELF
+//! images have an unwinder of RSTD's own (`elf_x64.zig`) in place of the
+//! reference's, which reads `.eh_frame`.
 
 const std = @import("std");
 const arch_mod = @import("../arch/__root__.zig");
@@ -15,6 +16,7 @@ const bytes = @import("../bytes.zig");
 pub const MemoryMap = @import("MemoryMap.zig");
 pub const pe_x64 = @import("pe_x64.zig");
 pub const pe_x86 = @import("pe_x86.zig");
+pub const elf_x64 = @import("elf_x64.zig");
 pub const x86_frames = @import("x86_frames.zig");
 pub const entry = @import("entry/__root__.zig");
 
@@ -30,6 +32,8 @@ pub const Unwinder = enum(u8) {
     /// By the frames the debug information tells and the chain of frame
     /// pointers, of 32-bit code.
     pe_x86,
+    /// The same of x64 code in an ELF image.
+    elf_x64,
 };
 
 /// `UWND_StepStatus`.
@@ -54,9 +58,10 @@ pub const ModuleInfo = struct {
     /// module's unwind information is not known.
     pdata: ?[]const u8 = null,
     /// The frame is the thread's own, stopped at any instruction, where its
-    /// callers are at the one after a call; only x86's unwinder asks.
+    /// callers are at the one after a call; `.pdata`'s unwinder does not ask.
     is_top: bool = false,
-    /// Where the frames of its functions are, by the debug information; x86.
+    /// Where the frames of its functions are, by the debug information; not
+    /// for one with `.pdata`.
     frames: x86_frames.Table = .{},
     /// The process's modules, which a return address is in; x86.
     images: []const Range = &.{},
@@ -80,7 +85,7 @@ pub fn stepModuleless(arch: Arch, map: *const MemoryMap, regs: []u8) StepResult 
 /// the frame's canonical frame address, the stack pointer before the call
 /// that made it, which is the caller's; the reference gives the frame's own.
 /// Where the step fails `regs` may be changed in part. `tls_vaddr` is the
-/// module's thread-local storage, which only the `.eh_frame` unwinder reads.
+/// module's thread-local storage, which the reference's `.eh_frame` unwinder reads.
 /// `uwnd_step`.
 pub fn step(unwinder: Unwinder, arch: Arch, map: *const MemoryMap, module: ModuleInfo, tls_vaddr: u64, regs: []u8, cfa: *u64) StepResult {
     _ = tls_vaddr;
@@ -88,6 +93,7 @@ pub fn step(unwinder: Unwinder, arch: Arch, map: *const MemoryMap, module: Modul
         .null => stepModuleless(arch, map, regs),
         .pe_x64 => pe_x64.step(arch, map, module, regs),
         .pe_x86 => pe_x86.step(map, module, regs),
+        .elf_x64 => elf_x64.step(map, module, regs),
     };
     if (r.status == .good) cfa.* = arch_mod.spFromBlock(arch_mod.infoFromArch(arch), regs);
     return r;
@@ -97,6 +103,8 @@ test {
     _ = MemoryMap;
     _ = pe_x64;
     _ = x86_frames;
+    _ = elf_x64;
+    _ = @import("_test/elf_x64.zig");
     _ = @import("_test/x86_frames.zig");
     _ = @import("_test/x86.zig");
     _ = entry;

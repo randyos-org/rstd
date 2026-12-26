@@ -26,6 +26,7 @@ test "rdi frames: made, packed, found and dumped" {
     for ([_]bool{ false, true }) |packed_| {
         var s = try sample.build(arena);
         s.params.frames = b.table();
+        s.params.top_level_info.arch = .x86;
         var results = try make.bake(arena, &s.params, 1);
         if (packed_) results.section_bundle = try make.compress(arena, &results.section_bundle, .lzb, 1);
         const parsed = try rdi.parse(try make.fileBytes(arena, &results.section_bundle));

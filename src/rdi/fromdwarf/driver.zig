@@ -1,17 +1,16 @@
-//! From a PE image with DWARF to the bake parameters: its headers and
+//! From a PE or ELF image with DWARF to the bake parameters: its headers and
 //! debug sections read, then the stages in order (`d2r_convert`).
 
 const std = @import("std");
 const dwarf = @import("../../dwarf/__root__.zig");
-const pe = @import("../../pe/__root__.zig");
 const format = @import("../format.zig");
 const model = @import("../make/model.zig");
 const building = @import("../make/building.zig");
-const canonical = @import("../frompdb/cv2r/canonical.zig");
 const helpers = @import("../frompdb/cv2r/helpers.zig");
 const context = @import("context.zig");
 const frames = @import("frames.zig");
 const functions = @import("functions.zig");
+const Image = @import("Image.zig");
 const procedures = @import("procedures.zig");
 const src_files = @import("src_files.zig");
 const type_table = @import("types/table.zig");
@@ -43,20 +42,12 @@ pub const Params = struct {
     thread_count: usize = 1,
 };
 
-pub const Error = pe.BinInfo.Error || dwarf.File.Error || error{
-    /// An image for another machine than x64 and x86.
-    UnsupportedMachine,
-};
+pub const Error = Image.Error || dwarf.File.Error;
 
-/// Whether `data` is a PE image with DWARF in it.
+/// Whether `data` is a PE or ELF image with DWARF in it.
 pub fn hasDwarf(gpa: Allocator, data: []const u8) Allocator.Error!bool {
-    if (!pe.BinInfo.checkMagic(data)) return false;
-    var info = pe.BinInfo.init(gpa, data) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return false,
-    };
-    defer info.deinit(gpa);
-    return dwarf.Sections.fromPe(&info, data).hasInfo();
+    const sections = try Image.debugSections(gpa, data);
+    return sections.hasInfo();
 }
 
 /// A file with a part of an image's DWARF.
@@ -77,12 +68,7 @@ pub const SplitFile = struct {
 /// for an image without any or one that does not read. All is allocated
 /// from `arena`.
 pub fn splitFiles(arena: Allocator, exe_data: []const u8) Allocator.Error![]const SplitFile {
-    if (!pe.BinInfo.checkMagic(exe_data)) return &.{};
-    const info = pe.BinInfo.init(arena, exe_data) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return &.{},
-    };
-    const sections: dwarf.Sections = .fromPe(&info, exe_data);
+    const sections = try Image.debugSections(arena, exe_data);
     if (!sections.hasInfo()) return &.{};
     const all = try dwarf.split.skeletons(arena, &sections);
     const out = try arena.alloc(SplitFile, all.len);
@@ -91,14 +77,13 @@ pub fn splitFiles(arena: Allocator, exe_data: []const u8) Allocator.Error![]cons
 }
 
 pub fn convert(arena: Allocator, p: Params) Error!model.BakeParams {
-    const info: pe.BinInfo = try .init(arena, p.exe_data);
-    if (info.machine != .AMD64 and info.machine != .I386) return error.UnsupportedMachine;
+    const image: Image = try .read(arena, p.exe_data);
     const file = try arena.create(dwarf.File);
     const dwos = try arena.alloc(dwarf.Sections, p.dwo_files.len);
     for (dwos, p.dwo_files) |*s, data| s.* = .fromDwo(data);
-    file.* = try .openSplit(arena, .fromPe(&info, p.exe_data), dwos);
+    file.* = try .openSplit(arena, image.debug, dwos);
 
-    var c: Context = .{ .arena = arena, .p = &p, .info = &info, .f = file };
+    var c: Context = .{ .arena = arena, .p = &p, .image = &image, .f = file };
     try units.build(&c);
     try type_table.build(&c);
     try udts.build(&c);
@@ -114,18 +99,17 @@ fn bundle(c: *Context) Allocator.Error!model.BakeParams {
     const p = c.p;
     var voff_max: u64 = 0;
     var binary_sections: model.BinarySectionList = .{};
-    for (c.info.sections, 0..) |*s, i| {
-        const voff_opl = @as(u64, s.virtual_address) + s.virtual_size;
-        voff_max = @max(voff_max, voff_opl);
+    for (c.image.sections) |*s| {
+        voff_max = @max(voff_max, s.voff +| s.size);
         if (!c.has(.binary_sections)) continue;
         const sec = try building.binarySectionListPush(c.arena, &binary_sections);
         sec.* = .{
-            .name = c.info.sectionName(p.exe_data, i),
-            .flags = canonical.binarySectionFlagsFromCoff(s.flags),
-            .voff_first = s.virtual_address,
-            .voff_opl = voff_opl,
-            .foff_first = s.pointer_to_raw_data,
-            .foff_opl = @as(u64, s.pointer_to_raw_data) + s.size_of_raw_data,
+            .name = s.name,
+            .flags = s.flags,
+            .voff_first = s.voff,
+            .voff_opl = s.voff +| s.size,
+            .foff_first = s.file_offset,
+            .foff_opl = s.file_offset +| s.file_size,
         };
     }
 
@@ -161,21 +145,10 @@ fn bundle(c: *Context) Allocator.Error!model.BakeParams {
     };
 }
 
-/// The frames of a 32-bit image, by both of its sections; a name of more
-/// than eight letters may be cut to them.
+/// The frames of an image without `.pdata`, by all of its sections of them.
 fn frameTable(c: *const Context) Allocator.Error!x86_frames.Table {
-    if (c.info.machine != .I386) return .{};
     var spans: std.ArrayList(x86_frames.Span) = .empty;
-    for (c.info.sections, 0..) |*s, i| {
-        const name = c.info.sectionName(c.p.exe_data, i);
-        const eql = std.mem.eql;
-        const of: frames.Section = .{
-            .data = dwarf.sections.contentOf(s, c.p.exe_data),
-            .vaddr = c.info.image_base + s.virtual_address,
-            .kind = if (eql(u8, name, ".debug_frame")) .debug_frame else if (eql(u8, name, ".eh_frame") or eql(u8, name, ".eh_fram")) .eh_frame else continue,
-        };
-        try frames.read(c.arena, &spans, of, c.info.image_base);
-    }
+    for (c.image.frames) |section| try frames.read(c.arena, &spans, section, c.image.arch, c.image.base);
     var b: x86_frames.Builder = .{};
     try b.fill(c.arena, spans.items);
     return b.table();

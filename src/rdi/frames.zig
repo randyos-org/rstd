@@ -1,4 +1,4 @@
-//! Where each function's frame is in a 32-bit program (`unwind.x86_frames`):
+//! Where each function's frame is in a program without `.pdata` (`unwind.x86_frames`):
 //! a table of rstd's own beside the call sites' (`call_sites.zig`), which
 //! says how the reference's reader passes over them. The section is a
 //! `Header`, the rows, then the rules.
@@ -19,7 +19,7 @@ pub const section_kind: format.SectionKind = @fromBackingInt(@as(u32, format.Sec
 
 /// "rstdfram", which tells it from what a later format puts in its place.
 pub const magic: u64 = std.mem.readInt(u64, "rstdfram", .little);
-pub const version = 1;
+pub const version = 2;
 
 pub const Header = extern struct {
     magic: u64 = magic,

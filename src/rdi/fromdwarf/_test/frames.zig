@@ -40,7 +40,7 @@ const start_program = [_]u8{ CFA.def_cfa, 4, 4, CFA.offset | 8, 1 };
 
 fn tableOf(a: std.mem.Allocator, section: frames.Section) !x86_frames.Table {
     var spans: std.ArrayList(x86_frames.Span) = .empty;
-    try frames.read(a, &spans, section, image_base);
+    try frames.read(a, &spans, section, .x86, image_base);
     var b: x86_frames.Builder = .{};
     try b.fill(a, spans.items);
     return b.table();

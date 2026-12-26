@@ -34,6 +34,7 @@ pub const debug = @import("debug.zig");
 pub const demon = @import("demon/__root__.zig");
 pub const dll = @import("dll.zig");
 pub const dwarf = @import("dwarf/__root__.zig");
+pub const elf = @import("elf/__root__.zig");
 pub const gdbremote = @import("gdbremote/__root__.zig");
 pub const io = @import("io.zig");
 pub const itanium = @import("itanium.zig");

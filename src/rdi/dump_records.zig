@@ -213,6 +213,7 @@ pub fn callSites(w: *Writer, p: *const Parsed) Writer.Error!void {
 
 pub fn frames(w: *Writer, p: *const Parsed) Writer.Error!void {
     const t = frame_table.table(p);
+    const wide = p.element(.top_level_info, 0).arch == .x64;
     if (t.rows.len != 0) try w.writeByte('\n');
     for (0..t.rowCount()) |i| {
         const row = t.row(i);
@@ -221,19 +222,27 @@ pub fn frames(w: *Writer, p: *const Parsed) Writer.Error!void {
             try w.writeAll("none\n");
             continue;
         };
+        const from = registerName(r.reg, wide);
         switch (r.cfa) {
-            .register => try w.print("cfa {t}{f}", .{ r.reg, signed(r.offset) }),
-            .memory => try w.print("cfa [{t}{f}]", .{ r.reg, signed(r.offset) }),
-            .search => try w.print("cfa searched from {t}{f}", .{ r.reg, signed(r.offset) }),
+            .register => try w.print("cfa {s}{f}", .{ from, signed(r.offset) }),
+            .memory => try w.print("cfa [{s}{f}]", .{ from, signed(r.offset) }),
+            .search => try w.print("cfa searched from {s}{f}", .{ from, signed(r.offset) }),
+            .outermost => try w.writeAll("outermost"),
             .none, _ => try w.writeAll("cfa not known"),
         }
-        for (x86_frames.kept, r.at, 0..) |reg, at, k| {
+        for (r.at, 0..) |at, k| {
             const bit = @as(u8, 1) << @intCast(k);
             if (r.saved & bit == 0) continue;
-            try w.print(", {t} [{s}{f}]", .{ reg, if (r.by_register & bit != 0) @tagName(r.reg) else "cfa", signed(at) });
+            const reg = if (wide) @tagName(x86_frames.kept64[k]) else if (k < x86_frames.kept.len) @tagName(x86_frames.kept[k]) else continue;
+            try w.print(", {s} [{s}{f}]", .{ reg, if (r.by_register & bit != 0) from else "cfa", signed(at) });
         }
         try w.writeByte('\n');
     }
+}
+
+fn registerName(reg: x86_frames.Reg, wide: bool) []const u8 {
+    if (wide) return std.enums.tagName(x86_frames.Reg64, @fromBackingInt(@backingInt(reg))) orelse "?";
+    return std.enums.tagName(x86_frames.Reg, reg) orelse "?";
 }
 
 /// An offset with its sign, nothing for 0.

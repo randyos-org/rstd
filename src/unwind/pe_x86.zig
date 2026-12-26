@@ -89,7 +89,7 @@ fn byRule(map: *const MemoryMap, module: unwind.ModuleInfo, rule: frames.Rule, r
     const sp = r[@backingInt(Reg.esp)];
     const base = from +% @as(u32, @bitCast(rule.offset));
     const cfa = switch (rule.cfa) {
-        .none, _ => return null,
+        .none, .outermost, _ => return null,
         .register => base,
         .memory => map.readInt(u32, base) orelse return if (map.isAbsent(base)) null else .missed(base, 4),
         .search => switch (search(map, module, sp +% @as(u32, @bitCast(rule.offset)))) {

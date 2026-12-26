@@ -1,16 +1,23 @@
-//! Where each x86 function's frame is, by the address in it: what a PDB's
-//! frame data or DWARF's call frame information says, brought to one form.
-//! Without it a frame pointer is all there is to go by (`pe_x86.zig`).
+//! Where each function's frame is, by the address in it, for x86 and for x64
+//! images without `.pdata`: what a PDB's frame data or DWARF's call frame
+//! information says, brought to one form. Without it a frame pointer is all
+//! there is to go by (`pe_x86.zig`, `elf_x64.zig`).
 //! RSTD's own.
 
 const std = @import("std");
 const bytes = @import("../bytes.zig");
 
-/// The registers by their number in an instruction, which is DWARF's too.
+/// The x86 registers by their number in an instruction, which is DWARF's too.
 pub const Reg = enum(u8) { eax, ecx, edx, ebx, esp, ebp, esi, edi, _ };
 
-/// The registers a function gives back as it found them.
+/// The x64 registers by DWARF's numbers, which are the instructions' from `r8` on.
+pub const Reg64 = enum(u8) { rax, rdx, rcx, rbx, rsi, rdi, rbp, rsp, r8, r9, r10, r11, r12, r13, r14, r15, _ };
+
+/// The registers an x86 function gives back as it found them.
 pub const kept = [_]Reg{ .ebx, .ebp, .esi, .edi };
+
+/// Those of an x64 function that is not Windows'.
+pub const kept64 = [_]Reg64{ .rbx, .rbp, .r12, .r13, .r14, .r15 };
 
 /// How the canonical frame address (the address after the return address) is
 /// found.
@@ -23,10 +30,13 @@ pub const Cfa = enum(u8) {
     memory,
     /// After the first return address from `esp` plus `offset` up.
     search,
+    /// No function called this one.
+    outermost,
     _,
 };
 
-/// A frame; the bits of `saved` and `by_register` are `kept`'s.
+/// A frame; the bits of `saved` and `by_register` are `kept`'s, or for x64
+/// `kept64`'s, and `reg` is then a `Reg64`'s number.
 pub const Rule = extern struct {
     cfa: Cfa = .none,
     reg: Reg = .esp,
@@ -35,7 +45,7 @@ pub const Rule = extern struct {
     /// Those `at` is from `reg` for, where it is from the CFA else.
     by_register: u8 = 0,
     offset: i32 = 0,
-    at: [kept.len]i32 = @splat(0),
+    at: [kept64.len]i32 = @splat(0),
 
     pub fn save(r: *Rule, i: usize, at: i32, by_register: bool) void {
         const bit = @as(u8, 1) << @intCast(i);
@@ -55,6 +65,11 @@ pub const Rule = extern struct {
 /// The index of `reg` in `kept`.
 pub fn keptIndex(reg: Reg) ?usize {
     return std.mem.findScalar(Reg, &kept, reg);
+}
+
+/// The index of `reg` in `kept64`.
+pub fn keptIndex64(reg: Reg64) ?usize {
+    return std.mem.findScalar(Reg64, &kept64, reg);
 }
 
 /// The rule from an image offset up to the next row's; `rule` is one more

@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const dwarf = @import("../../../dwarf/__root__.zig");
-const pe = @import("../../../pe/__root__.zig");
+const Image = @import("../Image.zig");
 const eval = @import("../../eval.zig");
 const regs = @import("../../regs.zig");
 const model = @import("../../make/model.zig");
@@ -29,7 +29,7 @@ const Step = struct { EvalOp, u64 };
 /// The DWARF 5 program with its types made.
 const Bench = struct {
     opened: common.dwarf_common.Opened,
-    info: pe.BinInfo,
+    image: Image,
     params: @import("../driver.zig").Params,
     c: context.Context,
 
@@ -37,9 +37,9 @@ const Bench = struct {
         const image = common.programs[1].image;
         try b.opened.init(image);
         errdefer b.opened.deinit();
-        b.info = try .init(b.opened.arena(), image);
+        b.image = try .read(b.opened.arena(), image);
         b.params = .{ .exe_data = image };
-        b.c = .{ .arena = b.opened.arena(), .p = &b.params, .info = &b.info, .f = &b.opened.file };
+        b.c = .{ .arena = b.opened.arena(), .p = &b.params, .image = &b.image, .f = &b.opened.file };
         try units.build(&b.c);
         try type_table.build(&b.c);
         try udts.build(&b.c);

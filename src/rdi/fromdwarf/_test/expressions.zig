@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const dwarf = @import("../../../dwarf/__root__.zig");
-const pe = @import("../../../pe/__root__.zig");
+const Image = @import("../Image.zig");
 const eval = @import("../../eval.zig");
 const regs = @import("../../regs.zig");
 const model = @import("../../make/model.zig");
@@ -20,15 +20,15 @@ const rbp = @backingInt(regs.RegCodeX64.rbp);
 /// A context over the DWARF 5 program, for its image base and storage.
 const Bench = struct {
     opened: common.dwarf_common.Opened,
-    info: pe.BinInfo,
+    image: Image,
     c: context.Context,
 
     fn init(b: *Bench) !void {
         const image = common.programs[1].image;
         try b.opened.init(image);
         errdefer b.opened.deinit();
-        b.info = try .init(b.opened.arena(), image);
-        b.c = .{ .arena = b.opened.arena(), .p = undefined, .info = &b.info, .f = &b.opened.file };
+        b.image = try .read(b.opened.arena(), image);
+        b.c = .{ .arena = b.opened.arena(), .p = undefined, .image = &b.image, .f = &b.opened.file };
     }
 
     fn at(b: *Bench, expression: []const u8, frame: expressions.Frame) !?model.Location {

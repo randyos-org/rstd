@@ -2,9 +2,9 @@
 
 const std = @import("std");
 const dwarf = @import("../../dwarf/__root__.zig");
-const pe = @import("../../pe/__root__.zig");
 const model = @import("../make/model.zig");
 const driver = @import("driver.zig");
+const Image = @import("Image.zig");
 const location = @import("../location.zig");
 const format = @import("../format.zig");
 const functions = @import("functions.zig");
@@ -36,7 +36,7 @@ pub const LocalUdt = struct { udt: *model.Udt, ref: Ref };
 pub const Context = struct {
     arena: Allocator,
     p: *const driver.Params,
-    info: *const pe.BinInfo,
+    image: *const Image,
     f: *const dwarf.File,
     unit_states: []UnitState = &.{},
     units: model.UnitChunkList = .{},
@@ -56,7 +56,7 @@ pub const Context = struct {
     functions: []const functions.Function = &.{},
 
     pub fn arch(c: *const Context) format.Arch {
-        return if (c.info.machine == .I386) .x86 else .x64;
+        return c.image.arch;
     }
 
     /// The bytes of an address.
@@ -73,12 +73,9 @@ pub const Context = struct {
         return false;
     }
 
-    /// The virtual offset of an address; null for one outside the image's
-    /// sections, which is what a linker leaves of code it dropped.
+    /// `Image.voffFromAddress`.
     pub fn voffFromAddress(c: *const Context, address: u64) ?u64 {
-        if (address < c.info.image_base) return null;
-        const voff = address - c.info.image_base;
-        return if (pe.coff.sectionFromVoff(c.info.sections, voff) != null) voff else null;
+        return c.image.voffFromAddress(address);
     }
 
     /// The ranges of addresses as virtual offsets, without those of

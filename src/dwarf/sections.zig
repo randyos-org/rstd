@@ -5,6 +5,7 @@
 const std = @import("std");
 const bytes = @import("../bytes.zig");
 const cursor = @import("cursor.zig");
+const elf = @import("../elf/__root__.zig");
 const pe = @import("../pe/__root__.zig");
 
 /// Each section's bytes, empty where the image has none; a field `x` is
@@ -34,10 +35,29 @@ pub const Sections = struct {
         return out;
     }
 
+    /// The sections of an ELF image; compressed ones are left out.
+    pub fn fromElf(f: *const elf.File) Sections {
+        var out: Sections = .{};
+        out.putElf(f, "");
+        return out;
+    }
+
+    fn putElf(out: *Sections, f: *const elf.File, comptime suffix: []const u8) void {
+        for (0..f.sectionCount()) |i| {
+            const s = f.section(i) orelse continue;
+            if (!s.flags.COMPRESSED) out.put(s.name, suffix, s.content(f.data));
+        }
+    }
+
     /// The sections of the `.dwo` file `data`, a COFF object as compilers for
-    /// Windows write it; none where it is not one.
+    /// Windows write it, or an ELF one; none where it is neither.
     pub fn fromDwo(data: []const u8) Sections {
         var out: Sections = .{};
+        if (elf.checkMagic(data)) {
+            const f = elf.File.init(data) catch return out;
+            out.putElf(&f, ".dwo");
+            return out;
+        }
         const h = bytes.readAt(std.coff.Header, data, 0) orelse return out;
         // a symbol is 18 bytes; the strings follow the last
         const strings = bytes.clampedSlice(data, @as(u64, h.pointer_to_symbol_table) + 18 * @as(u64, h.number_of_symbols), data.len);
