@@ -1,5 +1,5 @@
 //! Processes by their IDs, and starting one whose output and error output
-//! are one pipe.
+//! are one pipe, or one that goes on alone.
 const std = @import("std");
 const pipe = @import("pipe.zig");
 const win32 = @import("win32");
@@ -21,6 +21,17 @@ pub fn isRunning(pid: u32) bool {
     defer _ = kernel32.CloseHandle(h);
     // signaled once it has ended
     return kernel32.WaitForSingleObject(h, 0) != win32.foundation.WAIT_OBJECT_0;
+}
+
+/// The path of the program that `pid` runs, in `gpa`; null where it has ended
+/// or cannot be asked.
+pub fn programOf(gpa: Allocator, pid: u32) Allocator.Error!?[]u8 {
+    const h = kernel32.OpenProcess(.{ .QUERY_LIMITED_INFORMATION = 1 }, 0, pid) orelse return null;
+    defer _ = kernel32.CloseHandle(h);
+    var buf: [1024:0]u16 = undefined;
+    var n: u32 = buf.len;
+    if (kernel32.QueryFullProcessImageNameW(h, .WIN32, @ptrCast(&buf), &n) == 0) return null;
+    return try std.unicode.wtf16LeToWtf8Alloc(gpa, buf[0..n]);
 }
 
 /// Held while this process's standard handles are another's.
@@ -93,6 +104,37 @@ pub fn onePipe(io: Io) error{SystemResources}!PipeEnds {
         return error.SystemResources;
     }
     return .{ .read = read, .write = write };
+}
+
+pub const StartError = Allocator.Error || error{
+    /// The command line or the folder is not valid UTF-8.
+    InvalidText,
+    CannotStart,
+};
+
+/// Starts `command_line` (as `CreateProcessW` takes it) in the folder `cwd`
+/// as a process that goes on when this one ends: it has no console, not one
+/// without a window either, inherits no handles, and is in the jobs this one
+/// is in, whose limits hold for it (`job.endsWithJob`). Its ID.
+pub fn startAlone(gpa: Allocator, command_line: []const u8, cwd: ?[]const u8) StartError!u32 {
+    const line = try wide(gpa, command_line);
+    defer gpa.free(line);
+    const dir: ?[:0]u16 = if (cwd) |c| try wide(gpa, c) else null;
+    defer if (dir) |d| gpa.free(d);
+    var startup = std.mem.zeroes(threading.STARTUPINFOW);
+    startup.cb = @sizeOf(threading.STARTUPINFOW);
+    var info = std.mem.zeroes(threading.PROCESS_INFORMATION);
+    if (kernel32.CreateProcessW(null, line.ptr, null, null, 0, .{ .DETACHED_PROCESS = 1 }, null, if (dir) |d| d.ptr else null, &startup, &info) == 0) return error.CannotStart;
+    _ = kernel32.CloseHandle(info.hThread);
+    _ = kernel32.CloseHandle(info.hProcess);
+    return info.dwProcessId;
+}
+
+fn wide(gpa: Allocator, text: []const u8) StartError![:0]u16 {
+    return std.unicode.utf8ToUtf16LeAllocZ(gpa, text) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return error.InvalidText,
+    };
 }
 
 test {

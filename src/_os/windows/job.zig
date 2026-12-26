@@ -88,6 +88,14 @@ pub fn resumeThread(thread: HANDLE) void {
     _ = kernel32.ResumeThread(thread);
 }
 
+/// Whether this process ends when the job it is in is closed: its innermost
+/// job alone, as Windows says nothing of those around it.
+pub fn endsWithJob() bool {
+    var info = std.mem.zeroes(jobs.JOBOBJECT_EXTENDED_LIMIT_INFORMATION);
+    if (kernel32.QueryInformationJobObject(null, jobs.JobObjectExtendedLimitInformation, &info, @sizeOf(@TypeOf(info)), null) == 0) return false;
+    return @as(u32, @bitCast(info.BasicLimitInformation.LimitFlags)) & @as(u32, @bitCast(jobs.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)) != 0;
+}
+
 test {
     _ = @import("_test/job.zig");
 }
