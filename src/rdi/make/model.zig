@@ -11,6 +11,7 @@ const types = @import("../types.zig");
 const location = @import("../location.zig");
 const eval = @import("../eval.zig");
 const chunk_list = @import("chunk_list.zig");
+const x86_frames = @import("../../unwind/x86_frames.zig");
 
 const ChunkList = chunk_list.ChunkList;
 
@@ -384,6 +385,8 @@ pub const BakeParams = struct {
     /// rstd's own (`../call_sites.zig`); one for each `return_voff`. The
     /// bake sorts them.
     call_sites: []CallSite = &.{},
+    /// rstd's own (`../frames.zig`); of a 32-bit program.
+    frames: x86_frames.Table = .{},
 };
 
 /// What a call gives the function it calls.

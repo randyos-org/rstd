@@ -7,6 +7,8 @@ const format = @import("format.zig");
 const types = @import("types.zig");
 const location = @import("location.zig");
 const call_sites = @import("call_sites.zig");
+const frame_table = @import("frames.zig");
+const x86_frames = @import("../unwind/x86_frames.zig");
 const local = @import("local.zig");
 const dump_ = @import("dump.zig");
 const parse_ = @import("parse.zig");
@@ -207,6 +209,40 @@ pub fn callSites(w: *Writer, p: *const Parsed) Writer.Error!void {
         }
         try w.writeAll("  }\n");
     }
+}
+
+pub fn frames(w: *Writer, p: *const Parsed) Writer.Error!void {
+    const t = frame_table.table(p);
+    if (t.rows.len != 0) try w.writeByte('\n');
+    for (0..t.rowCount()) |i| {
+        const row = t.row(i);
+        try w.print("  0x{x:0>8}: ", .{row.voff});
+        const r = t.ruleOf(row) orelse {
+            try w.writeAll("none\n");
+            continue;
+        };
+        switch (r.cfa) {
+            .register => try w.print("cfa {t}{f}", .{ r.reg, signed(r.offset) }),
+            .memory => try w.print("cfa [{t}{f}]", .{ r.reg, signed(r.offset) }),
+            .search => try w.print("cfa searched from {t}{f}", .{ r.reg, signed(r.offset) }),
+            .none, _ => try w.writeAll("cfa not known"),
+        }
+        for (x86_frames.kept, r.at, 0..) |reg, at, k| {
+            const bit = @as(u8, 1) << @intCast(k);
+            if (r.saved & bit == 0) continue;
+            try w.print(", {t} [{s}{f}]", .{ reg, if (r.by_register & bit != 0) @tagName(r.reg) else "cfa", signed(at) });
+        }
+        try w.writeByte('\n');
+    }
+}
+
+/// An offset with its sign, nothing for 0.
+fn signed(v: i32) std.fmt.Alt(i32, writeSigned) {
+    return .{ .data = v };
+}
+
+fn writeSigned(v: i32, w: *Writer) Writer.Error!void {
+    if (v != 0) try w.print("{c}{d}", .{ @as(u8, if (v < 0) '-' else '+'), @abs(v) });
 }
 
 pub fn scopes(w: *Writer, p: *const Parsed) Writer.Error!void {

@@ -10,6 +10,7 @@ const building = @import("../make/building.zig");
 const canonical = @import("../frompdb/cv2r/canonical.zig");
 const helpers = @import("../frompdb/cv2r/helpers.zig");
 const context = @import("context.zig");
+const frames = @import("frames.zig");
 const functions = @import("functions.zig");
 const procedures = @import("procedures.zig");
 const src_files = @import("src_files.zig");
@@ -17,6 +18,7 @@ const type_table = @import("types/table.zig");
 const udts = @import("types/udts.zig");
 const units = @import("units.zig");
 const variables = @import("variables.zig");
+const x86_frames = @import("../../unwind/x86_frames.zig");
 
 const Allocator = std.mem.Allocator;
 const Context = context.Context;
@@ -155,5 +157,26 @@ fn bundle(c: *Context) Allocator.Error!model.BakeParams {
         .src_files = c.src_files.list,
         .line_tables = c.line_tables,
         .call_sites = c.call_sites.items,
+        .frames = try frameTable(c),
     };
+}
+
+/// The frames of a 32-bit image, by both of its sections; a name of more
+/// than eight letters may be cut to them.
+fn frameTable(c: *const Context) Allocator.Error!x86_frames.Table {
+    if (c.info.machine != .I386) return .{};
+    var spans: std.ArrayList(x86_frames.Span) = .empty;
+    for (c.info.sections, 0..) |*s, i| {
+        const name = c.info.sectionName(c.p.exe_data, i);
+        const eql = std.mem.eql;
+        const of: frames.Section = .{
+            .data = dwarf.sections.contentOf(s, c.p.exe_data),
+            .vaddr = c.info.image_base + s.virtual_address,
+            .kind = if (eql(u8, name, ".debug_frame")) .debug_frame else if (eql(u8, name, ".eh_frame") or eql(u8, name, ".eh_fram")) .eh_frame else continue,
+        };
+        try frames.read(c.arena, &spans, of, c.info.image_base);
+    }
+    var b: x86_frames.Builder = .{};
+    try b.fill(c.arena, spans.items);
+    return b.table();
 }

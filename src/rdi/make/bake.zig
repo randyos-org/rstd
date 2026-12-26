@@ -20,6 +20,7 @@ const bake_files = @import("bake_files.zig");
 const bake_types = @import("bake_types.zig");
 const bake_symbols = @import("bake_symbols.zig");
 const bake_call_sites = @import("bake_call_sites.zig");
+const frames = @import("../frames.zig");
 
 const Allocator = std.mem.Allocator;
 
@@ -62,6 +63,7 @@ pub fn bake(arena: Allocator, params: *model.BakeParams, thread_count: usize) Ba
     try bake_symbols.bakeSymbols(&s);
     try bake_files.bakeFilePaths(&s);
     try bake_types.bakeTopLevel(&s);
+    s.bundle.frames = sections.makeUnpacked(try frames.sectionBytes(s.arena, params.frames));
     return .{ .section_bundle = s.bundle };
 }
 

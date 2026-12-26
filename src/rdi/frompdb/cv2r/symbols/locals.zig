@@ -10,6 +10,7 @@ const model = @import("../../../make/model.zig");
 const helpers = @import("../helpers.zig");
 const canonical = @import("../canonical.zig");
 const location = @import("../location.zig");
+const defranges = @import("defranges.zig");
 const walker = @import("walker.zig");
 
 const Allocator = std.mem.Allocator;
@@ -31,6 +32,19 @@ fn pushLocal(w: *Walker, scope: *model.Scope, name: []const u8, ty: ?*model.Type
 /// procedure's type has parameters left. Not made for optimized code,
 /// whose LOCAL records say better.
 pub fn regrel32(w: *Walker, record: Record) Allocator.Error!void {
+    const regrel = helpers.recHeader(codeview.sym.Regrel32, record);
+    try atRegister(w, regrel, codeview.nameFromSymbol(.regrel32, record.data));
+}
+
+/// BPREL32: the same from `ebp`, as Microsoft's compiler writes x86's; the
+/// reference passes it over.
+pub fn bprel32(w: *Walker, record: Record) Allocator.Error!void {
+    const bprel = helpers.recHeader(codeview.sym.BPRel32, record);
+    const at_ebp: ?codeview.sym.Regrel32 = if (bprel) |b| .{ .reg_off = b.off, .itype = b.itype, .reg = @backingInt(X64Reg.ebp) } else null;
+    try atRegister(w, at_ebp, codeview.nameFromSymbol(.bprel32, record.data));
+}
+
+fn atRegister(w: *Walker, record: ?codeview.sym.Regrel32, name: []const u8) Allocator.Error!void {
     const c = w.c;
     if (!c.has(.locals) or !c.has(.scopes) or w.proc_flags & codeview.sym.ProcFlags.opt_dbg_info != 0) {
         w.regrel_idx += 1;
@@ -39,8 +53,7 @@ pub fn regrel32(w: *Walker, record: Record) Allocator.Error!void {
     // a local outside any scope is malformed, and not counted
     const scope = w.openScope() orelse return;
     defer w.regrel_idx += 1;
-    const regrel = helpers.recHeader(codeview.sym.Regrel32, record) orelse return;
-    const name = codeview.nameFromSymbol(.regrel32, record.data);
+    const regrel = record orelse return;
     var ty = c.typeFromItype(regrel.itype);
     const var_off = regrel.reg_off;
 
@@ -72,6 +85,10 @@ pub fn regrel32(w: *Walker, record: Record) Allocator.Error!void {
     }
 
     const local = try pushLocal(w, scope, name, ty, is_param);
+    if (c.arch == .x86 and regrel.reg == @backingInt(codeview.kinds.AllReg.vframe)) {
+        const loc = try defranges.atVirtualFrame(w, @bitCast(var_off), w.procedure_base_voff) orelse return;
+        return location.pushEverywhere(w.arena, &local.location_cases, loc);
+    }
     // the reference reads the whole register; its size and position are
     // not taken from the CodeView register
     const reg_code = canonical.regCodeFromCvReg(c.arch, regrel.reg);

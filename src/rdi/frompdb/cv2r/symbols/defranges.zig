@@ -30,11 +30,20 @@ fn voffRange(w: *const Walker, range: sym.LvarAddrRange) model.Rng1U64 {
     return .{ .min = first, .max = first +% range.len };
 }
 
-/// The frame pointer of the current procedure for the target, null where
-/// there is no procedure or it has no frame info.
-fn framePointer(w: *const Walker, target: *const model.Symbol) ?u8 {
+/// The target at `offset` from the current procedure's frame pointer, null
+/// where there is no procedure or it has no frame info; `voff` is in it.
+fn atFramePointer(w: *const Walker, target: *const model.Symbol, offset: i32, voff: u64) Allocator.Error!?model.Location {
     const frameproc = w.frameprocs.of(w.procedure_num) orelse return null;
-    return location.regCodeFromEncodedFpReg(w.c.arch, codeview.info.pickFpEncoding(frameproc, target.is_param));
+    const encoded = codeview.info.pickFpEncoding(frameproc, target.is_param);
+    if (w.c.arch == .x86 and encoded == .stack_ptr) return atVirtualFrame(w, offset, voff);
+    const reg_code = location.regCodeFromEncodedFpReg(w.c.arch, encoded);
+    return try location.fromAddrRegOff(w.arena, w.c.arch, reg_code, @intCast(w.c.arch.addrSize()), 0, offset, false);
+}
+
+/// `offset` from x86's virtual frame at `voff`, null without frame data.
+pub fn atVirtualFrame(w: *const Walker, offset: i32, voff: u64) Allocator.Error!?model.Location {
+    const frame = w.c.p.frames.virtualFrame(voff) orelse return null;
+    return try location.fromVirtualFrame(w.arena, frame, offset);
 }
 
 /// A DEFRANGE record, for the last LOCAL; one without a LOCAL before it
@@ -52,11 +61,11 @@ pub fn defrange(w: *Walker, record: Record) Allocator.Error!void {
             try location.pushOverRange(arena, cases, loc, voffRange(w, d.range), gaps);
         },
         .defrange_framepointer_rel => {
-            const fp = framePointer(w, target) orelse return;
             const d = helpers.recHeader(sym.DefrangeFramepointerRel, record) orelse return;
             const gaps = gapsAfter(sym.DefrangeFramepointerRel, record);
-            const loc = try location.fromAddrRegOff(arena, arch, fp, @intCast(arch.addrSize()), 0, d.off, false);
-            try location.pushOverRange(arena, cases, loc, voffRange(w, d.range), gaps);
+            const range = voffRange(w, d.range);
+            const loc = try atFramePointer(w, target, d.off, range.min) orelse return;
+            try location.pushOverRange(arena, cases, loc, range, gaps);
         },
         .defrange_subfield_register => {
             const d = helpers.recHeader(sym.DefrangeSubfieldRegister, record) orelse return;
@@ -67,18 +76,22 @@ pub fn defrange(w: *Walker, record: Record) Allocator.Error!void {
             try location.pushOverRange(arena, cases, loc, voffRange(w, d.range), gaps);
         },
         .defrange_framepointer_rel_full_scope => {
-            const fp = framePointer(w, target) orelse return;
             const d = helpers.recHeader(sym.DefrangeFramepointerRelFullScope, record) orelse return;
-            const loc = try location.fromAddrRegOff(arena, arch, fp, @intCast(arch.addrSize()), 0, d.off, false);
+            const loc = try atFramePointer(w, target, d.off, w.procedure_base_voff) orelse return;
             try location.pushEverywhere(arena, cases, loc);
         },
         .defrange_register_rel => {
             const d = helpers.recHeader(sym.DefrangeRegisterRel, record) orelse return;
             const gaps = gapsAfter(sym.DefrangeRegisterRel, record);
+            const range = voffRange(w, d.range);
+            if (arch == .x86 and d.reg == @backingInt(codeview.kinds.AllReg.vframe)) {
+                const loc = try atVirtualFrame(w, d.reg_off, range.min) orelse return;
+                return location.pushOverRange(arena, cases, loc, range, gaps);
+            }
             // the reference reads the whole register here too
             const reg_code = canonical.regCodeFromCvReg(arch, d.reg);
             const loc = try location.fromAddrRegOff(arena, arch, reg_code, @intCast(arch.addrSize()), 0, d.reg_off, false);
-            try location.pushOverRange(arena, cases, loc, voffRange(w, d.range), gaps);
+            try location.pushOverRange(arena, cases, loc, range, gaps);
         },
         // not the reference's, which does not know the record
         .defrange_register_rel_indir => {

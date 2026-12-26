@@ -19,6 +19,7 @@ pub const lzb = @import("lzb.zig");
 pub const lines = @import("lines.zig");
 pub const lookup = @import("lookup.zig");
 pub const call_sites = @import("call_sites.zig");
+pub const frames = @import("frames.zig");
 pub const local = @import("local.zig");
 pub const text_dump = @import("dump.zig");
 pub const make = @import("make/__root__.zig");
@@ -45,6 +46,7 @@ test {
     _ = lines;
     _ = lookup;
     _ = call_sites;
+    _ = frames;
     _ = local;
     _ = text_dump;
     _ = make;

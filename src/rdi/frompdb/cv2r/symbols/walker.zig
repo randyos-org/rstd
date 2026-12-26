@@ -155,6 +155,7 @@ pub const Walker = struct {
                 .thunk32 => if (w.c.make_procedures) try procs.thunk32(w, record),
                 .udt => try typedefs.typedef(w, record),
                 .regrel32 => try locals.regrel32(w, record),
+                .bprel32 => if (w.c.arch == .x86) try locals.bprel32(w, record),
                 .lthread32, .gthread32 => if (w.c.make_thread_vars) try globals.thread32(w, record),
                 .local => try locals.localRecord(w, record),
                 .defrange_register, .defrange_framepointer_rel, .defrange_subfield_register, .defrange_framepointer_rel_full_scope, .defrange_register_rel, .defrange_register_rel_indir => try defranges.defrange(w, record),

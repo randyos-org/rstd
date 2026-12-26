@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const codeview = @import("../../../codeview/__root__.zig");
+const pdb = @import("../../../pdb/__root__.zig");
 const format = @import("../../format.zig");
 const eval = @import("../../eval.zig");
 const regs = @import("../../regs.zig");
@@ -17,8 +18,8 @@ const Allocator = std.mem.Allocator;
 const EncodedFramePtrReg = codeview.sym.EncodedFramePtrReg;
 
 /// `cv2r_reg_code_from_arch_encoded_fp_reg`: the register an encoded
-/// frame pointer names, 0 for none or another architecture. x86's stack
-/// pointer is the virtual frame, which only frame data gives.
+/// frame pointer names, 0 for none or another architecture; x86's stack
+/// pointer is the virtual frame (`fromVirtualFrame`), no register.
 pub fn regCodeFromEncodedFpReg(arch: format.Arch, encoded: EncodedFramePtrReg) u8 {
     if (arch != .x64 and arch != .x86) return 0;
     const code: regs.RegCodeX64 = switch (encoded) {
@@ -46,6 +47,27 @@ pub fn fromAddrRegOff(arena: Allocator, arch: format.Arch, reg_code: u8, reg_byt
     try bytecode.pushSconst(arena, &code, offset);
     _ = try bytecode.pushOp(arena, &code, .add, 0);
     if (extra_indirection) _ = try bytecode.pushOp(arena, &code, .mem_read, arch.addrSize());
+    return .{ .kind = .addr_bytecode_stream, .bytecode = code };
+}
+
+/// The address at x86's virtual frame plus `offset`: the frame's canonical
+/// address, aligned down where the function aligns its stack.
+pub fn fromVirtualFrame(arena: Allocator, frame: pdb.frame_data.VirtualFrame, offset: i64) Allocator.Error!model.Location {
+    // on unsigned numbers of 8 bytes
+    const group = @as(u64, @backingInt(eval.EvalTypeGroup.u)) | 8 << 8;
+    var code: model.EvalBytecode = .{};
+    _ = try bytecode.pushOp(arena, &code, .push_cfa, 0);
+    const last = frame.after + offset;
+    if (frame.alignment == 1) {
+        try bytecode.pushSconst(arena, &code, frame.offset + last);
+    } else {
+        try bytecode.pushSconst(arena, &code, frame.offset);
+        _ = try bytecode.pushOp(arena, &code, .add, group);
+        try bytecode.pushSconst(arena, &code, -@as(i64, frame.alignment));
+        _ = try bytecode.pushOp(arena, &code, .bit_and, group);
+        try bytecode.pushSconst(arena, &code, last);
+    }
+    _ = try bytecode.pushOp(arena, &code, .add, group);
     return .{ .kind = .addr_bytecode_stream, .bytecode = code };
 }
 

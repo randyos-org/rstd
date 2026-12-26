@@ -8,6 +8,7 @@ const codeview = @import("../../../codeview/__root__.zig");
 const pdb = @import("../../../pdb/__root__.zig");
 const format = @import("../../format.zig");
 const model = @import("../../make/model.zig");
+const Frames = @import("../frames.zig").Frames;
 
 /// `CV2R_CompUnit`; `c13` is null for the global symbol stream, and
 /// `c13_external_strings`, when set, is the string block C13 file
@@ -77,4 +78,6 @@ pub const ConvertParams = struct {
     producer_name: []const u8 = "",
     /// Threads the conversion may run on; 1 runs it on the caller's.
     thread_count: usize = 1,
+    /// The frame data of a 32-bit program; the reference has none.
+    frames: Frames = .{},
 };

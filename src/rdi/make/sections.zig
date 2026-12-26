@@ -23,9 +23,10 @@ pub const SerializedSection = struct {
 /// `RDIM_SerializedSectionBundle`.
 pub const SerializedSectionBundle = struct {
     sections: [format.SectionKind.count]SerializedSection = @splat(.{}),
-    /// rstd's own section (`../call_sites.zig`), after the format's; with
-    /// no data, the file has none.
+    /// rstd's own sections (`../call_sites.zig`, `../frames.zig`), after the
+    /// format's; the last with no data the file has none of.
     call_sites: SerializedSection = .{},
+    frames: SerializedSection = .{},
 };
 
 /// `RDIM_BakeResults`.
@@ -44,7 +45,8 @@ pub fn makeUnpacked(items: anytype) SerializedSection {
 /// header and section table are allocated from `arena`; the sections'
 /// data is referred to, not copied.
 pub fn fileBlobs(arena: Allocator, bundle: *const SerializedSectionBundle) Allocator.Error![]const []const u8 {
-    const own: []const SerializedSection = if (bundle.call_sites.data.len != 0) (&bundle.call_sites)[0..1] else &.{};
+    const both = [_]SerializedSection{ bundle.call_sites, bundle.frames };
+    const own = both[0..if (bundle.frames.data.len != 0) 2 else if (bundle.call_sites.data.len != 0) 1 else 0];
     const all = try std.mem.concat(arena, SerializedSection, &.{ &bundle.sections, own });
     const count: u32 = @intCast(all.len);
     var blobs: std.ArrayList([]const u8) = .empty;

@@ -59,4 +59,5 @@ test {
     _ = @import("_test/frompdb.zig");
     _ = @import("_test/types_scopes.zig");
     _ = @import("_test/defranges.zig");
+    _ = @import("_test/virtual_frame.zig");
 }

@@ -15,6 +15,7 @@ const params = @import("cv2r/params.zig");
 const canonical = @import("cv2r/canonical.zig");
 const parallel = @import("cv2r/parallel.zig");
 const convert_ = @import("cv2r/convert.zig");
+const frames_ = @import("frames.zig");
 
 const Allocator = std.mem.Allocator;
 
@@ -133,6 +134,9 @@ pub fn convert(arena: Allocator, p: Params) Error!model.BakeParams {
         };
     }
 
+    var frames: frames_.Frames = .{};
+    if (dbi.machine == @backingInt(std.coff.IMAGE.FILE.MACHINE.I386)) frames = try .read(arena, m.stream(dbi.dbgStream(.new_fpo)), &strtbl);
+
     const cv2r_params: params.ConvertParams = .{
         .exe_name = p.exe_name,
         .exe_data = p.exe_data,
@@ -148,6 +152,9 @@ pub fn convert(arena: Allocator, p: Params) Error!model.BakeParams {
         .single_symbol_name = p.single_symbol_name,
         .producer_name = p.producer_name,
         .thread_count = p.thread_count,
+        .frames = frames,
     };
-    return convert_.convert(arena, &cv2r_params);
+    var out = try convert_.convert(arena, &cv2r_params);
+    out.frames = try frames.table(arena);
+    return out;
 }

@@ -49,12 +49,6 @@ pub const Sections = struct {
         return out;
     }
 
-    fn contentOf(s: *const pe.coff.SectionHeader, data: []const u8) []const u8 {
-        // the file pads a section past its size with zeros
-        const size = if (s.virtual_size != 0) @min(s.virtual_size, s.size_of_raw_data) else s.size_of_raw_data;
-        return bytes.clampedSlice(data, s.pointer_to_raw_data, @as(u64, s.pointer_to_raw_data) + size);
-    }
-
     fn put(out: *Sections, name: []const u8, comptime suffix: []const u8, content: []const u8) void {
         inline for (names) |f| {
             if (@field(out, f).len == 0 and std.mem.eql(u8, name, ".debug_" ++ f ++ suffix)) @field(out, f) = content;
@@ -66,6 +60,13 @@ pub const Sections = struct {
         return s.info.len != 0 and s.abbrev.len != 0;
     }
 };
+
+/// The bytes of the section `s` in the file `data`.
+pub fn contentOf(s: *const pe.coff.SectionHeader, data: []const u8) []const u8 {
+    // the file pads a section past its size with zeros
+    const size = if (s.virtual_size != 0) @min(s.virtual_size, s.size_of_raw_data) else s.size_of_raw_data;
+    return bytes.clampedSlice(data, s.pointer_to_raw_data, @as(u64, s.pointer_to_raw_data) + size);
+}
 
 /// Entry `index`, of `size` bytes, of a table that starts at `base`.
 pub fn tableEntry(section: []const u8, base: u64, index: u64, size: u8) ?u64 {
