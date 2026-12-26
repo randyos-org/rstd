@@ -81,7 +81,7 @@ test "rdi fromdwarf: the functions of the image's symbol table" {
 }
 
 test "rdi fromdwarf: a function's name by its start" {
-    const all = [_]functions.Function{ .{ .voff = 16, .name = "a" }, .{ .voff = 32, .name = "b" } };
+    const all = [_]functions.Function{ .{ .voff = 16, .name = "a", .link_name = "a" }, .{ .voff = 32, .name = "b", .link_name = "b" } };
     try testing.expectEqualStrings("b", functions.nameAt(&all, 32));
     try testing.expectEqualStrings("", functions.nameAt(&all, 17));
 }

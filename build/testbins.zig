@@ -1,5 +1,5 @@
 //! The programs of the debug-format tests (`rstd.pe`, `rstd.pdb` and the
-//! formats after them): `test/bins`, compiled for x86_64-windows, one also for x86, in Debug
+//! formats after them): `test/bins`, compiled for x86_64-windows, some also for x86,
 //! and not run, so any host can build them; only `rstd.reload`'s test
 //! loads the DLL. LLD writes a PDB beside each.
 
@@ -30,6 +30,8 @@ const bins = [_]Bin{
     .{ .name = "dwarf4_c", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 4 },
     .{ .name = "dwarf5_c", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 5 },
     .{ .name = "dwarf5_opt_c", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 5, .optimize = .fast },
+    .{ .name = "dwarf4_c_x86", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 4, .arch = .x86 },
+    .{ .name = "dwarf5_opt_c_x86", .src = "dwarf.c", .kind = .exe, .ext = "exe", .dwarf = 5, .optimize = .fast, .arch = .x86 },
     .{ .name = "dwarf5_cpp", .src = "dwarf.cpp", .kind = .exe, .ext = "exe", .dwarf = 5 },
 };
 

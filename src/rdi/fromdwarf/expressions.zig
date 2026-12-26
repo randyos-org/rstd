@@ -6,6 +6,7 @@
 const std = @import("std");
 const dwarf = @import("../../dwarf/__root__.zig");
 const eval = @import("../eval.zig");
+const format = @import("../format.zig");
 const regs = @import("../regs.zig");
 const model = @import("../make/model.zig");
 const bytecode = @import("../make/bytecode.zig");
@@ -40,8 +41,14 @@ pub const Env = struct {
     type: ?*const model.Type = null,
 };
 
-/// RDI's code of a DWARF register of x64 (its psABI's figure 3.36).
-pub fn regCode(n: u64) ?u8 {
+/// RDI's code of a DWARF register of x64 (its psABI's figure 3.36), or of
+/// x86 (its psABI's table 2.14).
+pub fn regCode(arch: format.Arch, n: u64) ?u8 {
+    if (arch == .x86) {
+        const x86 = [_]regs.RegCodeX64{ .rax, .rcx, .rdx, .rbx, .rsp, .rbp, .rsi, .rdi, .rip };
+        if (n < x86.len) return @backingInt(x86[@intCast(n)]);
+        return if (21 <= n and n <= 28) @intCast(@backingInt(regs.RegCodeX64.zmm0) + (n - 21)) else null;
+    }
     const low = [_]regs.RegCodeX64{ .rax, .rdx, .rcx, .rbx, .rsi, .rdi, .rbp, .rsp, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15, .rip };
     if (n < low.len) return @backingInt(low[@intCast(n)]);
     // the vector registers by their whole
@@ -64,9 +71,10 @@ fn operations(env: Env, expression: []const u8) Allocator.Error!?[]const Op {
 /// What a frame base's expression says variables are from.
 pub fn frameOf(env: Env, expression: []const u8) Allocator.Error!Frame {
     const ops = try operations(env, expression) orelse return .none;
+    const arch = env.c.arch();
     if (ops.len == 1) switch (ops[0].code) {
-        OP.reg0...OP.reg31 => |x| return if (regCode(x - OP.reg0)) |n| .{ .reg = .{ .code = n, .off = 0 } } else .none,
-        OP.breg0...OP.breg31 => |x| return if (regCode(x - OP.breg0)) |n| .{ .reg = .{ .code = n, .off = ops[0].signedA() } } else .none,
+        OP.reg0...OP.reg31 => |x| return if (regCode(arch, x - OP.reg0)) |n| .{ .reg = .{ .code = n, .off = 0 } } else .none,
+        OP.breg0...OP.breg31 => |x| return if (regCode(arch, x - OP.breg0)) |n| .{ .reg = .{ .code = n, .off = ops[0].signedA() } } else .none,
         OP.call_frame_cfa => return .cfa,
         else => {},
     };
@@ -91,13 +99,13 @@ pub fn toLocation(env: Env, expression: []const u8) Allocator.Error!?model.Locat
     if (ops.len == 0) return null;
     const first = ops[0];
     if (ops.len == 1) switch (first.code) {
-        OP.reg0...OP.reg31 => return regValue(first.code - OP.reg0),
-        OP.regx => return regValue(first.a),
+        OP.reg0...OP.reg31 => return regValue(c, first.code - OP.reg0),
+        OP.regx => return regValue(c, first.a),
         OP.breg0...OP.breg31 => return regAddress(c, first.code - OP.breg0, first.signedA()),
         OP.bregx => return regAddress(c, first.a, first.signedB()),
         OP.fbreg => if (env.frame == .reg) {
             const f = env.frame.reg;
-            return try location.fromAddrRegOff(c.arena, .x64, f.code, 8, 0, f.off +% first.signedA(), false);
+            return try location.fromAddrRegOff(c.arena, c.arch(), f.code, c.addressSize(), 0, f.off +% first.signedA(), false);
         },
         OP.addr, OP.addrx, OP.GNU_addr_index => return .{ .kind = .module_off, .offset = c.voffFromAddress(address(env, first) orelse return null) orelse return null },
         OP.implicit_value => return .{ .kind = .constant_data_off, .value_data = first.block },
@@ -126,13 +134,14 @@ pub fn toValue(env: Env, expression: []const u8) Allocator.Error!?model.Location
 pub fn registerOf(env: Env, expression: []const u8) Allocator.Error!?u8 {
     const ops = try operations(env, expression) orelse return null;
     if (ops.len != 1) return null;
-    return registerOp(ops[0]);
+    return registerOp(env, ops[0]);
 }
 
-fn registerOp(op: Op) ?u8 {
+fn registerOp(env: Env, op: Op) ?u8 {
+    const arch = env.c.arch();
     return switch (op.code) {
-        OP.reg0...OP.reg31 => regCode(op.code - OP.reg0),
-        OP.regx => regCode(op.a),
+        OP.reg0...OP.reg31 => regCode(arch, op.code - OP.reg0),
+        OP.regx => regCode(arch, op.a),
         else => null,
     };
 }
@@ -146,10 +155,11 @@ pub fn entryRegister(env: Env, expression: []const u8) Allocator.Error!?EntryReg
     const ops = try operations(env, expression) orelse return null;
     if (ops.len != 1) return null;
     const op = ops[0];
-    if (registerOp(op)) |n| return .{ .code = n };
+    const arch = env.c.arch();
+    if (registerOp(env, op)) |n| return .{ .code = n };
     return switch (op.code) {
-        OP.breg0...OP.breg31 => .{ .code = regCode(op.code - OP.breg0) orelse return null, .off = op.signedA() },
-        OP.bregx => .{ .code = regCode(op.a) orelse return null, .off = op.signedB() },
+        OP.breg0...OP.breg31 => .{ .code = regCode(arch, op.code - OP.breg0) orelse return null, .off = op.signedA() },
+        OP.bregx => .{ .code = regCode(arch, op.a) orelse return null, .off = op.signedB() },
         else => null,
     };
 }
@@ -213,12 +223,13 @@ const Part = struct {
 /// Writes the piece `part` of what `ops` place, which end at byte `end`;
 /// false where they place nothing.
 fn piece(w: *code.Writer, ops: []const Op, end: u64, part: Part) Allocator.Error!bool {
+    const env = w.env;
     const len = part.byteCount() orelse return false;
     const op = ops[0];
     if (ops.len == 1) switch (op.code) {
         OP.reg0...OP.reg31, OP.regx => {
-            const n = regCode(if (op.code == OP.regx) op.a else op.code - OP.reg0) orelse return false;
-            if (len > registerSize(n)) return false;
+            const n = regCode(env.c.arch(), if (op.code == OP.regx) op.a else op.code - OP.reg0) orelse return false;
+            if (len > registerSize(env.c, n)) return false;
             _ = try w.push(.reg_read, eval.encodeRegReadParam(n, @intCast(len), 0));
             try w.piece(part.size, part.off);
             return true;
@@ -234,8 +245,8 @@ fn piece(w: *code.Writer, ops: []const Op, end: u64, part: Part) Allocator.Error
     return true;
 }
 
-fn registerSize(n: u8) u64 {
-    return if (n >= @backingInt(regs.RegCodeX64.zmm0)) 64 else 8;
+pub fn registerSize(c: *const Context, n: u8) u8 {
+    return if (n >= @backingInt(regs.RegCodeX64.zmm0)) 64 else c.addressSize();
 }
 
 /// `len` bytes of `data`, in as many pieces as constants take.
@@ -251,12 +262,12 @@ fn implicitPiece(w: *code.Writer, data: []const u8, len: u64, part: Part) Alloca
     return true;
 }
 
-fn regValue(n: u64) ?model.Location {
-    return .{ .kind = .val_reg, .reg_code = regCode(n) orelse return null };
+fn regValue(c: *const Context, n: u64) ?model.Location {
+    return .{ .kind = .val_reg, .reg_code = regCode(c.arch(), n) orelse return null };
 }
 
 fn regAddress(c: *const Context, n: u64, off: i64) Allocator.Error!?model.Location {
-    return try location.fromAddrRegOff(c.arena, .x64, regCode(n) orelse return null, 8, 0, off, false);
+    return try location.fromAddrRegOff(c.arena, c.arch(), regCode(c.arch(), n) orelse return null, c.addressSize(), 0, off, false);
 }
 
 pub fn isTls(op: Op) bool {

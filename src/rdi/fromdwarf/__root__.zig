@@ -52,4 +52,5 @@ test {
     _ = @import("_test/variables.zig");
     _ = @import("_test/splits.zig");
     _ = @import("_test/call_sites.zig");
+    _ = @import("_test/x86.zig");
 }

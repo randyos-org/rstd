@@ -6,6 +6,7 @@ const pe = @import("../../pe/__root__.zig");
 const model = @import("../make/model.zig");
 const driver = @import("driver.zig");
 const location = @import("../location.zig");
+const format = @import("../format.zig");
 const functions = @import("functions.zig");
 const names = @import("names.zig");
 const inline_sites = @import("inline_sites.zig");
@@ -53,6 +54,15 @@ pub const Context = struct {
     call_site_voffs: std.AutoHashMapUnmanaged(u64, void) = .empty,
     /// Those of the image's symbol table.
     functions: []const functions.Function = &.{},
+
+    pub fn arch(c: *const Context) format.Arch {
+        return if (c.info.machine == .I386) .x86 else .x64;
+    }
+
+    /// The bytes of an address.
+    pub fn addressSize(c: *const Context) u8 {
+        return @intCast(c.arch().addrSize());
+    }
 
     pub fn has(c: *const Context, s: model.Subset) bool {
         return c.p.subset_flags & s.flag() != 0;

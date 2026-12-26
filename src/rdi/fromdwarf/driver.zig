@@ -42,7 +42,7 @@ pub const Params = struct {
 };
 
 pub const Error = pe.BinInfo.Error || dwarf.File.Error || error{
-    /// An image for another machine than x64.
+    /// An image for another machine than x64 and x86.
     UnsupportedMachine,
 };
 
@@ -90,7 +90,7 @@ pub fn splitFiles(arena: Allocator, exe_data: []const u8) Allocator.Error![]cons
 
 pub fn convert(arena: Allocator, p: Params) Error!model.BakeParams {
     const info: pe.BinInfo = try .init(arena, p.exe_data);
-    if (info.machine != .AMD64) return error.UnsupportedMachine;
+    if (info.machine != .AMD64 and info.machine != .I386) return error.UnsupportedMachine;
     const file = try arena.create(dwarf.File);
     const dwos = try arena.alloc(dwarf.Sections, p.dwo_files.len);
     for (dwos, p.dwo_files) |*s, data| s.* = .fromDwo(data);
@@ -141,7 +141,7 @@ fn bundle(c: *Context) Allocator.Error!model.BakeParams {
     return .{
         .subset_flags = p.subset_flags,
         .top_level_info = .{
-            .arch = .x64,
+            .arch = c.arch(),
             .exe_name = helpers.skipLastSlash(p.exe_name),
             .exe_hash = format.hash(p.exe_data),
             .voff_max = voff_max,

@@ -14,7 +14,8 @@ const Range = @import("../../dwarf/__root__.zig").File.Range;
 
 const chunk_cap = 1024;
 
-pub const Function = struct { voff: u64, name: []const u8 };
+/// `link_name` is the name as the linker has it.
+pub const Function = struct { voff: u64, name: []const u8, link_name: []const u8 };
 
 /// The functions of the image's symbol table, by where they are; of two at
 /// one place the first counts.
@@ -25,7 +26,7 @@ pub fn read(c: *Context) Allocator.Error![]const Function {
         if (!s.isFunction() or s.name.len == 0) continue;
         const voff = s.voff(c.info) orelse continue;
         const section = &c.info.sections[pe.coff.sectionFromVoff(c.info.sections, voff) orelse continue];
-        if (section.flags.MEM_EXECUTE) try out.append(c.arena, .{ .voff = voff, .name = s.name });
+        if (section.flags.MEM_EXECUTE) try out.append(c.arena, .{ .voff = voff, .name = if (c.arch() == .x86) undecorated(s.name) else s.name, .link_name = s.name });
     }
     std.mem.sort(Function, out.items, {}, struct {
         fn before(_: void, a: Function, b: Function) bool {
@@ -39,6 +40,17 @@ pub fn read(c: *Context) Allocator.Error![]const Function {
         n += 1;
     }
     return out.items[0..n];
+}
+
+/// The source's name of the 32-bit C function `name`: without the underscore
+/// before it and the size of its parameters after it (`_f`, `_f@8`, `@f@8`).
+pub fn undecorated(name: []const u8) []const u8 {
+    if (name.len < 2 or (name[0] != '_' and name[0] != '@')) return name;
+    const at = std.mem.findScalarLast(u8, name[1..], '@') orelse return if (name[0] == '_') name[1..] else name;
+    const digits = name[1..][at + 1 ..];
+    if (at == 0 or digits.len == 0) return name;
+    for (digits) |d| if (!std.ascii.isDigit(d)) return name;
+    return name[1..][0..at];
 }
 
 /// The name of the function that starts at `voff`, empty for none.
@@ -69,7 +81,7 @@ pub fn build(c: *Context) Allocator.Error!void {
         dst = unit;
         const symbol = try unit.procedures.push(c.arena, chunk_cap);
         symbol.name = f.name;
-        symbol.link_name = if (c.p.single_symbol_name) "" else f.name;
+        symbol.link_name = if (c.p.single_symbol_name) "" else f.link_name;
         const scope = try unit.scopes.push(c.arena, chunk_cap);
         scope.symbol = symbol;
         symbol.root_scope = scope;

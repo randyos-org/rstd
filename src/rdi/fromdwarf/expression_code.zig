@@ -40,6 +40,21 @@ pub const Writer = struct {
         return bytecode.pushOp(w.env.c.arena, &w.code, op, p);
     }
 
+    /// What an address is on the stack.
+    fn generic(w: *const Writer) Kind {
+        return .generic(w.env.c.addressSize());
+    }
+
+    /// Reads the register `code` for an address.
+    fn readRegister(w: *Writer, code: u8) Allocator.Error!void {
+        _ = try w.push(.reg_read, eval.encodeRegReadParam(code, w.env.c.addressSize(), 0));
+    }
+
+    /// Gives the generic value on top, of 32 bits, the sign it has.
+    fn signTop(w: *Writer) Allocator.Error!void {
+        _ = try w.push(.trunc_signed, 32);
+    }
+
     /// A value of kind `k` is on the stack.
     fn pushed(w: *Writer, k: Kind) Allocator.Error!bool {
         try w.stack.append(w.env.c.arena, k);
@@ -85,7 +100,7 @@ pub const Writer = struct {
             if (i + 1 < ops.len and expressions.isTls(ops[i + 1])) {
                 const off = expressions.tlsOffset(w.env.c, expressions.constant(w.env, op) orelse return false) orelse return false;
                 _ = try w.push(.tls_off, off);
-                _ = try w.pushed(.generic);
+                _ = try w.pushed(w.generic());
                 i += 1;
                 continue;
             }
@@ -133,8 +148,7 @@ pub const Writer = struct {
     }
 
     fn regOffset(w: *Writer, reg: u64, off: i64) Allocator.Error!bool {
-        const code = expressions.regCode(reg) orelse return false;
-        _ = try w.push(.reg_read, eval.encodeRegReadParam(code, 8, 0));
+        try w.readRegister(expressions.regCode(w.env.c.arch(), reg) orelse return false);
         return w.offset(off);
     }
 
@@ -143,8 +157,9 @@ pub const Writer = struct {
         if (off != 0) {
             try bytecode.pushSconst(w.env.c.arena, &w.code, off);
             _ = try w.push(.add, arith(.u));
+            try w.wrap(w.generic());
         }
-        return w.pushed(.generic);
+        return w.pushed(w.generic());
     }
 
     /// Makes the top value one that an integer of kind `k` can be.
@@ -157,6 +172,7 @@ pub const Writer = struct {
         const k = w.top() orelse return false;
         if (op == .bit_not and k.isFloat()) return false;
         if (op == .abs and k.group == .unsigned) return true;
+        if (op == .abs and k.group == .generic and k.size == 4) try w.signTop();
         _ = try w.push(op, arith(if (op == .bit_not) .u else k.evalGroup(.s)));
         try w.wrap(k);
         return true;
@@ -170,7 +186,7 @@ pub const Writer = struct {
         const a = s[s.len - 2];
         const b = s[s.len - 1];
         if (a.eql(b)) return a;
-        return if (!a.isFloat() and !b.isFloat() and a.size == 8 and b.size == 8) a else null;
+        return if (!a.isFloat() and !b.isFloat() and a.size == b.size and a.size == w.env.c.addressSize()) a else null;
     }
 
     /// `op` on two values; one of `generic_group` where they are generic.
@@ -184,10 +200,16 @@ pub const Writer = struct {
         };
         // RDI's readers compare two floats' bytes for equality
         if (k.isFloat() and (op == .eq_eq or op == .nt_eq)) return false;
+        if (k.group == .generic and k.size == 4 and group == .s) {
+            try w.signTop();
+            _ = try w.push(.swap, 0);
+            try w.signTop();
+            _ = try w.push(.swap, 0);
+        }
         _ = try w.push(op, arith(group));
         w.stack.items.len -= 2;
         if (!compares) try w.wrap(k);
-        return w.pushed(if (compares) .generic else k);
+        return w.pushed(if (compares) w.generic() else k);
     }
 
     /// Shifts the second value by the top one, `arithmetic` by its sign.
@@ -231,9 +253,10 @@ pub const Writer = struct {
     fn entryValue(w: *Writer, expression: []const u8) Allocator.Error!bool {
         const r = try expressions.entryRegister(w.env, expression) orelse return false;
         // a value here is 8 bytes, a vector may be more
+        const size = @min(8, expressions.registerSize(w.env.c, r.code));
         if (r.code >= @backingInt(regs.RegCodeX64.zmm0) and w.env.size > 8) return false;
         _ = try w.push(.call_site_value, 1 + @as(u64, eval.EvalOp.info(.reg_read).decodes));
-        _ = try w.push(.reg_read, eval.encodeRegReadParam(r.code, 8, 0));
+        _ = try w.push(.reg_read, eval.encodeRegReadParam(r.code, size, 0));
         return w.offset(r.off);
     }
 
@@ -244,7 +267,7 @@ pub const Writer = struct {
     /// The register `reg` as a value of the type at `off`.
     fn regTyped(w: *Writer, reg: u64, off: u64) Allocator.Error!bool {
         const k = w.kindAt(off) orelse return false;
-        const code = expressions.regCode(reg) orelse return false;
+        const code = expressions.regCode(w.env.c.arch(), reg) orelse return false;
         _ = try w.push(.reg_read, eval.encodeRegReadParam(code, k.size, 0));
         if (k.group == .signed) try w.wrap(k);
         return w.pushed(k);
@@ -297,15 +320,16 @@ pub const Writer = struct {
             OP.addr, OP.addrx, OP.GNU_addr_index => {
                 const voff = c.voffFromAddress(expressions.address(w.env, op) orelse return false) orelse return false;
                 _ = try w.push(.module_off, voff);
-                return w.pushed(.generic);
+                return w.pushed(w.generic());
             },
             OP.lit0...OP.lit31, OP.const1u, OP.const2u, OP.const4u, OP.const8u, OP.constu, OP.constx, OP.GNU_const_index => {
                 try bytecode.pushUconst(c.arena, &w.code, expressions.constant(w.env, op) orelse return false);
-                return w.pushed(.generic);
+                return w.pushed(w.generic());
             },
             OP.const1s, OP.const2s, OP.const4s, OP.const8s, OP.consts => {
                 try bytecode.pushSconst(c.arena, &w.code, op.signedA());
-                return w.pushed(.generic);
+                try w.wrap(w.generic());
+                return w.pushed(w.generic());
             },
             OP.const_type, OP.GNU_const_type => return w.constTyped(op.a, op.block),
             OP.breg0...OP.breg31 => return w.regOffset(op.code - OP.breg0, op.signedA()),
@@ -315,7 +339,7 @@ pub const Writer = struct {
             OP.fbreg => switch (w.env.frame) {
                 .none => return false,
                 .reg => |f| {
-                    _ = try w.push(.reg_read, eval.encodeRegReadParam(f.code, 8, 0));
+                    try w.readRegister(f.code);
                     return w.offset(f.off +% op.signedA());
                 },
                 .cfa => {
@@ -324,12 +348,12 @@ pub const Writer = struct {
                 },
                 .procedure => {
                     _ = try w.push(.frame_off, op.a);
-                    return w.pushed(.generic);
+                    return w.pushed(w.generic());
                 },
             },
             OP.call_frame_cfa => {
                 _ = try w.push(.push_cfa, 0);
-                return w.pushed(.generic);
+                return w.pushed(w.generic());
             },
             OP.dup => return w.pick(0),
             OP.over => return w.pick(1),
@@ -347,8 +371,8 @@ pub const Writer = struct {
                 std.mem.swap(Kind, &s[s.len - 1], &s[s.len - 2]);
                 return true;
             },
-            OP.deref => return w.read(8, .generic),
-            OP.deref_size => return w.read(op.a, .generic),
+            OP.deref => return w.read(c.addressSize(), w.generic()),
+            OP.deref_size => return w.read(op.a, w.generic()),
             OP.deref_type, OP.GNU_deref_type => return w.read(op.a, w.kindAt(op.b) orelse return false),
             OP.convert, OP.GNU_convert => return w.convert(op.a),
             OP.reinterpret, OP.GNU_reinterpret => return w.reinterpret(op.a),

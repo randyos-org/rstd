@@ -188,7 +188,7 @@ fn alias(c: *Context, name: []const u8, direct: ?*Type) Allocator.Error!?*Type {
 }
 
 fn pointer(c: *Context, kind: types.TypeKind, direct: ?*Type) Allocator.Error!?*Type {
-    return (try push(c, .{ .kind = kind, .direct = direct, .byte_size = 8 })).type;
+    return (try push(c, .{ .kind = kind, .direct = direct, .byte_size = c.addressSize() })).type;
 }
 
 /// A pointer to a function that is a member has what to add to the object's
@@ -197,7 +197,7 @@ fn memberPointer(c: *Context, r: Ref) Allocator.Error!?*Type {
     const direct = try typeOf(c, r);
     const owner = if (c.f.attrTarget(r, AT.containing_type)) |t| try fromRef(c, t) else null;
     const of_function = if (direct) |d| d.kind == .function or d.kind == .method else false;
-    const p = try push(c, .{ .kind = .member_ptr, .direct = direct, .byte_size = if (of_function) 16 else 8, .rest = @intFromPtr(owner) });
+    const p = try push(c, .{ .kind = .member_ptr, .direct = direct, .byte_size = @as(u32, c.addressSize()) * @as(u32, if (of_function) 2 else 1), .rest = @intFromPtr(owner) });
     p.type.owner_type = owner;
     return p.type;
 }
@@ -318,7 +318,7 @@ fn function(c: *Context, r: Ref) Allocator.Error!?*Type {
         .kind = if (hasObject(f, from)) .method else .function,
         .direct = result,
         .count = std.math.lossyCast(u32, params.items.len),
-        .byte_size = 8,
+        .byte_size = c.addressSize(),
         .rest = hash.final(),
     });
     if (p.new) p.type.param_types = params.items;
