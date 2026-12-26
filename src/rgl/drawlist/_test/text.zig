@@ -211,3 +211,27 @@ test "drawlist: a glyph in colors keeps them whatever the text's color, and take
     const insts = try instances(arena, &faint);
     try testing.expectEqual(RGBAf32{ .r = 1, .g = 1, .b = 1, .a = 0.25 }, insts[0].colors[0]);
 }
+
+test "drawlist: lines and blocks of the cells of a grid meet, with no font for them" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var cache: font.Cache = .init(testing.allocator);
+    defer cache.deinit();
+    for ([_]f32{ 13, 20 }) |h| {
+        var b: Bucket = .empty;
+        for (0..3) |row| for ([_]u21{ 0x2502, 0x2588 }, 0..) |c, column| {
+            const at: rgl.geometry.PointF32 = .{ .x = @as(f32, @floatFromInt(column)) * 9, .y = @as(f32, @floatFromInt(row)) * h };
+            try testing.expect(try b.cellGlyph(arena, &cache, c, .fromPosSize(at, .{ .x = 9, .y = h }), white));
+        };
+        try testing.expect(!try b.cellGlyph(arena, &cache, 'a', .{ .max = .{ .x = 9, .y = 9 } }, white));
+        var surface = try rgl.Surface.init(arena, 18, @intFromFloat(h * 3), .{ .sw = .{ .fill = black } });
+        try draw.submit(testing.allocator, &surface, &b);
+        const target = surface.impl.sw.target;
+        for (0..target.height) |y| for (0..18) |x| {
+            const want: u8 = if (x == 4 or x >= 9) 255 else 0;
+            try testing.expectEqual(want, target.getPixel(@intCast(x), @intCast(y)).g);
+        };
+    }
+    try testing.expectEqual(@as(usize, 4), cache.cell_glyphs.count());
+}

@@ -2,6 +2,8 @@ pub const sfnt = @import("sfnt/__root__.zig");
 pub const msdf = @import("msdf/__root__.zig");
 pub const render = @import("render/__root__.zig");
 pub const cache = @import("cache/__root__.zig");
+/// Line drawing characters that fill the cells of a grid of text (rstd N483).
+pub const cells = @import("cells/__root__.zig");
 /// Characters that are drawn as one glyph.
 pub const shape = @import("shape/__root__.zig");
 pub const vga = @import("vga/__root__.zig");

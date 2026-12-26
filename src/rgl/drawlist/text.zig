@@ -34,6 +34,21 @@ pub fn text(self: *Bucket, arena: Allocator, cache: *font.Cache, tag: font.Tag, 
     try textRun(self, arena, p, color, run);
 }
 
+/// `codepoint` over the whole of `cell`, on whole pixels, so that a line, a
+/// block or a powerline separator meets those beside it; false, with
+/// nothing drawn, for a character `font.cells` does not draw.
+pub fn cellGlyph(self: *Bucket, arena: Allocator, cache: *font.Cache, codepoint: u21, cell: Bounds, color: RGBAf32) Allocator.Error!bool {
+    const x = @round(cell.min.x);
+    const y = @round(cell.min.y);
+    const w: u16 = @intFromFloat(std.math.clamp(@round(cell.max.x) - x, 0, 1024));
+    const h: u16 = @intFromFloat(std.math.clamp(@round(cell.max.y) - y, 0, 1024));
+    const g = try cache.cellGlyph(codepoint, w, h) orelse return false;
+    const page = g.page orelse return true;
+    const src: Bounds = .fromPosSize(.{ .x = @floatFromInt(g.rect.x), .y = @floatFromInt(g.rect.y) }, .{ .x = @floatFromInt(g.rect.w), .y = @floatFromInt(g.rect.h) });
+    _ = try self.img(arena, .fromPosSize(.{ .x = x, .y = y }, src.size()), src, page, color, 0, 0, 0);
+    return true;
+}
+
 /// The runs of `list` from `p`, with their underlines and strikethroughs,
 /// up to `max_x` pixels; when they are wider, cut short before
 /// `trailer_run` (an ellipsis), drawn fading in the last run's color

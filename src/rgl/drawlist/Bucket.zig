@@ -51,6 +51,7 @@ pub const geo3dBegin = geo3d.geo3dBegin;
 pub const mesh = geo3d.mesh;
 pub const text = text_mod.text;
 pub const textRun = text_mod.textRun;
+pub const cellGlyph = text_mod.cellGlyph;
 pub const truncatedFancyRunList = text_mod.truncatedFancyRunList;
 pub const truncatedFancyRunFuzzyMatches = text_mod.truncatedFancyRunFuzzyMatches;
 

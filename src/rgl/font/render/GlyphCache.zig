@@ -6,6 +6,7 @@ const Sfnt = @import("../sfnt/Sfnt.zig");
 const types = @import("../sfnt/types.zig");
 const GlyphIndex = types.GlyphIndex;
 const pack = @import("../../pack.zig");
+const Coverage = @import("../../image.zig").Image(u8);
 const RgbaImage = @import("../../image.zig").RgbaImage;
 const RGBA = @import("../../color/__root__.zig").RGBA;
 const rasterize = @import("rasterize.zig");
@@ -176,6 +177,13 @@ pub fn addPlain(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scal
     };
     const advance = @as(f32, @floatFromInt(sfnt.getGlyphMetrics(glyph).advance_width)) * scale;
     return self.store(gpa, .{ .bearing_x = bmp.off_x, .bearing_y = bmp.off_y, .advance = advance }, bmp.width, bmp.height);
+}
+
+/// Places `mask`, made elsewhere, with no bearing and its width as the advance.
+pub fn addMask(self: *Self, gpa: Allocator, mask: Coverage) Allocator.Error!Glyph {
+    self.scratch.clearRetainingCapacity();
+    try self.scratch.appendSlice(gpa, mask.data);
+    return self.store(gpa, .{ .advance = @floatFromInt(mask.width) }, mask.width, mask.height);
 }
 
 /// Null when the font does not draw `glyph` in colors, or gives them wrong.

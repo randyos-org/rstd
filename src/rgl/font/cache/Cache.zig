@@ -16,6 +16,7 @@ const types = @import("types.zig");
 const run = @import("run.zig");
 const measure = @import("measure.zig");
 const GlyphCache = @import("../render/GlyphCache.zig");
+const cells = @import("../cells/__root__.zig");
 const coverage = @import("../render/coverage.zig");
 const color = @import("../render/color/__root__.zig");
 const emoji = @import("../shape/emoji.zig");
@@ -25,6 +26,7 @@ const FontFallback = if (sysinfo.target.os.tag == .windows) @import("../../../_o
 const system_fonts = if (sysinfo.target.os.tag == .windows) @import("../../../_os/windows/fonts.zig") else struct {};
 
 const Allocator = std.mem.Allocator;
+const Coverage = @import("../../image.zig").Image(u8);
 const GlyphIndex = @import("../sfnt/types.zig").GlyphIndex;
 const Tag = types.Tag;
 
@@ -40,6 +42,8 @@ faces: std.ArrayList(*Face) = .empty,
 paths: std.StringHashMapUnmanaged(Tag) = .empty,
 datas: std.AutoHashMapUnmanaged(DataKey, Tag) = .empty,
 styles: std.AutoHashMapUnmanaged(Style.Key, *Style) = .empty,
+/// What fills a cell whole, whatever the font (`cellGlyph`).
+cell_glyphs: std.AutoHashMapUnmanaged(CellKey, GlyphCache.Glyph) = .empty,
 atlas: GlyphCache = .init(atlas_options),
 /// Looked in, in order, for what a font lacks (`setFallbacks`).
 fallbacks: std.ArrayList(Tag) = .empty,
@@ -56,6 +60,8 @@ const SystemFallback = struct {
 const Scaled = struct { tag: Tag, scale: f32 };
 
 const DataKey = struct { ptr: usize, len: usize };
+
+const CellKey = struct { codepoint: u21, width: u16, height: u16 };
 
 /// The reference's atlases: 1024 pixels each way, 64 at most, and 2 free
 /// pixels right of and below each glyph.
@@ -75,6 +81,7 @@ pub fn init(gpa: Allocator) Cache {
 pub fn deinit(self: *Cache) void {
     self.reset();
     self.styles.deinit(self.gpa);
+    self.cell_glyphs.deinit(self.gpa);
     self.atlas.deinit(self.gpa);
     for (self.faces.items) |face| face.destroy(self.gpa);
     self.faces.deinit(self.gpa);
@@ -123,6 +130,7 @@ pub fn reset(self: *Cache) void {
     var it = self.styles.valueIterator();
     while (it.next()) |style| style.*.destroy(self.gpa);
     self.styles.clearRetainingCapacity();
+    self.cell_glyphs.clearRetainingCapacity();
     self.atlas.reset(self.gpa);
 }
 
@@ -323,6 +331,22 @@ pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!
     }
     const g = try self.rasterize(style, from, gid, 1);
     style.glyphs.putAssumeCapacityNoClobber(key, g);
+    return g;
+}
+
+/// `codepoint` drawn to fill a cell of `width` by `height` pixels, on the
+/// pages with the fonts' glyphs, made on first use; null for a character
+/// `font.cells` does not draw.
+pub fn cellGlyph(self: *Cache, codepoint: u21, width: u16, height: u16) Allocator.Error!?GlyphCache.Glyph {
+    if (!cells.has(codepoint)) return null;
+    const key: CellKey = .{ .codepoint = codepoint, .width = width, .height = height };
+    if (self.cell_glyphs.get(key)) |g| return g;
+    try self.cell_glyphs.ensureUnusedCapacity(self.gpa, 1);
+    var mask: Coverage = try .init(self.gpa, width, height, 0);
+    defer mask.deinit(self.gpa);
+    cells.draw(mask, codepoint);
+    const g = try self.atlas.addMask(self.gpa, mask);
+    self.cell_glyphs.putAssumeCapacityNoClobber(key, g);
     return g;
 }
 
