@@ -24,6 +24,10 @@ const inspect = @import("inspect.zig");
 const running = @import("running.zig");
 
 const Allocator = std.mem.Allocator;
+
+/// The reason of a kernel dump's stop.
+pub const bug_check = begin.bug_check;
+
 const HANDLE = win32.foundation.HANDLE;
 const Request = Server.Request;
 const Adapter = @This();
@@ -221,5 +225,6 @@ pub fn intArgument(comptime T: type, r: Request, name: []const u8) ?T {
 test {
     if (sysinfo.target.cpu.arch == .x86_64) _ = @import("../_test/adapter.zig");
     if (sysinfo.target.cpu.arch == .x86_64) _ = @import("../_test/begin.zig");
+    if (sysinfo.target.cpu.arch == .x86_64) _ = @import("../_test/kernel_adapter.zig");
     _ = Program;
 }

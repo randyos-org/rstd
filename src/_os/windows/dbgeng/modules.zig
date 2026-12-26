@@ -5,6 +5,7 @@ const std = @import("std");
 const win32 = @import("win32");
 const pe = @import("../../../pe/__root__.zig");
 const Engine = @import("Engine.zig");
+const kernel_path = @import("../kernel_path.zig");
 const wide = @import("wide.zig");
 
 const Allocator = std.mem.Allocator;
@@ -99,7 +100,8 @@ const Files = struct {
 
 /// Looks for the symbols of each module that came since the last call in
 /// the symbol stores, and has the engine read them from there. A dump's
-/// also where the module was when it was written.
+/// also where the module was when it was written, and a kernel's in the
+/// folders of drivers, as a small one has their names alone.
 pub fn findSymbols(e: *Engine) Error!void {
     if (e.folders.stores.len == 0 and !e.dump) return;
     var arena: std.heap.ArenaAllocator = .init(e.gpa);
@@ -108,27 +110,51 @@ pub fn findSymbols(e: *Engine) Error!void {
     var loaded: u32 = 0;
     var unloaded: u32 = 0;
     try e.check(e.symbols.GetNumberModules(&loaded, &unloaded));
+    if (e.kernel) for ([_][]const u8{ "System32", "System32\\drivers" }) |sub| {
+        try addFolder(e, a, try a.print("{s}\\{s}", .{ try kernel_path.windowsFolder(a), sub }));
+    };
     for (0..loaded) |i| {
         var base: u64 = 0;
         if (!ok(e.symbols.GetModuleByIndex(@intCast(i), &base))) continue;
         if (std.mem.findScalar(u64, e.known.items, base) != null) continue;
         try e.known.append(e.gpa, base);
-        const image = try nameOf(e, a, dbg.DEBUG_MODNAME_IMAGE, base);
-        if (e.dump) if (std.Io.Dir.path.dirnameWindows(image)) |folder| if (try isThere(a, folder)) {
-            _ = e.symbols.AppendImagePathWide(try wide.from(a, folder));
-            try readFrom(e, a, base, image, folder);
-        };
-        const place = try storePlace(e, a, base) orelse continue;
-        for (e.folders.stores) |store| {
-            const folder = try wide.backslashed(a, try a.print("{s}\\{s}", .{ std.mem.trimEnd(u8, store, "\\/"), place.folder }));
-            if (!try isThere(a, try a.print("{s}\\{s}", .{ folder, place.name }))) continue;
-            try readFrom(e, a, base, image, folder);
-            break;
+        if (e.dump) {
+            const image = try kernel_path.toProgram(a, try nameOf(e, a, dbg.DEBUG_MODNAME_IMAGE, base));
+            if (std.Io.Dir.path.dirnameWindows(image)) |folder| try addFolder(e, a, folder);
         }
+        if (try pdbOf(e, a, base)) |pdb| _ = try fromStores(e, a, base, pdb);
     }
-    // all at once: one alone is found by its name only, which the two
-    // ntdll.dll of a 32-bit program share
-    if (e.dump) _ = e.symbols.ReloadWide(L(""));
+    if (e.dump) reload(e);
+}
+
+/// Has a dump's modules read again from the folders known by now: all at
+/// once, as one alone is found by its name only, which the two ntdll.dll of
+/// a 32-bit program share.
+pub fn reload(e: *Engine) void {
+    _ = e.symbols.ReloadWide(L(""));
+}
+
+/// Has the engine look in `folder`, where there is one, for a dump's images
+/// and symbols.
+fn addFolder(e: *Engine, a: Allocator, folder: []const u8) Error!void {
+    for (e.looked_in.items) |f| if (std.ascii.eqlIgnoreCase(f, folder)) return;
+    try e.looked_in.append(e.gpa, try e.config.allocator().dupe(u8, folder));
+    if (!try isThere(a, folder)) return;
+    _ = e.symbols.AppendImagePathWide(try wide.from(a, folder));
+    _ = e.symbols.AppendSymbolPathWide(try wide.from(a, folder));
+}
+
+/// Whether a store has `pdb`, which the engine then reads for the module at
+/// `base`.
+pub fn fromStores(e: *Engine, a: Allocator, base: u64, pdb: Pdb) Error!bool {
+    const id = try pdb.storeId(a);
+    for (e.folders.stores) |store| {
+        const folder = try wide.backslashed(a, try a.print("{s}\\{s}\\{s}", .{ std.mem.trimEnd(u8, store, "\\/"), pdb.name, id }));
+        if (!try isThere(a, try a.print("{s}\\{s}", .{ folder, pdb.name }))) continue;
+        try readFrom(e, a, base, folder);
+        return true;
+    }
+    return false;
 }
 
 fn isThere(a: Allocator, path: []const u8) Error!bool {
@@ -137,9 +163,11 @@ fn isThere(a: Allocator, path: []const u8) Error!bool {
 
 /// Has the engine read the symbols of the module at `base` again, also from
 /// `folder`; a dump's when all its modules' folders are known.
-fn readFrom(e: *Engine, a: Allocator, base: u64, image: []const u8, folder: []const u8) Error!void {
+fn readFrom(e: *Engine, a: Allocator, base: u64, folder: []const u8) Error!void {
     _ = e.symbols.AppendSymbolPathWide(try wide.from(a, folder));
     if (e.dump) return;
+    // its name goes with its symbols
+    const image = try nameOf(e, a, dbg.DEBUG_MODNAME_IMAGE, base);
     _ = e.symbols.ReloadWide(try wide.from(a, try a.print("/u {s}", .{try nameOf(e, a, dbg.DEBUG_MODNAME_MODULE, base)})));
     const name = std.Io.Dir.path.basenameWindows(image);
     // by its base, as a renamed one is not found by name
@@ -150,11 +178,23 @@ fn readFrom(e: *Engine, a: Allocator, base: u64, image: []const u8, folder: []co
 const nt_headers_size = 264;
 const nt_directories = nt_headers_size - pe.format.data_directory_count * @sizeOf([2]u32);
 
-const StorePlace = struct { folder: []const u8, name: []const u8 };
+/// A PDB as an image names it.
+pub const Pdb = struct {
+    /// Its file's name.
+    name: []const u8,
+    guid: [16]u8,
+    age: u32,
 
-/// Where a store has the PDB of the module at `base`, as the image's debug
-/// directory names it; null where it names none.
-fn storePlace(e: *Engine, a: Allocator, base: u64) Allocator.Error!?StorePlace {
+    /// Its folder in a symbol store, in the one of its name.
+    pub fn storeId(p: *const Pdb, a: Allocator) Allocator.Error![]const u8 {
+        const g = p.guid;
+        return a.print("{X:0>8}{X:0>4}{X:0>4}{X}{X}", .{ std.mem.readInt(u32, g[0..4], .little), std.mem.readInt(u16, g[4..6], .little), std.mem.readInt(u16, g[6..8], .little), g[8..], p.age });
+    }
+};
+
+/// The PDB of the module at `base`, as the image's debug directory names it;
+/// null where it names none.
+pub fn pdbOf(e: *Engine, a: Allocator, base: u64) Allocator.Error!?Pdb {
     // zigwin32's own struct puts its small fields four bytes apart (issue #1772)
     var headers: [nt_headers_size]u8 align(8) = undefined;
     if (!ok(e.data.ReadImageNtHeaders(base, @ptrCast(&headers)))) return null;
@@ -173,9 +213,7 @@ fn storePlace(e: *Engine, a: Allocator, base: u64) Allocator.Error!?StorePlace {
         if (cv.magic != pe.format.codeview_pdb70_magic) continue;
         const name = std.Io.Dir.path.basenameWindows(cv.path);
         if (name.len == 0) return null;
-        const g = cv.guid;
-        const id = try a.print("{X:0>8}{X:0>4}{X:0>4}{X}{X}", .{ g.data1, g.data2, g.data3, g.data4, cv.age });
-        return .{ .folder = try a.print("{s}\\{s}", .{ name, id }), .name = name };
+        return .{ .name = name, .guid = std.mem.toBytes(cv.guid), .age = cv.age };
     }
     return null;
 }

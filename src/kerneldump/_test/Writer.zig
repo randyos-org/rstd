@@ -74,6 +74,9 @@ pub fn init(arena: Allocator, levels: u3) Allocator.Error!Writer {
     w.header.signature = format.signature.*;
     w.header.valid_dump = format.valid64.*;
     w.header.machine_image_type = format.machine_x64;
+    // a Windows 11, for a reader that knows the kernel's structs by its build
+    w.header.major_version = 15;
+    w.header.minor_version = 26100;
     // the low bits are the address space's number
     w.header.directory_table_base = w.root * page_size | 2;
     return w;

@@ -4,6 +4,7 @@
 const std = @import("std");
 const win32 = @import("win32");
 const Engine = @import("Engine.zig");
+const kernel = @import("kernel.zig");
 const run = @import("run.zig");
 const wide = @import("wide.zig");
 
@@ -90,6 +91,7 @@ pub fn openDump(e: *Engine, folders: Engine.SymbolFolders, path: []const u8) Sta
     try e.check(e.client.OpenDumpFileWide(try wide.from(e.config.allocator(), path), 0));
     try firstStop(e);
     try started(e);
+    if (e.kernel) try kernel.selectStopped(e, path);
 }
 
 /// The standard handles of this process, another's meanwhile.
@@ -132,7 +134,7 @@ fn firstStop(e: *Engine) StartError!void {
 /// What the engine is told before there is a program.
 fn configure(e: *Engine, folders: Engine.SymbolFolders, program: []const u8) Engine.Error!void {
     const a = e.config.allocator();
-    e.folders = .{ .folders = try copies(a, folders.folders), .stores = try copies(a, folders.stores) };
+    e.folders = .{ .folders = try copies(a, folders.folders), .stores = try copies(a, folders.stores), .fetch = folders.fetch };
     try e.check(e.control.AddEngineOptions(options));
     _ = e.control.SetExpressionSyntax(dbg.DEBUG_EXPR_CPLUSPLUS);
     _ = e.symbols.AddSymbolOptions(dbg.SYMOPT_LOAD_LINES | dbg.SYMOPT_NO_PROMPTS | dbg.SYMOPT_FAIL_CRITICAL_ERRORS | dbg.SYMOPT_DISABLE_SYMSRV_AUTODETECT | dbg.SYMOPT_AUTO_PUBLICS);
@@ -157,6 +159,7 @@ fn copies(a: std.mem.Allocator, list: []const []const u8) Engine.Error![]const [
 
 /// What is known once there is a program.
 fn started(e: *Engine) Engine.Error!void {
+    e.kernel = e.dump and kernel.isKernel(e);
     var h: u64 = 0;
     try e.check(e.system.GetCurrentProcessHandle(&h));
     e.process = @ptrFromInt(@as(usize, @intCast(h)));
@@ -176,6 +179,8 @@ fn started(e: *Engine) Engine.Error!void {
     run.selectMachine(e);
     _ = e.system.GetCurrentThreadId(&e.state.thread);
     try e.findSymbols();
+    // the kernel itself, which all else is read by
+    if (e.kernel) if (kernel.kernelBase(e)) |base| try kernel.fetchFor(e, &.{base});
 }
 
 /// A dump has no process to ask, but `wow64.dll` is in each such program.

@@ -290,7 +290,11 @@ fn readThreads(s: *Adapter, e: *Engine) Error!void {
     const a = s.threads.allocator();
     const list = try e.threads(a);
     const out = try a.alloc(Adapter.Thread, list.len);
-    for (list, out) |t, *o| o.* = .{ .id = t.system_id, .name = try threadName(a, t.system_id) };
+    for (list, out) |t, *o| o.* = .{
+        .id = t.system_id,
+        // a dump's are not this machine's
+        .name = if (e.kernel) try a.print("Processor {d}", .{t.id}) else if (e.dump) try a.print("Thread {d}", .{t.system_id}) else try threadName(a, t.system_id),
+    };
     s.thread_list = out;
 }
 

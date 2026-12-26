@@ -17,6 +17,7 @@ const Events = @import("Events.zig");
 const Output = @import("Output.zig");
 const breakpoints = @import("breakpoints.zig");
 const code = @import("code.zig");
+const kernel_mod = @import("kernel.zig");
 const memory = @import("memory.zig");
 const modules_mod = @import("modules.zig");
 const run = @import("run.zig");
@@ -90,6 +91,10 @@ pub const SymbolFolders = struct {
     /// dbghelp has no symbol server to read them, so that they are looked
     /// into here (`modules.zig`), and nothing is ever fetched.
     stores: []const []const u8 = &.{},
+    /// Puts a kernel dump's PDB that no folder has in one of `stores`.
+    fetch: ?Fetch = null,
+
+    pub const Fetch = struct { ctx: *anyopaque, call: *const fn (ctx: *anyopaque, pdb: modules_mod.Pdb) void };
 };
 
 const system_only: win32.system.library_loader.LOAD_LIBRARY_FLAGS = .{ .LOAD_LIBRARY_SEARCH_SYSTEM32 = 1 };
@@ -117,11 +122,17 @@ wow64: bool = false,
 attached: bool = false,
 /// A crash dump: it does not run.
 dump: bool = false,
+/// A dump of a kernel, whose threads are the machine's processors.
+kernel: bool = false,
 /// The folders given, in `config`.
 folders: SymbolFolders = .{},
 config: std.heap.ArenaAllocator,
 /// The modules whose symbols were looked for in the stores, by base.
 known: std.ArrayList(u64) = .empty,
+/// The modules whose PDBs `folders.fetch` was asked for, by base.
+asked: std.ArrayList(u64) = .empty,
+/// The folders a dump's modules were looked for in, in `config`.
+looked_in: std.ArrayList([]const u8) = .empty,
 /// The frames of `frames_thread` at this stop, in `stop_arena`.
 stop_arena: std.heap.ArenaAllocator,
 frames_thread: ?u32 = null,
@@ -209,6 +220,8 @@ pub fn deinit(e: *Engine) void {
     e.gpa.destroy(e.output);
     e.gpa.destroy(e.events);
     e.known.deinit(e.gpa);
+    e.asked.deinit(e.gpa);
+    e.looked_in.deinit(e.gpa);
     e.config.deinit();
     e.stop_arena.deinit();
 }
@@ -277,6 +290,10 @@ pub const modules = modules_mod.modules;
 pub const moduleBase = modules_mod.moduleBase;
 pub const sources = modules_mod.sources;
 pub const findSymbols = modules_mod.findSymbols;
+pub const Pdb = modules_mod.Pdb;
+
+// a kernel's dump (kernel.zig)
+pub const bugCheck = kernel_mod.bugCheck;
 
 // lines, variables and names (symbols.zig)
 pub const Variable = symbols_mod.Variable;
@@ -316,13 +333,15 @@ pub fn threads(e: *Engine, a: Allocator) Error![]Thread {
     const system_ids = try a.alloc(u32, n);
     if (n != 0) try e.check(e.system.GetThreadIdsByIndex(0, n, ids.ptr, system_ids.ptr));
     const out = try a.alloc(Thread, n);
-    for (out, ids, system_ids) |*t, id, s| t.* = .{ .id = id, .system_id = s };
+    for (out, ids, system_ids) |*t, id, s| t.* = .{ .id = id, .system_id = if (e.kernel) id + 1 else s };
     return out;
 }
 
-/// The engine's thread of Windows's `system_id`; null for none.
+/// The engine's thread of Windows's `system_id`; null for none. A
+/// processor, which has none, is known by its number and one.
 pub fn threadOf(e: *Engine, system_id: u32) ?u32 {
     var id: u32 = 0;
+    if (e.kernel) return if (system_id != 0 and ok(e.system.GetNumberThreads(&id)) and system_id <= id) system_id - 1 else null;
     return if (ok(e.system.GetThreadIdBySystemId(system_id, &id))) id else null;
 }
 
@@ -342,6 +361,11 @@ pub fn stack(e: *Engine, thread: u32) Error![]const Frame {
         e.control.GetContextStackTrace(c, @sizeOf(wow64_mod.Context), raw.ptr, max_frames, null, 0, 0, &filled)
     else
         e.control.GetStackTrace(0, 0, 0, raw.ptr, max_frames, &filled));
+    if (e.kernel) {
+        const at = try a.alloc(u64, filled);
+        for (at, raw[0..filled]) |*d, f| d.* = f.InstructionOffset;
+        try kernel_mod.fetchFor(e, at);
+    }
     const out = try a.alloc(Frame, filled);
     for (raw[0..filled], out, 0..) |f, *o, i| {
         const place = if (i > 0 and f.InstructionOffset > 0) f.InstructionOffset - 1 else f.InstructionOffset;

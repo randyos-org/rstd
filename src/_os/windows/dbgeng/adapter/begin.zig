@@ -74,7 +74,7 @@ fn symbolFolders(s: *Adapter, a: Allocator, r: Request) Allocator.Error!Engine.S
         .array => |list| for (list.items) |f| if (f == .string) try folders.append(a, f.string),
         else => {},
     };
-    return .{ .folders = folders.items, .stores = s.options.symbols.stores };
+    return .{ .folders = folders.items, .stores = s.options.symbols.stores, .fetch = s.options.symbols.fetch };
 }
 
 fn isThere(a: Allocator, path: []const u8) Error!bool {
@@ -168,11 +168,18 @@ fn moduleLoaded(ctx: *anyopaque) void {
     s.breakpoints.resolve(s) catch {};
 }
 
+/// The reason of a kernel dump's stop, which the protocol has none for.
+pub const bug_check = "bug check";
+
 pub fn configurationDone(s: *Adapter, a: Allocator, r: Request) Error!void {
     try s.respond(r, null);
     s.configured = true;
     const e = s.engine orelse return;
     if (s.phase != .stopped) return;
+    if (e.kernel) {
+        const why = if (e.bugCheck()) |b| try b.text(a) else "";
+        return running.report(s, a, .{ .reason = bug_check, .description = "Bug check", .text = if (why.len != 0) why else "A kernel dump without a bug check" }, e.state.thread);
+    }
     if (e.dump) return running.report(s, a, .{ .reason = "exception", .text = try e.eventText(a) }, e.state.thread);
     if (s.stop_on_entry) {
         if (e.attached or !try s.breakpoints.setEntry(s, a)) return running.report(s, a, .{ .reason = "entry" }, e.state.thread);

@@ -48,8 +48,6 @@ const Machine = struct {
     fn write(m: *Machine, form: ?Writer.Form) ![]const u8 {
         const a = m.arena.allocator();
         var w: Writer = try .init(a, 4);
-        w.header.major_version = 15;
-        w.header.minor_version = 26100;
         w.header.bug_check_code = 0xd1;
         w.header.bug_check_parameters = parameters;
         try w.put(data_vaddr, text);
