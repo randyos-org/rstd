@@ -23,22 +23,48 @@ pub const rstd_options = @import("rstd_options");
 // exported modules at the Zig build level
 pub const buildutils = @import("buildutils/__root__.zig");
 
+pub const acp = @import("acp/__root__.zig");
+pub const arch = @import("arch/__root__.zig");
+pub const artifact = @import("artifact/__root__.zig");
 pub const bytes = @import("bytes.zig");
+pub const codeview = @import("codeview/__root__.zig");
+pub const dap = @import("dap/__root__.zig");
 pub const crypto = @import("crypto/__root__.zig");
 pub const debug = @import("debug.zig");
+pub const demon = @import("demon/__root__.zig");
 pub const dll = @import("dll.zig");
+pub const dwarf = @import("dwarf/__root__.zig");
+pub const elf = @import("elf/__root__.zig");
+pub const gdbremote = @import("gdbremote/__root__.zig");
 pub const io = @import("io.zig");
+pub const itanium = @import("itanium.zig");
+pub const kerneldump = @import("kerneldump/__root__.zig");
+pub const layout = @import("layout/__root__.zig");
 pub const log = @import("log.zig");
+pub const lsp = @import("lsp/__root__.zig");
 pub const bootinfo = @import("bootinfo.zig");
 pub const math = @import("math/__root__.zig");
+pub const mcp = @import("mcp/__root__.zig");
+pub const metadesk = @import("metadesk/__root__.zig");
 pub const mem = @import("mem.zig");
+pub const minidump = @import("minidump/__root__.zig");
 pub const msoffice = @import("msoffice/__root__.zig");
+pub const pdb = @import("pdb/__root__.zig");
+pub const pe = @import("pe/__root__.zig");
+pub const pty = @import("pty/__root__.zig");
+pub const rdi = @import("rdi/__root__.zig");
+pub const reload = @import("reload/__root__.zig");
 pub const sort = @import("sort.zig");
+pub const text = @import("text/__root__.zig");
+pub const unwind = @import("unwind/__root__.zig");
+pub const vt = @import("vt/__root__.zig");
+pub const websocket = @import("websocket/__root__.zig");
 pub const rgl = @import("rgl/__root__.zig");
 pub const windows = @import("_os/windows/__root__.zig");
 /// zigwin32 bindings, re-exported so consumers share rstd's pinned version
 /// without declaring it themselves. Only present when targeting Windows.
 pub const win32 = if (sysinfo.target.os.tag == .windows) @import("win32") else void;
+pub const xml = @import("xml.zig");
 pub const zigcfg = @import("zigcfg.zig");
 pub const zigstd = @import("zigstd.zig");
 pub const zip = @import("zip.zig");

@@ -10,6 +10,7 @@ const Sfnt = @import("../../sfnt/Sfnt.zig");
 const Engine = @import("Engine.zig");
 const GraphicsState = @import("GraphicsState.zig");
 const definitions = @import("definitions.zig");
+const Kept = @import("errors.zig").Kept;
 const zone = @import("zone.zig");
 const vary = @import("../vary/__root__.zig");
 
@@ -17,7 +18,11 @@ const Allocator = std.mem.Allocator;
 const Instance = @This();
 
 pub const Options = struct {
-    ppem: u16,
+    /// Whole pixels per em, unless `size` is set.
+    ppem: u16 = 0,
+    /// 26.6 pixels per em at 72 dpi (`FT_Set_Char_Size`), for a size
+    /// between whole ones; 0 for `ppem`.
+    size: u32 = 0,
     version: Engine.Version = .v40,
     target: Engine.Target = .normal,
     pedantic: bool = false,
@@ -30,8 +35,15 @@ pub const InitError = error{ NotTrueType, InvalidPpem } || Allocator.Error;
 allocator: Allocator,
 sfnt: *const Sfnt,
 options: Options,
-/// Font units to 26.6 pixels, 16.16 (`metrics.x_scale` and `y_scale`).
+/// Font units to 26.6 pixels, 16.16, for hinted loads (`hinted_metrics`).
 scale: i32,
+/// As `scale`, for unhinted loads (`size->root.metrics`): the size asked,
+/// even where hinting takes the whole ppem.
+unhinted_scale: i32,
+/// The size rounded (`FT_Request_Metrics`): `MPPEM`'s answer, and `hdmx`'s.
+ppem: u16,
+/// 26.6 pixels per em that `scale` is from.
+em: u32,
 /// Loads are in font units (`FT_LOAD_NO_SCALE`): `initUnscaled`.
 unscaled: bool = false,
 engine: Engine,
@@ -39,7 +51,7 @@ engine: Engine,
 /// the settings `prep` left.
 gs: GraphicsState = .{},
 /// `fpgm`'s or `prep`'s error, which fails every hinted load.
-failed: ?Engine.Error = null,
+failed: ?Kept = null,
 /// `prep` turned hinting off (INSTCTRL bit 1).
 hinting_off: bool = false,
 /// v40's backward compatibility for each load (`tt_loader_init`).
@@ -51,15 +63,22 @@ defs: []definitions.Definition,
 twilight: []zone.Point,
 twilight_tags: []u8,
 
-/// Sets up `sfnt` at `options.ppem` and runs `fpgm` and `prep`; their
-/// errors are kept in `failed`, not returned, as FreeType keeps them.
+/// Sets up `sfnt` at `options.size` or `.ppem` and runs `fpgm` and `prep`;
+/// their errors are kept in `failed`, not returned, as FreeType keeps them.
+/// Between whole sizes, hinting scales to the whole ppem when the font's
+/// `head` flags ask (bit 3, as nearly every hinted font does), else to the
+/// size itself (`ttobjs.c` `tt_size_reset`); `MPPEM` and `MPS` see the
+/// whole ppem either way (`ttdriver.c` `tt_size_request`).
 pub fn init(allocator: Allocator, sfnt: *const Sfnt, options: Options) InitError!Instance {
     const maxp = sfnt.maxp orelse return error.NotTrueType;
     const head = sfnt.head orelse return error.NotTrueType;
     if (sfnt.glyf == null or sfnt.loca == null) return error.NotTrueType;
-    if (options.ppem == 0) return error.InvalidPpem;
+    const size: u32 = if (options.size != 0) options.size else @as(u32, options.ppem) << 6;
+    const ppem = fixed.ppemOf(size) orelse return error.InvalidPpem;
     const upem = head.unitsPerEm();
-    const scale = fixed.div(@as(i32, options.ppem) << 6, upem);
+    const em: u32 = if (head.flags() & 8 != 0) @as(u32, ppem) << 6 else size;
+    const scale = fixed.div(@intCast(em), upem);
+    const unhinted_scale = fixed.div(@intCast(size), upem);
     const max_stack: usize = maxp.maxStackElements();
     const stack_len = max_stack + @max(max_stack / 2, 128);
     const store_len: usize = maxp.maxStorage();
@@ -94,12 +113,15 @@ pub fn init(allocator: Allocator, sfnt: *const Sfnt, options: Options) InitError
         .sfnt = sfnt,
         .options = options,
         .scale = scale,
+        .unhinted_scale = unhinted_scale,
+        .ppem = ppem,
+        .em = em,
         .engine = .{
             .version = options.version,
             .target = options.target,
             .pedantic = options.pedantic,
-            // at 72 dpi the point size is the ppem (`tt_size_request`)
-            .metrics = .{ .ppem = options.ppem, .scale = scale, .point_size = @as(i32, options.ppem) * 64 },
+            // at 72 dpi the point size is the whole ppem (`tt_size_request`)
+            .metrics = .{ .ppem = ppem, .scale = scale, .point_size = @as(i32, ppem) * 64 },
             .glyph_count = maxp.numGlyphs(),
             .stack = stack,
             .functions = .{ .defs = defs[0..nf] },
@@ -125,6 +147,7 @@ pub fn init(allocator: Allocator, sfnt: *const Sfnt, options: Options) InitError
 pub fn initUnscaled(allocator: Allocator, sfnt: *const Sfnt, blend: ?*const vary.Blend) InitError!Instance {
     var inst = try init(allocator, sfnt, .{ .ppem = 1, .blend = blend });
     inst.scale = 1 << 16;
+    inst.unhinted_scale = 1 << 16;
     inst.unscaled = true;
     inst.hinting_off = true;
     return inst;
@@ -144,7 +167,7 @@ fn runFontProgram(inst: *Instance) void {
     e.gs = .{};
     e.zones[1] = .{};
     e.run(.font) catch |err| {
-        inst.failed = err;
+        inst.failed = .of(err);
     };
 }
 
@@ -169,7 +192,7 @@ fn runControlValueProgram(inst: *Instance, cvt_raw: []const u8) Allocator.Error!
     e.gs = .{};
     e.zones[1] = .{};
     e.run(.control_value) catch |err| {
-        inst.failed = err;
+        inst.failed = .of(err);
         return;
     };
     const g = e.gs;
@@ -197,7 +220,7 @@ fn finish(inst: *Instance) void {
     if (inst.options.version == .v40 and inst.options.target != .mono)
         inst.backward_compatibility = (inst.gs.instruct_control & 4) ^ 4;
     const fixed_pitch = if (inst.sfnt.post) |p| p.isFixedPitch() != 0 else false;
-    if (inst.backward_compatibility == 0 and !fixed_pitch) inst.widths = hdmxWidths(inst.sfnt, inst.options.ppem);
+    if (inst.backward_compatibility == 0 and !fixed_pitch) inst.widths = hdmxWidths(inst.sfnt, inst.ppem);
 }
 
 /// `hdmx`'s record for `ppem` (`tt_face_get_device_metrics`), if any.

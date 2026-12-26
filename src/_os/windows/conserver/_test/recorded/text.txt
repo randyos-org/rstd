@@ -1,0 +1,216 @@
+mode 3 sample 0
+  cursor: at 2,2
+  after: at 3,2
+mode 3 sample 1
+  cursor: at 33,0
+  after: at 34,0
+mode 3 sample 2
+  cursor: at 1,0
+  after: at 2,0
+mode 3 sample 3
+  cursor: at 15,0
+  after: at 16,0
+mode 3 sample 4
+  cursor: at 0,1
+  after: at 1,1
+mode 3 sample 5
+  cursor: at 4,2
+  after: at 5,2
+mode 3 sample 6
+  cursor: at 6,1
+  after: at 7,1
+mode 3 sample 7
+  cursor: at 4,0
+  after: at 5,0
+mode 3 sample 8
+  cursor: at 6,0
+  after: at 7,0
+mode 7 sample 0
+  cursor: at 2,2
+  after: at 3,2
+mode 7 sample 1
+  cursor: at 33,0
+  after: at 34,0
+mode 7 sample 2
+  cursor: at 1,0
+  after: at 2,0
+mode 7 sample 3
+  cursor: at 7,0
+  after: at 8,0
+mode 7 sample 4
+  cursor: at 39,0
+  after: at 1,1
+mode 7 sample 5
+  cursor: at 4,1
+  after: at 5,1
+mode 7 sample 6
+  cursor: at 6,1
+  after: at 7,1
+mode 7 sample 7
+  cursor: at 4,0
+  after: at 5,0
+mode 7 sample 8
+  cursor: at 0,2
+  after: at 1,2
+mode b sample 0
+  cursor: at 4,2
+  after: at 5,2
+mode b sample 1
+  cursor: at 33,0
+  after: at 34,0
+mode b sample 2
+  cursor: at 1,0
+  after: at 2,0
+mode b sample 3
+  cursor: at 15,0
+  after: at 16,0
+mode b sample 4
+  cursor: at 0,1
+  after: at 1,1
+mode b sample 5
+  cursor: at 4,2
+  after: at 5,2
+mode b sample 6
+  cursor: at 6,1
+  after: at 7,1
+mode b sample 7
+  cursor: at 4,0
+  after: at 5,0
+mode b sample 8
+  cursor: at 6,0
+  after: at 7,0
+mode f sample 0
+  cursor: at 4,2
+  after: at 5,2
+mode f sample 1
+  cursor: at 33,0
+  after: at 34,0
+mode f sample 2
+  cursor: at 1,0
+  after: at 2,0
+mode f sample 3
+  cursor: at 7,0
+  after: at 8,0
+mode f sample 4
+  cursor: at 39,0
+  after: at 1,1
+mode f sample 5
+  cursor: at 4,1
+  after: at 5,1
+mode f sample 6
+  cursor: at 6,1
+  after: at 7,1
+mode f sample 7
+  cursor: at 4,0
+  after: at 5,0
+mode f sample 8
+  cursor: at 4,2
+  after: at 5,2
+mode 2 sample 0
+  cursor: at 9,0
+  after: at 10,0
+mode 2 sample 1
+  cursor: at 7,0
+  after: at 8,0
+mode 2 sample 2
+  cursor: at 7,0
+  after: at 8,0
+mode 2 sample 3
+  cursor: at 15,0
+  after: at 16,0
+mode 2 sample 4
+  cursor: at 0,1
+  after: at 1,1
+mode 2 sample 5
+  cursor: at 6,1
+  after: at 7,1
+mode 2 sample 6
+  cursor: at 6,1
+  after: at 7,1
+mode 2 sample 7
+  cursor: at 6,0
+  after: at 7,0
+mode 2 sample 8
+  cursor: at 7,0
+  after: at 8,0
+mode 1 sample 0
+  cursor: at 2,2
+  after: at 3,2
+mode 1 sample 1
+  cursor: at 33,0
+  after: at 34,0
+mode 1 sample 2
+  cursor: at 1,0
+  after: at 2,0
+mode 1 sample 3
+  cursor: at 15,0
+  after: at 16,0
+mode 1 sample 4
+  cursor: at 39,0
+  after: at 39,0
+mode 1 sample 5
+  cursor: at 4,1
+  after: at 5,1
+mode 1 sample 6
+  cursor: at 39,0
+  after: at 39,0
+mode 1 sample 7
+  cursor: at 4,0
+  after: at 5,0
+mode 1 sample 8
+  cursor: at 6,0
+  after: at 7,0
+mode 5 sample 0
+  cursor: at 2,2
+  after: at 3,2
+mode 5 sample 1
+  cursor: at 33,0
+  after: at 34,0
+mode 5 sample 2
+  cursor: at 1,0
+  after: at 2,0
+mode 5 sample 3
+  cursor: at 7,0
+  after: at 8,0
+mode 5 sample 4
+  cursor: at 39,0
+  after: at 39,0
+mode 5 sample 5
+  cursor: at 4,1
+  after: at 5,1
+mode 5 sample 6
+  cursor: at 39,0
+  after: at 39,0
+mode 5 sample 7
+  cursor: at 4,0
+  after: at 5,0
+mode 5 sample 8
+  cursor: at 0,2
+  after: at 1,2
+latin: ok
+  wrote 5
+half: at 10,0
+whole: at 12,0
+half: at 12,0
+whole: at 17,0
+wide: ok
+  wrote 10
+  cursor: at 24,0
+without sequences: at 5,1
+in 437: at 9,1
+scrolled: at 0,9
+scrolled: at 0,9
+color: ok
+color: ok
+== screen
+0: 
+1: 
+2: 
+3: 
+4: last
+5: <17>blue<7> 
+6: <17>more
+7: <17>and more
+8: <4e>yellow on red<7>plain<17> 
+9: 
+cursor 0,9

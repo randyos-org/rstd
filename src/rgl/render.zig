@@ -4,6 +4,7 @@
 //! (allocation), hence `!void`.
 
 const Surface = @import("Surface.zig");
+const blur_mod = @import("blur.zig");
 const geometry = @import("geometry.zig");
 pub const Point = geometry.Point;
 pub const PointF32 = geometry.PointF32;
@@ -12,6 +13,7 @@ pub const Rect = geometry.Rect;
 const color = @import("color/__root__.zig");
 const RGBA = color.RGBA;
 const RgbaImage = @import("image.zig").RgbaImage;
+const rect_inst = @import("rect.zig");
 const sw = @import("sw.zig");
 const three = @import("three/__root__.zig");
 const vulkan = @import("vulkan/__root__.zig");
@@ -95,6 +97,26 @@ pub fn drawTriangles(surface: *Surface, vertices: []const three.Vertex, options:
     }
 }
 
+/// Rectangle instances (`rect.zig`): rounded, bordered, soft-edged,
+/// textured rectangles with a color at each corner, sharing `group`'s
+/// texture, transform, clip and transparency. On vulkan they are recorded
+/// for `gpu.Renderer` (N258, N344).
+pub fn drawRects(surface: *Surface, group: rect_inst.Group, instances: []const rect_inst.Instance) !void {
+    switch (surface.impl) {
+        inline else => |*s, tag| return backend(tag).drawRects(s, group, instances),
+    }
+}
+
+/// A Gaussian blur of what is under `area` (`blur.zig`), within `clip`
+/// and inside its corners of `corner_radii`; its scratch from `gpa` on
+/// sw. On vulkan it is recorded for `gpu.Renderer` (N345).
+pub fn blur(gpa: zigstd.Allocator, surface: *Surface, area: rect_inst.Bounds, clip: ?rect_inst.Bounds, blur_size: f32, corner_radii: [4]f32) !void {
+    switch (surface.impl) {
+        .sw => |*s| try blur_mod.blurPixels(gpa, &s.target, area, clip, blur_size, corner_radii),
+        .vulkan => |*v| try vulkan.blur(v, area, clip, blur_size, corner_radii),
+    }
+}
+
 /// Draws one instance of a caller-registered custom pipeline (a shader
 /// other than rgl's own rect/glyph/image built-ins; e.g. an app's own
 /// accelerated path for a common shape). vulkan-only: a custom shader has
@@ -135,6 +157,23 @@ test "the same call sequence runs on both backends" {
         endFrame(&surface);
         std.mem.doNotOptimizeAway(&surface);
     }
+}
+
+test "drawRects draws on sw and is recorded on vulkan" {
+    const alloc = zigstd.testAllocator;
+    const white: color.RGBAf32 = .{ .r = 1, .g = 1, .b = 1, .a = 1 };
+    const insts = [_]rect_inst.Instance{.{ .dst = .{ .max = .{ .x = 2, .y = 2 } }, .colors = @splat(white) }};
+
+    var sw_surface = try Surface.init(alloc, 4, 4, .{ .sw = .{ .fill = color.RGBA.blank } });
+    defer sw_surface.deinit(alloc);
+    try drawRects(&sw_surface, .{}, &insts);
+    try zigstd.testExpectTrue(sw_surface.impl.sw.target.getPixel(1, 1).equals(.{ .r = 255, .g = 255, .b = 255, .a = 255 }));
+    try zigstd.testExpectTrue(sw_surface.impl.sw.target.getPixel(2, 2).equals(color.RGBA.blank));
+
+    var vk_surface = try Surface.init(alloc, 4, 4, .{ .vulkan = .{} });
+    defer vk_surface.deinit(alloc);
+    try drawRects(&vk_surface, .{}, &insts);
+    try zigstd.testExpectEqual(@as(usize, 1), vk_surface.impl.vulkan.ops.items.len);
 }
 
 test "drawCustom works on vulkan and is rejected cleanly on sw" {

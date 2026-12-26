@@ -1,0 +1,737 @@
+step 0, mode 98
+  mode: ok
+  key down x1 vk 41 scan 1e unit 61 state 0
+  key up x1 vk 41 scan 1e unit 61 state 0
+  key down x1 vk 10 scan 2a unit 0 state 10
+  key down x1 vk 41 scan 1e unit 41 state 10
+  key up x1 vk 41 scan 1e unit 41 state 10
+  key up x1 vk 10 scan 2a unit 0 state 0
+  key down x1 vk 31 scan 2 unit 31 state 0
+  key up x1 vk 31 scan 2 unit 31 state 0
+  key down x1 vk 10 scan 2a unit 0 state 10
+  key down x1 vk 31 scan 2 unit 21 state 10
+  key up x1 vk 31 scan 2 unit 21 state 10
+  key up x1 vk 10 scan 2a unit 0 state 0
+  key down x1 vk 20 scan 39 unit 20 state 0
+  key up x1 vk 20 scan 39 unit 20 state 0
+step 1, mode 98
+  mode: ok
+  key down x1 vk 0 scan 0 unit e9 state 0
+  key up x1 vk 0 scan 0 unit e9 state 0
+  key down x1 vk 0 scan 0 unit 20ac state 0
+  key up x1 vk 0 scan 0 unit 20ac state 0
+step 2, mode 98
+  mode: ok
+  key down x1 vk 0 scan 0 unit d83d state 0
+  key up x1 vk 0 scan 0 unit d83d state 0
+  key down x1 vk 0 scan 0 unit de00 state 0
+  key up x1 vk 0 scan 0 unit de00 state 0
+step 3, mode 98
+  mode: ok
+  key down x1 vk d scan 1c unit d state 0
+  key up x1 vk d scan 1c unit d state 0
+  key down x1 vk 9 scan f unit 9 state 0
+  key up x1 vk 9 scan f unit 9 state 0
+  key down x1 vk 8 scan e unit 8 state 0
+  key up x1 vk 8 scan e unit 8 state 0
+  key down x1 vk 11 scan 1d unit 0 state 8
+  key down x1 vk 8 scan e unit 7f state 8
+  key up x1 vk 8 scan e unit 7f state 8
+  key up x1 vk 11 scan 1d unit 0 state 0
+step 4, mode 98
+  mode: ok
+  key down x1 vk 10 scan 2a unit 0 state 10
+  key down x1 vk 11 scan 1d unit 0 state 18
+  key down x1 vk 32 scan 3 unit 0 state 18
+  key up x1 vk 32 scan 3 unit 0 state 18
+  key up x1 vk 11 scan 1d unit 0 state 10
+  key up x1 vk 10 scan 2a unit 0 state 0
+  key down x1 vk 11 scan 1d unit 0 state 8
+  key down x1 vk 41 scan 1e unit 1 state 8
+  key up x1 vk 41 scan 1e unit 1 state 8
+  key up x1 vk 11 scan 1d unit 0 state 0
+  key down x1 vk 11 scan 1d unit 0 state 8
+  key down x1 vk d scan 1c unit a state 8
+  key up x1 vk d scan 1c unit a state 8
+  key up x1 vk 11 scan 1d unit 0 state 0
+  key down x1 vk 11 scan 1d unit 0 state 8
+  key down x1 vk 5a scan 2c unit 1a state 8
+  key up x1 vk 5a scan 2c unit 1a state 8
+  key up x1 vk 11 scan 1d unit 0 state 0
+  key down x1 vk 11 scan 1d unit 0 state 8
+  key down x1 vk dc scan 2b unit 1c state 8
+  key up x1 vk dc scan 2b unit 1c state 8
+  key up x1 vk 11 scan 1d unit 0 state 0
+  key down x1 vk 10 scan 2a unit 0 state 10
+  key down x1 vk 11 scan 1d unit 0 state 18
+  key down x1 vk bd scan c unit 1f state 18
+  key up x1 vk bd scan c unit 1f state 18
+  key up x1 vk 11 scan 1d unit 0 state 10
+  key up x1 vk 10 scan 2a unit 0 state 0
+step 5, mode 98
+  mode: ok
+  key down x1 vk 12 scan 38 unit 0 state 2
+  key down x1 vk 58 scan 2d unit 78 state 2
+  key up x1 vk 58 scan 2d unit 78 state 2
+  key up x1 vk 12 scan 38 unit 0 state 0
+  key down x1 vk 12 scan 38 unit 0 state 2
+  key down x1 vk 31 scan 2 unit 31 state 2
+  key up x1 vk 31 scan 2 unit 31 state 2
+  key up x1 vk 12 scan 38 unit 0 state 0
+step 6, mode 98
+  mode: ok
+  key down x1 vk 26 scan 48 unit 0 state 100
+  key up x1 vk 26 scan 48 unit 0 state 100
+  key down x1 vk 28 scan 50 unit 0 state 100
+  key up x1 vk 28 scan 50 unit 0 state 100
+  key down x1 vk 24 scan 47 unit 0 state 100
+  key up x1 vk 24 scan 47 unit 0 state 100
+  key down x1 vk 23 scan 4f unit 0 state 100
+  key up x1 vk 23 scan 4f unit 0 state 100
+step 7, mode 98
+  mode: ok
+  key down x1 vk 11 scan 1d unit 0 state 8
+  key down x1 vk 27 scan 4d unit 0 state 108
+  key up x1 vk 27 scan 4d unit 0 state 108
+  key up x1 vk 11 scan 1d unit 0 state 0
+  key down x1 vk 10 scan 2a unit 0 state 10
+  key down x1 vk 25 scan 4b unit 0 state 110
+  key up x1 vk 25 scan 4b unit 0 state 110
+  key up x1 vk 10 scan 2a unit 0 state 0
+  key down x1 vk 12 scan 38 unit 0 state 2
+  key down x1 vk 26 scan 48 unit 0 state 102
+  key up x1 vk 26 scan 48 unit 0 state 102
+  key up x1 vk 12 scan 38 unit 0 state 0
+step 8, mode 98
+  mode: ok
+  key down x1 vk 70 scan 3b unit 0 state 0
+  key up x1 vk 70 scan 3b unit 0 state 0
+  key down x1 vk 26 scan 48 unit 0 state 0
+  key up x1 vk 26 scan 48 unit 0 state 0
+step 9, mode 98
+  mode: ok
+  key down x1 vk 2d scan 52 unit 0 state 100
+  key up x1 vk 2d scan 52 unit 0 state 100
+  key down x1 vk 2e scan 53 unit 0 state 100
+  key up x1 vk 2e scan 53 unit 0 state 100
+  key down x1 vk 21 scan 49 unit 0 state 100
+  key up x1 vk 21 scan 49 unit 0 state 100
+  key down x1 vk 11 scan 1d unit 0 state 8
+  key down x1 vk 22 scan 51 unit 0 state 108
+  key up x1 vk 22 scan 51 unit 0 state 108
+  key up x1 vk 11 scan 1d unit 0 state 0
+step 10, mode 98
+  mode: ok
+  key down x1 vk 74 scan 3f unit 0 state 0
+  key up x1 vk 74 scan 3f unit 0 state 0
+  key down x1 vk 7b scan 58 unit 0 state 0
+  key up x1 vk 7b scan 58 unit 0 state 0
+  key down x1 vk 10 scan 2a unit 0 state 10
+  key down x1 vk 75 scan 40 unit 0 state 10
+  key up x1 vk 75 scan 40 unit 0 state 10
+  key up x1 vk 10 scan 2a unit 0 state 0
+step 11, mode 98
+  mode: ok
+  key down x1 vk 10 scan 2a unit 0 state 10
+  key down x1 vk 9 scan f unit 9 state 10
+  key up x1 vk 9 scan f unit 9 state 10
+  key up x1 vk 10 scan 2a unit 0 state 0
+step 12, mode 98
+  mode: ok
+  key down x1 vk 41 scan 1e unit 61 state 0
+  key up x1 vk 41 scan 1e unit 61 state 0
+step 13, mode 98
+  mode: ok
+  key down x3 vk d scan 1c unit d state 8
+step 14, mode 98
+  mode: ok
+  mouse 2,3 buttons 1 state 0 flags 0
+  mouse 2,3 buttons 0 state 0 flags 0
+step 15, mode 98
+  mode: ok
+  mouse 4,4 buttons 800000 state 0 flags 4
+  mouse 4,4 buttons ff800000 state 0 flags 4
+step 16, mode 98
+  mode: ok
+  mouse 6,5 buttons 0 state 0 flags 1
+step 17, mode 98
+  mode: ok
+  mouse 0,0 buttons 2 state 0 flags 0
+  mouse 1,0 buttons 2 state 0 flags 1
+  mouse 1,0 buttons 0 state 0 flags 0
+step 18, mode 98
+  mode: ok
+  mouse 8,8 buttons 1 state 8 flags 0
+  mouse 8,8 buttons 0 state 8 flags 0
+step 19, mode 98
+  mode: ok
+  key down x1 vk 50 scan 19 unit 70 state 0
+  key up x1 vk 50 scan 19 unit 70 state 0
+  key down x1 vk 20 scan 39 unit 20 state 0
+  key up x1 vk 20 scan 39 unit 20 state 0
+  key down x1 vk 51 scan 10 unit 71 state 0
+  key up x1 vk 51 scan 10 unit 71 state 0
+  key down x1 vk d scan 1c unit d state 0
+  key up x1 vk d scan 1c unit d state 0
+step 20, mode 98
+  mode: ok
+  key down x1 vk 72 scan 3d unit 0 state 0
+  key up x1 vk 72 scan 3d unit 0 state 0
+step 21, mode 98
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 3f state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 78 state 0
+step 22, mode 98
+  mode: ok
+  key down x1 vk 12 scan 38 unit 0 state 2
+  key down x1 vk d scan 1c unit d state 2
+  key up x1 vk d scan 1c unit d state 2
+  key up x1 vk 12 scan 38 unit 0 state 0
+step 23, mode 98
+  mode: ok
+  key down x1 vk 1b scan 1 unit 1b state 0
+  key up x1 vk 1b scan 1 unit 1b state 0
+step 24, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 61 state 0
+  key down x1 vk 0 scan 0 unit 41 state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 21 state 0
+  key down x1 vk 0 scan 0 unit 20 state 0
+step 25, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit e9 state 0
+  key down x1 vk 0 scan 0 unit 20ac state 0
+step 26, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit d83d state 0
+  key down x1 vk 0 scan 0 unit de00 state 0
+step 27, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit d state 0
+  key down x1 vk 0 scan 0 unit 9 state 0
+  key down x1 vk 0 scan 0 unit 7f state 0
+  key down x1 vk 0 scan 0 unit 8 state 0
+step 28, mode 280
+  mode: ok
+  key down x1 vk 32 scan 0 unit 0 state 18
+  key down x1 vk 0 scan 0 unit 1 state 0
+  key down x1 vk 0 scan 0 unit a state 0
+  key down x1 vk 0 scan 0 unit 1a state 0
+  key down x1 vk 0 scan 0 unit 1c state 0
+  key down x1 vk 0 scan 0 unit 1f state 0
+step 29, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 78 state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 58 state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+step 30, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 41 state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 42 state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 48 state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 46 state 0
+step 31, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 43 state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 32 state 0
+  key down x1 vk 0 scan 0 unit 44 state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 33 state 0
+  key down x1 vk 0 scan 0 unit 41 state 0
+step 32, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 4f state 0
+  key down x1 vk 0 scan 0 unit 50 state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 4f state 0
+  key down x1 vk 0 scan 0 unit 41 state 0
+step 33, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 32 state 0
+  key down x1 vk 0 scan 0 unit 7e state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 33 state 0
+  key down x1 vk 0 scan 0 unit 7e state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 7e state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 36 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 7e state 0
+step 34, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 7e state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 32 state 0
+  key down x1 vk 0 scan 0 unit 34 state 0
+  key down x1 vk 0 scan 0 unit 7e state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 37 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 32 state 0
+  key down x1 vk 0 scan 0 unit 7e state 0
+step 35, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 5a state 0
+step 36, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 61 state 0
+step 37, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit a state 0
+step 38, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 3c state 0
+  key down x1 vk 0 scan 0 unit 30 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 33 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 34 state 0
+  key down x1 vk 0 scan 0 unit 4d state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 3c state 0
+  key down x1 vk 0 scan 0 unit 30 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 33 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 34 state 0
+  key down x1 vk 0 scan 0 unit 6d state 0
+step 39, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 3c state 0
+  key down x1 vk 0 scan 0 unit 36 state 0
+  key down x1 vk 0 scan 0 unit 34 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 4d state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 3c state 0
+  key down x1 vk 0 scan 0 unit 36 state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 4d state 0
+step 40, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 3c state 0
+  key down x1 vk 0 scan 0 unit 33 state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 36 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 36 state 0
+  key down x1 vk 0 scan 0 unit 4d state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 3c state 0
+  key down x1 vk 0 scan 0 unit 33 state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 37 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 36 state 0
+  key down x1 vk 0 scan 0 unit 4d state 0
+step 41, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 3c state 0
+  key down x1 vk 0 scan 0 unit 32 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 4d state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 3c state 0
+  key down x1 vk 0 scan 0 unit 33 state 0
+  key down x1 vk 0 scan 0 unit 34 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 32 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 4d state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 3c state 0
+  key down x1 vk 0 scan 0 unit 32 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 32 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 6d state 0
+step 42, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 3c state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 36 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 39 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 39 state 0
+  key down x1 vk 0 scan 0 unit 4d state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 3c state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 36 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 39 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 39 state 0
+  key down x1 vk 0 scan 0 unit 6d state 0
+step 43, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 32 state 0
+  key down x1 vk 0 scan 0 unit 30 state 0
+  key down x1 vk 0 scan 0 unit 30 state 0
+  key down x1 vk 0 scan 0 unit 7e state 0
+  key down x1 vk 0 scan 0 unit 70 state 0
+  key down x1 vk 0 scan 0 unit 20 state 0
+  key down x1 vk 0 scan 0 unit 71 state 0
+  key down x1 vk 0 scan 0 unit d state 0
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 32 state 0
+  key down x1 vk 0 scan 0 unit 30 state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 7e state 0
+step 44, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 31 state 0
+  key down x1 vk 0 scan 0 unit 52 state 0
+step 45, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 3f state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 78 state 0
+step 46, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit d state 0
+step 47, mode 280
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+step 48, mode 80
+  mode: ok
+  unit 61
+  unit 62
+  unit e9
+  unit d83d
+  unit de00
+  unit d
+  unit 1
+  unit 0
+step 49, mode 80
+  mode: ok
+  byte 61
+  byte 62
+  byte c3
+  byte a9
+  byte e2
+  byte 82
+  byte ac
+  byte d
+step 50, mode 80
+  mode: ok
+  byte 61
+  byte 62
+  byte 82
+  byte 3f
+step 51, mode 80
+  mode: ok
+  byte 61
+  byte 88
+  byte ea
+  byte 82
+  byte a0
+step 52, mode 80
+  mode: ok
+  byte 72
+  byte 61
+  byte 77
+  byte 82
+step 53, mode 81
+  mode: ok
+  the end
+step 54, mode 280
+  mode: ok
+  byte 1b
+  byte 5b
+  byte 41
+  byte 78
+  byte c3
+  byte a9
+  byte 3
+step 55, mode 80
+  mode: ok
+  key down x1 vk 0 scan 0 unit 1b state 0
+  key down x1 vk 0 scan 0 unit 5b state 0
+  key down x1 vk 0 scan 0 unit 33 state 0
+  key down x1 vk 0 scan 0 unit 3b state 0
+  key down x1 vk 0 scan 0 unit 35 state 0
+  key down x1 vk 0 scan 0 unit 52 state 0
+step 56, mode 280
+  mode: ok
+  byte 1b
+  byte 5b
+  byte 34
+  byte 3b
+  byte 32
+  byte 52
+step 57, mode 280
+  mode: ok
+  byte 1b
+  byte 4f
+  byte 41
+step 58, mode 81
+  mode: ok
+  events { 1, 0 }
+step 59, mode 80
+  mode: ok
+  key down x1 vk 43 scan 0 unit 3 state 8
+  key up x1 vk 43 scan 0 unit 3 state 8
+step 60, mode 81
+  mode: ok
+  read: ok
+  0 bytes
+  events 1, true
+step 61, mode 83
+  mode: ok
+  held: true
+set 0
+  set: ok
+  get: ok
+  now 0
+set 1
+  set: ok
+  get: ok
+  now 1
+set 7
+  set: ok
+  get: ok
+  now 7
+set 17
+  set: ok
+  get: ok
+  now 17
+set 4
+  set: error 87
+  get: ok
+  now 4
+set 1f
+  set: ok
+  get: ok
+  now 1f
+set 3f
+  set: ok
+  get: ok
+  now bf
+set 7f
+  set: ok
+  get: ok
+  now ff
+set ff
+  set: ok
+  get: ok
+  now ff
+set 80
+  set: ok
+  get: ok
+  now 80
+set 1ff
+  set: ok
+  get: ok
+  now 1ff
+set 3ff
+  set: ok
+  get: ok
+  now 3ff
+set 400
+  set: error 87
+  get: ok
+  now 400
+set 207
+  set: ok
+  get: ok
+  now 207
+set a7
+  set: ok
+  get: ok
+  now a7
+set 17
+  set: ok
+  get: ok
+  now 17
+none: ok
+  0 wait
+write: ok
+  3 written
+again: ok
+  1 written
+count: ok
+  3 wait
+peek: ok
+  key down x1 vk 4b scan 5 unit 6b state 0
+  key up x1 vk 4b scan 5 unit 6b state 0
+count: ok
+  3 wait
+  key down x1 vk 4b scan 5 unit 6b state 0
+  key up x1 vk 4b scan 5 unit 6b state 0
+  key down x2 vk 4b scan 5 unit e9 state 0
+page 437
+write: ok
+peek: ok
+  key down x1 vk 4b scan 5 unit 6b state 0
+  key down x1 vk 4b scan 5 unit 82 state 0
+  key up x1 vk 4b scan 5 unit 82 state 0
+  key down x1 vk 4b scan 5 unit 3f state 0
+  key down x1 vk 4b scan 5 unit 6b state 0
+  key down x1 vk 4b scan 5 unit 82 state 0
+  key up x1 vk 4b scan 5 unit 82 state 0
+  key down x1 vk 4b scan 5 unit 3f state 0
+write bytes: ok
+  2 written
+write bytes: ok
+  1 written
+  key down x1 vk 4b scan 5 unit 6b state 0
+  key down x1 vk 4b scan 5 unit e9 state 0
+  key down x1 vk 4b scan 5 unit e1 state 0
+page 932
+write: ok
+peek: ok
+  key down x1 vk 4b scan 5 unit 6b state 0
+  key down x1 vk 4b scan 5 unit 65 state 0
+  key up x1 vk 4b scan 5 unit 65 state 0
+  key down x1 vk 4b scan 5 unit 82 state 0
+  key down x1 vk 4b scan 5 unit a0 state 0
+  key down x1 vk 4b scan 5 unit 6b state 0
+  key down x1 vk 4b scan 5 unit 65 state 0
+  key up x1 vk 4b scan 5 unit 65 state 0
+  key down x1 vk 4b scan 5 unit 82 state 0
+write bytes: ok
+  1 written
+write bytes: ok
+  1 written
+  key down x1 vk 4b scan 5 unit 6b state 0
+  key down x1 vk 4b scan 5 unit 3042 state 0
+page 65001
+write: ok
+peek: ok
+  key down x1 vk 4b scan 5 unit 6b state 0
+  key down x1 vk 4b scan 5 unit c3 state 0
+  key down x1 vk 4b scan 5 unit a9 state 0
+  key up x1 vk 4b scan 5 unit c3 state 0
+  key up x1 vk 4b scan 5 unit a9 state 0
+  key down x1 vk 4b scan 5 unit e3 state 0
+  key down x1 vk 4b scan 5 unit 81 state 0
+  key down x1 vk 4b scan 5 unit 82 state 0
+  key down x1 vk 4b scan 5 unit 6b state 0
+  key down x1 vk 4b scan 5 unit c3 state 0
+  key down x1 vk 4b scan 5 unit a9 state 0
+  key up x1 vk 4b scan 5 unit c3 state 0
+  key up x1 vk 4b scan 5 unit a9 state 0
+  key down x1 vk 4b scan 5 unit e3 state 0
+write bytes: ok
+  2 written
+write bytes: ok
+  1 written
+  key down x1 vk 4b scan 5 unit 6b state 0
+  key down x2 vk 4b scan 5 unit fffd state 0
+focus: ok
+  focus 1
+write: ok
+flush: ok
+flushed: ok
+  0 wait
+write: ok
+flush file: ok
+flushed: ok
+  0 wait
+flush output: error 6
+read of output: error 6
+write to output: error 6
+count of output: error 6
+flush of output: error 6
+text of output: error 6
+write of input: error 6
+text of no room: error 122
+== screen
+0: step 61;held
+1: 
+2: 
+3: 
+4: 
+5: 
+6: 
+7: 
+8: 
+9: 
+cursor 12,0

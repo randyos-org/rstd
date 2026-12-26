@@ -18,7 +18,9 @@ const RGBA = color.RGBA;
 const RgbaImage = @import("../image.zig").RgbaImage;
 const vga_font = @import("../font/vga/__root__.zig");
 const layout = @import("../shaders/layout.zig");
+const rect_inst = @import("../rect.zig");
 const three = @import("../three/__root__.zig");
+const srgb8 = @import("../color/srgb8.zig");
 const zigstd = @import("../../zigstd.zig");
 const Allocator = zigstd.Allocator;
 
@@ -28,6 +30,8 @@ const Allocator = zigstd.Allocator;
 pub const gpu = @import("gpu.zig");
 /// The VGA glyph atlas `drawText` lays text out on; no Vulkan.
 pub const atlas = @import("atlas.zig");
+/// What each image of a swap chain shows (#506); no Vulkan.
+pub const ImageAges = @import("ImageAges.zig");
 
 pub const ShapeKind = layout.ShapeKind;
 pub const RectInstance = layout.RectInstance;
@@ -117,6 +121,9 @@ pub const VkSurface = struct {
     /// `drawTriangles`' vertices, in draw order, and their runs.
     vertices: std.ArrayList(TriangleVertex) = .empty,
     triangle_draws: std.ArrayList(TriangleDraw) = .empty,
+    /// `drawRects`' instances, in draw order, and the ops that draw them.
+    rects: std.ArrayList(RectInst) = .empty,
+    ops: std.ArrayList(Op) = .empty,
 
     pub fn init(alloc: Allocator, width: u32, height: u32, options: InitOptions) !Self {
         _ = width;
@@ -131,6 +138,8 @@ pub const VkSurface = struct {
         self.images.deinit(alloc);
         self.vertices.deinit(alloc);
         self.triangle_draws.deinit(alloc);
+        self.rects.deinit(alloc);
+        self.ops.deinit(alloc);
     }
 
     fn batchFor(self: *Self, id: PipelineId) !*Batch {
@@ -177,6 +186,8 @@ pub fn clearBatches(surface: *VkSurface) void {
     surface.images.clearRetainingCapacity();
     surface.vertices.clearRetainingCapacity();
     surface.triangle_draws.clearRetainingCapacity();
+    surface.rects.clearRetainingCapacity();
+    surface.ops.clearRetainingCapacity();
 }
 
 /// Each three of `vertices` a triangle in clip space, as `three.drawTriangles`
@@ -195,6 +206,114 @@ pub fn drawTriangles(surface: *VkSurface, vertices: []const three.Vertex, option
     if (draws.len > 0 and std.meta.eql(draws[draws.len - 1].options, options)) {
         draws[draws.len - 1].count += count;
     } else surface.triangle_draws.appendAssumeCapacity(.{ .first = first, .count = count, .options = options });
+}
+
+/// A run of `drawRects`' instances (`rects`, from `first`) drawn with one
+/// group's texture, transform, clip and transparency (`gpu.Rects`).
+pub const RectOp = struct {
+    group: rect_inst.Group,
+    first: u32,
+    count: u32,
+};
+
+/// A blur of what is under `area` (`rgl.blur`), in order (`gpu.Blur`).
+pub const BlurOp = struct {
+    area: rect_inst.Bounds,
+    clip: ?rect_inst.Bounds,
+    blur_size: f32,
+    corner_radii: [4]f32,
+};
+
+/// What the device draws, in order: `gpu.Renderer` records each.
+pub const Op = union(enum) {
+    rects: RectOp,
+    blur: BlurOp,
+};
+
+/// The blur pipeline's push constants on the host (shaders/layout.zig).
+pub const BlurGlobals = layout.BlurGlobals([2]f32, [4]f32);
+
+/// Records a blur of `area` within `clip` and inside its corners of
+/// `corner_radii`, as `blur.blurPixels` blurs on the software surface.
+pub fn blur(surface: *VkSurface, area: rect_inst.Bounds, clip: ?rect_inst.Bounds, blur_size: f32, corner_radii: [4]f32) Allocator.Error!void {
+    try surface.ops.append(surface.alloc, .{ .blur = .{ .area = area, .clip = clip, .blur_size = blur_size, .corner_radii = corner_radii } });
+}
+
+/// The rect pipeline's push constants on the host (shaders/layout.zig).
+pub const RectGlobals = layout.RectGlobals([2]f32, [4]f32);
+pub const RectInst = layout.RectInst;
+
+/// `drawRects`' instances in the rect pipeline's form; one group of them
+/// is drawn as one op, consecutive groups alike as one. The group's
+/// texture must live until the frame is recorded.
+pub fn drawRects(surface: *VkSurface, group: rect_inst.Group, instances: []const rect_inst.Instance) Allocator.Error!void {
+    if (instances.len == 0) return;
+    try surface.ops.ensureUnusedCapacity(surface.alloc, 1);
+    try surface.rects.ensureUnusedCapacity(surface.alloc, instances.len);
+    const first: u32 = @intCast(surface.rects.items.len);
+    for (instances) |inst| surface.rects.appendAssumeCapacity(rectInst(inst));
+    const count: u32 = @intCast(instances.len);
+    const ops = surface.ops.items;
+    if (ops.len > 0) switch (ops[ops.len - 1]) {
+        .rects => |*last| if (last.first + last.count == first and std.meta.eql(last.group, group)) {
+            last.count += count;
+            return;
+        },
+        .blur => {},
+    };
+    surface.ops.appendAssumeCapacity(.{ .rects = .{ .group = group, .first = first, .count = count } });
+}
+
+fn rectInst(inst: rect_inst.Instance) RectInst {
+    var colors: [4][4]f32 = undefined;
+    for (&colors, inst.colors) |*d, c| d.* = c.toArray();
+    return .{
+        .dst = .{ inst.dst.min.x, inst.dst.min.y, inst.dst.max.x, inst.dst.max.y },
+        .src = .{ inst.src.min.x, inst.src.min.y, inst.src.max.x, inst.src.max.y },
+        .colors = colors,
+        .radii = inst.corner_radii,
+        .style = .{ inst.border_thickness, inst.edge_softness, if (inst.omit_texture) 1 else 0, inst.shear },
+    };
+}
+
+/// `group`'s push constants on a `width` by `height` canvas, its texture
+/// `texture_size`; null when its transform cannot be inverted, where the
+/// software surface draws nothing.
+pub fn rectGlobals(group: rect_inst.Group, width: u32, height: u32, texture_size: [2]f32) ?RectGlobals {
+    const m = group.xform;
+    const det = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+    if (det == 0 or !std.math.isFinite(det)) return null;
+    return .{
+        .viewport = .{ @floatFromInt(width), @floatFromInt(height) },
+        .texture_size = texture_size,
+        .xform_x = .{ m[0][0], m[0][1], m[0][2], 0 },
+        .xform_y = .{ m[1][0], m[1][1], m[1][2], 0 },
+        .scale = .{ @sqrt(m[0][0] * m[0][0] + m[1][0] * m[1][0]), @sqrt(m[0][1] * m[0][1] + m[1][1] * m[1][1]) },
+        .opacity = 1 - group.transparency,
+        .textured = @intFromBool(group.texture != null),
+    };
+}
+
+/// The scissor for `clip` on a `width` by `height` canvas: its corners cut
+/// to whole pixels, as `rect.pixelBox` cuts them; null when it holds none.
+pub fn clipBox(clip: ?rect_inst.Bounds, width: u32, height: u32) ?rect_inst.PixelBox {
+    const w: f32 = @floatFromInt(width);
+    const h: f32 = @floatFromInt(height);
+    const c = clip orelse return if (width > 0 and height > 0) .{ .x0 = 0, .y0 = 0, .x1 = width, .y1 = height } else null;
+    const x0 = @max(@trunc(c.min.x), 0);
+    const y0 = @max(@trunc(c.min.y), 0);
+    const x1 = @min(@trunc(c.max.x), w);
+    const y1 = @min(@trunc(c.max.y), h);
+    // also false for a NaN
+    if (!(x0 < x1 and y0 < y1)) return null;
+    return .{ .x0 = @intFromFloat(x0), .y0 = @intFromFloat(y0), .x1 = @intFromFloat(x1), .y1 = @intFromFloat(y1) };
+}
+
+/// The clear color in linear light for an sRGB canvas; null keeps what the
+/// canvas holds, as a software surface keeps its pixels.
+pub fn clearValue(c: ?RGBA) ?[4]f32 {
+    const v = c orelse return null;
+    return .{ srgb8.decode(v.r), srgb8.decode(v.g), srgb8.decode(v.b), @as(f32, @floatFromInt(v.a)) / 255 };
 }
 
 /// Batches one instance of an app- or custom-shader-owned pipeline, using
@@ -362,4 +481,9 @@ test "drawTriangles records vertices and merges runs that share options" {
 
     clearBatches(&surface);
     try zigstd.testExpectEqual(@as(usize, 0), surface.triangle_draws.items.len);
+}
+
+test {
+    _ = @import("_test/rects.zig");
+    _ = @import("_test/ages.zig");
 }

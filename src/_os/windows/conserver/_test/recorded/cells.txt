@@ -1,0 +1,570 @@
+scene
+  0123456789<4>red<1c>bold on blue<7>
+  <107>[4e00]<207>[4e00]<107>[4e8c]<207>[4e8c]<107>[4e09]<207>[4e09]<7> wide [fffd] <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under
+  <4>rgb<9>120<7> <a>bright<7>                         <107>[4e00]<207>[4e00]
+  row four
+  row five
+  row six
+  
+  
+  
+      last
+  cursor: at 8,9
+strings at 0,0 of 5
+  text: ok
+  text: 5 [01234]
+  attributes: ok
+  5 { 7, 7, 7, 7, 7 }
+  bytes: ok
+  5 3031323334
+strings at 8,0 of 20
+  text: ok
+  text: 20 [89redbold on blue   ]
+  attributes: ok
+  20 { 7, 7, 4, 4, 4, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 7, 7, 7 }
+  bytes: ok
+  20 3839726564626f6c64206f6e20626c7565202020
+strings at 0,1 of 40
+  text: ok
+  text: 36 [<4e00><4e8c><4e09> wide <fffd> <fffd> reverse under          ]
+  attributes: ok
+  40 { 263, 519, 263, 519, 263, 519, 7, 7, 7, 7, 7, 7, 7, 7, 263, 519, 7, 16391, 16391, 16391, 16391, 16391, 16391, 16391, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 }
+  bytes: ok
+  0 
+strings at 1,1 of 4
+  text: ok
+  text: 3 [ <4e8c> ]
+  attributes: ok
+  4 { 7, 263, 519, 7 }
+  bytes: ok
+  0 
+strings at 0,1 of 1
+  text: ok
+  text: 1 [ ]
+  attributes: ok
+  1 { 7 }
+  bytes: ok
+  1 20
+strings at 38,2 of 3
+  text: ok
+  text: 2 [<4e00>r]
+  attributes: ok
+  3 { 263, 519, 7 }
+  bytes: ok
+  0 
+strings at 35,2 of 10
+  text: ok
+  text: 9 [   <4e00>row f]
+  attributes: ok
+  10 { 7, 7, 7, 263, 519, 7, 7, 7, 7, 7 }
+  bytes: ok
+  0 
+strings at 0,9 of 100
+  text: ok
+  text: 40 [    last                                ]
+  attributes: ok
+  40 { 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 }
+  bytes: ok
+  40 202020206c6173742020202020202020202020202020202020202020202020202020202020202020
+strings at 40,0 of 1
+  text: ok
+  text: 0 []
+  attributes: ok
+  0 {  }
+  bytes: ok
+  0 
+strings at -1,0 of 1
+  text: ok
+  text: 0 []
+  attributes: ok
+  0 {  }
+  bytes: ok
+  0 
+strings at 0,10 of 1
+  text: ok
+  text: 0 []
+  attributes: ok
+  0 {  }
+  bytes: ok
+  0 
+rectangle { 0, 0, 4, 1 }, true
+  read: ok
+  0,0 to 4,1
+  <1>##########
+  <1>#<7>01234<1>####
+  <1>#<107>[4e00]<207>[4e00]<107>[4e8c]<207>[4e8c]<107>[4e09]<1>####
+  <1>##########
+  <1>##########
+  <1>##########
+rectangle { 0, 0, 4, 1 }, false
+  read: ok
+  0,0 to 4,1
+  <1>##########
+  <1>#<7>01234<1>####
+  <1>#<107>[0]<207>[0]<107>[0]<207>[0]<7> <1>####
+  <1>##########
+  <1>##########
+  <1>##########
+rectangle { 1, 1, 6, 2 }, true
+  read: ok
+  1,1 to 6,2
+  <1>##########
+  <1>#<207>[4e00]<107>[4e8c]<207>[4e8c]<107>[4e09]<207>[4e09]<7> <1>###
+  <1>#<4>gb<9>120<7> <1>###
+  <1>##########
+  <1>##########
+  <1>##########
+rectangle { 1, 1, 6, 2 }, false
+  read: ok
+  1,1 to 6,2
+  <1>##########
+  <1>#<207>[4e00]<107>[0]<207>[0]<107>[0]<207>[0]<7> <1>###
+  <1>#<4>gb<9>120<7> <1>###
+  <1>##########
+  <1>##########
+  <1>##########
+rectangle { -2, -1, 3, 1 }, true
+  read: ok
+  0,0 to 3,1
+  <1>##########
+  <1>##########
+  <1>###<7>0123<1>###
+  <1>###<107>[4e00]<207>[4e00]<107>[4e8c]<207>[4e8c]<1>###
+  <1>##########
+  <1>##########
+rectangle { -2, -1, 3, 1 }, false
+  read: ok
+  0,0 to 3,1
+  <1>##########
+  <1>##########
+  <1>###<7>0123<1>###
+  <1>###<107>[0]<207>[0]<107>[0]<207>[0]<1>###
+  <1>##########
+  <1>##########
+rectangle { 37, 8, 45, 12 }, true
+  read: ok
+  37,8 to 39,9
+  <1>##########
+  <1>#<7>   <1>######
+  <1>#<7>   <1>######
+  <1>##########
+  <1>##########
+  <1>##########
+rectangle { 37, 8, 45, 12 }, false
+  read: ok
+  37,8 to 39,9
+  <1>##########
+  <1>#<7>   <1>######
+  <1>#<7>   <1>######
+  <1>##########
+  <1>##########
+  <1>##########
+rectangle { 5, 5, 4, 4 }, true
+  read: error 1
+  5,5 to 4,4
+  <1>##########
+  <1>##########
+  <1>##########
+  <1>##########
+  <1>##########
+  <1>##########
+rectangle { 5, 5, 4, 4 }, false
+  read: error 1
+  5,5 to 4,4
+  <1>##########
+  <1>##########
+  <1>##########
+  <1>##########
+  <1>##########
+  <1>##########
+rectangle { 50, 0, 60, 2 }, true
+  read: error 1
+  50,0 to 49,-1
+  <1>##########
+  <1>##########
+  <1>##########
+  <1>##########
+  <1>##########
+  <1>##########
+rectangle { 50, 0, 60, 2 }, false
+  read: error 1
+  50,0 to 49,-1
+  <1>##########
+  <1>##########
+  <1>##########
+  <1>##########
+  <1>##########
+  <1>##########
+fill { 3, 0 } 78 5
+  fill: ok
+  5 filled
+fill { 35, 3 } 79 10
+  fill: ok
+  10 filled
+fill { 1, 1 } 7a 2
+  fill: ok
+  2 filled
+fill { 0, 1 } 4e00 3
+  fill: ok
+  3 filled
+fill { 36, 4 } 4e00 3
+  fill: ok
+  3 filled
+fill { 37, 5 } 4e00 3
+  fill: ok
+  3 filled
+fill { 0, 7 } 1b 2
+  fill: ok
+  2 filled
+fill { 2, 7 } 0 2
+  fill: ok
+  2 filled
+fill { 4, 7 } 7f 1
+  fill: ok
+  1 filled
+fill { 5, 7 } 85 1
+  fill: ok
+  1 filled
+fill { 6, 7 } d83d 2
+  fill: ok
+  2 filled
+fill { 30, 9 } 77 100
+  fill: ok
+  10 filled
+fill { 0, 0 } 71 0
+  fill: ok
+  0 filled
+fill { 40, 0 } 71 1
+  fill: ok
+  0 filled
+fill { 0, 10 } 71 1
+  fill: ok
+  0 filled
+fill { -1, 2 } 71 3
+  fill: ok
+  0 filled
+filled
+  012xxxxx89<4>red<1c>bold on blue<7>
+  <107>[4e00]<207>[4e00]<107>[4e00]<207>[4e00]<107>[4e00]<207>[4e00]<7> wide [fffd] <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under
+  <4>rgb<9>120<7> <a>bright<7>                         <107>[4e00]<207>[4e00]
+  row four                           yyyyy
+  yyyyyive                            <107>[4e00]<207>[4e00]<107>[4e00]<207>[4e00]
+  <107>[4e00]<207>[4e00]<7>w six                              <107>[4e00]<207>[4e00]<7>
+  <107>[4e00]<207>[4e00]<107>[4e00]<207>[4e00]<7>
+  [2190][2190]  [2302]?[fffd][fffd]
+  
+      last                      wwwwwwwwww
+  cursor: at 8,9
+fill { 2, 0 } look 1e 5
+  fill: ok
+  5 filled
+fill { 38, 2 } look 47 5
+  fill: ok
+  5 filled
+fill { 1, 1 } look 7 2
+  fill: ok
+  2 filled
+fill { 0, 8 } look c09c 3
+  fill: ok
+  3 filled
+fill { 5, 8 } look 1cf0 3
+  fill: ok
+  3 filled
+fill { 38, 9 } look 2 10
+  fill: ok
+  2 filled
+colored
+  01<1e>2xxxx<7>x89<4>red<1c>bold on blue<7>
+  <107>[4e00]<207>[4e00]<107>[4e00]<207>[4e00]<107>[4e00]<207>[4e00]<7> wide [fffd] <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under
+  <4>rgb<9>120<7> <a>bright<7>                         <147>[4e00]<247>[4e00]
+  <47>row<7> four                           yyyyy
+  yyyyyive                            <107>[4e00]<207>[4e00]<107>[4e00]<207>[4e00]
+  <107>[4e00]<207>[4e00]<7>w six                              <107>[4e00]<207>[4e00]<7>
+  <107>[4e00]<207>[4e00]<107>[4e00]<207>[4e00]<7>
+  [2190][2190]  [2302]?[fffd][fffd]
+  <c09c>   <7>  <f0>   <7>
+      last                      wwwwwwww<2>ww
+  cursor: at 8,9
+write { 5, 0 }
+  write: ok
+  4 written
+write { 36, 3 }
+  write: ok
+  13 written
+write { 1, 1 }
+  write: ok
+  2 written
+write { 38, 5 }
+  write: ok
+  3 written
+write { 0, 7 }
+  write: ok
+  7 written
+write { 37, 9 }
+  write: ok
+  3 written
+bytes: ok
+  6 written
+looks: ok
+  8 written
+written
+  01234text9<4>red<1c>bold on blue<7>
+   <107>[4e8c]<207>[4e8c]<7>x<107>[4e09]<207>[4e09]<7> wide [fffd] <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under      <1> <2> <3> <4f>
+  <8007>r<0>gb<7>1<9>20<7> <a>bright<7>                         <107>[4e00]<207>[4e00]
+  row four                            over
+   the edge
+  row six                               a
+  <107>[4e00]<207>[4e00]<7>b
+  [fffd] <107>[fffd]<207>[fffd]<7>[25cb][263a]|
+  [e9]<107>[4e00]<207>[4e00]<7>!
+      last                             cut
+  cursor: at 8,9
+cells { 10, 4, 13, 6 }
+  write: ok
+  10,4 to 13,6
+cells { -1, 3, 2, 5 }
+  write: ok
+  0,3 to 2,5
+cells { 38, 8, 41, 10 }
+  write: ok
+  38,8 to 39,9
+cells { 0, 6, 1, 6 }
+  write: ok
+  0,6 to 1,6
+cells { 50, 1, 53, 3 }
+  write: ok
+  50,1 to 49,0
+cells
+  01234text9<4>red<1c>bold on blue<7>
+   <107>[4e8c]<207>[4e8c]<7>x<107>[4e09]<207>[4e09]<7> wide [fffd] <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under      <1> <2> <3> <4f>
+  <8007>r<0>gb<7>1<9>20<7> <a>bright<7>                         <107>[4e00]<207>[4e00]
+  <11e>[4e00]<21e>[4e00]<13>D<7> four                            over
+  <15>F<16>G<11e>[4e00]<21e>[4e00]<7> edge <10>A<11e>[4e00]<21e>[4e00]<13>D<7>
+  <19>J<1a>K<1b>L<7> six   <14>E<15>F<16>G<11e>[4e00]<21e>[4e00]<7>                       a
+  <10>A<11e>[4e00]<21e>[4e00]<7>       <18>[2190]<19>J<1a>K<1b>L<7>
+  [fffd] <107>[fffd]<207>[fffd]<7>[25cb][263a]|
+  [e9]<107>[4e00]<207>[4e00]<7>!                                  <10>A<1e>
+      last                             c<14>E<15>F
+  cursor: at 8,9
+scroll 0
+  scroll: ok
+scrolled 0
+  0123456789<4>red<1c>bold on blue<7>
+  <4>rgb<9>120<7> <a>bright<7>                         <107>[4e00]<207>[4e00]
+  row four
+  row five
+  row six
+  
+  
+  
+      last
+  <1e>........................................
+  cursor: at 8,9
+scroll 1
+  scroll: ok
+scrolled 1
+  <4>rgb<9>120<7> <a>bright<7>                         <107>[4e00]<207>[4e00]
+  row four
+  row five
+  row six
+  
+  
+  
+      last
+  
+  
+  cursor: at 8,9
+scroll 2
+  scroll: ok
+scrolled 2
+  
+  
+  
+  0123456789<4>red<1c>bold on blue<7>
+  <107>[4e00]<207>[4e00]<107>[4e8c]<207>[4e8c]<107>[4e09]<207>[4e09]<7> wide [fffd] <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under
+  <4>rgb<9>120<7> <a>bright<7>                         <107>[4e00]<207>[4e00]
+  row four
+  row five
+  row six
+  
+  cursor: at 8,9
+scroll 3
+  scroll: ok
+scrolled 3
+  <1e>...........<4>ed<1c>bold on blue<7>
+  <1e>...........<7> [fffd] <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under
+  <1e>.....<7>0123456789<4>r<7>                      <107>[4e00]<207>[4e00]
+  <1e>.....<107>[4e00]<207>[4e00]<107>[4e8c]<207>[4e8c]<107>[4e09]<207>[4e09]<7> wide
+  row f<4>rgb<9>120<7> <a>brig<7>
+  row srow four
+  
+  
+  
+      last
+  cursor: at 8,9
+scroll 4
+  scroll: ok
+scrolled 4
+  56789<4>red<1c>bold on <1e>.....<1c>blue<7>
+    wide [fffd] <107>[fffd]<207>[fffd]<7> <4007>reve<1e>.....<4007>rse<7> under
+  <9>0<7> <a>bright<7>        <1e>.....<7>                 <107>[4e00]<207>[4e00]
+  our             <1e>.....<7>
+  row five
+  row six
+  
+  
+  
+      last
+  cursor: at 8,9
+scroll 5
+  scroll: ok
+scrolled 5
+  0123456789<4>red<1c>bold on blue<7>
+  <107>[4e00]<207>[4e00]<7> 123456789<4>r<7> <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under
+  <4>rgb<7> <107>[4e8c]<207>[4e8c]<107>[4e09]<207>[4e09]<7> wide                         <107>[4e00]<207>[4e00]
+  row<4>gb<9>120<7> <a>brig<7>
+  rowow four
+  row six
+  
+  
+  
+      last
+  cursor: at 8,9
+scroll 6
+  scroll: ok
+scrolled 6
+  <1e>........................................
+  23456789<4>red<1c>bold on blue<7>               <1e>..
+  <107>[4e8c]<207>[4e8c]<107>[4e09]<207>[4e09]<7> wide [fffd] <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under          <1e>..
+  <4>b<9>120<7> <a>bright<7>                         <107>[4e00]<207>[4e00]<1e>..
+  w four                                <1e>..
+  w five                                <1e>..
+  w six                                 <1e>..
+                                        <1e>..
+                                        <1e>..
+                                        <1e>..
+  cursor: at 8,9
+scroll 7
+  scroll: ok
+scrolled 7
+  0123456789<4>red<1c>bold on blue<7>
+   <6> <107>[4e8c]<207>[4e8c]<107>[4e09]<207>[4e09]<7> wide [fffd] <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under
+  <4>r<6> <4>b<9>120<7> <a>bright<7>                         <107>[4e00]<207>[4e00]
+  row four
+  row five
+  row six
+                      <4>g<7>
+  
+  
+      last
+  cursor: at 8,9
+scroll 8
+  scroll: ok
+scrolled 8
+  0123456789<4>red<1c>bold on blue<7>
+  <107>[4e00]<207>[4e00]<107>[4e8c]<207>[4e8c]<107>[4e09]<207>[4e09]<7> wide [fffd] <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under
+  <4>rgb<9>120<7> <a>bright<7>                         <107>[4e00]<207>[4e00]
+  row four
+  row five
+  row six
+  
+  
+  
+      last
+  cursor: at 8,9
+scroll 9
+  scroll: ok
+scrolled 9
+  0123456789<4>red<1c>bold on blue<7>
+  <107>[4e00]<207>[4e00]<107>[4e8c]<207>[4e8c]<107>[4e09]<207>[4e09]<7> wide [fffd] <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under
+  <4>rgb<9>120<7> <a>bright<7>                         <107>[4e00]<207>[4e00]
+  row four
+  row five
+  row six
+  
+  
+  
+      last
+  cursor: at 8,9
+scroll 10
+  scroll: ok
+scrolled 10
+  <1e>
+  <1e>
+  <1e>
+  <1e>
+  <1e>
+  <1e>
+  <1e>
+  <1e>
+  <1e>
+  <1e>
+  cursor: at 8,9
+page 437
+  fill: ok
+  3
+  write: ok
+  5
+  cells: ok
+  read: ok
+  <107>?<207>[0]<107>?<207>[0]<107>?<207>[0]
+  bytes: ok
+  2 3f20
+  bytes: ok
+  2 3f3f
+  bytes: ok
+  9 3f3f3f207769646520
+in the page
+  0123456789<4>red<1c>bold on blue<7>
+  <107>[4e00]<207>[4e00]<107>[4e8c]<207>[4e8c]<107>[4e09]<207>[4e09]<7> wide [fffd] <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under
+  <4>rgb<9>120<7> <a>bright<7>                         <107>[4e00]<207>[4e00]
+  row four
+  row five
+  row six
+  
+  [2592][2592][2592]  a[e9][e1][398]b
+  <1e>a[e9][e1][263a]b[e9]<7>
+      last
+  cursor: at 8,9
+page 932
+  fill: ok
+  3
+  write: ok
+  5
+  cells: ok
+  read: ok
+  <107>[88]<207>[ea]<107>[93]<207>[f1]<107>[8e]<207>O
+  bytes: ok
+  3 88ea20
+  bytes: ok
+  4 88ea93f1
+  bytes: ok
+  12 88ea93f18e4f207769646520
+in the page
+  0123456789<4>red<1c>bold on blue<7>
+  <107>[4e00]<207>[4e00]<107>[4e8c]<207>[4e8c]<107>[4e09]<207>[4e09]<7> wide [fffd] <107>[fffd]<207>[fffd]<7> <4007>reverse<7> under
+  <4>rgb<9>120<7> <a>bright<7>                         <107>[4e00]<207>[4e00]
+  row four
+  row five
+  row six
+  
+  [ff71][ff71][ff71]  a<107>[3042]<207>[3042]<107>[9955]<207>[9955]<7>
+  <1e>a<11e>[3042]<21e>[3042]<1e>[263a]b <7>
+      last
+  cursor: at 8,9
+wrapping: at 39,9
+  fill: ok
+still: at 39,9
+after: at 0,9
+== screen
+0: <4>rgb<9>120<7> <a>bright<7>                         一
+1: row four
+2: row five
+3: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+4: xxxxxxxxxx
+5: 
+6: 
+7:     last                               <6>|
+8: <6>on<7> 
+9: 
+cursor 0,9

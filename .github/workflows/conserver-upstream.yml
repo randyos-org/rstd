@@ -1,0 +1,28 @@
+# Each week, looks for changes to microsoft/terminal's files that define the
+# console driver's protocol (tools/conserver-upstream.sh) and opens an issue
+# for them (N377). Scheduled workflows run from main only.
+name: Console server upstream
+
+on:
+  schedule:
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: conserver-upstream
+
+jobs:
+  upstream:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash tools/conserver-upstream.sh --issue

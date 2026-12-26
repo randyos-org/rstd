@@ -9,6 +9,8 @@ const tessellate = @import("tessellate.zig");
 const sweep = @import("sweep.zig");
 const bounds = @import("bounds.zig");
 const hinted = @import("hinted.zig");
+const sample = @import("sample.zig");
+pub const coverage = @import("coverage.zig");
 
 const Vertex = aux_types.Vertex;
 const GlyphIndex = types.GlyphIndex;
@@ -33,18 +35,29 @@ pub const RasterizeOptions = struct {
     off_y: i32,
     /// Flip Y (outline space is Y-up, bitmap rows Y-down).
     invert: bool,
+    /// The antialiasing and shading; the default is exact area coverage.
+    coverage: coverage.Options = .{},
 };
 
 pub fn rasterize(gpa: Allocator, result: Coverage, vertices: []Vertex, o: RasterizeOptions) Allocator.Error!void {
     const scale = @min(o.scale_x, o.scale_y);
     var windings = try flattenCurves(gpa, vertices, o.flatness_in_pixels / scale);
     defer windings.deinit(gpa);
-    try rasterizeInner(gpa, result, windings.points, windings.contour_lengths, o.scale_x, o.scale_y, o.shift_x, o.shift_y, o.off_x, o.off_y, o.invert);
+    try rasterizeInner(gpa, result, windings.points, windings.contour_lengths, o.scale_x, o.scale_y, o.shift_x, o.shift_y, o.off_x, o.off_y, o.invert, o.coverage.antialias);
+    coverage.apply(result.data, o.coverage);
+}
+
+/// The exact area coverage of `curves`, flattened and in pixels with y
+/// down, in the box of `result` whose top left pixel is (`off_x`, `off_y`).
+pub fn rasterizeCurves(gpa: Allocator, result: Coverage, curves: tessellate.FlattenedCurves, off_x: i32, off_y: i32) Allocator.Error!void {
+    return rasterizeInner(gpa, result, curves.points, curves.contour_lengths, 1, 1, 0, 0, off_x, off_y, false, .grayscale);
 }
 
 /// A glyph hinted at a whole pixel size (`hint.Font`), FreeType's outline in
 /// FreeType's box.
 pub const glyphBitmapHinted = hinted.glyphBitmapHinted;
+/// As `glyphBitmapHinted`, at a 26.6 size that need not be whole.
+pub const glyphBitmapHintedSize = hinted.glyphBitmapHintedSize;
 
 /// Caller owns returned memory.
 pub fn glyphBitmap(
@@ -61,6 +74,11 @@ pub fn glyphBitmap(
     return glyphBitmapSubpixel(sfnt, gpa, pixels, glyph, scale_x, scale_y, 0, 0);
 }
 
+/// As `glyphBitmap`, antialiased and shaded per `cov`.
+pub fn glyphBitmapWith(sfnt: Sfnt, gpa: Allocator, pixels: *std.ArrayList(u8), glyph: GlyphIndex, scale_x: f32, scale_y: f32, cov: coverage.Options) !aux_types.GlyphBitmap {
+    return glyphBitmapShaded(sfnt, gpa, pixels, glyph, scale_x, scale_y, 0, 0, cov);
+}
+
 /// Caller owns returned memory.
 pub fn glyphBitmapSubpixel(
     sfnt: Sfnt,
@@ -75,6 +93,10 @@ pub fn glyphBitmapSubpixel(
     shift_x: f32,
     shift_y: f32,
 ) !aux_types.GlyphBitmap {
+    return glyphBitmapShaded(sfnt, gpa, pixels, glyph, scale_x, scale_y, shift_x, shift_y, .{});
+}
+
+fn glyphBitmapShaded(sfnt: Sfnt, gpa: Allocator, pixels: *std.ArrayList(u8), glyph: GlyphIndex, scale_x: f32, scale_y: f32, shift_x: f32, shift_y: f32, cov: coverage.Options) !aux_types.GlyphBitmap {
     const vertices = try sfnt.glyphShape(gpa, glyph);
     defer gpa.free(vertices);
 
@@ -105,6 +127,7 @@ pub fn glyphBitmapSubpixel(
         .off_x = box.x0,
         .off_y = box.y0,
         .invert = true,
+        .coverage = cov,
     });
 
     return .{
@@ -127,6 +150,7 @@ fn rasterizeInner(
     off_x: i32,
     off_y: i32,
     invert: bool,
+    antialias: coverage.Antialias,
 ) Allocator.Error!void {
     const y_scale_inv: f32 = if (invert) -scale_y else scale_y;
 
@@ -153,8 +177,8 @@ fn rasterizeInner(
         }) {
             var a = k;
             var b = j;
-            // skip the edge if horizontal
-            if (p[j].y == p[k].y)
+            // skip the edge if horizontal; the center-line sampler crosses it down the columns
+            if (p[j].y == p[k].y and antialias == .grayscale)
                 continue;
             // add edge from j to k to the list
             e[n].invert = false;
@@ -174,7 +198,11 @@ fn rasterizeInner(
     std.mem.sortUnstable(Edge, e[0..n], Edge.Sort{}, Edge.Sort.lessThan);
 
     // now, traverse the scanlines and find the intersections on each scanline, use xor winding rule
-    try rasterizeSortedEdges(gpa, result, e[0 .. n + 1], off_x, off_y);
+    switch (antialias) {
+        .grayscale => try rasterizeSortedEdges(gpa, result, e[0 .. n + 1], off_x, off_y),
+        .horizontal => try sample.fill(gpa, result, e[0..n], off_x, off_y, .horizontal),
+        .aliased => try sample.fill(gpa, result, e[0..n], off_x, off_y, .aliased),
+    }
 }
 
 test "rasterize fills a fully-covered square with full coverage and misses outside it" {

@@ -24,7 +24,7 @@ const Allocator = std.mem.Allocator;
 const Hinter = @This();
 
 pub const RenderMode = latin.RenderMode;
-pub const Error = error{InvalidGlyphIndex} || Source.Error;
+pub const Error = error{ InvalidGlyphIndex, InvalidPpem } || Source.Error;
 
 allocator: Allocator,
 src: Source,
@@ -102,8 +102,17 @@ fn pixRound(x: i32) i32 {
 
 /// Glyph `gid` at `ppem`, autohinted for `mode`; the caller owns it.
 pub fn load(h: *Hinter, allocator: Allocator, gid: u16, ppem: u16, mode: RenderMode) Error!Glyph {
+    return h.loadSize(allocator, gid, @as(u32, ppem) << 6, mode);
+}
+
+/// As `load`, at `size`, 26.6 pixels per em at 72 dpi: scaled by the size
+/// itself, its rounded ppem for the rest (`afloader.c`
+/// `af_loader_load_glyph`, `AF_CONFIG_OPTION_TT_SIZE_METRICS` off as by
+/// default).
+pub fn loadSize(h: *Hinter, allocator: Allocator, gid: u16, size: u32, mode: RenderMode) Error!Glyph {
     if (gid >= h.gstyles.len) return error.InvalidGlyphIndex;
-    const scale = fixed.div(@as(i32, ppem) << 6, h.src.unitsPerEm());
+    const ppem = fixed.ppemOf(size) orelse return error.InvalidPpem;
+    const scale = fixed.div(@intCast(size), h.src.unitsPerEm());
     const metrics = try h.metricsFor(gid);
     const opts: latin.Options = .{ .mode = mode, .ppem = ppem, .italic = h.italic };
     var hints: GlyphHints = .{ .allocator = allocator };

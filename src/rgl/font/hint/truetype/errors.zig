@@ -35,3 +35,40 @@ pub const Error = error{
     /// Too many instructions, backward jumps or loop calls.
     ExecutionTooLong,
 };
+
+/// An error as it is kept: an error's number is another one in each
+/// compilation, and a font may be used by two (`rstd.layout`).
+pub const Kept = enum {
+    CodeOverflow,
+    InvalidCodeRange,
+    UnhandledOpcode,
+    DefinitionInGlyphProgram,
+    NestedDefinition,
+    TooManyDefinitions,
+    EndfWithoutCall,
+    InvalidDefinition,
+    TooFewArguments,
+    StackOverflow,
+    InvalidReference,
+    BadArgument,
+    DivideByZero,
+    DebugOpcode,
+    ExecutionTooLong,
+
+    pub fn of(err: Error) Kept {
+        return switch (err) {
+            inline else => |e| @field(Kept, @errorName(e)),
+        };
+    }
+
+    pub fn again(kept: Kept) Error {
+        return switch (kept) {
+            inline else => |k| @field(Error, @tagName(k)),
+        };
+    }
+};
+
+test "an error kept is given again" {
+    const std = @import("std");
+    for (std.enums.values(Kept)) |k| try std.testing.expectEqual(k, Kept.of(k.again()));
+}

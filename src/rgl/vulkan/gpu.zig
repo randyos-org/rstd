@@ -25,6 +25,22 @@ pub const Texture = @import("Texture.zig");
 pub const SurfaceDraws = @import("SurfaceDraws.zig");
 /// A surface's `drawTriangles` (#1109).
 pub const Triangles = @import("Triangles.zig");
+/// An offscreen color target the rect pipeline draws on (N258).
+pub const Canvas = @import("Canvas.zig");
+/// `rgl.rect` instances on the GPU (N258).
+pub const Rects = @import("Rects.zig");
+/// The textures of the groups `Rects` draws (N344).
+pub const Textures = @import("Textures.zig");
+/// `VkSurface`'s blurs on the device (N345).
+pub const Blur = @import("Blur.zig");
+/// The loader, an instance, a device and its queue (N343).
+pub const Device = @import("Device.zig");
+/// Frames drawn with no window, read back (N349).
+pub const Offscreen = @import("Offscreen.zig");
+/// A window's frames on its swap chain (N347).
+pub const Presenter = @import("Presenter.zig");
+/// A `VkSurface`'s ops in order on a canvas (N258).
+pub const Renderer = @import("Renderer.zig");
 
 /// The push constant every pipeline reads (shaders/layout.zig). The caller
 /// fills `screen_size` from the swapchain extent each frame.
@@ -92,9 +108,12 @@ const premultiplied_blend: vk.PipelineColorBlendAttachmentState = .{
 /// via `.deinit()` before destroying the device.
 /// `createPipelineWith`'s choices beyond the shaders and their inputs.
 pub const PipelineOptions = struct {
-    /// Premultiplied-alpha "over"; off, a fragment's output is stored as is
-    /// (the shader probes' float results, rgl/vulkan/_test).
-    blend: bool = true,
+    /// Premultiplied-alpha "over" by default; `.straight` blends a straight
+    /// color by its alpha (shaders/rect.zig); `.none` stores a fragment's
+    /// output as is (the shader probes' float results).
+    blend: Blend = .premultiplied,
+    /// The push constant's size, for both stages.
+    push_size: u32 = @sizeOf(Globals),
     /// Instanced quads by default; `Triangles` reads a vertex list.
     input_rate: vk.VertexInputRate = .instance,
     topology: vk.PrimitiveTopology = .triangle_strip,
@@ -104,6 +123,7 @@ pub const PipelineOptions = struct {
     depth: ?Depth = null,
 
     pub const Depth = struct { compare: vk.CompareOp, write: bool };
+    pub const Blend = enum { none, premultiplied, straight };
 };
 
 /// `createPipelineWith` with every option at its default.
@@ -147,7 +167,7 @@ pub fn createPipelineWith(
     const push_constant_range: [1]vk.PushConstantRange = .{.{
         .stage_flags = .{ .vertex = true, .fragment = true },
         .offset = 0,
-        .size = @sizeOf(Globals),
+        .size = options.push_size,
     }};
 
     const layout = try dev.createPipelineLayout(&.{
@@ -175,7 +195,8 @@ pub fn createPipelineWith(
     }};
 
     const vertex_input: vk.PipelineVertexInputStateCreateInfo = .{
-        .vertex_binding_description_count = binding_desc.len,
+        // no attributes, no buffer to bind (a full-target pass)
+        .vertex_binding_description_count = if (attrs.len == 0) 0 else binding_desc.len,
         .p_vertex_binding_descriptions = &binding_desc,
         .vertex_attribute_description_count = @intCast(attrs.len),
         .p_vertex_attribute_descriptions = attrs.ptr,
@@ -215,7 +236,11 @@ pub fn createPipelineWith(
     };
 
     var blend = premultiplied_blend;
-    if (!options.blend) blend.blend_enable = .false;
+    switch (options.blend) {
+        .none => blend.blend_enable = .false,
+        .premultiplied => {},
+        .straight => blend.src_color_blend_factor = .src_alpha,
+    }
     const blend_attachments: [1]vk.PipelineColorBlendAttachmentState = .{blend};
     const color_blend: vk.PipelineColorBlendStateCreateInfo = .{
         .logic_op_enable = .false,
@@ -325,28 +350,57 @@ pub const InstanceBuffer = struct {
     /// `upload` for a buffer of `usage` (a texture's staging copy: `transfer_src`).
     pub fn uploadUsage(self: *InstanceBuffer, dev: vk.DeviceProxy, mem_props: vk.PhysicalDeviceMemoryProperties, bytes: []const u8, usage: vk.BufferUsageFlags) !void {
         if (bytes.len == 0) return;
-        if (bytes.len > self.capacity_bytes) {
-            self.deinit(dev);
-            self.buf = try dev.createBuffer(&.{
-                .size = bytes.len,
-                .usage = usage,
-                .sharing_mode = .exclusive,
-            }, null);
-            errdefer dev.destroyBuffer(self.buf, null);
-
-            const reqs = dev.getBufferMemoryRequirements(self.buf);
-            const mem_type = findMemoryType(mem_props, reqs, .{ .host_visible = true, .host_coherent = true }) orelse return error.NoSuitableMemoryType;
-            self.mem = try dev.allocateMemory(&.{ .allocation_size = reqs.size, .memory_type_index = mem_type }, null);
-            try dev.bindBufferMemory(self.buf, self.mem, 0);
-            self.capacity_bytes = bytes.len;
-        }
-
-        const mapped = try dev.mapMemory(self.mem, 0, vk.WHOLE_SIZE, .{});
-        defer dev.unmapMemory(self.mem);
-        const dst: [*]u8 = @ptrCast(mapped.?);
+        try self.reserve(dev, mem_props, bytes.len, usage);
+        const dst = try self.map(dev);
+        defer self.unmap(dev);
         @memcpy(dst[0..bytes.len], bytes);
     }
+
+    /// Makes the buffer of `usage` again if it holds fewer than `size`
+    /// bytes; what it held is not kept then.
+    pub fn reserve(self: *InstanceBuffer, dev: vk.DeviceProxy, mem_props: vk.PhysicalDeviceMemoryProperties, size: usize, usage: vk.BufferUsageFlags) !void {
+        if (size <= self.capacity_bytes) return;
+        self.deinit(dev);
+        self.buf = try dev.createBuffer(&.{
+            .size = size,
+            .usage = usage,
+            .sharing_mode = .exclusive,
+        }, null);
+        errdefer self.deinit(dev);
+
+        const reqs = dev.getBufferMemoryRequirements(self.buf);
+        const mem_type = findMemoryType(mem_props, reqs, .{ .host_visible = true, .host_coherent = true }) orelse return error.NoSuitableMemoryType;
+        self.mem = try dev.allocateMemory(&.{ .allocation_size = reqs.size, .memory_type_index = mem_type }, null);
+        try dev.bindBufferMemory(self.buf, self.mem, 0);
+        self.capacity_bytes = size;
+    }
+
+    /// The buffer's bytes, mapped until `unmap`.
+    pub fn map(self: *const InstanceBuffer, dev: vk.DeviceProxy) ![]u8 {
+        const mapped = try dev.mapMemory(self.mem, 0, vk.WHOLE_SIZE, .{});
+        const p: [*]u8 = @ptrCast(mapped orelse return error.MemoryMapFailed);
+        return p[0..self.capacity_bytes];
+    }
+
+    pub fn unmap(self: *const InstanceBuffer, dev: vk.DeviceProxy) void {
+        dev.unmapMemory(self.mem);
+    }
 };
+
+/// Records with `record(data, cmd)` into a one-time command buffer of
+/// `ctx`'s pool, submits it to its queue and waits for the queue.
+pub fn submitOnce(ctx: Texture.Context, data: anytype, comptime record: fn (@TypeOf(data), vk.CommandBuffer) void) !void {
+    const dev = ctx.dev;
+    var cmd: [1]vk.CommandBuffer = undefined;
+    try dev.allocateCommandBuffers(&.{ .command_pool = ctx.pool, .level = .primary, .command_buffer_count = 1 }, &cmd);
+    defer dev.freeCommandBuffers(ctx.pool, &cmd);
+    try dev.beginCommandBuffer(cmd[0], &.{ .flags = .{ .one_time_submit = true } });
+    record(data, cmd[0]);
+    try dev.endCommandBuffer(cmd[0]);
+    const info = [_]vk.SubmitInfo{.{ .command_buffer_count = 1, .p_command_buffers = &cmd }};
+    try dev.queueSubmit(ctx.queue, &info, .null);
+    try dev.queueWaitIdle(ctx.queue);
+}
 
 /// Per-pipeline, per-frame-in-flight instance buffers. `SurfaceDraws`
 /// records the built-in ones (rects, glyphs on the atlas, images on their

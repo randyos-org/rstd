@@ -1,0 +1,299 @@
+mode at first: ok
+  = 7
+set 0
+  set: ok
+  mode: ok
+  = 0
+set 1
+  set: ok
+  mode: ok
+  = 1
+set 2
+  set: ok
+  mode: ok
+  = 2
+set 4
+  set: ok
+  mode: ok
+  = 4
+set 5
+  set: ok
+  mode: ok
+  = 5
+set 8
+  set: ok
+  mode: ok
+  = 8
+set 10
+  set: ok
+  mode: ok
+  = 10
+set 1f
+  set: ok
+  mode: ok
+  = 1f
+set 20
+  set: error 87
+  mode: ok
+  = 1f
+set 100
+  set: error 87
+  mode: ok
+  = 1f
+after [?7l
+  mode: ok
+  = 5
+after [?7h
+  mode: ok
+  = 7
+after [20l
+  mode: ok
+  = f
+after [20h
+  mode: ok
+  = 7
+after [20l[!p
+  mode: ok
+  = f
+after [20h
+  mode: ok
+  = 7
+code pages 437 437
+page 1252
+  input: ok
+  output: ok
+  now 1252 1252
+page 932
+  input: ok
+  output: ok
+  now 932 932
+page 65001
+  input: ok
+  output: ok
+  now 65001 65001
+page 12345
+  input: error 87
+  output: error 87
+  now 65001 65001
+page 0
+  input: error 87
+  output: error 87
+  now 65001 65001
+info: ok
+  size 40x10 window 0,0 to 39,9 largest 40x10
+  popup f5 full 0
+  color c0c0c
+  color da3700
+  color ea113
+  color dd963a
+  color 1f0fc5
+  color 981788
+  color 9cc1
+  color cccccc
+  color 767676
+  color ff783b
+  color cc616
+  color d6d661
+  color 5648e7
+  color 9e00b4
+  color a5f1f9
+  color f2f2f2
+cursor 25 1
+  set: ok
+  get: ok
+  size 25 visible 1
+cursor 0 1
+  set: error 87
+  get: ok
+  size 25 visible 1
+cursor 101 1
+  set: error 87
+  get: ok
+  size 25 visible 1
+cursor 100 0
+  set: ok
+  get: ok
+  size 100 visible 0
+cursor 1 0
+  set: ok
+  get: ok
+  size 1 visible 0
+cursor 50 7
+  set: ok
+  get: ok
+  size 50 visible 1
+  get: ok
+  size 50 visible 0
+  get: ok
+  size 50 visible 1
+move 3,4
+  set: ok
+  cursor: at 3,4
+move 39,9
+  set: ok
+  cursor: at 39,9
+move 40,0
+  set: error 87
+  cursor: at 39,9
+move 0,10
+  set: error 87
+  cursor: at 39,9
+move -1,0
+  set: error 87
+  cursor: at 39,9
+move 0,-1
+  set: error 87
+  cursor: at 39,9
+move 0,0
+  set: ok
+  cursor: at 0,0
+in a region: ok
+  cursor: at 2,7
+at first 7
+attribute 1e
+  set: ok
+  now 1e
+attribute 7
+  set: ok
+  now 7
+attribute f
+  set: ok
+  now f
+attribute 70
+  set: ok
+  now 70
+attribute f1
+  set: ok
+  now f1
+attribute 4007
+  set: ok
+  now 4007
+attribute 8007
+  set: ok
+  now 8007
+attribute c01c
+  set: ok
+  now c01c
+attribute 107
+  set: ok
+  now 7
+attribute 2007
+  set: error 87
+  now 7
+attribute ffff
+  set: error 87
+  now 7
+look 0
+  now 7
+look 1
+  now f
+look 31
+  now 4
+look 1;31
+  now c
+look 91
+  now c
+look 1;91
+  now c
+look 44
+  now 17
+look 104;30
+  now 90
+look 4
+  now 8007
+look 7
+  now 4007
+look 0;1;7;4
+  now c00f
+look 38;5;12
+  now 9
+look 38;5;1;48;5;4
+  now 14
+look 38;2;255;255;255
+  now f
+look 48;2;0;0;0
+  now 7
+look 38;2;12;12;12
+  now 0
+look 39;49
+  now 7
+look 3;9;2;5;8
+  now 7
+first true
+set: ok
+title in 600: 6
+  units: 10 [caf<e9> <263a><0>###]
+  bytes 6 63616682200100232323
+title in 7: 6
+  units: 10 [caf<e9> <263a><0>###]
+  bytes 6 63616682200100232323
+title in 6: 6
+  units: 10 [caf<e9> <0>####]
+  bytes 6 63616682200123232323
+title in 3: 6
+  units: 10 [ca<0>#######]
+  bytes 0 00232323232323232323
+title in 1: 6
+  units: 10 [<0>#########]
+  bytes 0 00232323232323232323
+title in 0: 0
+  units: 10 [##########]
+  bytes 0 23232323232323232323
+set by bytes: ok
+title: 2 [t<e9>]
+title: 11 [by sequence]
+set none: ok
+title: 0 []
+title: 5 [again]
+first again true
+handle input
+  info: error 6
+  cursor: error 6
+  move: error 6
+  attribute: error 6
+  write: error 6
+  write file: error 6
+handle none
+  info: error 6
+  cursor: error 6
+  move: error 6
+  attribute: error 6
+  write: error 6
+  write file: error 6
+  mode: error 6
+handle closed
+  info: error 6
+  cursor: error 6
+  move: error 6
+  attribute: error 6
+  write: error 6
+  write file: error 6
+  mode: error 6
+handle reads
+  info: ok
+  cursor: error 5
+  move: error 5
+  attribute: error 5
+  write: error 5
+  write file: error 5
+  mode: ok
+handle writes
+  info: error 5
+  cursor: ok
+  move: ok
+  attribute: ok
+  write: ok
+  write file: ok
+  mode: error 5
+== screen
+0: xx
+1: 
+2: 
+3: 
+4: 
+5: 
+6: 
+7: 
+8: 
+9: 
+cursor 2,0

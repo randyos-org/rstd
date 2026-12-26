@@ -5,10 +5,16 @@ pub const atlas = @import("atlas.zig");
 pub const layout = @import("layout.zig");
 pub const GlyphCache = @import("GlyphCache.zig");
 pub const hinted = @import("hinted.zig");
+pub const coverage = @import("coverage.zig");
+/// Glyphs drawn in colors (`COLR`).
+pub const color = @import("color/__root__.zig");
+pub const sample = @import("sample.zig");
 
 const zigstd = @import("../../../zigstd.zig");
 
 test {
     zigstd.testRefAllDecls(@This());
     _ = @import("_test/hinted.zig");
+    _ = @import("_test/coverage.zig");
+    _ = color;
 }

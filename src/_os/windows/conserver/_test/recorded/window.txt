@@ -1,0 +1,192 @@
+font at first, 0
+  get: ok
+  0: 0x16, family 4, weight 0
+  face: 8 [Consolas]
+font at first, 1
+  get: ok
+  0: 40x10, family 4, weight 0
+  face: 8 [Consolas]
+  size of 0: 0x16
+  size of 1: 0x0
+set the font: ok
+font then, 0
+  get: ok
+  0: 0x16, family 4, weight 0
+  face: 8 [Consolas]
+font then, 1
+  get: ok
+  0: 40x10, family 4, weight 0
+  face: 8 [Consolas]
+  size of 0: 0x16
+  size of 1: 0x0
+display mode: ok
+  = 0
+display mode 0
+  set: error 87
+  77x77
+display mode 1
+  set: ok
+  40x10
+display mode 2
+  set: ok
+  40x10
+display mode 4
+  set: error 87
+  77x77
+selection: ok
+  .{ .dwFlags = 0, .dwSelectionAnchor = .{ .X = 0, .Y = 0 }, .srSelection = .{ .Left = 0, .Top = 0, .Right = 0, .Bottom = 0 } }
+buttons: ok
+  = 16
+window: true, true
+  class: 19 [PseudoConsoleWindow]
+  shown 0
+  title 0
+given 0
+  now 50x12
+  after: ok
+  size 50x12 window 0,0 to 49,11 cursor 4,4
+  row: 50 [step 0;                                           ]
+  row: 50 [thirty-four characters in this line|              ]
+  row: 50 [short                                             ]
+  row: 50 [red and more of it for the end                    ]
+  row: 50 [last                                              ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+given 1
+  now 30x12
+  after: ok
+  size 30x12 window 0,0 to 29,11 cursor 4,5
+  row: 50 [step 1;                       thirty-four characte]
+  row: 50 [thirty-four characters in this line|              ]
+  row: 50 [ line|                        short               ]
+  row: 50 [short                         red and more of it f]
+  row: 50 [red and more of it for the endlast                ]
+  row: 50 [last                                              ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 30 [                              ]
+given 2
+  now 40x8
+  after: ok
+  size 40x8 window 0,0 to 39,7 cursor 4,4
+  row: 50 [step 2;                                 thirty-fou]
+  row: 50 [thirty-four characters in this line|    short     ]
+  row: 50 [short                                   red and mo]
+  row: 50 [red and more of it for the end          last      ]
+  row: 50 [last                                              ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 40 [                                        ]
+  row: 0 []
+  row: 0 []
+  row: 0 []
+  row: 0 []
+given 3
+  after: ok
+  size 40x8 window 0,0 to 39,7 cursor 4,4
+  row: 50 [step 3;                                 thirty-fou]
+  row: 50 [thirty-four characters in this line|    short     ]
+  row: 50 [short                                   red and mo]
+  row: 50 [red and more of it for the end          last      ]
+  row: 50 [last                                              ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 40 [                                        ]
+  row: 0 []
+  row: 0 []
+  row: 0 []
+  row: 0 []
+given 4
+  now 24x9
+  after: ok
+  size 24x9 window 0,0 to 23,8 cursor 4,6
+  row: 50 [step 4;                 thirty-four characters in ]
+  row: 50 [thirty-four characters in this line|            sh]
+  row: 50 [n this line|            short                   re]
+  row: 50 [short                   red and more of it for the]
+  row: 50 [red and more of it for the end                  la]
+  row: 50 [he end                  last                      ]
+  row: 50 [last                                              ]
+  row: 48 [                                                ]
+  row: 24 [                        ]
+  row: 0 []
+  row: 0 []
+  row: 0 []
+given 5
+  now 40x10
+  after: ok
+  size 40x10 window 0,0 to 39,9 cursor 4,4
+  row: 50 [step 5;                                 thirty-fou]
+  row: 50 [thirty-four characters in this line|    short     ]
+  row: 50 [short                                   red and mo]
+  row: 50 [red and more of it for the end          last      ]
+  row: 50 [last                                              ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 40 [                                        ]
+  row: 0 []
+  row: 0 []
+typed 6
+  read: ok
+  text: 46 [what was there and is of more than thirty on<d><a>]
+  after: ok
+  size 30x10 window 0,0 to 29,9 cursor 0,3
+typed 7
+  read: ok
+  text: 46 [what was there and is of more than thirty on<d><a>]
+  after: ok
+  size 40x10 window 0,0 to 39,9 cursor 0,3
+given 8
+  now 40x6
+  after: ok
+  size 40x6 window 0,0 to 39,5 cursor 4,4
+  row: 50 [step 8;                                 thirty-fou]
+  row: 50 [thirty-four characters in this line|    short     ]
+  row: 50 [short                                   red and mo]
+  row: 50 [red and more of it for the end          last      ]
+  row: 50 [last                                              ]
+  row: 40 [                                        ]
+  row: 0 []
+  row: 0 []
+  row: 0 []
+  row: 0 []
+  row: 0 []
+  row: 0 []
+given 9
+  now 40x10
+  after: ok
+  size 40x10 window 0,0 to 39,9 cursor 4,4
+  row: 50 [step 9;                                 thirty-fou]
+  row: 50 [thirty-four characters in this line|    short     ]
+  row: 50 [short                                   red and mo]
+  row: 50 [red and more of it for the end          last      ]
+  row: 50 [last                                              ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 50 [                                                  ]
+  row: 40 [                                        ]
+  row: 0 []
+  row: 0 []
+== screen
+0: step 9;
+1: thirty-four characters in this line|
+2: short
+3: <4>red<7> and more of it for the end
+4: last
+5: 
+6: 
+7: 
+8: 
+9: 
+cursor 4,4

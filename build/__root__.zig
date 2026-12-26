@@ -9,6 +9,10 @@ const qemutest = @import("qemu/__root__.zig");
 const wasmtest = @import("wasmtest.zig");
 const sshtest = @import("sshtest.zig");
 const testfonts = @import("testfonts.zig");
+const vtbuild = @import("vt.zig");
+/// The debug-format tests' programs, for dependents' tests too:
+/// `testbins.module(dep.builder)`.
+pub const testbins = @import("testbins.zig");
 const hintrefs = @import("hintrefs.zig");
 const bench = @import("bench.zig");
 const shader_probe = @import("../src/rgl/shaders/probe.zig");
@@ -24,6 +28,8 @@ const Optimize = rstdbuild.Optimize;
 /// What `addRstdModule` builds in beyond the library itself.
 pub const ModuleOptions = struct {
     vulkan: bool = false,
+    /// libghostty-vt for `rstd.vt` (`vt.zig`), where `-Dvt` is on.
+    vt: bool = false,
     /// RenderDoc's in-app API for `rgl.renderdoc`; desktop targets only.
     renderdoc: bool = false,
 };
@@ -54,6 +60,8 @@ pub fn addRstdModule(
     const matrix = if (@hasField(std.lang.Type, "matrix")) "native" else "fallback";
     mod.addImport("rstd_matrix", b.createModule(.{ .root_source_file = b.path("src/math/linalg/_matrix/" ++ matrix ++ ".zig") }));
     try blaskern.addBlasKernels(b, mod, target, blas_cores, null);
+    // libghostty-vt, which rstd.vt calls, or a stand-in that says how to get it
+    mod.addImport("rstd_ghostty", vtbuild.module(b, target, optimize, opts.vt));
     rstdbuild.addWin32ToModIfWinTgt(b, target, mod);
     if (has_renderdoc) {
         // null until its lazy dependencies are fetched; the build then reruns
@@ -72,6 +80,66 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
     test_mod.optimize = optimize;
     if (tsan and target.result.os.tag == .linux and target.result.abi.isGnu()) test_mod.sanitize_thread = true;
     test_mod.addImport("rstd_test_fonts", try testfonts.module(b));
+    test_mod.addImport("rstd_test_bins", try testbins.module(b));
+    // the program `rstd.demon`'s tests debug, also of 32 bits (src/_os/windows/demon/_test)
+    if (target.result.os.tag == .windows and target.result.cpu.arch == .x86_64) {
+        const x86 = b.resolveTargetQuery(.{ .cpu_arch = .x86, .os_tag = .windows, .abi = target.result.abi });
+        const opts = b.addOptions();
+        for ([_]ResolvedTarget{ target, x86 }, [_][]const u8{ "path", "path_x86" }) |t, name| {
+            const debuggee = b.addExecutable(.{ .name = "demon-debuggee", .root_module = b.createModule(.{
+                .root_source_file = b.path("src/_os/windows/demon/_test/debuggee.zig"),
+                .target = t,
+                .optimize = optimize,
+            }) });
+            rstdbuild.addWin32ToModIfWinTgt(b, t, debuggee.root_module);
+            opts.addOptionPath(name, debuggee.getEmittedBin());
+        }
+        test_mod.addImport("rstd_demon_debuggee", opts.createModule());
+        // the program the pseudo console's width test runs (src/vt/_test/conpty.zig)
+        const conpty_child = b.addExecutable(.{ .name = "conpty-child", .root_module = b.createModule(.{
+            .root_source_file = b.path("src/vt/_test/conpty_child.zig"),
+            .target = target,
+            .optimize = optimize,
+        }) });
+        rstdbuild.addWin32ToModIfWinTgt(b, target, conpty_child.root_module);
+        const child_opts = b.addOptions();
+        child_opts.addOptionPath("path", conpty_child.getEmittedBin());
+        test_mod.addImport("rstd_conpty_child", child_opts.createModule());
+        // the program in the console server's consoles, also of 32 bits (src/_os/windows/conserver/_test)
+        const conserver_opts = b.addOptions();
+        for ([_]ResolvedTarget{ target, x86 }, [_][]const u8{ "path", "path_x86" }) |t, name| {
+            const child = b.addExecutable(.{ .name = "conserver-child", .root_module = b.createModule(.{
+                .root_source_file = b.path("src/_os/windows/conserver/_test/child.zig"),
+                .target = t,
+                .optimize = optimize,
+            }) });
+            rstdbuild.addWin32ToModIfWinTgt(b, t, child.root_module);
+            conserver_opts.addOptionPath(name, child.getEmittedBin());
+        }
+        test_mod.addImport("rstd_conserver_child", conserver_opts.createModule());
+        // the program the Debugger Engine's tests debug, with a PDB beside it, also of 32 bits (src/_os/windows/dbgeng/_test)
+        const dbgeng_opts = b.addOptions();
+        for ([_]std.Target.Cpu.Arch{ .x86_64, .x86 }, [_][]const u8{ "path", "path_x86" }) |arch, name| {
+            const mod_c = b.createModule(.{
+                .root_source_file = null,
+                .target = b.resolveTargetQuery(.{ .cpu_arch = arch, .os_tag = .windows, .abi = .gnu }),
+                .optimize = .debug,
+                .link_libc = true,
+            });
+            mod_c.addCSourceFile(.{ .file = b.path("src/_os/windows/dbgeng/_test/debuggee.c"), .flags = &.{ "-std=c11", "-gcodeview", "-fno-sanitize=all" } });
+            const debuggee = b.addExecutable(.{ .name = "dbgeng-debuggee", .root_module = mod_c, .use_llvm = true, .use_lld = true });
+            _ = debuggee.getEmittedPdb();
+            dbgeng_opts.addOptionPath(name, debuggee.getEmittedBin());
+        }
+        dbgeng_opts.addOptionPath("source", b.path("src/_os/windows/dbgeng/_test/debuggee.c"));
+        const plugin_mod = b.createModule(.{ .root_source_file = null, .target = target, .optimize = .debug, .link_libc = true });
+        plugin_mod.addCSourceFile(.{ .file = b.path("src/_os/windows/dbgeng/_test/plugin.c"), .flags = &.{ "-std=c11", "-gcodeview", "-fno-sanitize=all" } });
+        const plugin = b.addLibrary(.{ .name = "dbgeng-plugin", .root_module = plugin_mod, .linkage = .dynamic, .use_llvm = true, .use_lld = true });
+        _ = plugin.getEmittedPdb();
+        dbgeng_opts.addOptionPath("plugin", plugin.getEmittedBin());
+        dbgeng_opts.addOptionPath("plugin_source", b.path("src/_os/windows/dbgeng/_test/plugin.c"));
+        test_mod.addImport("rstd_dbgeng_debuggee", dbgeng_opts.createModule());
+    }
     const t = b.addTest(.{ .root_module = test_mod, .filters = filters });
     // x86_64 ELF defaults to the self-hosted backend, which fails the MRRR
     // tests (issue #1391)
@@ -109,6 +177,8 @@ pub fn build(b: *Build) !void {
     tsan = b.option(bool, "rstd-tsan", "Build rstd's linux-gnu tests with ThreadSanitizer; the x86_64 and aarch64 Linux rigs then take glibc from Nix on -Dtest-host") orelse false;
     // the font-backed tests' fonts (about 300 MB of releases to fetch)
     testfonts.enabled = b.option(bool, "test-fonts", "Fetch rgui's fonts and embed them in rstd's tests, for the font-backed tests and hint-refs") orelse false;
+    // libghostty-vt for rstd.vt (fetched and built from source), on for rstd's own builds
+    vtbuild.enabled = b.option(bool, "vt", "Fetch libghostty-vt and build rstd.vt on it (default: on unless rstd is a dependency)") orelse b.isRoot();
 
     // Debug builds link only the target's BLAS kernels, which is far faster
     // to compile; `-Dblas-cores=all` builds every core to test dispatch.
@@ -120,7 +190,7 @@ pub fn build(b: *Build) !void {
     // compiling them only happens when asked for.
     const vulkan_opt = b.option(bool, "vulkan", "Compile rgl's Vulkan/SPIR-V shaders") orelse false;
     const renderdoc_opt = b.option(bool, "renderdoc", "Link RenderDoc's in-app capture API (fetches renderdoc and translate-c)") orelse false;
-    const rstd_mod = try addRstdModule(b, "rstd", target, optimize, blas_cores, .{ .vulkan = vulkan_opt, .renderdoc = renderdoc_opt });
+    const rstd_mod = try addRstdModule(b, "rstd", target, optimize, blas_cores, .{ .vulkan = vulkan_opt, .renderdoc = renderdoc_opt, .vt = vtbuild.enabled });
     // the BLAS core the target detects and runs, which CI's legs print (issue #619)
     const blas_core = b.addExecutable(.{ .name = "blas-core", .root_module = b.createModule(.{
         .root_source_file = b.path("tools/blas_core.zig"),
@@ -182,7 +252,7 @@ pub fn build(b: *Build) !void {
                 }
             }
         }
-        for ([_][]const u8{ "shapes", "glyph", "image", "triangles" }) |n| {
+        for ([_][]const u8{ "shapes", "glyph", "image", "triangles", "rect", "blur" }) |n| {
             const s = try rstdbuild.addShader(b, optimize, b.path(b.fmt("src/rgl/shaders/{s}.zig", .{n})), n, .{ ._rstd_mod = rstd_mod });
             validate(b, shader_check, spirv_val, s, n);
             probes.dependOn(&b.addInstallFile(s.spv_frag_path, b.fmt("spv/{s}.frag.spv", .{n})).step);
@@ -305,6 +375,14 @@ pub fn build(b: *Build) !void {
 
     const pty_tee_step = b.step("pty-tee", "Install tools/pty-tee.zig, which runs a console command with its output logged, to <prefix>/bin");
     pty_tee_step.dependOn(pty_tee_install);
+
+    const pty_run_install = if (target.result.os.tag == .windows) &b.addInstallArtifact(b.addExecutable(.{ .name = "pty-run", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/pty-run.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "rstd", .module = rstd_mod }},
+    }) }), .{}).step else &b.addFail("pty-run compares Windows' console hosts").step;
+    b.step("pty-run", "Install tools/pty-run.zig, which types a script into a program on one of rstd.pty's hosts and writes what the screen shows, to <prefix>/bin").dependOn(pty_run_install);
 
     // the same tests that need no OS, on emulated machines
     const rigs = try qemutest.addQemuTests(b, optimize, test_filter);
