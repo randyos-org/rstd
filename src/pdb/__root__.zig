@@ -1,8 +1,8 @@
 //! Reading PDB files: the MSF container, the info stream with its named
 //! streams and features, the string table, DBI with its compilation units,
 //! section contributions and section headers, TPI and IPI with their hash
-//! chains, the global and public symbol indices, and the lookups by name
-//! that read CodeView records (`rstd.codeview`). Ported from the
+//! chains, the global and public symbol indices, the frame data of x86 code,
+//! and the lookups by name that read CodeView records (`rstd.codeview`). Ported from the
 //! reading parts of the RAD Debugger's `msf` and `pdb` layers at d33d0a49
 //! (MIT; Epic Games Tools), on `std.pdb`'s structures.
 
@@ -14,6 +14,7 @@ pub const dbi = @import("dbi.zig");
 pub const tpi = @import("tpi.zig");
 pub const gsi = @import("gsi.zig");
 pub const names = @import("names.zig");
+pub const frame_data = @import("frame_data.zig");
 
 pub const FixedStream = format.FixedStream;
 pub const Info = info.Info;
@@ -36,5 +37,7 @@ test {
     _ = tpi;
     _ = gsi;
     _ = names;
+    _ = frame_data;
+    _ = @import("_test/frame_data.zig");
     _ = @import("_test/pdb.zig");
 }
