@@ -399,4 +399,5 @@ pub fn threadIsThere(e: *Engine, id: u32) bool {
 
 test {
     if (sysinfo.target.cpu.arch == .x86_64) _ = @import("_test/engine.zig");
+    if (sysinfo.target.cpu.arch == .x86_64) _ = @import("_test/kernel.zig");
 }

@@ -13,8 +13,7 @@ const physical = @import("physical.zig");
 const processors_ = @import("processors.zig");
 const small = @import("small.zig");
 const Space = @import("Space.zig");
-const bugcheck = @import("bugcheck.zig");
-const BugCheck = bugcheck.BugCheck;
+const BugCheck = @import("bugcheck.zig").BugCheck;
 
 const Allocator = std.mem.Allocator;
 const Dump = @This();
@@ -28,7 +27,6 @@ pub const Processor = processors_.Processor;
 data: []const u8,
 arena: std.heap.ArenaAllocator.State,
 kind: format.Kind,
-attributes: format.Attributes,
 space: Space,
 /// In the order they were loaded, the kernel first.
 modules: []const Module,
@@ -62,7 +60,8 @@ pub fn init(gpa: Allocator, data: []const u8) Error!Dump {
     if (!std.mem.eql(u8, data[4..8], format.valid64)) return error.UnsupportedMachine;
     const header = bytes.readAt(format.Header, data, 0) orelse return error.TruncatedHeader;
     if (header.machine_image_type != format.machine_x64) return error.UnsupportedMachine;
-    if (header.attributes.encrypted_dump_data) return error.Encrypted;
+    const attributes: format.Attributes = if (std.mem.eql(u8, std.mem.asBytes(&header.attributes), format.signature)) .{} else header.attributes;
+    if (attributes.encrypted_dump_data) return error.Encrypted;
 
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     errdefer arena_state.deinit();
@@ -72,7 +71,6 @@ pub fn init(gpa: Allocator, data: []const u8) Error!Dump {
         .data = data,
         .arena = undefined,
         .kind = kind,
-        .attributes = header.attributes,
         .space = undefined,
         .modules = &.{},
         .processors = &.{},
@@ -123,11 +121,6 @@ fn findTable(space: *Space, at: u64) ?processors_.Table {
 pub fn deinit(d: *Dump, gpa: Allocator) void {
     d.arena.promote(gpa).deinit();
     d.* = undefined;
-}
-
-/// Whether the machine went on after it was written.
-pub fn isLive(d: *const Dump) bool {
-    return d.attributes.live_dump_generated_dump or d.bug_check.code == bugcheck.live_system_dump;
 }
 
 /// The registers of `p`.

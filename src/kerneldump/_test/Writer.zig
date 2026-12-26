@@ -62,12 +62,18 @@ const thread = struct {
 const process_size = 0x80;
 
 pub fn init(arena: Allocator, levels: u3) Allocator.Error!Writer {
-    var w: Writer = .{ .arena = arena, .levels = levels, .root = 0, .header = std.mem.zeroes(format.Header) };
+    var w: Writer = .{ .arena = arena, .levels = levels, .root = 0, .header = undefined };
+    // as Windows and its debuggers begin
+    for (std.mem.bytesAsSlice([4]u8, std.mem.asBytes(&w.header))) |*word| word.* = format.signature.*;
+    w.header.bug_check_code = 0;
+    w.header.bug_check_parameters = @splat(0);
+    w.header.exception = std.mem.zeroes(format.Exception);
+    w.header.system_time = 0;
+    w.header.system_up_time = 0;
     w.root = try w.newPage();
     w.header.signature = format.signature.*;
     w.header.valid_dump = format.valid64.*;
     w.header.machine_image_type = format.machine_x64;
-    w.header.kd_debugger_data_block = format.unwritten;
     // the low bits are the address space's number
     w.header.directory_table_base = w.root * page_size | 2;
     return w;
@@ -246,13 +252,13 @@ pub fn finish(w: *Writer, form: Form) Allocator.Error![]u8 {
             const size = (found.items.len + 1) * @sizeOf(format.Run);
             const first = std.mem.alignForward(u64, out.items.len + @sizeOf(format.Ranges) + size, page_size);
             const meta = first - @sizeOf(format.Header) - 0x20;
-            const count: u32 = if (form == .ranges_full) @intCast(found.items.len) else 0;
-            try out.appendSlice(w.arena, std.mem.asBytes(&format.Ranges{ .marker = 0x40, .signature = "RDMP".*, .valid_dump = "DUMP".*, .unknown = 0, .metadata_size = meta, .first_page = first, .range_count = count, .unknown2 = 0, .page_count = numbers.len }));
+            try out.appendSlice(w.arena, std.mem.asBytes(&format.Ranges{ .marker = 0x40, .signature = "RDMP".*, .valid_dump = "DUMP".*, .unknown = 0, .metadata_size = meta, .first_page = first, .range_count = @intCast(found.items.len), .unknown2 = 0, .page_count = numbers.len }));
             try out.appendSlice(w.arena, std.mem.sliceAsBytes(found.items));
             try out.appendNTimes(w.arena, 0, @intCast(first - out.items.len));
         },
     }
     for (numbers) |n| try out.appendSlice(w.arena, if (w.pages.get(n)) |p| p else &@as(Page, @splat(0xee)));
+    std.mem.writeInt(u64, out.items[@offsetOf(format.Header, "required_dump_space")..][0..8], out.items.len, .little);
     return out.items;
 }
 
@@ -315,7 +321,11 @@ pub fn finishSmall(w: *Writer, s: Small) Allocator.Error![]u8 {
     for (list, s.blocks) |*d, b| d.* = .{ .address = b.vaddr, .offset = try w.add(&out, b.data), .size = @intCast(b.data.len) };
     t.data_blocks_offset = try w.add(&out, std.mem.sliceAsBytes(list));
     t.data_blocks_count = @intCast(list.len);
+    t.valid_offset = try w.add(&out, format.triage_end);
     t.size_of_dump = @intCast(out.items.len);
+    t.exception_offset = @offsetOf(format.Header, "exception");
+    t.triage_options = std.math.maxInt(u32);
+    std.mem.writeInt(u64, out.items[@offsetOf(format.Header, "required_dump_space")..][0..8], out.items.len, .little);
     @memcpy(out.items[@sizeOf(format.Header)..][0..@sizeOf(format.Triage)], std.mem.asBytes(&t));
     return out.items;
 }

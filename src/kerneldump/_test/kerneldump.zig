@@ -73,7 +73,6 @@ test "kerneldump: each form has the memory, the modules, the processors and the 
 
         try testing.expectEqual(0xd1, d.bug_check.code);
         try testing.expectEqual(0xffff_f801_2345_6789, d.bug_check.parameters[3]);
-        try testing.expect(!d.isLive());
     };
 }
 
@@ -217,7 +216,7 @@ test "kerneldump: what cannot be read is an error" {
     h.machine_image_type = 0xaa64;
     try testing.expectError(error.UnsupportedMachine, Dump.init(gpa, try m.w.finish(.bitmap)));
     h.machine_image_type = kd.format.machine_x64;
-    h.attributes.encrypted_dump_data = true;
+    h.attributes = .{ .encrypted_dump_data = true };
     try testing.expectError(error.Encrypted, Dump.init(gpa, try m.w.finish(.bitmap)));
     h.attributes = .{};
     const file = try m.w.finish(.bitmap);

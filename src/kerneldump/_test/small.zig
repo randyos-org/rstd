@@ -37,7 +37,6 @@ test "kerneldump: a small dump has its stack, drivers, blocks, thread and proces
     var d: Dump = try .init(gpa, file);
     defer d.deinit(gpa);
     try testing.expectEqual(kd.format.Kind.triage, d.kind);
-    try testing.expect(d.isLive());
     try testing.expectEqual(1, d.processors.len);
     const p = &d.processors[0];
     try testing.expectEqual(5, p.number.?);

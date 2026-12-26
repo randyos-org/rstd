@@ -183,6 +183,9 @@ pub const Triage = extern struct {
     data_blocks_count: u32,
 };
 
+/// What a small dump ends with, at `valid_offset` (`TRIAGE_DUMP_VALID`).
+pub const triage_end = "TRGD";
+
 /// `TRIAGE_DATA_BLOCK`.
 pub const DataBlock = extern struct { address: u64, offset: u32, size: u32 };
 
@@ -242,7 +245,8 @@ pub const debugger_data = struct {
     pub const end = 0x348;
 };
 
-/// What the header has where nothing was written.
+/// What the header has where nothing was written: `signature` again and
+/// again.
 pub const unwritten: u64 = @bitCast(@as([8]u8, "PAGEPAGE".*));
 
 comptime {
