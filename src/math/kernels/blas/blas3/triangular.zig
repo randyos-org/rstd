@@ -235,8 +235,8 @@ const max_copies = 16;
 /// `unroll_m` rows, so tiles are the serial ones. The parts on one L3 share a
 /// packed `A` where they are `share_width` wide, `A` takes `share_bytes` or
 /// the copies `own_bytes`, while the shared copies serve two parts each and
-/// take `own_bytes` or less space than a copy each (#1435, #1766, #1768,
-/// #1775).
+/// are as many as fit in `own_bytes` or the space of a copy each (#1435,
+/// #1766, #1768, #1775, #1828).
 fn parallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, comptime solve: bool, o: Tri, blk: Blocking, m: usize, n: usize, a: [*]T, lda: usize, s: ?T, b: [*]T, ldb: usize, want: u32, share: Share) Error!void {
     const W = Work(T);
     const Parts = struct {
@@ -288,12 +288,14 @@ fn parallel(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, c
     // the parts' own copies of `A`, the first part's as each one's
     const own = parts.lens(plan.chunks.get(0))[@intFromBool(!o.left)] * plan.chunks.count;
     // a copy per L3 the parts may run on: reading another L3's ran at 0.7 to
-    // 0.9 of own copies on Zen 5, one L3's at 1.1 to 1.7 (#1775)
-    const copies: usize = if (share == .split) 2 else @min(threading.l3Count(), plan.chunks.count, max_copies);
+    // 0.9 of own copies on Zen 5, one L3's at 1.1 to 1.7 (#1775), as many as
+    // fit the space: fewer L3s share one where they don't (#1828)
+    const stride = W.up(bound[0]);
+    const fit = @max(own *| @sizeOf(T), own_bytes) / (stride *| @sizeOf(T));
+    const room = fit != 0;
+    const copies: usize = if (share == .split) 2 else @max(1, @min(threading.l3Count(), plan.chunks.count, max_copies, fit));
     const first = plan.chunks.get(0);
     const narrow = first.end - first.start < share_width and k *| k *| @sizeOf(T) < share_bytes and own *| @sizeOf(T) < own_bytes;
-    const stride = W.up(bound[0]);
-    const room = copies *| stride *| @sizeOf(T) <= @max(own *| @sizeOf(T), own_bytes);
     // a copy one part reads is its own copy, packed alone, plus the waits
     const few = plan.chunks.count < 2 * copies;
     if (plan.chunks.count < 2 or (share == .auto and (narrow or few or !room))) return threading.forEachPart(allocator, io, &plan, T, W.alignment, &parts, Parts.len, Parts.one);
