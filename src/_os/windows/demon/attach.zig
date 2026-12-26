@@ -129,6 +129,7 @@ fn settle(d: *Demon, p: *Entity) Allocator.Error!bool {
         d.resume_pid = 0;
         d.resume_tid = 0;
         d.exception_not_handled = false;
+        d.exception_last_chance = false;
     }
     const end = kernel32.GetTickCount64() + settle_all_ms;
     while (try nextOf(d, pid)) |evt| {

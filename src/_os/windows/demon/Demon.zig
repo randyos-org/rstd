@@ -61,6 +61,8 @@ new_process_pending: bool = false,
 /// The process pending is one attached to.
 attach_pending: bool = false,
 exception_not_handled: bool = false,
+/// The exception stopped at came again, the program not having handled it.
+exception_last_chance: bool = false,
 /// The debug event to continue at the next run.
 resume_needed: bool = false,
 resume_pid: u32 = 0,

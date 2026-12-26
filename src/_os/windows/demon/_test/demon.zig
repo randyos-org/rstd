@@ -290,6 +290,20 @@ test "demon: each debug string an event of its own, where that is asked for" {
     try testing.expectEqual(@as(u32, 5), (try h.runUntil(.{}, .exit_process, null)).code);
 }
 
+test "demon: an exception a program did not handle lets it go on, or ends it where it is given again" {
+    for ([_]bool{ false, true }, [_]u32{ 9, 0xe0001234 }) |give, code| {
+        var h: Harness = undefined;
+        try h.init();
+        defer h.deinit();
+        try h.launch("raise");
+        const first = try h.runUntil(.{}, .exception, null);
+        try testing.expect(!first.exception_repeated);
+        const last = try h.runUntil(.{}, .exception, null);
+        try testing.expect(last.exception_repeated);
+        try testing.expectEqual(code, (try h.runUntil(.{ .give_last_chance = give }, .exit_process, null)).code);
+    }
+}
+
 test "demon: a run ends at its limit in time with nothing to report" {
     var h: Harness = undefined;
     try h.init();

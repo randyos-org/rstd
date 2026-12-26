@@ -155,8 +155,10 @@ fn running(r: *Run) Allocator.Error!void {
             }
         }
 
-        const resume_code = if (d.exception_not_handled and !ctrls.ignore_previous_exception) foundation.DBG_EXCEPTION_NOT_HANDLED else foundation.DBG_CONTINUE;
+        const give = d.exception_not_handled or d.exception_last_chance and ctrls.give_last_chance;
+        const resume_code = if (give and !ctrls.ignore_previous_exception) foundation.DBG_EXCEPTION_NOT_HANDLED else foundation.DBG_CONTINUE;
         d.exception_not_handled = false;
+        d.exception_last_chance = false;
 
         var evt: debug.DEBUG_EVENT = undefined;
         var evt_good = false;

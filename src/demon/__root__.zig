@@ -175,6 +175,10 @@ pub const RunCtrls = struct {
     run_entities: []const Handle = &.{},
     traps: []const Trap = &.{},
     ignore_previous_exception: bool = false,
+    /// Not the reference's: the program, stopped at an exception it did not
+    /// handle, is given it again, which ends it, instead of trying again.
+    /// Not where `ignore_previous_exception` is set.
+    give_last_chance: bool = false,
     run_entities_are_unfrozen: bool = false,
     run_entities_are_processes: bool = false,
     /// Not the reference's: each debug string is an event of its own, the

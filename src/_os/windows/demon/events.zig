@@ -354,6 +354,7 @@ fn exception(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
             e.exception_kind = .cpp_throw;
             e.exception_repeated = !first_chance;
             d.exception_not_handled = first_chance;
+            d.exception_last_chance = !first_chance;
         },
         Exception.access_violation, Exception.in_page_error => {
             if (n >= 2) {
@@ -367,6 +368,7 @@ fn exception(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
             }
             e.exception_repeated = !first_chance;
             d.exception_not_handled = first_chance;
+            d.exception_last_chance = !first_chance;
         },
         Exception.set_thread_name => if (n >= 2) {
             const name = try memory.cstring(r.arena, ph, info[1]);
@@ -417,6 +419,7 @@ fn exception(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
         else => {
             e.exception_repeated = !first_chance;
             d.exception_not_handled = first_chance;
+            d.exception_last_chance = !first_chance;
         },
     }
 }
