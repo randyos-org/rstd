@@ -12,6 +12,7 @@ pub const abbrev = @import("abbrev.zig");
 pub const header = @import("header.zig");
 pub const unit = @import("unit.zig");
 pub const split = @import("split.zig");
+pub const debug_link = @import("debug_link.zig");
 pub const ranges = @import("ranges.zig");
 pub const line = @import("line.zig");
 pub const loclist = @import("loclist.zig");
@@ -27,6 +28,7 @@ pub const Skeleton = split.Skeleton;
 pub const Die = unit.Die;
 
 test {
+    _ = @import("debug_link.zig");
     _ = @import("_test/encodings.zig");
     _ = @import("_test/programs.zig");
     _ = @import("_test/entries.zig");

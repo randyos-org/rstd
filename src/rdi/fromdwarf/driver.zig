@@ -28,6 +28,10 @@ pub const Params = struct {
     exe_name: []const u8 = "",
     /// The image's bytes, which hold its DWARF.
     exe_data: []const u8,
+    /// Or the bytes of the file that has the DWARF and the symbols stripped
+    /// from the image, made of it by `objcopy --only-keep-debug`
+    /// (`dwarf.debug_link` finds its name).
+    debug_data: []const u8 = "",
     /// The bytes of the `.dwo` files it names (`splitFiles`), as many as
     /// there are; one that is not of this image is left out.
     dwo_files: []const []const u8 = &.{},
@@ -77,7 +81,8 @@ pub fn splitFiles(arena: Allocator, exe_data: []const u8) Allocator.Error![]cons
 }
 
 pub fn convert(arena: Allocator, p: Params) Error!model.BakeParams {
-    const image: Image = try .read(arena, p.exe_data);
+    var image: Image = try .read(arena, p.exe_data);
+    if (p.debug_data.len != 0) try image.addDebugFile(arena, p.debug_data);
     const file = try arena.create(dwarf.File);
     const dwos = try arena.alloc(dwarf.Sections, p.dwo_files.len);
     for (dwos, p.dwo_files) |*s, data| s.* = .fromDwo(data);

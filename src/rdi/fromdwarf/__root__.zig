@@ -51,6 +51,7 @@ test {
     _ = @import("_test/functions.zig");
     _ = @import("_test/variables.zig");
     _ = @import("_test/splits.zig");
+    _ = @import("_test/debug_links.zig");
     _ = @import("_test/call_sites.zig");
     _ = @import("frames.zig");
     _ = @import("_test/x86.zig");

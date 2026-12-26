@@ -78,6 +78,18 @@ pub fn read(arena: Allocator, data: []const u8) Error!Image {
     return if (elf.checkMagic(data)) fromElf(arena, data) else fromPe(arena, data);
 }
 
+/// Takes the debug sections, and the symbols where the image has none, from
+/// the file `data`, which has them alone: its other sections are empty.
+pub fn addDebugFile(image: *Image, arena: Allocator, data: []const u8) Error!void {
+    const from: Image = try .read(arena, data);
+    image.debug = from.debug;
+    if (image.symbols.len == 0) image.symbols = from.symbols;
+    var frames: std.ArrayList(Frames) = .empty;
+    try frames.appendSlice(arena, image.frames);
+    for (from.frames) |f| if (f.kind == .debug_frame and f.data.len != 0) try frames.append(arena, f);
+    image.frames = frames.items;
+}
+
 fn fromPe(arena: Allocator, data: []const u8) Error!Image {
     const info: pe.BinInfo = try .init(arena, data);
     if (info.machine != .AMD64 and info.machine != .I386) return error.UnsupportedMachine;
