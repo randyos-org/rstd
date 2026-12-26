@@ -306,6 +306,25 @@ test "demon: a halt from another thread stops a running program" {
     try testing.expectEqual(@as(u32, 9), exit.code);
 }
 
+test "demon: a run ends with a process whose halting thread was its last" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    try h.launch("loop");
+    _ = try h.runUntil(.{}, .handshake_complete, null);
+    // the halting thread ends the process: the others go first, then it
+    const module = kernel32.GetModuleHandleA("kernel32.dll") orelse return error.NoModule;
+    const exit_process = kernel32.GetProcAddress(module, "ExitProcess") orelse return error.NoProcedure;
+    var code: [12]u8 = .{ 0x48, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xe0 };
+    std.mem.writeInt(u64, code[2..10], @intFromPtr(exit_process), .little);
+    const target = h.d.halt_target orelse return error.NoTarget;
+    try testing.expect(h.d.write(h.process, target.injection_address, &code));
+    try testing.expect(h.d.halt(0, 0));
+    const exit = try h.runUntil(.{}, .exit_process, null);
+    try testing.expectEqual(@as(u32, 0), exit.code);
+    try testing.expect(!h.d.isHalting(h.process));
+}
+
 test "demon: a run with no program says so" {
     var d = try Demon.init(testing.allocator);
     defer d.deinit();

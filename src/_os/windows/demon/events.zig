@@ -142,8 +142,10 @@ fn exitProcess(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
         d.resume_pid = 0;
         d.resume_tid = 0;
     }
+    var halted = false;
     if (d.entities.fromKindId(.process, evt.dwProcessId)) |process| {
         const p = Store.handleOf(process);
+        halted = r.pending_halt and d.isHalting(p);
         var it = process.children();
         while (it.nextEntity()) |c| {
             switch (c.kind) {
@@ -157,6 +159,12 @@ fn exitProcess(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
     }
     _ = kernel32.DebugActiveProcessStop(evt.dwProcessId);
     d.updateHaltTarget();
+    // the last thread of a process has no event of its own: where that was
+    // the halting one, the run would wait for it without an end
+    if (halted) {
+        r.pending_halt = false;
+        if (d.halt_target != null) _ = try r.push(.{ .kind = .halt });
+    }
 }
 
 fn createThread(r: *Run, evt: *const debug.DEBUG_EVENT) Allocator.Error!void {
