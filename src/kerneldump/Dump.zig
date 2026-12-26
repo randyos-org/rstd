@@ -11,6 +11,7 @@ const modules_ = @import("modules.zig");
 const paging = @import("paging.zig");
 const physical = @import("physical.zig");
 const processors_ = @import("processors.zig");
+const small = @import("small.zig");
 const Space = @import("Space.zig");
 const bugcheck = @import("bugcheck.zig");
 const BugCheck = bugcheck.BugCheck;
@@ -82,7 +83,17 @@ pub fn init(gpa: Allocator, data: []const u8) Error!Dump {
         .full => try physical.read(arena, data, &header, .runs),
         .bitmap_full, .bitmap_kernel, .automatic => try physical.read(arena, data, &header, .bitmap),
         .ranges_kernel, .ranges_kernel_and_user, .ranges_full => try physical.read(arena, data, &header, .ranges),
-        .summary, .header, .triage, _ => return error.UnsupportedKind,
+        .triage => {
+            const s = try small.read(arena, data, &header) orelse return error.TruncatedHeader;
+            const one = try arena.alloc(Processor, 1);
+            one[0] = s.processor;
+            out.space = s.space;
+            out.modules = s.modules;
+            out.processors = one;
+            out.arena = arena_state.state;
+            return out;
+        },
+        .summary, .header, _ => return error.UnsupportedKind,
     };
     out.space = .{ .data = data, .memory = .{ .tables = .{ .root = header.directory_table_base, .memory = pages, .data = data } } };
     const table = findTable(&out.space, header.kd_debugger_data_block);

@@ -19,4 +19,5 @@ test {
     _ = Space;
     _ = Writer;
     _ = @import("_test/kerneldump.zig");
+    _ = @import("_test/small.zig");
 }
