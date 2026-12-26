@@ -173,3 +173,47 @@ test "drawlist damage: region gives the box that changed and which blurs blur ag
     // no area, nothing
     try testing.expectEqual(null, try damage.region(testing.allocator, arena, 0, h, &b));
 }
+
+test "drawlist damage: a texel changed in a part drawn twice changes both, one beside it neither" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var texture = try rgl.RgbaImage.init(testing.allocator, 32, 32, .{ .r = 0, .g = 255, .b = 0, .a = 128 });
+    defer texture.deinit(testing.allocator);
+    var b: Bucket = .empty;
+    _ = try b.img(arena, box(2, 2, 10, 10), box(4, 4, 12, 12), &texture, white, 0, 0, 0);
+    _ = try b.img(arena, box(70, 40, 78, 48), box(4, 4, 12, 12), &texture, white, 0, 0, 0);
+    _ = try b.img(arena, box(40, 2, 48, 10), box(20, 20, 28, 28), &texture, white, 0, 0, 0);
+    var damage: Damage = .empty;
+    defer damage.deinit(testing.allocator);
+    _ = try damage.region(testing.allocator, arena, w, h, &b);
+    try testing.expectEqual(null, try damage.region(testing.allocator, arena, w, h, &b));
+    texture.setPixel(16, 16, .blank);
+    try testing.expectEqual(null, try damage.region(testing.allocator, arena, w, h, &b));
+    // the tiles of the first two, from (0, 0) and up to (96, 64)
+    texture.setPixel(8, 8, .blank);
+    const change = (try damage.region(testing.allocator, arena, w, h, &b)).?;
+    try testing.expectEqual(rgl.rect.PixelBox{ .x0 = 0, .y0 = 0, .x1 = 96, .y1 = 64 }, change.box);
+    // the third's alone
+    texture.setPixel(24, 24, .blank);
+    const third = (try damage.region(testing.allocator, arena, w, h, &b)).?;
+    try testing.expectEqual(rgl.rect.PixelBox{ .x0 = 32, .y0 = 0, .x1 = 64, .y1 = 32 }, third.box);
+}
+
+test "drawlist damage: a texture drawn to its edges changes with its stamp, where it has one" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var texture = try rgl.RgbaImage.init(testing.allocator, 32, 32, .blank);
+    defer texture.deinit(testing.allocator);
+    texture.touch();
+    var b: Bucket = .empty;
+    _ = try b.img(arena, box(2, 2, 10, 10), box(0, 0, 32, 32), &texture, white, 0, 0, 0);
+    var damage: Damage = .empty;
+    defer damage.deinit(testing.allocator);
+    try testing.expect(try damage.changed(testing.allocator, arena, w, h, &b));
+    try testing.expect(!try damage.changed(testing.allocator, arena, w, h, &b));
+    texture.setPixel(3, 3, .{ .r = 1, .g = 2, .b = 3, .a = 255 });
+    texture.touch();
+    try testing.expect(try damage.changed(testing.allocator, arena, w, h, &b));
+}

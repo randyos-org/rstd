@@ -21,31 +21,57 @@ pub fn group(g: rect.Group) u64 {
     return hasher.final();
 }
 
-/// Each texture's hash, made once a frame, for the instances that can read
-/// all of it.
+/// The hashes of the texels a frame's instances can read, each made once a
+/// frame: of whole textures, and of the parts of them drawn (a glyph is
+/// drawn many times). A whole texture whose owner stamps it
+/// (`RgbaImage.touch`) has its stamp for a hash.
 pub const Textures = struct {
     arena: Allocator,
     list: std.ArrayList(struct { texture: *const RgbaImage, hash: u64 }) = .empty,
+    /// The part last hashed at each slot, by its key.
+    parts: [1 << slot_bits]?Part = @splat(null),
+
+    const slot_bits = 8;
+    const Key = struct { texture: *const RgbaImage, x0: u32, y0: u32, x1: u32, y1: u32 };
+    const Part = struct { key: Key, hash: u64 };
 
     fn of(self: *Textures, t: *const RgbaImage) Allocator.Error!u64 {
         for (self.list.items) |e| if (e.texture == t) return e.hash;
-        const h = Wyhash.hash(0, std.mem.sliceAsBytes(t.data));
+        const h = t.stamp orelse Wyhash.hash(0, std.mem.sliceAsBytes(t.data));
         try self.list.append(self.arena, .{ .texture = t, .hash = h });
+        return h;
+    }
+
+    fn ofPart(self: *Textures, key: Key) u64 {
+        const at = mix(@as(u64, key.x0) << 32 | key.y0, @intFromPtr(key.texture));
+        const slot = &self.parts[@as(usize, @intCast(at >> (64 - slot_bits)))];
+        if (slot.*) |p| if (std.meta.eql(p.key, key)) return p.hash;
+        const t = key.texture;
+        var hasher: Wyhash = .init(3);
+        for (key.y0..key.y1) |y| hasher.update(std.mem.sliceAsBytes(t.data[y * t.width ..][key.x0..key.x1]));
+        const h = hasher.final();
+        slot.* = .{ .key = key, .hash = h };
         return h;
     }
 };
 
+/// An instance's fields side by side, hashed as one.
+const Fields = extern struct { dst: [4]f32, src: [4]f32, colors: [4][4]f32, radii: [4]f32, style: [3]f32, omit_texture: u32 };
+
 /// An instance's fields and, when it is textured, the texels it can read.
 pub fn instance(group_hash: u64, g: rect.Group, inst: Instance, textures: *Textures) Allocator.Error!u64 {
-    var hasher: Wyhash = .init(group_hash);
-    bounds(&hasher, inst.dst);
-    bounds(&hasher, inst.src);
-    hasher.update(std.mem.asBytes(&[3]f32{ inst.border_thickness, inst.edge_softness, inst.shear }));
-    for (inst.colors) |c| hasher.update(std.mem.asBytes(&c.toArray()));
-    hasher.update(std.mem.asBytes(&inst.corner_radii));
-    hasher.update(&.{@intFromBool(inst.omit_texture)});
-    if (g.texture) |t| if (!inst.omit_texture) try texels(&hasher, t, inst.src, textures);
-    return hasher.final();
+    var fields: Fields = .{
+        .dst = .{ inst.dst.min.x, inst.dst.min.y, inst.dst.max.x, inst.dst.max.y },
+        .src = .{ inst.src.min.x, inst.src.min.y, inst.src.max.x, inst.src.max.y },
+        .colors = undefined,
+        .radii = inst.corner_radii,
+        .style = .{ inst.border_thickness, inst.edge_softness, inst.shear },
+        .omit_texture = @intFromBool(inst.omit_texture),
+    };
+    for (&fields.colors, inst.colors) |*d, c| d.* = c.toArray();
+    const h = Wyhash.hash(group_hash, std.mem.asBytes(&fields));
+    const t = g.texture orelse return h;
+    return if (inst.omit_texture) h else mix(h, try texels(t, inst.src, textures));
 }
 
 /// `h` added to a tile's hash `t`.
@@ -68,10 +94,10 @@ fn bounds(hasher: *Wyhash, b: Bounds) void {
     hasher.update(std.mem.asBytes(&[4]f32{ b.min.x, b.min.y, b.max.x, b.max.y }));
 }
 
-/// The texels within a texel of `src`, or the whole texture when that
-/// reaches past its edges, where sampling wraps.
-fn texels(hasher: *Wyhash, t: *const RgbaImage, src: Bounds, textures: *Textures) Allocator.Error!void {
-    hasher.update(std.mem.asBytes(&[2]u32{ t.width, t.height }));
+/// The hash of the texels within a texel of `src`, or of the whole texture
+/// when that reaches past its edges, where sampling wraps; and of its size.
+fn texels(t: *const RgbaImage, src: Bounds, textures: *Textures) Allocator.Error!u64 {
+    const size = @as(u64, t.width) << 32 | t.height;
     const lo_x = @floor(@min(src.min.x, src.max.x)) - 1;
     const lo_y = @floor(@min(src.min.y, src.max.y)) - 1;
     const hi_x = @ceil(@max(src.min.x, src.max.x)) + 1;
@@ -79,13 +105,6 @@ fn texels(hasher: *Wyhash, t: *const RgbaImage, src: Bounds, textures: *Textures
     const tw: f32 = @floatFromInt(t.width);
     const th: f32 = @floatFromInt(t.height);
     // also false for a NaN
-    if (!(lo_x >= 0 and lo_y >= 0 and hi_x <= tw and hi_y <= th)) {
-        hasher.update(std.mem.asBytes(&try textures.of(t)));
-        return;
-    }
-    const x0: usize = @intFromFloat(lo_x);
-    const x1: usize = @intFromFloat(hi_x);
-    for (@as(usize, @intFromFloat(lo_y))..@as(usize, @intFromFloat(hi_y))) |y| {
-        hasher.update(std.mem.sliceAsBytes(t.data[y * t.width ..][x0..x1]));
-    }
+    if (!(lo_x >= 0 and lo_y >= 0 and hi_x <= tw and hi_y <= th)) return mix(size, try textures.of(t));
+    return mix(size, textures.ofPart(.{ .texture = t, .x0 = @intFromFloat(lo_x), .y0 = @intFromFloat(lo_y), .x1 = @intFromFloat(hi_x), .y1 = @intFromFloat(hi_y) }));
 }
