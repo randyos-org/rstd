@@ -12,6 +12,7 @@ const cell = @import("cell.zig");
 const keys = @import("keys.zig");
 const mouse = @import("mouse.zig");
 const read = @import("read.zig");
+const replay = @import("replay.zig");
 const Effects = @import("Effects.zig");
 const History = @import("History.zig");
 const Selection = @import("Selection.zig");
@@ -164,8 +165,19 @@ pub fn deinit(self: *Screen) void {
 
 /// Reads a program's output.
 pub fn feed(self: *Screen, bytes: []const u8) void {
-    c.ghostty_terminal_vt_write(self.terminal, bytes.ptr, bytes.len);
+    self.write(bytes);
     self.refresh();
+}
+
+/// The same without reading what it changed (`host.put`).
+pub fn write(self: *Screen, bytes: []const u8) void {
+    c.ghostty_terminal_vt_write(self.terminal, bytes.ptr, bytes.len);
+    self.tell(.{ .text = bytes });
+}
+
+/// Has who follows the screen do `op` too.
+pub fn tell(self: *const Screen, op: replay.Op) void {
+    if (self.effects.follower) |f| f.func(f.ctx, op);
 }
 
 /// The window title the program set.
@@ -256,6 +268,14 @@ pub fn wrapped(self: *const Screen, i: usize) bool {
     return read.wrapped(self.terminal, self.screenY(i));
 }
 
+/// The folder the program last named (`OSC 7`), as it wrote it: a `file:`
+/// address most often; empty for none. Valid until the screen changes.
+pub fn folder(self: *const Screen) []const u8 {
+    var s: c.GhosttyString = .{};
+    if (c.ghostty_terminal_get(self.terminal, c.GHOSTTY_TERMINAL_DATA_PWD, &s) != c.GHOSTTY_SUCCESS or s.len == 0) return "";
+    return s.ptr[0..s.len];
+}
+
 /// The link of the cell at `column` of line `i` (`OSC 8`), in `buf`; null
 /// for none, or for one longer than `buf`.
 pub fn hyperlink(self: *const Screen, buf: []u8, i: usize, column: u16) ?[]const u8 {
@@ -300,6 +320,7 @@ fn screenY(self: *const Screen, i: usize) u32 {
 /// Back to the state of a new screen, keeping its size; the history goes.
 pub fn reset(self: *Screen) void {
     c.ghostty_terminal_reset(self.terminal);
+    self.tell(.reset);
     self.refresh();
 }
 
@@ -316,6 +337,7 @@ pub fn resize(self: *Screen, columns: u16, rows: u16) Allocator.Error!void {
     if (cols > self.columns) try keep(self.terminal, self.history.limit, cols);
     self.columns = cols;
     self.rows = r;
+    self.tell(.{ .size = .{ .columns = cols, .rows = r } });
     // lines wrapped again move the anchor without any going into the history
     self.resized = true;
     defer self.resized = false;

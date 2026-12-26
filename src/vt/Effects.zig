@@ -11,6 +11,7 @@ const ghostty = @import("ghostty.zig");
 const keys_mod = @import("keys.zig");
 const mouse_mod = @import("mouse.zig");
 const Lines = @import("Lines.zig");
+const Follower = @import("replay.zig").Follower;
 
 const c = ghostty.c;
 const Effects = @This();
@@ -28,6 +29,11 @@ keys: keys_mod.Encoder = .{},
 mouse: mouse_mod.Encoder = .{},
 /// Over the render state's rows, for those that changed.
 rows: c.GhosttyRenderStateRowIterator = null,
+/// Told of all that is done to the screen (`replay.zig`).
+follower: ?Follower = null,
+/// What a reset sets the two modes back to that a host sets for good.
+autowrap: bool = true,
+newline: bool = false,
 
 pub fn create(gpa: std.mem.Allocator) ghostty.Error!*Effects {
     const e = try gpa.create(Effects);
