@@ -4,7 +4,7 @@
 
 const std = @import("std");
 const types = @import("types.zig");
-const xml = @import("xml.zig");
+const xml = @import("../../xml.zig");
 const path = @import("path.zig");
 const style = @import("style.zig");
 

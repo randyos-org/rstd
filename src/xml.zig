@@ -1,6 +1,7 @@
-//! Just enough XML for SVG files: elements and their attributes, entities
+//! Just enough XML for SVG files and gdb target descriptions: elements and their attributes, entities
 //! in attribute values, comments, processing instructions, CDATA and a
-//! document type without an internal subset. Text is skipped.
+//! document type without an internal subset. Text is skipped but where it is
+//! asked for.
 
 const std = @import("std");
 
@@ -32,6 +33,14 @@ pub const Reader = struct {
     /// The close of an empty element (`<a/>`), given after its open.
     pending_close: ?[]const u8 = null,
     depth: usize = 0,
+
+    /// The text from here to the next tag, as it is written; right after an
+    /// element opened, what it begins with.
+    pub fn text(self: *const Reader) []const u8 {
+        if (self.pending_close != null) return "";
+        const end = std.mem.findScalarPos(u8, self.src, self.i, '<') orelse self.src.len;
+        return self.src[self.i..end];
+    }
 
     /// The next element opened or closed, null at the end. Names point into
     /// the source; attribute values with entities are decoded into `arena`.

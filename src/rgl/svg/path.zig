@@ -7,7 +7,7 @@ const std = @import("std");
 const outline = @import("../font/outline/__root__.zig");
 const types = @import("types.zig");
 const arc = @import("arc.zig");
-const xml = @import("xml.zig");
+const xml = @import("../../xml.zig");
 
 const Allocator = std.mem.Allocator;
 const V2 = outline.V2;
