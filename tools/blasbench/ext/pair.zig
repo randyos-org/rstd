@@ -53,6 +53,7 @@ pub const fc = struct {
     pub const U: u8 = 'U';
     pub const L: u8 = 'L';
     pub const N: u8 = 'N';
+    pub const I: u8 = 'I';
     pub const S: u8 = 'S';
     pub const V: u8 = 'V';
 };
@@ -88,6 +89,7 @@ pub fn symOf(comptime E: type, comptime p: Prec) []const u8 {
 
 /// An entry's orders at level `lv`.
 pub fn orders(comptime E: type, comptime lv: Level, comptime p: Prec) []const usize {
+    if (comptime @hasDecl(E, "sizes")) return &E.sizes;
     return comptime switch (lv) {
         .l2 => blk: {
             var ns: [l2_bytes.len]usize = undefined;
@@ -113,15 +115,20 @@ pub fn lenA(comptime E: type, n: usize) usize {
 pub fn lenV(comptime E: type, n: usize) usize {
     return switch (E.shape) {
         .mv, .band => n,
-        .mm => n * n,
+        .mm => rowsOf(E, n) * n,
     };
+}
+
+/// Rows of `B` and `C` of an `mm` shape at order n: a panel's `rows`, else n.
+pub fn rowsOf(comptime E: type, n: usize) usize {
+    return if (@hasDecl(E, "rows")) E.rows else n;
 }
 
 /// Rows and columns of `E`'s output at order n.
 pub fn outDims(comptime E: type, n: usize) [2]usize {
     return switch (E.out) {
         .a => .{ if (E.shape == .band) bandRows(E) else n, n },
-        .b, .c => if (E.shape == .mm) .{ n, if (decl(E, "cols", Cols.n) == .one) 1 else n } else .{ n, 1 },
+        .b, .c => if (E.shape == .mm) .{ rowsOf(E, n), if (decl(E, "cols", Cols.n) == .one) 1 else n } else .{ n, 1 },
         .s => .{ n, 1 },
         else => @compileError("an output is a, b, c or s"),
     };
@@ -133,9 +140,10 @@ pub fn outLen(comptime E: type, comptime p: Prec, n: usize) usize {
     return d[0] * d[1] * (if (E.out == .s) 1 else p.cs());
 }
 
-/// Terms of one output entry, for the bounds.
+/// Terms of one output entry, for the bounds; a band's `band_terms`, default
+/// its rows.
 pub fn terms(comptime E: type, n: usize) usize {
-    return if (E.shape == .band) bandRows(E) else n;
+    return if (E.shape == .band) decl(E, "band_terms", bandRows(E)) else n;
 }
 
 /// A residual past this many eps is wrong, not rounding.

@@ -1,7 +1,7 @@
 //! ReLAPACK's recursive algorithms (Elmar Peise, MIT), from OpenBLAS
 //! v0.3.34-317's `relapack/src/`: `sygst`, `hegst` (`relapack_sygst.zig`)
-//! and `pbtrf` (`relapack_pbtrf.zig`), and under
-//! `-Drelapack` `potrf`, `getrf`, `trtri` and `lauum`, each split by `split`
+//! and `pbtrf` (`relapack_pbtrf.zig`), `getrf`'s factorization, and under
+//! `-Drelapack` `potrf`, `trtri` and `lauum` (`algorithms.zig`), each split by `split`
 //! (`?REC_SPLIT`) down to `crossover`, where the unblocked kernel runs.
 
 const std = @import("std");
@@ -17,6 +17,7 @@ const lu = @import("lu.zig");
 const tri = @import("triangular.zig");
 const relapack_sygst = @import("relapack_sygst.zig");
 const relapack_pbtrf = @import("relapack_pbtrf.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -98,6 +99,11 @@ pub fn potrf(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     if (try potrfRec(allocator, io, T, uplo, n, a.ptr, lda) != null) return error.NotPositiveDefinite;
 }
 
+/// `potrf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn potrfWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) chol.PotrfError!void {
+    return potrf(cache.allocator(), io, T, uplo, n, a, lda);
+}
+
 /// `RELAPACK_?potrf_rec`: the first pivot that is not positive (0-based),
 /// or null.
 pub fn potrfRec(al: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, a: [*]T, lda: usize) Error!?usize {
@@ -120,27 +126,24 @@ pub fn potrfRec(al: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, a
     return if (try potrfRec(al, io, T, uplo, n2, br, lda)) |k| k + n1 else null;
 }
 
-// ---- getrf (`-Drelapack`) -----------------------------------------------------------
+// ---- getrf (the default, issue #1297) ------------------------------------------------
 
-/// `?GETRF` by ReLAPACK's recursion (`relapack/src/zgetrf.c`, `dgetrf.c`
-/// and the rest; OpenBLAS v0.3.34-317), as `lu.getrf` takes it, with its
-/// errors and result. The base case is `lu.getf2` (ReLAPACK calls
-/// `xGETRF2`, whose pivots and semantics it shares).
+/// `?GETRF`'s factorization by ReLAPACK's recursion (`relapack/src/zgetrf.c`,
+/// `dgetrf.c` and the rest; OpenBLAS v0.3.34-317), for `lu.getrf` on the
+/// nonempty `m x n` `A`: the first zero pivot, or null. The base case is
+/// `lu.getf2` (ReLAPACK calls `xGETRF2`, whose pivots and semantics it
+/// shares).
 ///
 /// The reference wins: a zero pivot in the left half does not stop the
 /// recursion, which ReLAPACK's `if (*info) return` does, so the
 /// factorization completes, as `xGETRF`'s.
-pub fn getrf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize, a: []T, lda: usize, ipiv: []usize) lu.GetrfError!?usize {
-    comptime ops.requireFloat(T, "getrf");
-    try util.holds(a.len, m, n, lda);
-    if (ipiv.len < @min(m, n)) return error.SliceTooShort;
-    if (m == 0 or n == 0) return null;
-    const zero = try getrfRec(allocator, io, T, m, @min(m, n), a.ptr, lda, ipiv.ptr);
+pub fn getrf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize) Error!?usize {
+    const zero = try getrfRec(allocator, io, T, m, @min(m, n), a, lda, ipiv);
     // the right remainder: `A_R = A_L \ P A_R`
     if (m < n) {
-        const ar = a.ptr + lda * m;
-        laswp.swapRows(T, n - m, ar, lda, 0, m, ipiv.ptr, false);
-        try trsm(allocator, io, T, true, .l, .l, .n, .u, m, n - m, scalar(T, 1), a.ptr, lda, ar, lda);
+        const ar = a + lda * m;
+        laswp.swapRows(T, n - m, ar, lda, 0, m, ipiv, false);
+        try trsm(allocator, io, T, true, .l, .l, .n, .u, m, n - m, scalar(T, 1), a, lda, ar, lda);
     }
     return zero;
 }
@@ -148,7 +151,7 @@ pub fn getrf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
 /// `RELAPACK_?getrf_rec` on `m x n`, `m >= n`: the first zero pivot, or null.
 fn getrfRec(al: Allocator, io: Io, comptime T: type, m: usize, n: usize, a: [*]T, lda: usize, ipiv: [*]usize) Error!?usize {
     if (m == 0 or n == 0) return null;
-    if (n <= crossover) return lu.getf2(T, interface.table(T), m, n, a, lda, ipiv);
+    if (n <= crossover) return lu.getf2(al, T, interface.table(T), m, n, a, lda, ipiv);
     const n1 = split(T, n);
     const n2 = n - n1;
     const m2 = m - n1;
@@ -183,6 +186,11 @@ pub fn trtri(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, diag: D
     try trtriRec(allocator, io, T, uplo, diag, n, a.ptr, lda);
 }
 
+/// `trtri`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn trtriWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, diag: Diag, n: usize, a: []T, lda: usize) tri.TrtriError!void {
+    return trtri(cache.allocator(), io, T, uplo, diag, n, a, lda);
+}
+
 fn trtriRec(al: Allocator, io: Io, comptime T: type, uplo: Uplo, diag: Diag, n: usize, a: [*]T, lda: usize) Error!void {
     if (n <= crossover) return tri.unblockedInverse(T, uplo == .u, diag == .u, n, a, lda);
     const one = scalar(T, 1);
@@ -211,6 +219,11 @@ pub fn lauum(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usiz
     try interface.holdsTriangle(uplo, n, a.len, lda);
     if (n == 0) return;
     try lauumRec(allocator, io, T, uplo, n, a.ptr, lda);
+}
+
+/// `lauum`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn lauumWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: usize, a: []T, lda: usize) tri.LauumError!void {
+    return lauum(cache.allocator(), io, T, uplo, n, a, lda);
 }
 
 fn lauumRec(al: Allocator, io: Io, comptime T: type, uplo: Uplo, n: usize, a: [*]T, lda: usize) Error!void {

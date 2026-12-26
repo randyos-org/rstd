@@ -67,6 +67,21 @@ test "median" {
     try testing.expect(std.math.isNan(try median(testing.allocator, f64, &[_]f64{ 1, std.math.nan(f64), 2 })));
 }
 
+test "median of an even count with an infinity in the middle: their mean (#1149)" {
+    const al = testing.allocator;
+    const inf = std.math.inf(f64);
+    try testing.expectEqual(inf, try median(al, f64, &[_]f64{ 1, inf }));
+    try testing.expectEqual(-inf, try median(al, f32, &[_]f64{ -inf, 1, -inf, 2 }));
+    try testing.expectEqual(inf, try median(al, f64, &[_]f64{ inf, inf }));
+    try testing.expectEqual(inf, try median(al, f64, &[_]f64{ -inf, 1, 2, inf, inf, inf }));
+    try testing.expect(std.math.isNan(try median(al, f64, &[_]f64{ -inf, inf })));
+    try testing.expect(std.math.isNan(try stats.medianWith(al, f64, &[_]f64{ -inf, std.math.nan(f64), inf }, .{ .nan = .omit })));
+    const C = std.math.Complex(f64);
+    const m = try median(al, C, &[_]C{ .init(1, 0), .init(inf, 2) });
+    try testing.expectEqual(inf, m.re);
+    try testing.expectEqual(1, m.im);
+}
+
 test "quantile methods" {
     // design.md's worked example: [1, 2, 3, 4] at 0.25
     const xs = [_]f64{ 4, 2, 1, 3 };
@@ -201,7 +216,7 @@ test "variance: a large offset, every summation mode, within each mode's error" 
     const r = prng.random();
     for (x) |*v| v.* = 1e5 + (r.float(f32) * 2 - 1);
     const want = wideVariance(f32, x);
-    for ([_]stats.Summation{ .plain, .compensated, .fast }) |s| {
+    for ([_]stats.Summation{ .plain, .compensated, .fast, .reproducible }) |s| {
         const got = try stats.varianceWith(testing.io, f32, x, .population, .{ .summation = s });
         const tol: f128 = if (s == .fast) 1e-3 else 1e-6;
         try testing.expect(@abs(@as(f128, got) - want) <= tol * want);
@@ -229,10 +244,25 @@ test "mean and variance of complex elements: strided sums and deviationSums" {
         try testing.expect(@abs(@as(f128, m.re) - sr / n) <= tol * 4);
         try testing.expect(@abs(@as(f128, m.im) - si / n) <= tol * 4);
         const want = wideVariance(C, x);
-        for ([_]stats.Summation{ .plain, .compensated, .fast }) |s| {
+        for ([_]stats.Summation{ .plain, .compensated, .fast, .reproducible }) |s| {
             const got = try stats.varianceWith(testing.io, F, x, .population, .{ .summation = s });
             const t: f128 = if (s == .fast and F == f32) 1e-4 else tol;
             try testing.expect(@abs(@as(f128, got) - want) <= t * want);
         }
     }
+}
+
+test "uniform, normal: random samples into a slice, the same for the same seed" {
+    const io = testing.io;
+    var a: [1000]f64 = undefined;
+    var b: [1000]f64 = undefined;
+    var r1: stats.RandomStream = .init(11);
+    var r2: stats.RandomStream = .init(11);
+    try stats.uniform(io, f64, &r1, -2, 2, &a);
+    try stats.uniform(io, f64, &r2, -2, 2, &b);
+    try testing.expectEqualSlices(f64, &a, &b);
+    for (a) |v| try testing.expect(v >= -2 and v <= 2);
+    var f: [1000]f32 = undefined;
+    try stats.normal(io, f32, &r1, 100, 0.001, &f);
+    for (f) |v| try testing.expect(@abs(v - 100) < 0.01);
 }

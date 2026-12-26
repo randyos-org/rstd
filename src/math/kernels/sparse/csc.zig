@@ -11,6 +11,7 @@ const vector = @import("vector.zig");
 const csr = @import("csr.zig");
 const mul = @import("mul.zig");
 const spgemm_ = @import("spgemm.zig");
+const add_ = @import("add.zig");
 const triangular = @import("triangular.zig");
 
 const Allocator = std.mem.Allocator;
@@ -27,6 +28,7 @@ pub const SelectError = error{ OutOfMemory, IndexOutOfRange, TooLarge };
 pub const MulError = error{ DimensionMismatch, Canceled, OutOfMemory };
 pub const SpgemmError = error{ OutOfMemory, TooLarge, DimensionMismatch };
 pub const NumericError = error{ OutOfMemory, DimensionMismatch, PatternMismatch };
+pub const AddError = error{ OutOfMemory, TooLarge, DimensionMismatch };
 pub const TriSolveError = error{ DimensionMismatch, InvalidUplo, InvalidTrans, Singular };
 
 /// `value[k]` at row `row[k]`, for `k` in column `j`'s
@@ -234,6 +236,12 @@ pub fn CompressedColumns(comptime T: type) type {
         /// `A B`, sparse: `spgemmSymbolic`, then `spgemmNumeric`.
         pub fn spgemm(self: Self, allocator: Allocator, b: Self) SpgemmError!Self {
             return spgemm_.spgemm(T, self, allocator, b);
+        }
+
+        /// `αA + βB`, `B` the same shape: the union of the two patterns,
+        /// entries that cancel kept as stored zeros.
+        pub fn add(self: Self, allocator: Allocator, alpha: T, b: Self, beta: T) AddError!Self {
+            return add_.add(T, self, allocator, alpha, b, beta);
         }
 
         /// `x := op(A)⁻¹ x`, `A` triangular per `uplo` (`u` or `l`), `op`

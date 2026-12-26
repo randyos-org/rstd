@@ -3,17 +3,25 @@
 //! `faer/src/linalg/householder.rs` and `jacobi.rs`. A block of reflections is
 //! `I - V T⁻¹ Vᴴ`, `T` upper triangular with `tau` on its diagonal (Joffrain
 //! et al., "Accumulating Householder transformations, revisited", ACM TOMS
-//! 32(2), 2006); a sequence keeps its blocks' `T`s side by side.
+//! 32(2), 2006); a sequence keeps its blocks' `T`s side by side. Applying
+//! the blocks is `householder_apply.zig`'s.
 
 const std = @import("std");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
+const apply = @import("householder_apply.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const Mat = ops.Mat;
 const Float = ops.Float;
 const Error = ops.Error;
+
+pub const applyBlock = apply.applyBlock;
+pub const applySequence = apply.applySequence;
+pub const applySequenceTransposed = apply.applySequenceTransposed;
+pub const applyBlockRight = apply.applyBlockRight;
+pub const applySequenceRight = apply.applySequenceRight;
 
 /// What `make` found.
 pub fn Info(comptime T: type) type {
@@ -69,8 +77,8 @@ pub fn blockFactor(al: Allocator, io: Io, comptime T: type, v: Mat(T), t: Mat(T)
     for (0..b) |j| for (0..b) |i| {
         w.at(i, j).* = if (i == j) ops.one(T) else if (i > j) v.get(i, j) else ops.zero(T);
     };
-    try blas_calls.gramUpper(al, io, T, 1, w, 0, t);
-    if (v.rows > b) try blas_calls.gramUpper(al, io, T, 1, v.sub(b, 0, v.rows - b, b), 1, t);
+    try blas_calls.gram(al, io, T, true, 1, w, 0, t);
+    if (v.rows > b) try blas_calls.gram(al, io, T, true, 1, v.sub(b, 0, v.rows - b, b), 1, t);
     for (taus, 0..) |x, i| t.at(i, i).* = x;
 }
 
@@ -81,119 +89,6 @@ pub fn sequenceFactors(al: Allocator, io: Io, comptime T: type, basis: Mat(T), h
         const b = @min(h.rows, h.cols - j);
         for (0..b) |k| h.at(k, j + k).* = h.get(0, j + k);
         try blockFactor(al, io, T, basis.sub(j, j, basis.rows - j, b), h.sub(0, j, b, b));
-    }
-}
-
-/// `apply_block_householder_on_the_left_in_place_generic`: `M := H M`, or
-/// with `forward` `M := Hᴴ M`, where `H = I - V T⁻¹ Vᴴ` (`v.rows x b`,
-/// `t` `b x b`), all conjugated with `conj`. `m` has `v.rows` rows.
-pub fn applyBlock(al: Allocator, io: Io, comptime T: type, v: Mat(T), t: Mat(T), conj: bool, forward: bool, m: Mat(T)) Error!void {
-    const b = v.cols;
-    const k = m.cols;
-    if (b == 0 or k == 0) return;
-    const tmp = try ops.alloc(T, al, b, k);
-    defer ops.free(T, al, tmp);
-    const top = v.sub(0, 0, b, b);
-    const mtop = m.sub(0, 0, b, k);
-    const rest = v.rows - b;
-    const one = ops.one(T);
-    // tmp := Vᴴ M (conjugated: Vᵀ M)
-    tmp.copyFrom(mtop);
-    try blas_calls.tri(al, io, T, false, false, .of(true, !conj), true, one, top, tmp);
-    if (rest > 0) try blas_calls.gemm(al, io, T, .of(true, !conj), .n, one, v.sub(b, 0, rest, b), m.sub(b, 0, rest, k), one, tmp);
-    // tmp := T⁻¹ tmp, or T⁻ᴴ tmp
-    try blas_calls.tri(al, io, T, true, true, if (forward) .of(true, !conj) else .of(false, conj), false, one, t, tmp);
-    // M -= V tmp
-    if (rest > 0) try blas_calls.gemm(al, io, T, .of(false, conj), .n, ops.neg(T, one), v.sub(b, 0, rest, b), tmp, one, m.sub(b, 0, rest, k));
-    try blas_calls.tri(al, io, T, false, false, .of(false, conj), true, one, top, tmp);
-    for (0..k) |j| for (0..b) |i| {
-        mtop.at(i, j).* = ops.sub(T, mtop.get(i, j), tmp.get(i, j));
-    };
-}
-
-/// `apply_block_householder_sequence_on_the_left_in_place_with_conj`:
-/// `M := H(0) H(1) ... M` for the reflections in `basis`'s columns (unit
-/// lower trapezoidal) and their factors in `factor` (`bs x size`), all
-/// conjugated with `conj`; the last block first.
-pub fn applySequence(al: Allocator, io: Io, comptime T: type, basis: Mat(T), factor: Mat(T), conj: bool, m: Mat(T)) Error!void {
-    const size = factor.cols;
-    const bs = factor.rows;
-    var j = size;
-    var b = size % bs;
-    if (b == 0) b = bs;
-    while (j > 0) {
-        const j0 = j - b;
-        b = bs;
-        try applyBlock(al, io, T, basis.sub(j0, j0, basis.rows - j0, j - j0), factor.sub(0, j0, j - j0, j - j0), conj, false, m.sub(j0, 0, m.rows - j0, m.cols));
-        j = j0;
-    }
-}
-
-/// `apply_block_householder_sequence_transpose_on_the_left_in_place_with_conj`:
-/// `M := ... H(1)ᵀ H(0)ᵀ M`, conjugated with `conj` (so `Hᴴ` with it); the
-/// first block first.
-pub fn applySequenceTransposed(al: Allocator, io: Io, comptime T: type, basis: Mat(T), factor: Mat(T), conj: bool, m: Mat(T)) Error!void {
-    const size = factor.cols;
-    const bs = factor.rows;
-    var j: usize = 0;
-    while (j < size) {
-        const b = @min(bs, size - j);
-        try applyBlock(al, io, T, basis.sub(j, j, basis.rows - j, b), factor.sub(0, j, b, b), !conj, true, m.sub(j, 0, m.rows - j, m.cols));
-        j += b;
-    }
-}
-
-/// `apply_block_householder_on_the_right_in_place_with_conj` (faer: the
-/// transposed left form on `Mᵀ`): `M := M H`, or with `adjoint`
-/// `M := M Hᴴ`, `H = I - V T⁻¹ Vᴴ` conjugated with `conj`. `m` has `v.rows`
-/// columns.
-pub fn applyBlockRight(al: Allocator, io: Io, comptime T: type, v: Mat(T), t: Mat(T), conj: bool, adjoint: bool, m: Mat(T)) Error!void {
-    const b = v.cols;
-    const k = m.rows;
-    if (b == 0 or k == 0) return;
-    const tmp = try ops.alloc(T, al, k, b);
-    defer ops.free(T, al, tmp);
-    const top = v.sub(0, 0, b, b);
-    const mtop = m.sub(0, 0, k, b);
-    const rest = v.rows - b;
-    const one = ops.one(T);
-    // tmp := M V
-    tmp.copyFrom(mtop);
-    try blas_calls.triRight(al, io, T, false, false, .of(false, conj), true, one, top, tmp);
-    if (rest > 0) try blas_calls.gemm(al, io, T, .n, .of(false, conj), one, m.sub(0, b, k, rest), v.sub(b, 0, rest, b), one, tmp);
-    // tmp := tmp T⁻¹, or tmp T⁻ᴴ
-    try blas_calls.triRight(al, io, T, true, true, if (adjoint) .of(true, !conj) else .of(false, conj), false, one, t, tmp);
-    // M -= tmp Vᴴ
-    if (rest > 0) try blas_calls.gemm(al, io, T, .n, .of(true, !conj), ops.neg(T, one), tmp, v.sub(b, 0, rest, b), one, m.sub(0, b, k, rest));
-    try blas_calls.triRight(al, io, T, false, false, .of(true, !conj), true, one, top, tmp);
-    for (0..b) |j| for (0..k) |i| {
-        mtop.at(i, j).* = ops.sub(T, mtop.get(i, j), tmp.get(i, j));
-    };
-}
-
-/// `apply_block_householder_sequence_on_the_right_in_place_with_conj`:
-/// `M := M H(0) H(1) ...`, or with `adjoint` `M := M ... H(1)ᴴ H(0)ᴴ`, all
-/// conjugated with `conj`.
-pub fn applySequenceRight(al: Allocator, io: Io, comptime T: type, basis: Mat(T), factor: Mat(T), conj: bool, adjoint: bool, m: Mat(T)) Error!void {
-    const size = factor.cols;
-    const bs = factor.rows;
-    if (!adjoint) {
-        var j: usize = 0;
-        while (j < size) {
-            const b = @min(bs, size - j);
-            try applyBlockRight(al, io, T, basis.sub(j, j, basis.rows - j, b), factor.sub(0, j, b, b), conj, false, m.sub(0, j, m.rows, m.cols - j));
-            j += b;
-        }
-        return;
-    }
-    var j = size;
-    var b = size % bs;
-    if (b == 0) b = bs;
-    while (j > 0) {
-        const j0 = j - b;
-        b = bs;
-        try applyBlockRight(al, io, T, basis.sub(j0, j0, basis.rows - j0, j - j0), factor.sub(0, j0, j - j0, j - j0), conj, true, m.sub(0, j0, m.rows, m.cols - j0));
-        j = j0;
     }
 }
 

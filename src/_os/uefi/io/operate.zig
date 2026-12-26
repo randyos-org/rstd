@@ -4,47 +4,32 @@ const Io = std.Io;
 const state = @import("state.zig");
 const console = @import("console.zig");
 const fdtable = @import("fdtable.zig");
+const stdin = @import("stdin.zig");
+const stderr = @import("stderr.zig");
+const sockets = @import("net/sockets.zig");
 
 /// Backs `Io.File.writeStreamingAll`/`.readStreamingAll`; the streaming
 /// counterpart to `dir.zig`/`file.zig`'s positional ops. stdin/stdout/stderr
-/// (fds 0/1/2, see `fdtable.zig`) go through the console; real opened files
+/// (fds 0/1/2, see `fdtable.zig`) go through the consoles; real opened files
 /// (fd >= 3) go through `fdtable.get`. Device ioctl and networking have no
-/// UEFI backing (networking planned, ioctl not).
+/// UEFI backing; sockets go to `net/sockets.zig`.
 pub fn operate(userdata: ?*anyopaque, operation: Io.Operation) Io.Cancelable!Io.Operation.Result {
     _ = userdata;
     return switch (operation) {
         .file_write_streaming => |o| .{ .file_write_streaming = writeStreaming(o) },
         .file_read_streaming => |o| .{ .file_read_streaming = readStreaming(o) },
         .device_io_control => unreachable, // no UEFI ioctl-equivalent planned
-        .net_receive => .{
-            // TODO: back with EFI network protocols (see stubs.zig)
-            .net_receive = .{ error.NetworkDown, 0 },
-        },
-        .net_send => .{
-            // TODO: back with EFI network protocols (see stubs.zig)
-            .net_send = .{ error.NetworkDown, 0 },
-        },
-        .net_accept => .{
-            // TODO: back with EFI network protocols (see stubs.zig)
-            .net_accept = error.NetworkDown,
-        },
-        .net_read => .{
-            // TODO: back with EFI network protocols (see stubs.zig)
-            .net_read = error.NetworkDown,
-        },
-        .net_write => .{
-            // TODO: back with EFI network protocols (see stubs.zig)
-            .net_write = error.NetworkDown,
-        },
+        .net_receive => |o| .{ .net_receive = sockets.receive(o) },
+        .net_send => |o| .{ .net_send = sockets.send(o) },
+        .net_accept => |o| .{ .net_accept = sockets.accept(o) },
+        .net_read => |o| .{ .net_read = sockets.read(o) },
+        .net_write => |o| .{ .net_write = sockets.write(o) },
     };
 }
 
 fn writeStreaming(o: Io.Operation.FileWriteStreaming) Io.Operation.FileWriteStreaming.Error!usize {
-    if (o.file.handle == fdtable.stdout_fd or o.file.handle == fdtable.stderr_fd) {
-        // only one console tracked today (state.con_out); stdout and stderr
-        // both land there until a separate std_err protocol is wired up
-        return console.writeSplat(state.con_out, o.header, o.data, o.splat);
-    }
+    if (o.file.handle == fdtable.stdout_fd) return console.writeSplat(state.con_out, o.header, o.data, o.splat);
+    if (o.file.handle == fdtable.stderr_fd) return stderr.writeSplat(o.header, o.data, o.splat);
 
     const f = fdtable.get(o.file.handle) orelse return error.NotOpenForWriting;
     var n: usize = 0;
@@ -60,10 +45,7 @@ fn writeStreaming(o: Io.Operation.FileWriteStreaming) Io.Operation.FileWriteStre
 }
 
 fn readStreaming(o: Io.Operation.FileReadStreaming) Io.Operation.FileReadStreaming.Error!usize {
-    if (o.file.handle == fdtable.stdin_fd) {
-        // TODO: no ConIn (Simple Text Input Protocol) backing yet
-        return error.InputOutput;
-    }
+    if (o.file.handle == fdtable.stdin_fd) return stdin.read(o.data);
 
     const f = fdtable.get(o.file.handle) orelse return error.NotOpenForReading;
     return fdtable.readInto(f, o.data);

@@ -43,11 +43,16 @@ const isOne = util.isOne;
 // ---- unit-stride copies ------------------------------------------------------
 
 /// Room for one vector copy: on the stack when it fits, else from the
-/// allocator.
+/// allocator. Declare it `undefined`, then `clear` it: a `.{}` with
+/// defaults zeroed all of `stack` per call (7% of M6 `zgbmv` at n = 31, #1457).
 pub fn Scratch(comptime T: type) type {
     return struct {
-        stack: [stack_bytes]u8 align(@alignOf(T)) = undefined,
-        buf: ?util.Scratch(T, @alignOf(T), @alignOf(T)) = null,
+        stack: [stack_bytes]u8 align(@alignOf(T)),
+        buf: ?util.Scratch(T, @alignOf(T), @alignOf(T)),
+
+        pub fn clear(self: *@This()) void {
+            self.buf = null;
+        }
 
         /// `v` (length `n`, stride `inc`) as a unit-stride vector: `v` itself
         /// at stride 1, else a copy.
@@ -72,12 +77,14 @@ pub fn Scratch(comptime T: type) type {
 /// Above the threshold, as `gbmv_thread.c`, the columns split: with a
 /// transpose each element of `y` is one column's dot; without, each chunk's
 /// columns go into a partial vector of their own, folded into `y` in chunk
-/// order (`threading.Partials`).
+/// order (`threading.Partials`), on one worker each as it is done.
 fn gbmvDriver(comptime T: type, comptime tr: bool, comptime cj: bool, comptime xc: bool, allocator: Allocator, io: Io, m: BlasLong, n: BlasLong, ku: BlasLong, kl: BlasLong, alpha: T, a: [*]T, lda: BlasLong, x: [*]T, incx: BlasLong, y: [*]T, incy: BlasLong) (Allocator.Error || Io.Cancelable)!void {
     const leny = if (tr) n else m;
     const lenx = if (tr) m else n;
-    var sy: Scratch(T) = .{};
-    var sx: Scratch(T) = .{};
+    var sy: Scratch(T) = undefined;
+    sy.clear();
+    var sx: Scratch(T) = undefined;
+    sx.clear();
     defer sy.deinit(allocator);
     defer sx.deinit(allocator);
     var g: Gbmv(T, tr, cj, xc) = .{
@@ -96,17 +103,16 @@ fn gbmvDriver(comptime T: type, comptime tr: bool, comptime cj: bool, comptime x
     const p = threading.plan(.gbmv, T, threading.product(&.{ @intCast(m), @intCast(n) }), @intCast(cols), .even, 8);
     const split = kl + ku >= 15 and p.chunks.count > 1;
     if (!tr and split) {
-        const parts: threading.Partials(T) = try .init(allocator, &p, &g, @TypeOf(g).rows);
+        const G = @TypeOf(g);
+        if (p.workers <= 1) return threading.Partials(T).serial(allocator, &p, &g, G.rows, G.part, y, incy);
+        const parts: threading.Partials(T) = try .init(allocator, &p, &g, G.rows);
         defer parts.deinit(allocator);
         const C = struct {
-            g: *const @TypeOf(g),
+            g: *const G,
             parts: *const threading.Partials(T),
 
             fn one(c: @This(), ch: threading.Chunk) void {
-                var h = c.g.*;
-                h.Y = c.parts.take(ch.index).ptr;
-                h.yb = @intCast(c.parts.rows[ch.index].lo);
-                h.columns(@intCast(ch.start), @intCast(ch.end));
+                c.g.part(ch, c.parts.take(ch.index), c.parts.rows[ch.index]);
             }
         };
         try threading.forEach(io, &p, C{ .g = &g, .parts = &parts }, C.one);
@@ -141,6 +147,14 @@ fn Gbmv(comptime T: type, comptime tr: bool, comptime cj: bool, comptime xc: boo
 
         fn chunk(g: *const @This(), c: threading.Chunk) void {
             g.columns(@intCast(c.start), @intCast(c.end));
+        }
+
+        /// Chunk `c`'s columns into `v`, its partial vector over rows `r`.
+        fn part(g: *const @This(), c: threading.Chunk, v: []T, r: threading.Rows) void {
+            var h = g.*;
+            h.Y = v.ptr;
+            h.yb = @intCast(r.lo);
+            h.columns(@intCast(c.start), @intCast(c.end));
         }
 
         fn columns(g: *const @This(), c0: BlasLong, c1: BlasLong) void {
@@ -181,36 +195,40 @@ const Kind = @import("symmetric.zig").Kind;
 /// for `S` in band storage (`k` bands, `lda`) or packed storage. Over more
 /// than one chunk, as `sbmv_thread.c` and `spmv_thread.c` split the columns,
 /// each chunk's columns go into a partial vector of their own, folded into `y`
-/// in chunk order (`threading.Partials`).
+/// in chunk order (`threading.Partials`), on one worker each as it is done.
 fn mvDriver(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime packed_: bool, allocator: Allocator, io: Io, n: BlasLong, k: BlasLong, alpha: T, a: [*]T, lda: BlasLong, x: [*]T, incx: BlasLong, y: [*]T, incy: BlasLong) (Allocator.Error || Io.Cancelable)!void {
-    var sx: Scratch(T) = .{};
+    var sx: Scratch(T) = undefined;
+    sx.clear();
     defer sx.deinit(allocator);
     const X = try sx.unit(allocator, n, x, incx);
     const nu: usize = @intCast(n);
     const g: Mv(T, kind, lower, packed_) = .{ .n = n, .k = k, .alpha = alpha, .a = a, .lda = lda, .X = X };
     // `spmv.c`, `zspmv.c` and `zhpmv.c` as their full siblings `symv.c` and
     // `zsymv.c`; `sbmv.c`, `zsbmv.c` and `zhbmv.c` thread every call, here
-    // `gbmv.c`'s rule for the band matrix `S` is (`kl = ku = k`)
+    // `gbmv.c`'s rule for the band matrix `S` is (`kl = ku = k`), in a family
+    // of its own
     const p = if (packed_)
         threading.plan(.symv, T, nu, nu, if (lower) .falling else .rising, 8)
     else
-        threading.plan(.gbmv, T, threading.product(&.{ nu, nu }), nu, .even, 8);
+        threading.plan(.sbmv, T, threading.product(&.{ nu, nu }), nu, .even, 8);
     if (p.chunks.count > 1 and (packed_ or 2 * k >= 15)) {
-        const parts: threading.Partials(T) = try .init(allocator, &p, &g, @TypeOf(g).rows);
+        const G = @TypeOf(g);
+        if (p.workers <= 1) return threading.Partials(T).serial(allocator, &p, &g, G.rows, G.part, y, incy);
+        const parts: threading.Partials(T) = try .init(allocator, &p, &g, G.rows);
         defer parts.deinit(allocator);
         const C = struct {
-            g: *const @TypeOf(g),
+            g: *const G,
             parts: *const threading.Partials(T),
 
             fn one(c: @This(), ch: threading.Chunk) void {
-                const part = c.parts.take(ch.index);
-                c.g.columns(part.ptr, @intCast(c.parts.rows[ch.index].lo), @intCast(ch.start), @intCast(ch.end));
+                c.g.part(ch, c.parts.take(ch.index), c.parts.rows[ch.index]);
             }
         };
         try threading.forEach(io, &p, C{ .g = &g, .parts = &parts }, C.one);
         return parts.fold(io, y, incy);
     }
-    var sy: Scratch(T) = .{};
+    var sy: Scratch(T) = undefined;
+    sy.clear();
     defer sy.deinit(allocator);
     const Y = try sy.unit(allocator, n, y, incy);
     g.columns(Y, 0, 0, n);
@@ -234,6 +252,11 @@ fn Mv(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime pack
             return if (lower) .{ .lo = c.start, .hi = @min(nu, c.end + k) } else .{ .lo = c.start -| k, .hi = c.end };
         }
 
+        /// Chunk `c`'s columns into `v`, its partial vector over rows `r`.
+        fn part(g: *const @This(), c: threading.Chunk, v: []T, r: threading.Rows) void {
+            g.columns(v.ptr, @intCast(r.lo), @intCast(c.start), @intCast(c.end));
+        }
+
         /// Columns `c0..c1` added to `Y`, whose element 0 is row `yb`.
         fn columns(g: *const @This(), Y: [*]T, yb: BlasLong, c0: BlasLong, c1: BlasLong) void {
             const N = Num(T);
@@ -242,6 +265,7 @@ fn Mv(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime pack
             const alpha = g.alpha;
             const X = g.X;
             const rev = kind == .hermitian_rev;
+            const pf = !packed_ and util.bandPrefetches(T, n, g.lda);
             // start of column i in `a`
             var cs: BlasLong = if (packed_) columnAt(lower, true, n, 0, c0) else c0 * g.lda;
             var i: BlasLong = c0;
@@ -252,6 +276,7 @@ fn Mv(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime pack
                 const dp = off(T, g.a, diag);
                 const off_a = if (lower) off(T, g.a, diag + 1) else off(T, g.a, diag - noff);
                 const off_i = if (lower) i + 1 else i - noff; // the off-diagonals' rows
+                if (pf and i + util.band_prefetch < n) util.prefetchSpan(T, off(T, g.a, cs + util.band_prefetch * g.lda), @intCast(g.lda));
                 const xi = at(T, X, i).*;
                 const yi = at(T, Y, i - yb);
                 const ax = N.mul(alpha, xi, false);
@@ -259,15 +284,22 @@ fn Mv(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime pack
                     .symmetric => if (packed_ and lower) {
                         yi.* = N.add(yi.*, N.mul(alpha, o.dot(false, n - i, dp, off(T, X, i)), false));
                         o.axpy(false, noff, ax, off_a, off(T, Y, off_i - yb));
+                    } else if (packed_) {
+                        // `spmv_k.c`: the dot before the axpy
+                        if (noff > 0) yi.* = N.add(yi.*, N.mul(alpha, o.dot(false, noff, off_a, off(T, X, off_i)), false));
+                        o.axpy(false, noff + 1, ax, off_a, off(T, Y, off_i - yb));
                     } else {
                         o.axpy(false, noff + 1, ax, if (lower) dp else off_a, off(T, Y, (if (lower) i else off_i) - yb));
                         if (noff > 0) yi.* = N.add(yi.*, N.mul(alpha, o.dot(false, noff, off_a, off(T, X, off_i)), false));
                     },
                     .hermitian, .hermitian_rev => {
-                        o.axpy(rev, noff, ax, off_a, off(T, Y, off_i - yb));
                         const d = if (comptime isComplex(T)) dp[0].re else dp[0];
+                        // `zhpmv_k.c`: dot, diagonal, axpy; `zhbmv_k.c`: axpy, diagonal, dot
+                        if (packed_ and noff > 0) yi.* = N.add(yi.*, N.mul(alpha, o.dot(!rev, noff, off_a, off(T, X, off_i)), false));
+                        if (!packed_) o.axpy(rev, noff, ax, off_a, off(T, Y, off_i - yb));
                         yi.* = N.add(yi.*, N.mul(alpha, N.scale(xi, d), false));
-                        if (noff > 0) yi.* = N.add(yi.*, N.mul(alpha, o.dot(!rev, noff, off_a, off(T, X, off_i)), false));
+                        if (packed_) o.axpy(rev, noff, ax, off_a, off(T, Y, off_i - yb));
+                        if (!packed_ and noff > 0) yi.* = N.add(yi.*, N.mul(alpha, o.dot(!rev, noff, off_a, off(T, X, off_i)), false));
                     },
                 }
                 cs += if (!packed_) g.lda else if (lower) n - i else i + 1;

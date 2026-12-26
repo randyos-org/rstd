@@ -93,13 +93,17 @@ pub const list = [_]Machine{
         .boot = .{ .linux = .{ .nix = "powerpc64le-linux", .console = "hvc0" } },
     },
     .{
+        // nixpkgs' x86_64 kernel, the one cached (issue #656), running the
+        // i386 test through its IA-32 emulation; under HVF or KVM, as TCG's
+        // fldt/fstpt misplace the significand bytes past a page boundary,
+        // which i386's 4-aligned f80 arrays cross (issue #221)
         .name = "linux-i386",
         .query = .{ .cpu_arch = .x86, .os_tag = .linux },
-        .qemu = "qemu-system-i386",
+        .qemu = "qemu-system-x86_64",
         .args = &.{ "-M", "pc", "-cpu", "max", "-smp", "4" },
+        .hvf = &.{ "-accel", "hvf", "-M", "pc", "-cpu", "host", "-smp", "4" },
+        .kvm = &.{ "-accel", "kvm", "-M", "pc", "-cpu", "host", "-smp", "4" },
         .memory = "1G",
-        // boots and runs; filtered runs pass
-        .stub = "TCG's fldt/fstpt misplace the significand bytes past a page boundary, which i386's 4-aligned f80 arrays cross (issue #221)",
-        .boot = .{ .linux = .{ .nix = "i686-linux", .console = "ttyS0" } },
+        .boot = .{ .linux = .{ .nix = "x86_64-linux", .console = "ttyS0" } },
     },
 };

@@ -91,6 +91,8 @@ fn gemmImpl(allocator: Allocator, io: Io, comptime T: type, comptime three: bool
     try gemmFits(transa, transb, m, n, k, lda, ldb, ldc, @sizeOf(T), @sizeOf(T));
     if (!three and try accel.gemm(io, T, transa, transb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)) return;
     const conj: driver.Conj = .of(conjugated(T, transa), conjugated(T, transb));
+    // the small-matrix path before the thread count, as `interface/gemm.c`
+    if (!three and driver.gemmSmall(T, table(T), ta, tb, conj, @intCast(m), @intCast(n), @intCast(k), alpha, a, @intCast(lda), b, @intCast(ldb), beta, c, @intCast(ldc))) return;
     const w = threaded.gemmWorkers(T, @intCast(m), @intCast(n), @intCast(k));
     const f = if (three) driver3m.gemm3m else driver.gemm;
     try f(allocator, io, T, table(T), ta, tb, conj, @intCast(m), @intCast(n), @intCast(k), alpha, a, @intCast(lda), b, @intCast(ldb), beta, c, @intCast(ldc), w);
@@ -110,7 +112,8 @@ pub fn gemmt(allocator: Allocator, io: Io, comptime T: type, uplo: Uplo, transa:
     if (m == 0) return;
     try gemmtFits(transa, transb, m, k, lda, ldb, ldc, @sizeOf(T), @sizeOf(T));
     const conj: driver.Conj = .of(conjugated(T, transa), conjugated(T, transb));
-    try driver.gemmt(allocator, io, T, table(T), uplo == .u, ta, tb, conj, @intCast(m), @intCast(k), alpha, a, @intCast(lda), b, @intCast(ldb), beta, c, @intCast(ldc));
+    const w = threaded.gemmtWorkers(T, @intCast(m), @intCast(k));
+    try driver.gemmt(allocator, io, T, table(T), uplo == .u, ta, tb, conj, @intCast(m), @intCast(k), alpha, a, @intCast(lda), b, @intCast(ldb), beta, c, @intCast(ldc), w);
 }
 
 /// `gemmt`'s argument checks, in `xerbla`'s order.

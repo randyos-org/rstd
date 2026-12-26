@@ -1,12 +1,15 @@
 //! N-d arrays beside `Mat(T)` (src/math/linalg/design.md, "Planned: N-d
 //! arrays"): `StaticArray` (comptime shape) and `Array` with its views,
-//! column-major (the first index varies fastest), up to `max_rank`. Stubs
-//! for now: the types and `Array`'s storage are real; the view and
-//! element-wise bodies return `error.NotImplemented`, which leaves each
-//! error set when its body lands, and their tests skip until then.
+//! column-major (the first index varies fastest), up to `max_rank`: the
+//! types, `Array`'s storage, the views (no copies) and, in `array/`, the
+//! iterator, the copies, element-wise operations and reductions along a
+//! dimension.
 
 const std = @import("std");
 const matrix = @import("matrix.zig");
+const iterator = @import("array/iterator.zig");
+const aops = @import("array/ops.zig");
+const reduce = @import("array/reduce.zig");
 
 const Allocator = std.mem.Allocator;
 
@@ -58,51 +61,164 @@ pub fn ConstArrayView(comptime T: type) type {
     return ViewOf(T, true);
 }
 
-pub const SliceError = error{ IndexOutOfRange, RankMismatch, NotImplemented };
-pub const PermuteError = error{ InvalidPermutation, NotImplemented };
-pub const ReshapeError = error{ CountMismatch, NotContiguous, NotImplemented };
+pub const SliceError = error{ IndexOutOfRange, RankMismatch };
+pub const PermuteError = error{InvalidPermutation};
+pub const ReshapeError = error{ CountMismatch, NotContiguous, RankTooHigh };
 pub const BroadcastError = error{ RankMismatch, DimensionMismatch };
-pub const AsMatrixError = error{ RankMismatch, NotColumnMajor, NotImplemented };
+pub const AsMatrixError = error{ RankMismatch, NotColumnMajor };
 
 fn ViewOf(comptime T: type, comptime read_only: bool) type {
     return struct {
         data: if (read_only) []const T else []T,
         shape: Shape,
         strides: [max_rank]isize,
+        /// Where index 0 is in `data`: a negative stride reaches below it.
+        offset: usize = 0,
 
         const Self = @This();
 
-        /// A view of `indices` (one per dimension), no copy.
+        /// The element at `index` (one per dimension, each in range).
+        pub fn at(v: Self, index: []const usize) T {
+            return v.data[v.position(index)];
+        }
+
+        /// `index`'s position in `data`.
+        pub fn position(v: Self, index: []const usize) usize {
+            std.debug.assert(index.len == v.shape.rank);
+            var p: isize = @intCast(v.offset);
+            for (index, 0..) |i, k| p += @as(isize, @intCast(i)) * v.strides[k];
+            return @intCast(p);
+        }
+
+        /// A view of `indices`, one per dimension, no copy: `.at` keeps its
+        /// dimension as 1, as MATLAB's `A(2, :)` (`squeeze` drops them). A
+        /// range is the half-open `start..end` (`end` at most the dimension)
+        /// taken every `step`; a negative step takes it from the top down
+        /// (`end - 1`, `end - 1 + step`, ...). A step of 0 is out of range.
         pub fn slice(v: Self, indices: []const Index) SliceError!Self {
             if (indices.len != v.shape.rank) return error.RankMismatch;
-            return error.NotImplemented;
+            var r = v;
+            var offset: isize = @intCast(v.offset);
+            for (indices, 0..) |index, k| {
+                const dim = v.shape.dims[k];
+                switch (index) {
+                    .all => {},
+                    .at => |i| {
+                        if (i >= dim) return error.IndexOutOfRange;
+                        offset += @as(isize, @intCast(i)) * v.strides[k];
+                        r.shape.dims[k] = 1;
+                    },
+                    .range => |g| {
+                        if (g.start > g.end or g.end > dim or g.step == 0) return error.IndexOutOfRange;
+                        const step: usize = @abs(g.step);
+                        const n = (g.end - g.start + step - 1) / step;
+                        const first = if (g.step > 0) g.start else g.end -| 1;
+                        if (n > 0) offset += @as(isize, @intCast(first)) * v.strides[k];
+                        r.shape.dims[k] = n;
+                        r.strides[k] = v.strides[k] * g.step;
+                    },
+                }
+            }
+            r.offset = @intCast(offset);
+            return r;
         }
 
-        /// MATLAB's `permute`: dimension `k` of the result is `order[k]`.
+        /// MATLAB's `permute`: dimension `k` of the result is `v`'s
+        /// `order[k]`; `order` holds each of `0..rank` once.
         pub fn permute(v: Self, order: []const u8) PermuteError!Self {
-            _ = v;
-            _ = order;
-            return error.NotImplemented;
+            if (order.len != v.shape.rank) return error.InvalidPermutation;
+            var seen: [max_rank]bool = @splat(false);
+            var r = v;
+            for (order, 0..) |o, k| {
+                if (o >= v.shape.rank or seen[o]) return error.InvalidPermutation;
+                seen[o] = true;
+                r.shape.dims[k] = v.shape.dims[o];
+                r.strides[k] = v.strides[o];
+            }
+            return r;
         }
 
+        /// The same elements in column-major order as the shape `dims`; only
+        /// for a view whose elements are contiguous in that order
+        /// (`error.NotContiguous`: copy it first).
         pub fn reshape(v: Self, dims: []const usize) ReshapeError!Self {
-            _ = v;
-            _ = dims;
-            return error.NotImplemented;
+            const shape = try Shape.init(dims);
+            if (shape.count() != v.shape.count()) return error.CountMismatch;
+            if (!v.contiguous()) return error.NotContiguous;
+            return .{ .data = v.data, .shape = shape, .strides = columnMajor(shape), .offset = v.offset };
         }
 
-        /// The view over `shape`, dimensions of 1 expanding by stride 0.
-        pub fn broadcastTo(v: Self, shape: Shape) (BroadcastError || error{NotImplemented})!Self {
-            _ = try broadcastShape(v.shape, shape);
-            return error.NotImplemented;
+        /// Whether the elements are contiguous in column-major order: each
+        /// dimension past 1 steps by the product of the ones before.
+        pub fn contiguous(v: Self) bool {
+            if (v.shape.count() == 0) return true;
+            var want: isize = 1;
+            for (0..v.shape.rank) |k| {
+                const d = v.shape.dims[k];
+                if (d > 1 and v.strides[k] != want) return false;
+                want *= @intCast(d);
+            }
+            return true;
         }
 
-        /// Rank 2 with a first stride of 1, as a matrix view.
+        /// The dimensions past 1 alone, in order: a rank-0 view of one
+        /// element where every dimension is 1.
+        pub fn squeeze(v: Self) Self {
+            var r = v;
+            var rank: u8 = 0;
+            for (0..v.shape.rank) |k| if (v.shape.dims[k] != 1) {
+                r.shape.dims[rank] = v.shape.dims[k];
+                r.strides[rank] = v.strides[k];
+                rank += 1;
+            };
+            for (rank..max_rank) |k| {
+                r.shape.dims[k] = 1;
+                r.strides[k] = 0;
+            }
+            r.shape.rank = rank;
+            return r;
+        }
+
+        /// The view over `shape`, each dimension of 1 expanding to `shape`'s
+        /// by a stride of 0; the others must equal `shape`'s.
+        pub fn broadcastTo(v: Self, shape: Shape) BroadcastError!Self {
+            if (v.shape.rank != shape.rank) return error.RankMismatch;
+            var r = v;
+            for (0..shape.rank) |k| {
+                const d = v.shape.dims[k];
+                if (d == shape.dims[k]) continue;
+                if (d != 1) return error.DimensionMismatch;
+                r.shape.dims[k] = shape.dims[k];
+                r.strides[k] = 0;
+            }
+            return r;
+        }
+
+        /// Rank 2 with a first stride of 1 and a second at least the rows,
+        /// as a matrix view (`ld` the second stride).
         pub fn asMatrix(v: Self) AsMatrixError!(if (read_only) matrix.ConstView(T) else matrix.View(T)) {
             if (v.shape.rank != 2) return error.RankMismatch;
-            return error.NotImplemented;
+            const rows = v.shape.dims[0];
+            const cols = v.shape.dims[1];
+            if (rows == 0 or cols == 0) return .{ .data = v.data[0..0], .rows = rows, .cols = cols, .ld = @max(rows, 1) };
+            if (rows > 1 and v.strides[0] != 1) return error.NotColumnMajor;
+            const ld: usize = if (cols == 1) rows else std.math.cast(usize, v.strides[1]) orelse return error.NotColumnMajor;
+            if (ld < rows) return error.NotColumnMajor;
+            return .{ .data = v.data[v.offset..][0 .. (cols - 1) * ld + rows], .rows = rows, .cols = cols, .ld = ld };
         }
     };
+}
+
+/// Column-major strides for `shape`: each the product of the dimensions
+/// before.
+fn columnMajor(shape: Shape) [max_rank]isize {
+    var strides: [max_rank]isize = @splat(0);
+    var s: isize = 1;
+    for (0..shape.rank) |k| {
+        strides[k] = s;
+        s *= @intCast(shape.dims[k]);
+    }
+    return strides;
 }
 
 /// An owned array, contiguous and column-major.
@@ -125,13 +241,7 @@ pub fn Array(comptime T: type) type {
 
         /// The whole array as a view: strides by the dimensions before.
         pub fn view(self: Self) ArrayView(T) {
-            var strides: [max_rank]isize = @splat(0);
-            var s: isize = 1;
-            for (0..self.shape.rank) |k| {
-                strides[k] = s;
-                s *= @intCast(self.shape.dims[k]);
-            }
-            return .{ .data = self.data, .shape = self.shape, .strides = strides };
+            return .{ .data = self.data, .shape = self.shape, .strides = columnMajor(self.shape) };
         }
     };
 }
@@ -149,25 +259,27 @@ pub fn broadcastShape(a: Shape, b: Shape) BroadcastError!Shape {
     return s;
 }
 
-// ---- tests ----
-
-const testing = std.testing;
-
-/// A stub's tests skip until its body lands.
-fn skip(err: anyerror) anyerror {
-    return if (err == error.NotImplemented) error.SkipZigTest else err;
+/// The element type of a view or array: its `data`'s.
+pub fn Elem(comptime V: type) type {
+    return @typeInfo(@FieldType(V, "data")).pointer.child;
 }
 
-test "Array, Shape, broadcastShape" {
-    var a = try Array(f64).init(testing.allocator, &.{ 2, 3, 4 });
-    defer a.deinit(testing.allocator);
-    try testing.expectEqual(24, a.data.len);
-    const v = a.view();
-    try testing.expectEqualSlices(isize, &.{ 1, 2, 6 }, v.strides[0..3]);
-    const s = try broadcastShape(try .init(&.{ 2, 1, 4 }), try .init(&.{ 2, 3, 1 }));
-    try testing.expectEqualSlices(usize, &.{ 2, 3, 4 }, s.dims[0..3]);
-    try testing.expectError(error.RankMismatch, broadcastShape(try .init(&.{2}), try .init(&.{ 2, 1 })));
-    try testing.expectError(error.DimensionMismatch, broadcastShape(try .init(&.{2}), try .init(&.{3})));
-    try testing.expectEqual(48, @sizeOf(StaticArray(.{ 2, 3 }, f64)));
-    _ = v.permute(&.{ 1, 0, 2 }) catch |e| return skip(e);
+pub const Layout = iterator.Layout;
+pub const Iterator = iterator.Iterator;
+pub const copy = aops.copy;
+pub const map = aops.map;
+pub const zip = aops.zip;
+pub const cat = aops.cat;
+pub const CatError = aops.CatError;
+pub const repmat = aops.repmat;
+pub const ReduceError = reduce.ReduceError;
+pub const sumDim = reduce.sumDim;
+pub const meanDim = reduce.meanDim;
+pub const prodDim = reduce.prodDim;
+pub const maxDim = reduce.maxDim;
+pub const minDim = reduce.minDim;
+
+test {
+    _ = @import("_test/array.zig");
+    _ = @import("_test/array_ops.zig");
 }

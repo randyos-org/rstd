@@ -4,6 +4,7 @@
 //! are the race's `ob alone` column.
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const merge = @import("merge.zig");
 const table = @import("libs/table.zig");
 
@@ -17,6 +18,12 @@ pub var ob_rates: ?std.StringHashMapUnmanaged(f64) = null;
 /// environment it started with: its output echoed, OpenBLAS's rates kept.
 pub fn run(io: Io, arena: Allocator, environ: *const std.process.Environ.Map, args: []const [:0]const u8) !void {
     var argv: std.ArrayList([]const u8) = .empty;
+    // started by an explicit loader (`ld.so ./blas_bench`, as on NixOS): the
+    // same one again, as the binary's own may be another glibc (issue #1400)
+    if (sysinfo.target.os.tag == .linux) {
+        const exe = try std.process.executablePathAlloc(io, arena);
+        if (std.mem.startsWith(u8, std.Io.Dir.path.basename(exe), "ld-")) try argv.append(arena, exe);
+    }
     for (args) |a| try argv.append(arena, a);
     try argv.append(arena, "--accelerate-alone=1");
     std.debug.print("\n{s}: the libraries first in a process without rstd, on their own threads\n", .{args[0]});
@@ -36,7 +43,7 @@ pub fn run(io: Io, arena: Allocator, environ: *const std.process.Environ.Map, ar
         else => return error.AloneRunFailed,
     }
     ob_rates = try rates(arena, text.items);
-    std.debug.print("\nthe race: rstd with OpenBLAS's workers idle between calls (`OPENBLAS_THREAD_TIMEOUT=4` unless set, which rstd's own pool then ignores); `ob alone` is OpenBLAS's rate above\n", .{});
+    std.debug.print("\nthe race: rstd with OpenBLAS's workers idle between calls (`OPENBLAS_THREAD_TIMEOUT=4`, and `OMP_WAIT_POLICY=passive` for OpenMP builds, unless set; rstd's own pool ignores the first); `ob alone` is OpenBLAS's rate above\n", .{});
 }
 
 /// OpenBLAS's rate in each row of `text`'s tables, by `key`.

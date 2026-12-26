@@ -374,6 +374,60 @@ test "x86_64's vector blocks sum in the reference's order, bit for bit" {
 }
 
 /// The extended sums written out plainly: accumulator by position, then folded.
+/// `cdot.c` on POWER8 to 10 as scalar code: the block's sums lane by lane
+/// (POWER10: vector `q` of a step into sum `q % 4`, fused, added pairwise;
+/// else four vectors in order by the flags), then the rest fused by them.
+fn powerCdot(comptime p10: bool, comptime conj: bool, n: usize, inc: usize, x: []const f32, y: []const f32) [2]f32 {
+    const f = fma.fuse;
+    var dot: [4]f32 = @splat(0);
+    var i: usize = 0;
+    if (inc == 1) {
+        const vecs: usize = if (p10) 8 else 4;
+        i = n - n % (2 * vecs);
+        var d: [2][4][4]f32 = @splat(@splat(@splat(0)));
+        var j: usize = 0;
+        while (j < 2 * i) : (j += 4 * vecs) for (0..vecs) |q| for (0..4) |e| {
+            const k = j + 4 * q + e;
+            inline for (0..2) |h| {
+                const a = &d[h][q % 4][e];
+                a.* = if (p10) @mulAdd(f32, x[k], y[k ^ h], a.*) else fma.madd(f, f32, x[k], y[k ^ h], a.*);
+            }
+        };
+        if (i > 0) for (0..2) |h| {
+            var t: [4]f32 = undefined;
+            for (0..4) |e| t[e] = if (p10) (d[h][0][e] + d[h][1][e]) + (d[h][2][e] + d[h][3][e]) else ((d[h][0][e] + d[h][1][e]) + d[h][2][e]) + d[h][3][e];
+            dot[2 * h] = t[0] + t[2];
+            dot[2 * h + 1] = t[1] + t[3];
+        };
+    }
+    while (i < n) : (i += 1) {
+        const j = 2 * i * inc;
+        dot[0] = fma.madd(f, f32, x[j], y[j], dot[0]);
+        dot[1] = fma.madd(f, f32, x[j + 1], y[j + 1], dot[1]);
+        dot[2] = fma.madd(f, f32, x[j], y[j + 1], dot[2]);
+        dot[3] = fma.madd(f, f32, x[j + 1], y[j], dot[3]);
+    }
+    return if (conj) .{ dot[0] + dot[1], dot[2] - dot[3] } else .{ dot[0] - dot[1], dot[2] + dot[3] };
+}
+
+test "POWER8 to 10's cdot ports sum in upstream's order, bit for bit, on any machine" {
+    const power = @import("power/kernel.zig");
+    inline for (.{ false, true }) |p10| inline for (.{ .{ .cdotu_k, false }, .{ .cdotc_k, true } }) |r| {
+        const kern = power.Ported(p10).entry(r[0]);
+        try checkDot(std.math.Complex(f32), r[1], kern);
+        var x: [check.capacity * 2]f32 = undefined;
+        var y: [check.capacity * 2]f32 = undefined;
+        for (check.sizes) |n| for ([_]usize{ 1, 2 }) |inc| {
+            check.fill(f32, &x, n + 3);
+            check.fill(f32, &y, n + 9);
+            const want = powerCdot(p10, r[1], n, inc, &x, &y);
+            const got = kern(@intCast(n), &x, @intCast(inc), &y, @intCast(inc));
+            try bitwise.expectBits(f32, want[0], got.re, "cdot re", n, inc);
+            try bitwise.expectBits(f32, want[1], got.im, "cdot im", n, inc);
+        };
+    };
+}
+
 const PlainExtended = struct {
     fn dot(comptime F: type, n: usize, x: []const F, ix: usize, y: []const F, iy: usize) F {
         var a: [4]F = @splat(0);
@@ -442,4 +496,9 @@ test "the extended dot sums give the values traced by hand from dot.S and zdot.S
 test "portable dsdot accumulates in double, where a sum in f32 would lose" {
     var xs: [3]f32 = .{ 16777216, 1, 1 };
     try std.testing.expectEqual(@as(f64, 16777216.0 * 16777216.0 + 2), dsdot_generic(3, &xs, 1, &xs, 1));
+}
+
+test {
+    _ = @import("mips/_test/msa.zig");
+    _ = @import("s390x/_test/zarch.zig");
 }

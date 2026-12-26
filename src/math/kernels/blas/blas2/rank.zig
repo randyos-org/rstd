@@ -101,7 +101,8 @@ fn rankInterface(allocator: Allocator, io: Io, comptime T: type, comptime herm: 
     } else if (isZero(T, alpha)) return;
     _ = blas.vtable();
     if (accel.syr(T, herm, packed_, if (lower) .l else .u, n, alpha, x, incx, a, lda)) return;
-    var sx: Scratch(T) = .{};
+    var sx: Scratch(T) = undefined;
+    sx.clear();
     defer sx.deinit(allocator);
     const C = struct {
         alpha: if (herm) Float(T) else T,
@@ -130,8 +131,10 @@ fn rank2Interface(allocator: Allocator, io: Io, comptime T: type, comptime herm:
     if (!util.fits(n, incy, @sizeOf(T))) return error.InvalidIncy;
     _ = blas.vtable();
     if (accel.syr2(T, herm, packed_, if (lower) .l else .u, n, alpha, x, incx, y, incy, a, lda)) return;
-    var sx: Scratch(T) = .{};
-    var sy: Scratch(T) = .{};
+    var sx: Scratch(T) = undefined;
+    sx.clear();
+    var sy: Scratch(T) = undefined;
+    sy.clear();
     defer sx.deinit(allocator);
     defer sy.deinit(allocator);
     const C = struct { alpha: T, X: [*]T, Y: [*]T, a: [*]T, n: BlasLong, lda: BlasLong };

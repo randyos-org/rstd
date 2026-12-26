@@ -71,8 +71,9 @@ pub fn chunked(comptime family: threading.Family, comptime T: type, n: isize) ?t
 }
 
 /// `family`'s plan for `n` elements, if it takes more than one worker; an
-/// element-wise routine otherwise makes one kernel call, with the same bits.
-fn spread(comptime family: threading.Family, comptime T: type, n: isize) ?threading.Plan {
+/// element-wise routine or an extreme otherwise makes one kernel call, with
+/// the same bits.
+pub fn spread(comptime family: threading.Family, comptime T: type, n: isize) ?threading.Plan {
     const p = chunked(family, T, n) orelse return null;
     return if (p.workers > 1) p else null;
 }
@@ -185,6 +186,12 @@ pub fn swap(io: Io, comptime T: type, n: isize, x: [*]T, incx: isize, y: [*]T, i
     S.run(c, n, 0);
 }
 
+/// `v` rebuilt from its parts: a struct copy loads a `Complex` whole, and a
+/// caller's two narrower stores of it cannot forward to that (#1664).
+inline fn byParts(comptime T: type, v: T) T {
+    return if (comptime isComplex(T)) .init(v.re, v.im) else v;
+}
+
 /// `?SCAL` (`interface/scal.c`, `zscal.c`): `x := alpha*x`. Nothing for
 /// `incx <= 0`, and nothing to do for `alpha == 1`. With the flag the
 /// interface passes (1), a zero `alpha` leaves NaN and infinity as NaN, as
@@ -196,7 +203,7 @@ pub fn scal(io: Io, comptime T: type, n: isize, alpha: T, x: [*]T, incx: isize) 
         if (alpha.re == 1 and alpha.im == 0) return;
     } else if (alpha == 1) return;
     if (try accel.scal(io, T, n, alpha, x, incx)) return;
-    const c: Pair(T, T) = .{ .x = x, .incx = incx, .y = x, .incy = incx, .e = alpha };
+    const c: Pair(T, T) = .{ .x = x, .incx = incx, .y = x, .incy = incx, .e = byParts(T, alpha) };
     const S = struct {
         fn run(q: @TypeOf(c), len: isize, at: isize) void {
             const px = raw(T, shift(T, q.x, at, q.incx));
@@ -295,7 +302,7 @@ fn axpyImpl(io: Io, comptime T: type, comptime conj: bool, n: isize, alpha: T, x
         try spanXY(T, T, n, incx, incy);
         if (try accel.axpy(io, T, n, alpha, x, incx, y, incy)) return;
     }
-    const c: Pair(T, T) = .{ .x = first(T, x, n, incx), .incx = incx, .y = first(T, y, n, incy), .incy = incy, .e = alpha };
+    const c: Pair(T, T) = .{ .x = first(T, x, n, incx), .incx = incx, .y = first(T, y, n, incy), .incy = incy, .e = byParts(T, alpha) };
     const S = struct {
         fn run(q: @TypeOf(c), len: isize, at: isize) void {
             const px = shift(T, q.x, at, q.incx);

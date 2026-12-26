@@ -66,6 +66,7 @@ const zigstd = @import("../../../../../zigstd.zig");
 const std = @import("std");
 const sysinfo = @import("builtin");
 const x86_64 = @import("x86_64/kernel.zig");
+const power = @import("power/kernel.zig");
 const check = @import("../../_test/check.zig");
 const bitwise = @import("../../_test/bitwise.zig");
 const reference = @import("../../_test/reference.zig");
@@ -178,4 +179,49 @@ test "x86_64's Haswell and AVX-512 asum ports match a plain loop, as @Vector cod
             try checkAsum(std.math.Complex(f64), E.entry(.zasum_k));
         }
     }
+}
+
+/// The POWER8 to 10 blocks (`power/kernel.zig`) as scalar code: float `j` of
+/// a step into sum `j / l`, lane `j % l`; the sums added pairwise, the lanes
+/// as `(l0 + l2) + (l1 + l3)`; then the rest in order.
+fn powerModel(comptime F: type, comptime acc: usize, n: usize, x: []const F) F {
+    const l = 16 / @sizeOf(F);
+    const step = acc * l;
+    const n1 = n - n % step;
+    var a: [acc][l]F = @splat(@splat(0));
+    var i: usize = 0;
+    while (i < n1) : (i += step) {
+        for (0..step) |j| a[j / l][j % l] += @abs(x[i + j]);
+    }
+    var w = acc;
+    while (w > 1) : (w /= 2) {
+        for (0..w / 2) |q| for (0..l) |e| {
+            a[q][e] = a[2 * q][e] + a[2 * q + 1][e];
+        };
+    }
+    var s: F = 0;
+    if (n1 > 0) s = if (l == 2) a[0][0] + a[0][1] else (a[0][0] + a[0][2]) + (a[0][1] + a[0][3]);
+    for (n1..n) |k| s += @abs(x[k]);
+    return s;
+}
+
+test "POWER8 to 10's asum ports sum in upstream's order, bit for bit, on any machine" {
+    inline for (.{ false, true }) |p10| {
+        const E = power.Ported(p10);
+        try checkAsum(f32, E.entry(.sasum_k));
+        try checkAsum(f64, E.entry(.dasum_k));
+        inline for (.{ .{ f32, .sasum_k, 8 }, .{ f64, .dasum_k, if (p10) 16 else 8 } }) |r| {
+            const F = r[0];
+            var x: [check.capacity]F = undefined;
+            for (check.sizes) |n| {
+                check.fill(F, &x, n + 5);
+                try bitwise.expectBits(F, powerModel(F, r[2], n, &x), E.entry(r[1])(@intCast(n), &x, 1), "asum", n, 1);
+            }
+        }
+    }
+}
+
+test {
+    _ = @import("mips/_test/msa.zig");
+    _ = @import("s390x/_test/zarch.zig");
 }

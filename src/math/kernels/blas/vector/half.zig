@@ -13,8 +13,9 @@ const splatTo = shared.splatTo;
 /// `ext/bf16/kernel.zig`'s bits: `f32` sums in index order, unfused, one
 /// rounding on the store. Only the shape of upstream's kernels is kept
 /// (`kernel/riscv64/sbgemv_?_vector.c`, `kernel/x86_64/sbgemv_n_microk_cooperlake.c`,
-/// `kernel/arm64/sbgemv_n_neon.c`, `sbgemv_t_bfdot.c`, `bgemv_n_sve_v3x4.c`),
-/// whose fused or paired products round otherwise.
+/// `kernel/arm64/sbgemv_n_neon.c`, `sbgemv_t_bfdot.c`, `bgemv_n_sve_v3x4.c`,
+/// `kernel/power/sbgemv_?_vsx.c`, `sbgemv_?_power10.c`), whose fused or
+/// paired products round otherwise.
 pub fn Half(comptime E: type, comptime Y: type) type {
     return struct {
         const N = lanes(f32);

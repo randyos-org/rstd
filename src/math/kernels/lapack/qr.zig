@@ -11,7 +11,9 @@ const blas_calls = @import("blas_calls.zig");
 const hh = @import("householder.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
+const scratch_block = @import("scratch.zig");
 const types = @import("../blas/types.zig");
+const ScratchCache = @import("../blas/ScratchCache.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -32,12 +34,30 @@ pub fn blockSize(m: usize, n: usize) usize {
     return @max(@min(bs, @min(m, n)), 1);
 }
 
+/// `ILAENV(1, 'DORMQR')`, `?ORMQR`'s and `?ORGQR`'s block (`ilaenv.f`: 32).
+const apply_nb = 32;
+
+/// The block for applying `k` reflections of length `nq`: `blockSize`'s, for
+/// real types at least `dormqr.f`'s and `dorgqr.f`'s `NB` (`apply_nb`, at
+/// most `k`): blocks of 8 ran real `ormqr` at n = 64 to 128 up to 2.3 times
+/// slower on the M6, where complex lost at one thread with 32 (#1553).
+pub fn applySize(comptime T: type, nq: usize, k: usize) usize {
+    if (comptime types.isComplex(T)) return blockSize(nq, k);
+    return @max(blockSize(nq, k), @min(apply_nb, k));
+}
+
 /// `qr_in_place`: factors `a` in place, `h` (`bs x min(m, n)`, `bs > 0`)
 /// taking the block factors; returns the rank faer estimates. Asserts `h`'s
 /// shape (internal callers size it).
 pub fn factor(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T)) Error!usize {
+    return factorBy(al, io, T, a, h, true);
+}
+
+/// `factor`, each block's panel from halves (faer) or with `halves` false
+/// by single reflections, as `dgeqrf.f`'s `dgeqr2` (issue #1377).
+fn factorBy(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T), halves: bool) Error!usize {
     std.debug.assert(h.rows > 0 and h.cols == @min(a.rows, a.cols));
-    const rank = try blocked(al, io, T, a, h, 0, 0);
+    const rank = try blocked(al, io, T, a, h, 0, 0, halves);
     const bs = h.rows;
     const n = h.cols;
     for (rank..n) |j| @memset(h.col(j)[0..bs], ops.zero(T));
@@ -57,6 +77,9 @@ fn unblocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: [*]T, ldh: u
     const n = a.cols;
     var row = row_start;
     var c = col_start;
+    // `w` for every column's update, taken once
+    const ws = try al.alloc(T, n -| col_start -| 1);
+    defer al.free(ws);
     while (row < @min(size, m) and c < n) : (c += 1) {
         const above = blas_calls.nrm2(io, T, row, a.col(c), 1);
         const tail = m - row - 1;
@@ -80,8 +103,7 @@ fn unblocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: [*]T, ldh: u
             // w := A01 + vᴴ A11, k := -w / tau; A01 += k, A11 += v kᵀ
             const rest = n - c - 1;
             if (rest > 0) {
-                const w = try al.alloc(T, rest);
-                defer al.free(w);
+                const w = ws[0..rest];
                 for (w, 0..) |*x, j| x.* = a.get(row, c + 1 + j);
                 try blas_calls.gemv(al, io, T, .u, ops.one(T), a.sub(row + 1, c + 1, tail, rest), v, 1, ops.one(T), w.ptr, 1);
                 for (w, 0..) |*x, j| {
@@ -98,15 +120,15 @@ fn unblocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: [*]T, ldh: u
 }
 
 /// `qr_in_place_blocked`: blocks of `h.rows` reflections (not columns: a
-/// block takes columns until it has them all), each from halves recursively;
-/// returns the next row.
-fn blocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T), row_start: usize, col_start: usize) Error!usize {
+/// block takes columns until it has them all), each from halves recursively,
+/// or with `halves` false by single reflections; returns the next row.
+fn blocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T), row_start: usize, col_start: usize, halves: bool) Error!usize {
     const m = a.rows;
     const n = a.cols;
     const size = @min(m, n);
     const bs = h.rows;
     if (bs == 1) return unblocked(al, io, T, a, h.ptr, h.ld, h.cols, row_start, col_start);
-    const sub = if (m * n < blocking_threshold) 1 else bs / 2;
+    const sub = if (!halves or m * n < blocking_threshold) 1 else bs / 2;
     var row = row_start;
     var c = col_start;
     while (row < size and c < n) {
@@ -117,7 +139,7 @@ fn blocked(al: Allocator, io: Io, comptime T: type, a: Mat(T), h: Mat(T), row_st
         while (offset < block and c < n) {
             const width = @min(n - c, block - offset);
             const sw = @min(width, sb);
-            const new_row = try blocked(al, io, T, a.sub(0, 0, m, c + width), h.sub(offset, 0, sw, h.cols), row, c);
+            const new_row = try blocked(al, io, T, a.sub(0, 0, m, c + width), h.sub(offset, 0, sw, h.cols), row, c, true);
             const local = new_row - row;
             if (local > 0) {
                 // the halves' factors onto the block's diagonal
@@ -166,14 +188,27 @@ pub fn geqrf(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     try factorLapack(allocator, io, T, am, tau.ptr);
 }
 
-/// `geqrf` after its checks.
+/// `geqrf`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn geqrfWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, a: []T, lda: usize, tau: []T) GeqrfError!void {
+    return geqrf(cache.allocator(), io, T, m, n, a, lda, tau);
+}
+
+/// `ILAENV(3, 'DGEQRF')`, `?GEQRF`'s crossover: up to `k` reflections this
+/// many, `dgeqrf.f` takes the unblocked `dgeqr2`. `ilaenv.f` says 128; 32
+/// took 0.37 to 0.74 of its time at n = 128 on Zen 5 and the M6, every
+/// type, other sizes unchanged (issue #1451).
+pub const nx = 32;
+
+/// `geqrf` after its checks; unblocked up to `nx` reflections, as
+/// `dgeqrf.f` (issue #1353).
 pub fn factorLapack(al: Allocator, io: Io, comptime T: type, a: Mat(T), tau: [*]T) Error!void {
     const k = @min(a.rows, a.cols);
     if (k == 0) return;
-    const bs = blockSize(a.rows, a.cols);
+    const bs = if (k <= nx) 1 else blockSize(a.rows, a.cols);
     const h = try ops.alloc(T, al, bs, k);
     defer ops.free(T, al, h);
-    try factorZeroed(al, io, T, a, h);
+    const rank = try factorBy(al, io, T, a, h, false);
+    for (rank..k) |j| @memset(a.col(j)[j + 1 .. a.rows], ops.zero(T));
     for (0..k) |j| tau[j] = ops.scalar(T, 1 / ops.re(T, h.get(j % bs, j)));
 }
 
@@ -193,7 +228,7 @@ fn factorOf(comptime T: type, tau: T) T {
 /// columns with LAPACK `tau`s.
 pub fn factorsOf(al: Allocator, io: Io, comptime T: type, v: Mat(T), tau: [*]const T) Error!Mat(T) {
     const k = v.cols;
-    const bs = blockSize(v.rows, k);
+    const bs = applySize(T, v.rows, k);
     const h = try ops.alloc(T, al, bs, k);
     errdefer ops.free(T, al, h);
     for (0..k) |j| h.at(j % bs, j).* = factorOf(T, tau[j]);
@@ -213,6 +248,11 @@ pub fn orgqr(allocator: Allocator, io: Io, comptime T: type, m: usize, n: usize,
     if (n == 0) return;
     const am: Mat(T) = .{ .ptr = a.ptr, .rows = m, .cols = n, .ld = lda };
     try generate(allocator, io, T, am, k, tau.ptr);
+}
+
+/// `orgqr`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn orgqrWith(cache: *ScratchCache, io: Io, comptime T: type, m: usize, n: usize, k: usize, a: []T, lda: usize, tau: []const T) OrgqrError!void {
+    return orgqr(cache.allocator(), io, T, m, n, k, a, lda, tau);
 }
 
 /// `orgqr` after its checks: `a`'s first `k` columns hold the reflections.
@@ -242,7 +282,29 @@ pub fn ormqr(allocator: Allocator, io: Io, comptime T: type, side: Side, trans: 
     if (m == 0 or n == 0 or k == 0) return;
     const v: Mat(T) = .{ .ptr = @constCast(a.ptr), .rows = nq, .cols = k, .ld = lda };
     const cm: Mat(T) = .{ .ptr = c.ptr, .rows = m, .cols = n, .ld = ldc };
-    try multiply(allocator, io, T, side, trans != .n, v, tau.ptr, cm);
+    try scratch_block.call(allocator, multiplyBytes(T, side, nq, k, m, n), Error!void, multiply, .{ io, T, side, trans != .n, v, tau.ptr, cm });
+}
+
+/// `ormqr`, its scratch from `cache` (`ScratchCache`, issue #1482).
+pub fn ormqrWith(cache: *ScratchCache, io: Io, comptime T: type, side: Side, trans: Trans, m: usize, n: usize, k: usize, a: []const T, lda: usize, tau: []const T, c: []T, ldc: usize) OrmqrError!void {
+    return ormqr(cache.allocator(), io, T, side, trans, m, n, k, a, lda, tau, c, ldc);
+}
+
+/// `ormqr`'s and `ormlq`'s scratch for `k` reflections of length `nq` on
+/// `m x n` from `side` (`scratch.zig`, #1125): the reflections' copy
+/// (`ormlq`), their factors, a block's explicit `V`, `T⁻¹` and panels, and
+/// the largest level 3 packing of the factors' Gram products and a block's
+/// three products, which on the right side is `m x nq`.
+pub fn multiplyBytes(comptime T: type, side: Side, nq: usize, k: usize, m: usize, n: usize) usize {
+    const bs = applySize(T, nq, k);
+    const w = if (side == .l) n else m;
+    const products: [3][3]usize = if (side == .l)
+        .{ .{ bs, w, nq }, .{ bs, w, bs }, .{ nq, w, bs } }
+    else
+        .{ .{ w, bs, nq }, .{ w, bs, bs }, .{ w, nq, bs } };
+    var pack = blas_calls.gemmBytes(T, bs, bs, nq);
+    for (products) |p| pack = @max(pack, blas_calls.gemmBytes(T, p[0], p[1], p[2]));
+    return (nq * k + bs * k + nq * bs + bs * bs + 2 * bs * w) * @sizeOf(T) + pack + 8 * 64;
 }
 
 /// `ormqr` after its checks: `adjoint` takes `Qᴴ`.

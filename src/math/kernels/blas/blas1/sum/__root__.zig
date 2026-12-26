@@ -219,11 +219,15 @@ fn vectorOrder(comptime F: type, comptime D: type, comptime w: comptime_int, n: 
         while (i < n) : (i += 1) s += x[i * inc];
         return @floatCast(s);
     }
-    var acc: [2][2]D = @splat(@splat(0));
+    // four sums an element at a time, the tail into the first (issue #724)
+    var acc: [4][2]D = @splat(@splat(0));
+    const body = n / 4 * 4;
     for (0..n) |i| for (0..2) |c| {
-        acc[i % 2][c] += x[2 * i * inc + c];
+        acc[if (i < body) i % 4 else 0][c] += x[2 * i * inc + c];
     };
-    return @floatCast((acc[0][0] + acc[1][0]) + (acc[0][1] + acc[1][1]));
+    var v: [2]D = undefined;
+    for (0..2) |c| v[c] = (acc[0][c] + acc[1][c]) + (acc[2][c] + acc[3][c]);
+    return @floatCast(v[0] + v[1]);
 }
 
 fn checkVectorSum(comptime F: type, comptime w: comptime_int) !void {

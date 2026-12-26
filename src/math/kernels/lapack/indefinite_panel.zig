@@ -3,9 +3,13 @@
 const std = @import("std");
 const types = @import("../blas/types.zig");
 const ops = @import("ops.zig");
+const blas_calls = @import("blas_calls.zig");
 const indefinite = @import("indefinite.zig");
 
+const Allocator = std.mem.Allocator;
+const Io = std.Io;
 const Float = types.Float;
+const Error = ops.Error;
 const scalar = ops.scalar;
 const sub = ops.sub;
 const mul = ops.mul;
@@ -27,7 +31,7 @@ pub const Panel = struct { kb: usize, info: ?usize };
 /// update made zero is copied back from `W`, as `xLASYF` and `xLAHEF` do
 /// (`lapack-netlib/SRC/dlasyf.f`, `zlahef.f`; OpenBLAS `ce4ece13e`), where
 /// `rec2` outside `rook` leaves the stale one.
-pub fn panel(comptime T: type, comptime herm: bool, comptime rook: bool, upper: bool, n: usize, nb: usize, a_: [*]T, lda: usize, ipiv: [*]Pivot, w_: [*]T, ldw: usize) Panel {
+pub fn panel(al: Allocator, io: Io, comptime T: type, comptime herm: bool, comptime rook: bool, upper: bool, n: usize, nb: usize, a_: [*]T, lda: usize, ipiv: [*]Pivot, w_: [*]T, ldw: usize) Error!Panel {
     const E = El(T, herm);
     const F = Float(T);
     const a: View(T) = .{ .p = a_, .ld = lda, .rows = n, .cols = n, .flip = upper };
@@ -44,7 +48,7 @@ pub fn panel(comptime T: type, comptime herm: bool, comptime rook: bool, upper: 
         // W(k:, k) = A(k:, k) - A(k:, :k) W(k, :k)ᵀ
         for (k..n) |i| w.set(i, k, a.get(i, k));
         if (comptime E.herm) w.set(k, k, E.real(w.get(k, k)));
-        update(T, a, w, k, k, k);
+        try update(al, io, T, a, w, k, k, k);
         if (comptime E.herm) w.set(k, k, E.real(w.get(k, k)));
         const absakk = E.absd(w.get(k, k));
         var imax = k;
@@ -63,7 +67,7 @@ pub fn panel(comptime T: type, comptime herm: bool, comptime rook: bool, upper: 
                 for (k..imax) |j| w.set(j, k + 1, E.cj(a.get(imax, j)));
                 w.set(imax, k + 1, E.real(a.get(imax, imax)));
                 for (imax + 1..n) |i| w.set(i, k + 1, a.get(i, imax));
-                update(T, a, w, k, k + 1, imax);
+                try update(al, io, T, a, w, k, k + 1, imax);
                 if (comptime E.herm) w.set(imax, k + 1, E.real(w.get(imax, k + 1)));
                 var jmax = k;
                 var rowmax: F = 0;
@@ -160,12 +164,21 @@ pub fn undoPanel(comptime T: type, comptime rook: bool, upper: bool, n: usize, a
     undo(T, rook, v, .{ .p = ipiv, .n = n, .flip = upper }, kb);
 }
 
-/// `W(k:, c) -= A(k:, :k) W(r, :k)ᵀ`, `xGEMV`'s columns in order.
-fn update(comptime T: type, a: View(T), w: View(T), k: usize, c: usize, r: usize) void {
-    for (0..k) |j| {
-        const t = w.get(r, j);
-        for (k..a.rows) |i| w.set(i, c, sub(T, w.get(i, c), mul(T, a.get(i, j), t)));
-    }
+/// `W(k:, c) -= A(k:, :k) W(r, :k)ᵀ` by the BLAS `gemv`, as `xLASYF`'s and
+/// `rec2`'s `xGEMV` `N` (issue #899), on rstd's kernels but for `f32`
+/// (`blas_calls.gemvKept`): Accelerate's, between the panel's own updates,
+/// took `sytrf` at n = 128 from 1.06 of OpenBLAS to 0.67 (`z`) and from 1.17
+/// to 0.89 (`d`) on the M6 (issue #1120). Read backwards (`flip`), it is the same
+/// product on the stored matrix, its rows and columns in stored order: `A`'s
+/// first `n - k` rows of its last `k` columns, `W`'s row `r` over its last
+/// `k` columns.
+fn update(al: Allocator, io: Io, comptime T: type, a: View(T), w: View(T), k: usize, c: usize, r: usize) Error!void {
+    const rows = a.rows - k;
+    if (k == 0 or rows == 0) return;
+    const m: ops.Mat(T) = .{ .ptr = @ptrCast(a.at(if (a.flip) a.rows - 1 else k, if (a.flip) k - 1 else 0)), .rows = rows, .cols = k, .ld = a.ld };
+    const x: [*]T = @ptrCast(w.at(r, if (w.flip) k - 1 else 0));
+    const y: [*]T = @ptrCast(w.at(if (w.flip) a.rows - 1 else k, c));
+    try blas_calls.gemvKept(al, io, T, .n, scalar(T, -1), m, x, w.ld, scalar(T, 1), y, 1);
 }
 
 /// `panel`'s interchange of rows and columns `kk < kp` of `A` from `kk`

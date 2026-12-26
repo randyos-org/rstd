@@ -1,17 +1,23 @@
 //! `rstd.math.kernels.fft` (`../../design.md`, #611): PocketFFT's algorithms
-//! in Zig, pffft's SIMD (`pffft/`, f32 at its sizes). `Plan` and `RealPlan`
-//! are done (`plan.zig`, `real_plan.zig`); the rest are stubs whose
-//! bodies return `error.NotImplemented`, their tests skip. A plan depends only
-//! on `n`, the element type and the core; immutable, it serves every thread.
-//! Transforms allocate nothing.
+//! in Zig, pffft's SIMD (`pffft/`, f32 and f64 at its sizes): `Plan` and `RealPlan`
+//! (`plan.zig`, `real_plan.zig`), their comptime forms (`static_plan.zig`),
+//! transforms along the axes of N-d views (`axes.zig`) and over a whole
+//! array (`multidim.zig`),
+//! `TrigTransformPlan` and `ModifiedCosineTransform` (`trig_plan.zig`,
+//! `mdct.zig`), and the spectrum helpers (`spectrum.zig`). A plan depends
+//! only on `n`, the element type and the core; immutable, it serves every
+//! thread. A plan's transforms allocate nothing; the axes' plan and
+//! allocate their scratch.
 
-const std = @import("std");
 const complex_plan = @import("plan.zig");
 const real_plan = @import("real_plan.zig");
-
-const Allocator = std.mem.Allocator;
-const Complex = std.math.Complex;
-const Io = std.Io;
+const vdsp = @import("vdsp.zig");
+const trig_plan = @import("trig_plan.zig");
+const mdct = @import("mdct.zig");
+const static_plan = @import("static_plan.zig");
+const axes = @import("axes.zig");
+const spectrum = @import("spectrum.zig");
+const multidim = @import("multidim.zig");
 
 /// `forward` is `exp(-2πi jk/n)`, as NumPy and FFTW.
 pub const Direction = enum { forward, backward };
@@ -35,193 +41,106 @@ pub const TransformIntoError = TransformError || error{CountMismatch};
 /// One transform at a time, no `io`: audio frames.
 pub const FrameError = error{ SliceTooShort, NotImplemented };
 
-/// `RealPlan`'s unordered forms, pffft's: f32 only (`UnsupportedType`;
-/// f64 SIMD is later), at pffft's real sizes, `n = 32 2^a 3^b 5^c` up to
+/// `RealPlan`'s unordered forms, pffft's: f32 and f64 only
+/// (`UnsupportedType`), at pffft's real sizes, `n = 32 2^a 3^b 5^c` up to
 /// `2^26` (`UnsupportedSize`).
 pub const UnorderedError = error{ SliceTooShort, UnsupportedSize, UnsupportedType };
 
 /// Complex, any `n`: PocketFFT's mixed radix (2, 3, 4, 5, 7, 8, 11 and a
-/// generic pass), Bluestein's for large prime factors; f32 at pffft's
-/// sizes, `16 2^a 3^b 5^c`, pffft's SIMD (`plan.zig`).
+/// generic pass), Bluestein's for large prime factors; f32 and f64 at
+/// pffft's sizes, `16 2^a 3^b 5^c`, pffft's SIMD; a large `n` with a prime
+/// factor past 11 a four-step split through `io` (`plan.zig`, `split.zig`).
 pub const Plan = complex_plan.Plan;
 
 /// Real input: `n` reals to the `n / 2 + 1` values of the half spectrum
-/// (NumPy's `rfft`), and back: PocketFFT's `rfftp`, or Bluestein's; f32 at
-/// pffft's sizes, `32 2^a 3^b 5^c`, pffft's SIMD, with its unordered forms
+/// (NumPy's `rfft`), and back: PocketFFT's `rfftp`, or Bluestein's; f32 and
+/// f64 at pffft's sizes, `32 2^a 3^b 5^c`, pffft's SIMD, with its unordered forms
 /// for fast convolution (`real_plan.zig`).
 pub const RealPlan = real_plan.RealPlan;
 
-/// `Plan` for a comptime `n`: factors and twiddles at comptime, unrolled, no
-/// allocator; the same calls on a value `.{}`.
-pub fn StaticPlan(comptime n: usize, comptime T: type) type {
-    comptime checkFloat(T);
-    if (n == 0) @compileError("rstd.math.kernels.fft.StaticPlan: n is 0");
-    return struct {
-        const Self = @This();
-        const C = Complex(T);
+/// Whether plans made from now on hand vDSP's lengths to Apple's vDSP (macOS,
+/// `f32` and `f64`, where it ran faster; on by default); true if they will.
+/// A plan keeps what it was made with (`vdsp.zig`).
+pub const useAccelerate = vdsp.useAccelerate;
 
-        /// Stub: PocketFFT's ping-pong buffer; Bluestein's sizes need more.
-        pub fn scratchLen(_: Self) usize {
-            return n;
-        }
+/// Whether plans made from now on take vDSP at all its lengths, faster or not
+/// (off by default): for comparing them (`vdsp.zig`).
+pub const useAccelerateEverywhere = vdsp.useAccelerateEverywhere;
 
-        pub fn transform(self: Self, io: Io, data: []C, scratch: []C, direction: Direction, layout: BatchLayout, normalization: Normalization) TransformError!void {
-            _ = self;
-            _ = io;
-            _ = data;
-            _ = scratch;
-            _ = direction;
-            _ = layout;
-            _ = normalization;
-            return error.NotImplemented;
-        }
+/// `Plan` for a comptime `n`: built at comptime, no allocator, the same calls
+/// on a value `.{}`; the mixed radix passes unroll. Never vDSP or the split,
+/// so its bits are `Plan`'s wherever `Plan` takes neither (`static_plan.zig`).
+pub const StaticPlan = static_plan.StaticPlan;
 
-        pub fn transformInto(self: Self, io: Io, out: []C, in: []const C, scratch: []C, direction: Direction, layouts: BatchLayouts, normalization: Normalization) TransformIntoError!void {
-            _ = self;
-            _ = io;
-            _ = out;
-            _ = in;
-            _ = scratch;
-            _ = direction;
-            _ = normalization;
-            if (layouts.in.count != layouts.out.count) return error.CountMismatch;
-            return error.NotImplemented;
-        }
-    };
-}
+/// `RealPlan` for a comptime `n`, as `StaticPlan`, the unordered forms too.
+pub const StaticRealPlan = static_plan.StaticRealPlan;
 
-/// `RealPlan` for a comptime `n`, as `StaticPlan`.
-pub fn StaticRealPlan(comptime n: usize, comptime T: type) type {
-    comptime checkFloat(T);
-    if (n == 0) @compileError("rstd.math.kernels.fft.StaticRealPlan: n is 0");
-    return struct {
-        const Self = @This();
-        const C = Complex(T);
+/// `transformAxes`'s errors.
+pub const AxesError = axes.AxesError;
 
-        /// Stub, as `StaticPlan`'s.
-        pub fn scratchLen(_: Self) usize {
-            return n;
-        }
+/// `realForwardAxes`'s errors.
+pub const RealAxesError = axes.RealAxesError;
 
-        pub fn forward(self: Self, io: Io, out: []C, in: []const T, scratch: []T, layouts: BatchLayouts, normalization: Normalization) TransformIntoError!void {
-            _ = self;
-            _ = io;
-            _ = out;
-            _ = in;
-            _ = scratch;
-            _ = normalization;
-            if (layouts.in.count != layouts.out.count) return error.CountMismatch;
-            return error.NotImplemented;
-        }
+/// The DFT along several axes of an N-d view in place, a `Plan` per axis
+/// (NumPy's `fftn`; `axes.zig`).
+pub const transformAxes = axes.transformAxes;
 
-        pub fn backward(self: Self, io: Io, out: []T, in: []const C, scratch: []T, layouts: BatchLayouts, normalization: Normalization) TransformIntoError!void {
-            _ = self;
-            _ = io;
-            _ = out;
-            _ = in;
-            _ = scratch;
-            _ = normalization;
-            if (layouts.in.count != layouts.out.count) return error.CountMismatch;
-            return error.NotImplemented;
-        }
-    };
-}
+/// The real DFT along the last of several axes of an N-d view, then the
+/// complex along the others (NumPy's `rfftn`; `axes.zig`).
+pub const realForwardAxes = axes.realForwardAxes;
+
+/// The complex DFT over every axis of a column-major array, planned once:
+/// a `Plan` per axis, no allocation past `init` (NumPy's `fftn` over all
+/// axes; `multidim.zig`).
+pub const MultiDimPlan = multidim.MultiDimPlan;
 
 /// DCT and DST types 1 to 4, as SciPy's `dct` and `dst`: `.backward` leaves
 /// the forward unscaled, `.ortho` makes the matrix orthogonal. A type 2's
 /// inverse is the type 3, and the reverse.
-pub const TrigTransformKind = enum { dct1, dct2, dct3, dct4, dst1, dst2, dst3, dst4 };
+pub const TrigTransformKind = trig_plan.Kind;
 
-pub fn TrigTransformPlan(comptime T: type) type {
-    comptime checkFloat(T);
-    return struct {
-        n: usize,
-        kind: TrigTransformKind,
-        scratch_len: usize,
+/// `TrigTransformPlan.init`'s errors.
+pub const TrigInitError = trig_plan.InitError;
 
-        const Self = @This();
+/// The DCT and DST, PocketFFT's, on `RealPlan` (`trig_plan.zig`).
+pub const TrigTransformPlan = trig_plan.TrigTransformPlan;
 
-        pub fn init(allocator: Allocator, n: usize, kind: TrigTransformKind) InitError!Self {
-            _ = allocator;
-            _ = kind;
-            if (n == 0) return error.ZeroLength;
-            return error.NotImplemented;
-        }
-
-        pub fn deinit(self: *Self, allocator: Allocator) void {
-            _ = allocator;
-            self.* = undefined;
-        }
-
-        pub fn scratchLen(self: Self) usize {
-            return self.scratch_len;
-        }
-
-        pub fn transform(self: *const Self, io: Io, data: []T, scratch: []T, layout: BatchLayout, normalization: Normalization) TransformError!void {
-            _ = self;
-            _ = io;
-            _ = data;
-            _ = scratch;
-            _ = layout;
-            _ = normalization;
-            return error.NotImplemented;
-        }
-    };
-}
+/// `ModifiedCosineTransform.init`'s errors.
+pub const MdctInitError = mdct.InitError;
 
 /// The MDCT (audio codecs) on a DCT-IV: `2 n` samples to `n` coefficients
-/// and back. The caller windows; with a Princen-Bradley window (sine, KBD),
-/// windowed overlap-add at hop `n` gives back the input (TDAC).
-pub fn ModifiedCosineTransform(comptime T: type) type {
-    comptime checkFloat(T);
-    return struct {
-        n: usize,
-        scratch_len: usize,
+/// and back, `n` even. The caller windows; with a Princen-Bradley window
+/// (sine, KBD), windowed overlap-add at hop `n` gives back the input (TDAC;
+/// `mdct.zig`).
+pub const ModifiedCosineTransform = mdct.ModifiedCosineTransform;
 
-        const Self = @This();
+/// `binFrequencies` and `realBinFrequencies`'s errors.
+pub const LengthError = spectrum.LengthError;
 
-        pub fn init(allocator: Allocator, n: usize) InitError!Self {
-            _ = allocator;
-            if (n == 0) return error.ZeroLength;
-            return error.NotImplemented;
-        }
+/// The frequencies of a transform's bins (NumPy's `fftfreq`; `spectrum.zig`).
+pub const binFrequencies = spectrum.binFrequencies;
 
-        pub fn deinit(self: *Self, allocator: Allocator) void {
-            _ = allocator;
-            self.* = undefined;
-        }
+/// The frequencies of a real transform's bins (NumPy's `rfftfreq`).
+pub const realBinFrequencies = spectrum.realBinFrequencies;
 
-        pub fn scratchLen(self: Self) usize {
-            return self.scratch_len;
-        }
+/// The zero frequency moved to the middle (NumPy's `fftshift`).
+pub const centerZeroFrequency = spectrum.centerZeroFrequency;
 
-        /// `out[0..n]` from `in[0 .. 2 n]`.
-        pub fn forward(self: *const Self, out: []T, in: []const T, scratch: []T) FrameError!void {
-            _ = self;
-            _ = out;
-            _ = in;
-            _ = scratch;
-            return error.NotImplemented;
-        }
-
-        /// `out[0 .. 2 n]` from `in[0..n]`, still aliased; overlap-add removes it.
-        pub fn backward(self: *const Self, out: []T, in: []const T, scratch: []T) FrameError!void {
-            _ = self;
-            _ = out;
-            _ = in;
-            _ = scratch;
-            return error.NotImplemented;
-        }
-    };
-}
-
-fn checkFloat(comptime T: type) void {
-    if (@typeInfo(T) != .float) @compileError("rstd.math.kernels.fft: " ++ @typeName(T) ++ " is not a float type");
-}
+/// The zero frequency moved back to the start (NumPy's `ifftshift`).
+pub const uncenterZeroFrequency = spectrum.uncenterZeroFrequency;
 
 test {
     _ = @import("util.zig");
     _ = @import("pffft/__root__.zig");
     _ = @import("_test/pffft.zig");
+    _ = @import("_test/pffft_threads.zig");
+    _ = @import("_test/cfftp_threads.zig");
     _ = @import("_test/plan.zig");
+    _ = @import("_test/static.zig");
+    _ = @import("_test/axes.zig");
+    _ = @import("_test/trig.zig");
+    _ = @import("_test/vdsp.zig");
+    _ = @import("_test/split.zig");
+    _ = @import("_test/spectrum.zig");
+    _ = @import("_test/multidim.zig");
 }

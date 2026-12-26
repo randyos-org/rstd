@@ -1,6 +1,7 @@
-//! `threading.crew`'s tests.
+//! `threading.crew`'s and `teamCrew`'s tests.
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 const types = @import("../../types.zig");
 const threading = @import("../../threading.zig");
 
@@ -19,6 +20,19 @@ test "crew: one worker per grain, a complex product four, never more than asked"
     try testing.expectEqual(@as(u32, 3), crew(f32, 3, 0, 8));
     try testing.expectEqual(@as(u32, 5), crew(f64, 5, grain, std.math.maxInt(u64)));
     try testing.expectEqual(@as(u32, 5), crew(types.Complex64, 5, grain, std.math.maxInt(u64)));
+}
+
+test "teamCrew: up to four workers at `small_grain`, then one per grain" {
+    const teamCrew = threading.teamCrew;
+    try testing.expectEqual(@as(u32, 1), teamCrew(f64, 12, product(&.{ 32, 32, 32 })));
+    try testing.expectEqual(@as(u32, 4), teamCrew(f64, 12, product(&.{ 64, 64, 64 })));
+    try testing.expectEqual(@as(u32, 2), teamCrew(f64, 2, product(&.{ 64, 64, 64 })));
+    try testing.expectEqual(@as(u32, 4), teamCrew(types.Complex64, 12, product(&.{ 64, 64, 64 })));
+    // Windows' and x86_64's larger `team_grain` adds none past the four
+    const large = sysinfo.target.os.tag == .windows or sysinfo.target.cpu.arch == .x86_64;
+    const at128: u32 = if (large) 4 else 8;
+    try testing.expectEqual(at128, teamCrew(f32, 12, product(&.{ 128, 128, 128 })));
+    try testing.expectEqual(@as(u32, 1), teamCrew(f32, 1, product(&.{ 512, 512, 512 })));
 }
 
 test "share: one worker per grain of work, at least one, never more than asked" {

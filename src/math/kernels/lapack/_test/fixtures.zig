@@ -10,6 +10,7 @@ const reference = @import("../../blas/_test/reference.zig");
 const ops = @import("../ops.zig");
 const chol = @import("../cholesky.zig");
 const lu = @import("../lu.zig");
+const algorithms = @import("../algorithms.zig");
 const lcheck = @import("check.zig");
 
 const Allocator = std.mem.Allocator;
@@ -151,6 +152,8 @@ pub fn LuProblem(comptime T: type) type {
         a: []T,
         aw: []W(T),
         ipiv: []usize,
+        /// `factorIt`'s, the default unless a test sets the other.
+        algorithm: algorithms.Algorithm = algorithms.getrf,
 
         const Self = @This();
 
@@ -185,9 +188,11 @@ pub fn LuProblem(comptime T: type) type {
             al.free(self.ipiv);
         }
 
-        /// `getrf`: the first zero pivot, or null.
+        /// `getrf` by `algorithm`: the first zero pivot, or null.
         pub fn factorIt(self: *Self, al: Allocator) lu.GetrfError!?usize {
-            return lu.getrf(al, check.io, T, self.m, self.n, self.a, self.lda, self.ipiv);
+            return switch (self.algorithm) {
+                inline else => |g| lu.getrfBy(g, al, check.io, T, self.m, self.n, self.a, self.lda, self.ipiv),
+            };
         }
 
         pub fn l(self: *const Self, i: usize, k: usize) W(T) {

@@ -31,6 +31,7 @@ const narrow = util.narrow;
 const pathOf = util.pathOf;
 const toIsize = util.toIsize;
 const viewOf = util.viewOf;
+const strided = util.strided;
 
 pub const MulError = error{DimensionMismatch} || Allocator.Error || Io.Cancelable;
 
@@ -119,4 +120,38 @@ pub fn transposeAs(comptime trans: blas.Trans, io: Io, o: anytype, a: anytype) T
     const one = ops.one(T);
     const t: blas.Trans = if (comptime isComplex(T)) trans else .t;
     ext.omatcopy(io, T, t, toIsize(a.rows), toIsize(a.cols), one, a.data.ptr, toIsize(a.ld), o.data.ptr, toIsize(o.ld)) catch |e| return narrow(Io.Cancelable, e);
+}
+
+pub const CrossError = error{DimensionMismatch};
+
+/// The cross product of two 3-vectors (MATLAB's `cross`, no conjugation
+/// for complex), `linalg.vector.cross`'s formula and bits.
+pub fn cross(a: anytype, b: anytype) CrossError![3]ElementOf(@TypeOf(a)) {
+    const T = ElementOf(@TypeOf(a));
+    const sa = try strided(constOf(a));
+    const sb = try strided(constOf(b));
+    if (sa.n != 3 or sb.n != 3) return error.DimensionMismatch;
+    const x = [3]T{ sa.ptr[0], sa.ptr[sa.inc], sa.ptr[2 * sa.inc] };
+    const y = [3]T{ sb.ptr[0], sb.ptr[sb.inc], sb.ptr[2 * sb.inc] };
+    return .{
+        ops.sub(T, ops.mul(T, x[1], y[2]), ops.mul(T, x[2], y[1])),
+        ops.sub(T, ops.mul(T, x[2], y[0]), ops.mul(T, x[0], y[2])),
+        ops.sub(T, ops.mul(T, x[0], y[1]), ops.mul(T, x[1], y[0])),
+    };
+}
+
+pub const OuterError = error{DimensionMismatch} || Allocator.Error;
+
+/// `a bᴴ` (MATLAB's `a * b'`) for vectors of any lengths, a new `Mat` the
+/// caller owns, `linalg.matrix.outer`'s products at every size.
+pub fn outer(allocator: Allocator, a: anytype, b: anytype) OuterError!Mat(ElementOf(@TypeOf(a))) {
+    const T = ElementOf(@TypeOf(a));
+    const sa = try strided(constOf(a));
+    const sb = try strided(constOf(b));
+    const r = try Mat(T).init(allocator, sa.n, sb.n);
+    for (0..sb.n) |j| {
+        const bj = ops.conj(T, sb.ptr[j * sb.inc]);
+        for (0..sa.n) |i| r.data[i + j * sa.n] = eMul(sa.ptr[i * sa.inc], bj);
+    }
+    return r;
 }

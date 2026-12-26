@@ -145,17 +145,20 @@ pub fn threads(comptime r: Routine, comptime T: type, size: u64) ?u32 {
             if (size < nmax) return null;
             break :blk size / nmax;
         },
-        // `potri.c`: below 180; `zpotri.c`: below 200 (`DOUBLE` 150)
-        .potri => if (size < @as(u64, if (!complex) 180 else if (double) 150 else 200)) return null else any,
+        // `potri.c`: below 180; complex as `trtri` and `lauum`, below 64, not
+        // `zpotri.c`'s 200 (`DOUBLE` 150): on the M6 OpenBLAS ran z 128 at 1.8
+        // times its one-thread rate, twice rstd's single form (#1468)
+        .potri => if (size < @as(u64, if (complex) 64 else 180)) return null else any,
         // `trtri.c`: up to 150; `ztrtri.c`: below 64
         .trtri => if (if (complex) size < 64 else size <= 150) return null else any,
     };
     return workers(cap);
 }
 
-/// `threading.team_grain` where the choice of an algorithm reads it, so the
-/// bits are one on every system.
-pub const block_grain: u64 = 1_000_000;
+/// The grain where the choice of an algorithm reads it, one on every system so
+/// the bits are; 1000000 until order 128 complex `potrf` ran its single form at
+/// 0.77 to 0.82 of OpenBLAS on the M6 (#1486).
+pub const block_grain: u64 = 500_000;
 
 /// `threading.workers` for a size cap, at most `threading.chunks_max`.
 pub fn workers(size_max: u64) u32 {
@@ -167,3 +170,20 @@ pub fn workers(size_max: u64) u32 {
 
 /// LAPACK's `JOBZ`, `JOBVL`, `JOBVR`, `JOBVS`: vectors (`V`) or not (`N`).
 pub const VectorJob = enum { none, compute };
+
+/// LAPACK's `EQUED`: what `laqge` and `gesvx` scaled, `diag(R) A diag(C)`.
+pub const Equilibration = enum { none, rows, columns, both };
+
+/// LAPACK's `FACT`: `gesvx` factors `A` (`N`), takes its given factor
+/// (`F`), or equilibrates `A` first (`E`).
+pub const FactorizationInput = enum { factor, factored, equilibrate_and_factor };
+
+/// LAPACK's `RANGE`: every eigenvalue (`A`), those in `(lo, hi]` (`V`), or
+/// the `first`-th to `last`-th smallest, 0-based and inclusive (`I`).
+pub fn SpectrumRange(comptime F: type) type {
+    return union(enum) { all, values: struct { lo: F, hi: F }, indices: struct { first: usize, last: usize } };
+}
+
+/// `stebz`'s `ORDER`: every eigenvalue ascending (`E`), or by split block,
+/// each block's ascending (`B`).
+pub const SpectrumOrder = enum { ascending, by_block };

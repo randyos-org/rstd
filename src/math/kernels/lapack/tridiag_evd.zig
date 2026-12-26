@@ -5,10 +5,14 @@
 
 const std = @import("std");
 const mem = @import("../../../mem.zig");
+const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const hh = @import("householder.zig");
 const bsvd = @import("bidiag_svd.zig");
+const interface = @import("interface.zig");
+const pair = @import("pair.zig");
+const Locked = @import("Locked.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -148,18 +152,44 @@ fn Secular(comptime F: type) type {
 
         const Self = @This();
 
-        /// `secular_eq`.
+        /// `secular_eq`: the terms a vector at a time, added in order, so the
+        /// divides overlap but the sum is the same (#1665).
         pub fn eval(e: Self, shift: F, mu: F) F {
             var res = e.rho_recip;
-            for (e.d, e.z) |d, z| res += z * (z / ((d - shift) - mu));
+            var i: usize = 0;
+            if (comptime vector_batch) {
+                const L = std.simd.suggestVectorLength(F) orelse 4;
+                const V = @Vector(L, F);
+                while (i + L <= e.d.len) : (i += L) {
+                    const d: V = e.d[i..][0..L].*;
+                    const z: V = e.z[i..][0..L].*;
+                    const q = z * (z / ((d - @as(V, @splat(shift))) - @as(V, @splat(mu))));
+                    inline for (0..L) |k| res += q[k];
+                }
+            }
+            for (e.d[i..], e.z[i..]) |d, z| res += z * (z / ((d - shift) - mu));
             return res;
         }
 
-        /// `batch_secular_eq`.
+        /// Whether `eval` and `batch` run in vectors: lanes that round as scalars do.
+        const vector_batch = (F == f32 or F == f64) and util.vectorIeee(F);
+
+        /// `batch_secular_eq`, its four sums as one vector's lanes (#1665).
         pub fn batch(e: Self, shift: [4]F, mu: [4]F) [4]F {
-            var res: [4]F = @splat(e.rho_recip);
+            if (comptime !vector_batch) {
+                var res: [4]F = @splat(e.rho_recip);
+                for (e.d, e.z) |d, z| {
+                    for (&res, mu, shift) |*r, m, s| r.* += z * (z / ((d - s) - m));
+                }
+                return res;
+            }
+            const V = @Vector(4, F);
+            const sv: V = shift;
+            const mv: V = mu;
+            var res: V = @splat(e.rho_recip);
             for (e.d, e.z) |d, z| {
-                for (&res, mu, shift) |*r, m, s| r.* += z * (z / ((d - s) - m));
+                const zv: V = @splat(z);
+                res += zv * (zv / ((@as(V, @splat(d)) - sv) - mv));
             }
             return res;
         }
@@ -241,11 +271,31 @@ pub fn divideAndConquer(al: Allocator, io: Io, comptime F: type, diag: []F, offd
         .repaired_u = ru,
         .tmp = tmp,
     };
-    try recurse(al, io, F, diag, offdiag, u, w, threshold);
+    try recurse(al, io, F, diag, offdiag, u, w, threshold, interface.workers(std.math.maxInt(u64)));
 }
 
-/// `divide_and_conquer_recurse`.
-fn recurse(al: Allocator, io: Io, comptime F: type, diag: []F, offdiag: []F, u: Mat(F), w: Work(F), threshold: usize) Error!void {
+/// The two halves of `recurse` at once (faer's `join_raw`; #1237): their
+/// workspace is cut already, and their level-3 calls allocate through
+/// `Locked`. Each computes what it computes serially.
+fn Halves(comptime F: type) type {
+    return struct {
+        al: Allocator,
+        diag: [2][]F,
+        offdiag: [2][]F,
+        u: [2]Mat(F),
+        w: [2]Work(F),
+        threshold: usize,
+        wants: [2]u32,
+
+        fn half(h: *@This(), io: Io, i: usize) Error!void {
+            return recurse(h.al, io, F, h.diag[i], h.offdiag[i], h.u[i], h.w[i], h.threshold, h.wants[i]);
+        }
+    };
+}
+
+/// `divide_and_conquer_recurse`, its halves and level-3 calls on up to
+/// `want` workers.
+fn recurse(al: Allocator, io: Io, comptime F: type, diag: []F, offdiag: []F, u: Mat(F), w: Work(F), threshold: usize, want: u32) Error!void {
     const n = diag.len;
     if (n <= @max(threshold, 4)) return qrAlgorithm(F, diag, offdiag, u);
     const n1 = n / 2;
@@ -254,8 +304,22 @@ fn recurse(al: Allocator, io: Io, comptime F: type, diag: []F, offdiag: []F, u: 
     diag[n1] -= @abs(rho);
     const ua = u.sub(0, 0, n1, n1);
     const ub = u.sub(n1, n1, n - n1, n - n1);
-    try recurse(al, io, F, diag[0..n1], offdiag[0 .. n1 - 1], ua, w.half(0, n1), threshold);
-    try recurse(al, io, F, diag[n1..], offdiag[n1..], ub, w.half(n1, n), threshold);
+    if (want > 1) {
+        var locked: Locked = .init(al);
+        var h: Halves(F) = .{
+            .al = locked.allocator(),
+            .diag = .{ diag[0..n1], diag[n1..] },
+            .offdiag = .{ offdiag[0 .. n1 - 1], offdiag[n1..] },
+            .u = .{ ua, ub },
+            .w = .{ w.half(0, n1), w.half(n1, n) },
+            .threshold = threshold,
+            .wants = pair.split(want),
+        };
+        try pair.both(io, Error, &h, Halves(F).half);
+    } else {
+        try recurse(al, io, F, diag[0..n1], offdiag[0 .. n1 - 1], ua, w.half(0, n1), threshold, 1);
+        try recurse(al, io, F, diag[n1..], offdiag[n1..], ub, w.half(n1, n), threshold, 1);
+    }
     var repaired_u = w.repaired_u;
     var tmp = w.tmp;
     const z = w.z;
@@ -407,8 +471,8 @@ fn recurse(al: Allocator, io: Io, comptime F: type, diag: []F, offdiag: []F, u: 
         };
         mem.swap(Mat(F), &repaired_u, &tmp);
     }
-    try blas_calls.gemm(al, io, F, .n, .n, 1, ua, repaired_u.sub(0, 0, n1, n), 0, tmp.sub(0, 0, n1, n));
-    try blas_calls.gemm(al, io, F, .n, .n, 1, ub, repaired_u.sub(n1, 0, n - n1, n), 0, tmp.sub(n1, 0, n - n1, n));
+    try blas_calls.gemmUpTo(al, io, F, .n, .n, 1, ua, repaired_u.sub(0, 0, n1, n), 0, tmp.sub(0, 0, n1, n), want);
+    try blas_calls.gemmUpTo(al, io, F, .n, .n, 1, ub, repaired_u.sub(n1, 0, n - n1, n), 0, tmp.sub(n1, 0, n - n1, n), want);
     u.copyFrom(tmp);
     for (0..n) |i| diag[i] = w.mus[w.pr[i]] + w.shifts[w.pr[i]];
 }

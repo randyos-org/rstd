@@ -186,6 +186,8 @@ test {
     _ = @import("_test/select.zig");
     _ = @import("detect/x86.zig");
     _ = @import("detect/_test/x86.zig");
+    _ = @import("detect/l3.zig");
+    _ = @import("detect/_test/l3.zig");
     _ = @import("detect/arm.zig");
     _ = @import("detect/arm64.zig");
     _ = @import("detect/_test/arm64.zig");

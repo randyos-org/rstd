@@ -69,3 +69,10 @@ pub const ImageInstance = extern struct {
     rect_size: [2]f32,
     color: [4]f32,
 };
+
+/// One vertex of the triangle pipeline (shaders/triangles.zig): `three.Vertex`.
+pub const TriangleVertex = extern struct {
+    pos: [4]f32,
+    color: [4]f32,
+    uv: [2]f32,
+};

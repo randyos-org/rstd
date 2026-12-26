@@ -164,11 +164,11 @@ Surveyed from OpenBLAS `kernel/` (`v0.3.34-794-gdbf2c24c9`) and rstd's kernel in
 
 ## zarch
 
-| core          | ssum                         | dsum                         | csum                         | zsum                         | qsum                         | xsum                          |
-| ------------- | ---------------------------- | ---------------------------- | ---------------------------- | ---------------------------- | ---------------------------- | ----------------------------- |
-| Z13           | `../arm/sum.c` → portable    | `dsum.c` +asm → **portable** | `../arm/zsum.c` → portable   | `zsum.c` +asm → **portable** | `sum.S` (missing) → portable | `zsum.S` (missing) → portable |
-| Z14           | `ssum.c` +asm → **portable** | `dsum.c` +asm → **portable** | `csum.c` +asm → **portable** | `zsum.c` +asm → **portable** | `sum.S` (missing) → portable | `zsum.S` (missing) → portable |
-| ZARCH_GENERIC | `../arm/sum.c` → portable    | `../arm/sum.c` → portable    | `../arm/zsum.c` → portable   | `../arm/zsum.c` → portable   | `sum.S` (missing) → portable | `zsum.S` (missing) → portable |
+| core          | ssum                      | dsum                      | csum                       | zsum                       | qsum                         | xsum                          |
+| ------------- | ------------------------- | ------------------------- | -------------------------- | -------------------------- | ---------------------------- | ----------------------------- |
+| Z13           | `../arm/sum.c` → portable | `dsum.c` +asm → C+vec     | `../arm/zsum.c` → portable | `zsum.c` +asm → C+vec      | `sum.S` (missing) → portable | `zsum.S` (missing) → portable |
+| Z14           | `ssum.c` +asm → C+vec     | `dsum.c` +asm → C+vec     | `csum.c` +asm → C+vec      | `zsum.c` +asm → C+vec      | `sum.S` (missing) → portable | `zsum.S` (missing) → portable |
+| ZARCH_GENERIC | `../arm/sum.c` → portable | `../arm/sum.c` → portable | `../arm/zsum.c` → portable | `../arm/zsum.c` → portable | `sum.S` (missing) → portable | `zsum.S` (missing) → portable |
 
 ## sparc
 
@@ -201,13 +201,8 @@ rstd has no target here.
 
 ## Gaps
 
-The roles a core runs portable where upstream is tuned. By architecture: zarch 6.
-
-| architecture | core | roles                  |
-| ------------ | ---- | ---------------------- |
-| zarch        | Z13  | dsum, zsum             |
-| zarch        | Z14  | ssum, dsum, csum, zsum |
+None: no core runs the portable kernels where upstream is tuned.
 
 ## Totals
 
-(core, role) pairs by what rstd serves: `C+vec` 42, `vec` 75, `portable` 302, `n/a` 48, `asm` 271. 6 gaps.
+(core, role) pairs by what rstd serves: `C+vec` 48, `vec` 75, `portable` 296, `n/a` 48, `asm` 271. 0 gaps.

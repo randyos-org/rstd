@@ -74,7 +74,7 @@ pub fn getrfCases(vt: *const Vtable) anyerror!void {
         if (check.rig() and s[0] * s[1] > 3000) continue;
         var p = try fixtures.LuProblem(T).init(al, s[0], s[1], s[0] * 101 + s[1]);
         defer p.deinit(al);
-        try testing.expectEqual(@as(?usize, null), try relapack.getrf(al, check.io, T, s[0], s[1], p.a, p.lda, p.ipiv));
+        try testing.expectEqual(@as(?usize, null), try lu.getrfBy(.relapack, al, check.io, T, s[0], s[1], p.a, p.lda, p.ipiv));
         p.expectFactor(al) catch |e| {
             check.say("relapack getrf {s}\n", .{@typeName(T)});
             return e;
@@ -93,7 +93,7 @@ test "relapack getrf: a zero column gives that pivot, the factorization complete
         defer p.deinit(al);
         for (0..50) |i| p.aw[i + k * 50] = reference.wide(T, scalar(T, 0));
         p.store();
-        try testing.expectEqual(@as(?usize, k), try relapack.getrf(al, check.io, T, 50, 50, p.a, p.lda, p.ipiv));
+        try testing.expectEqual(@as(?usize, k), try lu.getrfBy(.relapack, al, check.io, T, 50, 50, p.a, p.lda, p.ipiv));
         try p.expectFactor(al);
     };
 }
@@ -137,14 +137,14 @@ test "relapack potrf, getrf, trtri, lauum: the first bad argument, nothing read 
     try testing.expectError(error.UnsupportedUplo, relapack.potrf(al, check.io, f64, .v, 2, &a, 2));
     try testing.expectError(error.SliceTooShort, relapack.potrf(al, check.io, f64, .u, 3, &a, 3));
     try testing.expectError(error.LeadingDimensionTooSmall, relapack.potrf(al, check.io, f64, .u, 2, &a, 1));
-    try testing.expectError(error.LeadingDimensionTooSmall, relapack.getrf(al, check.io, f64, 2, 2, &a, 1, &ipiv));
-    try testing.expectError(error.SliceTooShort, relapack.getrf(al, check.io, f64, 2, 3, &a, 2, &ipiv));
-    try testing.expectError(error.SliceTooShort, relapack.getrf(al, check.io, f64, 2, 2, &a, 2, ipiv[0..1]));
+    try testing.expectError(error.LeadingDimensionTooSmall, lu.getrfBy(.relapack, al, check.io, f64, 2, 2, &a, 1, &ipiv));
+    try testing.expectError(error.SliceTooShort, lu.getrfBy(.relapack, al, check.io, f64, 2, 3, &a, 2, &ipiv));
+    try testing.expectError(error.SliceTooShort, lu.getrfBy(.relapack, al, check.io, f64, 2, 2, &a, 2, ipiv[0..1]));
     try testing.expectError(error.UnsupportedUplo, relapack.trtri(al, check.io, f64, .m, .n, 2, &a, 2));
     try testing.expectError(error.SliceTooShort, relapack.trtri(al, check.io, f64, .u, .n, 3, &a, 3));
     try testing.expectError(error.LeadingDimensionTooSmall, relapack.lauum(al, check.io, f64, .l, 2, &a, 1));
     try relapack.potrf(al, check.io, f64, .u, 0, &a, 1);
-    try testing.expectEqual(@as(?usize, null), try relapack.getrf(al, check.io, f64, 0, 2, &a, 1, &ipiv));
+    try testing.expectEqual(@as(?usize, null), try lu.getrfBy(.relapack, al, check.io, f64, 0, 2, &a, 1, &ipiv));
     try relapack.trtri(al, check.io, f64, .l, .n, 0, &a, 1);
     try relapack.lauum(al, check.io, f64, .l, 0, &a, 1);
     for (a) |x| try testing.expect(std.math.isNan(x));
@@ -186,8 +186,8 @@ test "with -Drelapack, ReLAPACK's potrf, getrf, trtri and lauum agree with OpenB
         defer al.free(y);
         const ip = try al.alloc(usize, n);
         defer al.free(ip);
-        _ = try root.getrf(al, io, T, n, n, y, g.lda, ip);
-        _ = try lu.getrf(al, io, T, n, n, g.a, g.lda, g.ipiv);
+        _ = try lu.getrfBy(.relapack, al, io, T, n, n, y, g.lda, ip);
+        _ = try lu.getrfBy(.openblas, al, io, T, n, n, g.a, g.lda, g.ipiv);
         try testing.expectEqualSlices(usize, g.ipiv, ip);
         try fixtures.expectAgree(T, "getrf", n, y, g.a);
     };
@@ -204,7 +204,7 @@ pub const Big = struct {
     pub fn getrfRun(self: Big, io: Io, out: []f64) anyerror!void {
         @memcpy(out, self.a);
         var ipiv: [lcheck.big_n]usize = undefined;
-        _ = try relapack.getrf(testing.allocator, io, f64, lcheck.big_n, lcheck.big_n, out, lcheck.big_n, &ipiv);
+        _ = try lu.getrfBy(.relapack, testing.allocator, io, f64, lcheck.big_n, lcheck.big_n, out, lcheck.big_n, &ipiv);
     }
 };
 

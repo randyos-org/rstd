@@ -92,6 +92,61 @@ fn Fallback(comptime F: type, comptime fuse: bool) type {
     };
 }
 
+/// Elements the strided loop takes in one vector: GCC vectorizes
+/// `rot_compute`'s loop, and element by element `srot` at stride 2 ran at
+/// 0.82 of it on Zen 5, 1.02 with 4 (#1663); `drot` four wide ran at 1.02 to
+/// 1.08 of it, two wide at 0.78 to 0.84 (#1742).
+const strided_width = 4;
+
+/// Whether `n` elements `inc_x` and `inc_y` apart from `x` and `y` are all
+/// distinct, so a block's loads may go before its stores and give the
+/// element-by-element loop's values.
+fn apart(comptime F: type, n: BlasLong, x: [*]F, inc_x: BlasLong, y: [*]F, inc_y: BlasLong) bool {
+    if (inc_x == 0 or inc_y == 0) return false;
+    const xs = span(F, n, x, inc_x);
+    const ys = span(F, n, y, inc_y);
+    return xs[1] <= ys[0] or ys[1] <= xs[0];
+}
+
+/// The byte range `[lo, hi)` that `n` elements `inc` apart from `p` cover.
+fn span(comptime F: type, n: BlasLong, p: [*]F, inc: BlasLong) [2]usize {
+    const a = @intFromPtr(p);
+    const b = @intFromPtr(util.at(F, p, (n - 1) * inc));
+    return .{ @min(a, b), @max(a, b) + @sizeOf(F) };
+}
+
+/// The whole `strided_width` blocks of `n` elements rotated as `rotate`
+/// does, each loaded first, in vectors as GCC's loop does, then stored `y`
+/// first; the count done. Pointers step by byte strides: element offsets
+/// cost each block address arithmetic that left Zen 5's loop waiting on its
+/// front end (#1742).
+fn strided(comptime F: type, comptime fuse: bool, n: BlasLong, x: [*]F, inc_x: BlasLong, y: [*]F, inc_y: BlasLong, c: F, s: F) BlasLong {
+    const w = strided_width;
+    const V = @Vector(w, F);
+    const sx: usize = @bitCast(inc_x *% @sizeOf(F));
+    const sy: usize = @bitCast(inc_y *% @sizeOf(F));
+    var px = @intFromPtr(x);
+    var py = @intFromPtr(y);
+    const cv: V = @splat(c);
+    const sv: V = @splat(s);
+    const blocks: usize = @intCast(@divTrunc(n, w));
+    for (0..blocks) |_| {
+        var xv: V = undefined;
+        var yv: V = undefined;
+        inline for (0..w) |k| {
+            xv[k] = @as(*const F, @ptrFromInt(px +% k *% sx)).*;
+            yv[k] = @as(*const F, @ptrFromInt(py +% k *% sy)).*;
+        }
+        const xo = fma.madd(fuse, V, cv, xv, sv * yv);
+        const yo = fma.madd(fuse, V, cv, yv, -(sv * xv));
+        inline for (0..w) |k| @as(*F, @ptrFromInt(py +% k *% sy)).* = yo[k];
+        inline for (0..w) |k| @as(*F, @ptrFromInt(px +% k *% sx)).* = xo[k];
+        px +%= w *% sx;
+        py +%= w *% sy;
+    }
+    return @intCast(blocks * w);
+}
+
 /// `CNAME` (`rot_compute` on one thread) of `slot` around `B`.
 fn Driver(comptime slot: Slot, comptime B: type, comptime fuse: bool) type {
     const F = Elem(slot);
@@ -102,9 +157,10 @@ fn Driver(comptime slot: Slot, comptime B: type, comptime fuse: bool) type {
                 B.run(n, x, y, c, s);
                 return 0;
             }
-            var ix: BlasLong = 0;
-            var iy: BlasLong = 0;
             var i: BlasLong = 0;
+            if (apart(F, n, x, inc_x, y, inc_y)) i = strided(F, fuse, n, x, inc_x, y, inc_y, c, s);
+            var ix = i * inc_x;
+            var iy = i * inc_y;
             while (i < n) : (i += 1) {
                 rotate(F, fuse, util.at(F, x, ix), util.at(F, y, iy), c, s);
                 ix += inc_x;

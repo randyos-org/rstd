@@ -57,8 +57,8 @@ How the code is structured, and why, is in [`design.md`](../../linalg/design.md)
   From ReLAPACK's recursive algorithms: `sygst`, `hegst`, `pbtrf`, `trsyl` and `tgsyl` (with
   its `dif` estimates; both return `scale` and whether close eigenvalues were perturbed); `sytrf`,
   `hetrf`, `sytrfRook`, `hetrfRook` and `gbtrf` with Reference-LAPACK's loops where ReLAPACK's
-  are wrong ([#242](https://github.com/randyos-org/rstd/issues/242), [#243](https://github.com/randyos-org/rstd/issues/243), [#244](https://github.com/randyos-org/rstd/issues/244)); and with `-Drelapack`, `potrf`, `getrf`, `trtri` and
-  `lauum` in place of OpenBLAS's.
+  are wrong ([#242](https://github.com/randyos-org/rstd/issues/242), [#243](https://github.com/randyos-org/rstd/issues/243), [#244](https://github.com/randyos-org/rstd/issues/244)); `getrf` in place of OpenBLAS's by default, and with `-Drelapack`
+  `potrf`, `trtri` and `lauum` too ([#1297](https://github.com/randyos-org/rstd/issues/1297)).
   From Reference-LAPACK, where no other source has its own: `lange`, `gecon` (which returns
   `error.EstimateFailed` for the reference's `INFO = 1`), `gebal` (which returns its block `lo..hi`, 0-based, `hi` past the end, as `gebak`, `gehrd`, `orghr` and `hseqr` take it), `gebak`, `trexc` (`ifst`, `ilst` 0-based) and `trsen`
   (`error.SwapRejected` for a swap too ill-conditioned to make) and `gelsy` over faer's `geqp3`;
@@ -222,7 +222,9 @@ depend on the core ([`comparisons.md`](comparisons.md), X1). Where the `@Vector`
   `zsum_sse*.S`, `dot_sse2.S`, `dot_atom.S`, `ddot_bulldozer.S`, `zdot_*.S` and `dgemv_n*.S`)
   summed the same data otherwise elsewhere in memory. On the cores that use them the `@Vector`
   kernels, which load unaligned and never peel, take their place; the C kernels (`ddot.c` and the
-  like) stay. Haswell's `sasum.c` and `dasum.c` blocks peel too; their `@Vector` port does not.
+  like) stay. Haswell's `sasum.c` and `dasum.c` blocks peel too; their `@Vector` port does not,
+  nor do the ports of POWER10's `sasum.c`, `dasum.c`, `srot.c` and `drot.c`, whose peel also decides
+  which elements `rot` rounds in the block and which it fuses in C.
 - **`axpy` with a zero `alpha`** multiplies on every core, so `0 * x` gives NaN for NaN and
   infinities. The interface returns first, as the reference does, but the triangular and banded
   drivers call the kernel with `-x(j)`, which may be zero; kernels that returned at once made
@@ -232,7 +234,7 @@ depend on the core ([`comparisons.md`](comparisons.md), X1). Where the `@Vector`
 ### bfloat16 and half precision
 
 The kernels are portable Zig, the same on every core; the `@Vector` half `gemv` kernels of
-`riscv64_zvl256b`, Cooper Lake, Sapphire Rapids and Neoverse N2, V1 and V2 give the same bits.
+`riscv64_zvl256b`, Cooper Lake, Sapphire Rapids, Neoverse N2, V1 and V2 and POWER8 to 10 give the same bits.
 
 - **Conversions** (`sbtobf16`, `bf16to`): round to nearest even; denormals flush to a signed zero
   and NaNs come out quiet, in both directions.

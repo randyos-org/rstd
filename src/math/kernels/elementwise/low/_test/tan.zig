@@ -1,0 +1,52 @@
+//! `tanWith`: `.low` within Arm's bounds of an `f128` reference, its special
+//! cases exact, each element's bits wherever it falls; `.high` and the types
+//! `.low` leaves alone are `tan` bit for bit.
+
+const std = @import("std");
+const ew = @import("../../__root__.zig");
+const low = @import("../util.zig");
+const low_tan = @import("../tan.zig");
+const lc = @import("check.zig");
+
+fn ref(x: f128) f128 {
+    return @tan(x);
+}
+
+test "tanWith .low: within 3.46 ulp (f32), 3.49 (f64) of f128 over each range" {
+    // the source's TEST_SYM_INTERVALs: the fast path, then the reduction
+    const inf32 = std.math.inf(f32);
+    const r32 = [_][2]f32{ .{ 0, 0x1p15 }, .{ 0x1p15, inf32 } };
+    for (r32) |r| try lc.expectWithin(f32, ew.tanWith, ref, r[0], r[1], 3.46);
+    const inf64 = std.math.inf(f64);
+    const r64 = [_][2]f64{ .{ 0, 0x1p23 }, .{ 0x1p23, inf64 } };
+    for (r64) |r| try lc.expectWithin(f64, ew.tanWith, ref, r[0], r[1], 3.49);
+}
+
+test "tanWith .low: NaN, infinities, signed zeros and subnormals exact" {
+    inline for (.{ f32, f64 }) |T| {
+        const inf = std.math.inf(T);
+        const nan = std.math.nan(T);
+        const tiny = std.math.floatTrueMin(T);
+        const x = [_]T{ nan, inf, -inf, 0, -0.0, tiny, -tiny };
+        const want = [_]T{ nan, nan, nan, 0, -0.0, tiny, -tiny };
+        try lc.expectExact(T, ew.tanWith, &x, &want);
+    }
+}
+
+fn one(comptime T: type) fn (T) T {
+    return struct {
+        fn f(x: T) T {
+            return if (comptime low.available(T)) (low_tan.Tan(T){}).one(x) else @tan(x);
+        }
+    }.f;
+}
+
+test "tanWith .low: an element's bits wherever it falls, at any worker count" {
+    // a quarter of the elements past each type's fast range
+    try lc.expectSameBits(f32, ew.tanWith, one(f32), 0x1p17);
+    try lc.expectSameBits(f64, ew.tanWith, one(f64), 0x1p25);
+}
+
+test "tanWith .high, and .low on f16 and where it is unavailable: tan bit for bit" {
+    try lc.expectHighIsPlain(ew.tan, ew.tanWith, &.{ f16, f32, f64 });
+}

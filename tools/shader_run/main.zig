@@ -6,6 +6,7 @@ const std = @import("std");
 const Headless = @import("Headless.zig");
 const probes = @import("probes.zig");
 const draws = @import("draws.zig");
+const triangles = @import("triangles.zig");
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
@@ -17,5 +18,7 @@ pub fn main(init: std.process.Init) !void {
     std.debug.print("probes: {d} mismatches\n", .{probe_failures});
     const draw_failures = try draws.run(&h, gpa);
     std.debug.print("draws: {d} mismatches\n", .{draw_failures});
-    if (probe_failures + draw_failures != 0) std.process.exit(1);
+    const triangle_failures = try triangles.run(&h, gpa);
+    std.debug.print("triangles: {d} mismatches\n", .{triangle_failures});
+    if (probe_failures + draw_failures + triangle_failures != 0) std.process.exit(1);
 }

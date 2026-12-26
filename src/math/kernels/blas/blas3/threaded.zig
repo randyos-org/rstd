@@ -20,12 +20,13 @@ const Error = driver.Error;
 
 /// The workers `family`'s rule (`threading.md`) gives `work` on the
 /// selected core, at most one per `threading.team_grain` of the call's
-/// `madds` real multiply-adds (#591), for the drivers' `want`.
+/// `madds` real multiply-adds (#591), or the first few one per `small_grain`
+/// (#1476; `threading.teamCrew`), for the drivers' `want`.
 fn workers(comptime family: threading.Family, comptime T: type, work: u64, madds: u64) u32 {
     // selects the core first, which fills `blas.config`
     const r = threading.rule(family, T, blas.coreType());
     const w = @min(threading.workers(&blas.config, r.sizeMax(work)), threading.chunks_max);
-    return threading.crew(T, w, threading.team_grain, madds);
+    return threading.teamCrew(T, w, madds);
 }
 
 /// `gemm`'s workers for an `m x n` `C` and depth `k`.
@@ -41,11 +42,19 @@ pub fn symmWorkers(comptime T: type, m: u64, n: u64, ka: u64) u32 {
 }
 
 /// `syrk`'s and `herk`'s for an order `n` `C` and depth `k`, or with `two`
-/// `syr2k`'s and `her2k`'s; `syrk.c` counts `(n + 1) * n * k`, a product
-/// taking half that, and `syr2k.c` `n * k`.
+/// `syr2k`'s and `her2k`'s; `syrk.c` counts `(n + 1) * n * k`, and `syr2k.c`
+/// `n * k`. Workers by twice `syrk`'s products, as `triWorkers`: its
+/// triangle ran under `gemm`'s rate per product (#1466).
 pub fn syrkWorkers(comptime T: type, two: bool, n: u64, k: u64) u32 {
     const nnk = threading.product(&.{ n +| 1, n, k });
-    return if (two) workers(.syr2k, T, threading.product(&.{ n, k }), nnk) else workers(.syrk, T, nnk, nnk / 2);
+    return if (two) workers(.syr2k, T, threading.product(&.{ n, k }), nnk) else workers(.syrk, T, nnk, nnk);
+}
+
+/// `gemmt`'s for an order `m` `C` and depth `k`; `gemmt.c` counts
+/// `(m + 1) * m * k`, twice the triangle's products.
+pub fn gemmtWorkers(comptime T: type, m: u64, k: u64) u32 {
+    const mmk = threading.product(&.{ m +| 1, m, k });
+    return workers(.gemmt, T, mmk, mmk / 2);
 }
 
 /// `trsm`'s and `trmm`'s for an `m x n` `B`, `A` of order `ka`: `m * n *
@@ -60,6 +69,14 @@ pub fn run(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, d:
     return Team(T).run(allocator, io, vt, d, m, n, k, alpha, x, y, twice, beta, c, ldc, @min(want, threading.chunks_max));
 }
 
+/// The columns a worker of a triangle needs to take its own: on the M6
+/// order 1024 to 2048 `syrk` ran up to 1.4 times as fast on columns alone,
+/// while real order 1024 on 12 workers (85 columns each) and order 256 lost
+/// up to a third (#1489).
+fn triCols(comptime T: type) usize {
+    return if (types.isComplex(T)) 64 else 128;
+}
+
 fn ceilDiv(a: usize, b: usize) usize {
     return (a + b - 1) / b;
 }
@@ -70,18 +87,24 @@ fn part(c: *const Chunks, i: usize, len: usize) threading.Chunk {
 }
 
 /// `ic x jc` ways for `w` workers: the most workers that leave each part a
-/// row panel and a column panel, then the least packing (`n * ic + m * jc`,
-/// as BLIS's `bli_thread_partition_2x2` balances `m / ic` against `n / jc`),
-/// more `ic` on a tie. Returns `ic`, `jc`.
-fn ways(m: usize, n: usize, w: usize, um: usize, un: usize) [2]usize {
+/// row panel and a column panel, then the least packing, more `ic` on a tie.
+/// Returns `ic`, `jc`. A group packs its slice of `B` once among its workers
+/// and each group packs all of `A`'s rows, so a `full` region costs
+/// `m * jc`: rows first, measured ahead of the `n * ic + m * jc` balance
+/// that `level3_thread.c` and BLIS's `bli_thread_partition_2x2` use (#721).
+/// A triangle keeps that balance, whose column groups even out the triangle,
+/// below `tri_cols` columns a worker; from there each takes its own columns
+/// (`ic` 1, as `level3_syrk_threaded.c`).
+fn ways(m: usize, n: usize, w: usize, um: usize, un: usize, full: bool, tri_cols: usize) [2]usize {
     const max_ic = ceilDiv(m, um);
     const max_jc = ceilDiv(n, un);
+    if (!full and n >= tri_cols * w) return .{ 1, @min(w, max_jc) };
     var best: [2]usize = .{ 1, 1 };
     var best_cost: usize = std.math.maxInt(usize);
     var ic: usize = 1;
     while (ic <= @min(w, max_ic)) : (ic += 1) {
         const jc = @min(w / ic, max_jc);
-        const cost = n * ic + m * jc;
+        const cost = if (full) m * jc else n * ic + m * jc;
         const more = ic * jc > best[0] * best[1];
         if (more or (ic * jc == best[0] * best[1] and cost <= best_cost)) {
             best = .{ ic, jc };
@@ -189,7 +212,7 @@ fn Team(comptime T: type) type {
         }
 
         fn run(allocator: Allocator, io: Io, vt: *const Vtable, d: Desc, m: usize, n: usize, k: usize, alpha: T, x: Matrix(T), y: Matrix(T), twice: ?T, beta: ?T, c: [*]T, ldc: usize, want: u32) Error!void {
-            const blk: Blocking = .of(T, vt);
+            const blk = Blocking.of(T, vt);
             const sa_len = W.up(@min(m, blk.p) * depth(blk, k)) + W.up(if (d.region != .full) blk.um * blk.un else 0);
             // the most that any number of groups `plan` may pick takes
             var sb_len: usize = 0;
@@ -222,7 +245,7 @@ fn Team(comptime T: type) type {
 
         pub fn plan(j: *Self, started: u32) u32 {
             const blk = j.blk;
-            const w = ways(j.m, j.n, started, blk.um, blk.un);
+            const w = ways(j.m, j.n, started, blk.um, blk.un, j.d.region == .full, triCols(T));
             j.ic = w[0];
             j.jc = w[1];
             j.cols = groups(j.d, blk, j.n, j.jc);
@@ -340,8 +363,11 @@ fn Team(comptime T: type) type {
 const zigstd = @import("../../../../zigstd.zig");
 
 test "ways use what they may and keep a panel per part" {
-    try zigstd.testExpectEqual([2]usize{ 4, 4 }, ways(1000, 1000, 16, 8, 4));
-    try zigstd.testExpectEqual([2]usize{ 1, 7 }, ways(8, 1000, 7, 8, 4));
-    try zigstd.testExpectEqual([2]usize{ 7, 1 }, ways(1000, 4, 7, 8, 4));
-    try zigstd.testExpectEqual([2]usize{ 1, 1 }, ways(1, 1, 9, 8, 4));
+    try zigstd.testExpectEqual([2]usize{ 16, 1 }, ways(1000, 1000, 16, 8, 4, true, 128));
+    try zigstd.testExpectEqual([2]usize{ 4, 4 }, ways(1000, 1000, 16, 8, 4, false, 128));
+    try zigstd.testExpectEqual([2]usize{ 4, 3 }, ways(1024, 1024, 12, 8, 4, false, 128));
+    try zigstd.testExpectEqual([2]usize{ 1, 12 }, ways(1024, 1024, 12, 8, 4, false, 64));
+    try zigstd.testExpectEqual([2]usize{ 1, 7 }, ways(8, 1000, 7, 8, 4, true, 128));
+    try zigstd.testExpectEqual([2]usize{ 7, 1 }, ways(1000, 4, 7, 8, 4, true, 128));
+    try zigstd.testExpectEqual([2]usize{ 1, 1 }, ways(1, 1, 9, 8, 4, false, 128));
 }

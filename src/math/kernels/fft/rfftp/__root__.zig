@@ -1,7 +1,8 @@
 //! PocketFFT's `rfftp` (`pocketfft_hdronly.h`, cpp branch, commit 4d865cba,
 //! BSD-3, LICENSE): FFTPACK's real FFT, `n` reals to the halfcomplex order
 //! `r0, r1, i1, r2, i2, ...` (`r(n/2)` last for even `n`) and back. `exec`
-//! takes its ping-pong buffer from the caller, where PocketFFT allocates one.
+//! takes its ping-pong buffer from the caller, where PocketFFT allocates one;
+//! `execLanes` runs a transform per lane of a vector, as `general_r2c`.
 
 const std = @import("std");
 const mem = @import("../../../../mem.zig");
@@ -9,8 +10,16 @@ const twiddle = @import("../twiddle.zig");
 const forward = @import("forward.zig");
 const backward = @import("backward.zig");
 const general = @import("general.zig");
+const ix = @import("ix.zig");
+const ComptimeAllocator = @import("../ComptimeAllocator.zig");
 
 const Allocator = std.mem.Allocator;
+
+/// `D` values at its float's alignment: a vector's lanes gathered into a
+/// float buffer.
+pub fn Slice(comptime D: type) type {
+    return []align(@alignOf(ix.Scalar(D))) D;
+}
 
 pub fn Rfftp(comptime T: type) type {
     return struct {
@@ -18,84 +27,144 @@ pub fn Rfftp(comptime T: type) type {
         nfact: usize = 0,
         fact: [max_factors]Factor = undefined,
         /// Every factor's twiddles, `tw` and (past 5) `tws`.
-        mem: []T = &.{},
+        mem: []const T = &.{},
 
         const Self = @This();
-        const F = forward.Forward(T);
-        const B = backward.Backward(T);
         const max_factors = @bitSizeOf(usize);
         const Factor = struct { fct: usize, tw: usize = 0, tws: usize = 0 };
 
-        pub fn init(al: Allocator, length: usize) Allocator.Error!Self {
+        /// `al` is an `Allocator`, or a `ComptimeAllocator` for the static plans.
+        pub fn init(al: anytype, length: usize) Allocator.Error!Self {
             var self: Self = .{ .length = length };
             if (length <= 1) return self;
             self.factorize();
-            self.mem = try al.alloc(T, self.twsize());
-            errdefer al.free(self.mem);
-            try self.compTwiddle(al);
+            const m = try al.alloc(T, self.twsize());
+            errdefer al.free(m);
+            try self.compTwiddle(al, m);
+            self.mem = m;
             return self;
         }
 
-        pub fn deinit(self: *Self, al: Allocator) void {
+        pub fn deinit(self: *Self, al: anytype) void {
             al.free(self.mem);
             self.* = undefined;
+        }
+
+        /// A comptime-built plan's twiddles as a constant.
+        pub fn freeze(comptime self: *Self) void {
+            self.mem = ComptimeAllocator.freeze(T, .of(T), self.mem);
         }
 
         /// `c := fct * FFT(c)`: real to halfcomplex (`r2hc`) or back; `ch` (at
         /// least `length`) the ping-pong buffer.
         pub fn exec(self: *const Self, c: []T, ch: []T, fct: T, r2hc: bool) void {
-            const len = self.length;
-            if (len == 1) {
-                c[0] *= fct;
-                return;
-            }
+            self.execLanes(T, c, ch, fct, r2hc);
+        }
+
+        /// `exec` on each lane of `D`, `T` or a vector of it (PocketFFT's
+        /// `exec` on `vtype_t<T>`, as `general_r2c`); a lane's bits are
+        /// `exec`'s.
+        pub fn execLanes(self: *const Self, comptime D: type, c: Slice(D), ch: Slice(D), fct: T, r2hc: bool) void {
+            if (self.length == 1) return finishOne(D, c, fct);
             const nf = self.nfact;
-            var p1: [*]T = c.ptr;
-            var p2: [*]T = ch.ptr;
+            var p1: ix.Ptr(D) = c.ptr;
+            var p2: ix.Ptr(D) = ch.ptr;
             if (r2hc) {
-                var l1 = len;
+                var l1 = self.length;
                 for (0..nf) |k1| {
                     const f = self.fact[nf - k1 - 1];
-                    const ip = f.fct;
-                    const ido = len / l1;
-                    l1 /= ip;
-                    const tw = self.mem.ptr + f.tw;
-                    switch (ip) {
-                        4 => F.radf4(ido, l1, p1, p2, tw),
-                        2 => F.radf2(ido, l1, p1, p2, tw),
-                        3 => F.radf3(ido, l1, p1, p2, tw),
-                        5 => F.radf5(ido, l1, p1, p2, tw),
-                        else => {
-                            general.radfg(T, ido, ip, l1, p1, p2, tw, self.mem.ptr + f.tws);
-                            mem.swap([*]T, &p1, &p2);
-                        },
-                    }
-                    mem.swap([*]T, &p1, &p2);
+                    l1 /= f.fct;
+                    self.passForward(D, f, l1, &p1, &p2);
                 }
             } else {
                 var l1: usize = 1;
                 for (self.fact[0..nf]) |f| {
-                    const ip = f.fct;
-                    const ido = len / (ip * l1);
-                    const tw = self.mem.ptr + f.tw;
-                    switch (ip) {
-                        4 => B.radb4(ido, l1, p1, p2, tw),
-                        2 => B.radb2(ido, l1, p1, p2, tw),
-                        3 => B.radb3(ido, l1, p1, p2, tw),
-                        5 => B.radb5(ido, l1, p1, p2, tw),
-                        else => general.radbg(T, ido, ip, l1, p1, p2, tw, self.mem.ptr + f.tws),
-                    }
-                    mem.swap([*]T, &p1, &p2);
-                    l1 *= ip;
+                    self.passBackward(D, f, l1, &p1, &p2);
+                    l1 *= f.fct;
                 }
             }
-            // `copy_and_norm`
+            self.finish(D, c, p1, fct);
+        }
+
+        /// `exec` for a comptime plan: a pass per factor, unrolled.
+        pub fn execUnrolled(comptime self: Self, c: []T, ch: []T, fct: T, r2hc: bool) void {
+            execUnrolledLanes(self, T, c, ch, fct, r2hc);
+        }
+
+        /// `execUnrolled` on each lane of `D`, as `execLanes`.
+        pub fn execUnrolledLanes(comptime self: Self, comptime D: type, c: Slice(D), ch: Slice(D), fct: T, r2hc: bool) void {
+            if (self.length == 1) return finishOne(D, c, fct);
+            const nf = self.nfact;
+            var p1: ix.Ptr(D) = c.ptr;
+            var p2: ix.Ptr(D) = ch.ptr;
+            if (r2hc) {
+                comptime var l1 = self.length;
+                inline for (0..nf) |k1| {
+                    const f = self.fact[nf - k1 - 1];
+                    l1 /= f.fct;
+                    self.passForward(D, f, l1, &p1, &p2);
+                }
+            } else {
+                comptime var l1: usize = 1;
+                inline for (self.fact[0..nf]) |f| {
+                    self.passBackward(D, f, l1, &p1, &p2);
+                    l1 *= f.fct;
+                }
+            }
+            self.finish(D, c, p1, fct);
+        }
+
+        /// Factor `f`'s real-to-halfcomplex pass from `p1` to `p2`, which then swap.
+        inline fn passForward(self: *const Self, comptime D: type, f: Factor, l1: usize, p1: *ix.Ptr(D), p2: *ix.Ptr(D)) void {
+            const P = forward.Forward(D);
+            const ip = f.fct;
+            const ido = self.length / (ip * l1);
+            const tw = self.mem.ptr + f.tw;
+            switch (ip) {
+                4 => P.radf4(ido, l1, p1.*, p2.*, tw),
+                2 => P.radf2(ido, l1, p1.*, p2.*, tw),
+                3 => P.radf3(ido, l1, p1.*, p2.*, tw),
+                5 => P.radf5(ido, l1, p1.*, p2.*, tw),
+                else => {
+                    general.radfg(D, ido, ip, l1, p1.*, p2.*, tw, self.mem.ptr + f.tws);
+                    mem.swap(ix.Ptr(D), p1, p2);
+                },
+            }
+            mem.swap(ix.Ptr(D), p1, p2);
+        }
+
+        /// Factor `f`'s halfcomplex-to-real pass from `p1` to `p2`, which then swap.
+        inline fn passBackward(self: *const Self, comptime D: type, f: Factor, l1: usize, p1: *ix.Ptr(D), p2: *ix.Ptr(D)) void {
+            const P = backward.Backward(D);
+            const ip = f.fct;
+            const ido = self.length / (ip * l1);
+            const tw = self.mem.ptr + f.tw;
+            switch (ip) {
+                4 => P.radb4(ido, l1, p1.*, p2.*, tw),
+                2 => P.radb2(ido, l1, p1.*, p2.*, tw),
+                3 => P.radb3(ido, l1, p1.*, p2.*, tw),
+                5 => P.radb5(ido, l1, p1.*, p2.*, tw),
+                else => general.radbg(D, ido, ip, l1, p1.*, p2.*, tw, self.mem.ptr + f.tws),
+            }
+            mem.swap(ix.Ptr(D), p1, p2);
+        }
+
+        /// A length of 1: only the scale.
+        fn finishOne(comptime D: type, c: Slice(D), fct: T) void {
+            c[0] *= ix.sp(D, fct);
+        }
+
+        /// `copy_and_norm`: the result to `c` if the passes left it in `p1`,
+        /// times `fct`.
+        fn finish(self: *const Self, comptime D: type, c: Slice(D), p1: ix.Ptr(D), fct: T) void {
+            const len = self.length;
+            const f = ix.sp(D, fct);
             if (p1 != c.ptr) {
                 if (fct != 1) {
-                    for (c, p1[0..len]) |*x, y| x.* = fct * y;
+                    for (c, p1[0..len]) |*x, y| x.* = f * y;
                 } else @memcpy(c, p1[0..len]);
             } else if (fct != 1) {
-                for (c) |*x| x.* *= fct;
+                for (c) |*x| x.* *= f;
             }
         }
 
@@ -138,7 +207,7 @@ pub fn Rfftp(comptime T: type) type {
             return size;
         }
 
-        fn compTwiddle(self: *Self, al: Allocator) Allocator.Error!void {
+        fn compTwiddle(self: *Self, al: anytype, m: []T) Allocator.Error!void {
             var tw = try twiddle.Twiddles(T).init(al, self.length);
             defer tw.deinit(al);
             var l1: usize = 1;
@@ -152,15 +221,15 @@ pub fn Rfftp(comptime T: type) type {
                     ofs += (ip - 1) * (ido - 1);
                     for (1..ip) |j| for (1..(ido - 1) / 2 + 1) |i| {
                         const w = tw.at(j * l1 * i);
-                        self.mem[f.tw + (j - 1) * (ido - 1) + 2 * i - 2] = w.re;
-                        self.mem[f.tw + (j - 1) * (ido - 1) + 2 * i - 1] = w.im;
+                        m[f.tw + (j - 1) * (ido - 1) + 2 * i - 2] = w.re;
+                        m[f.tw + (j - 1) * (ido - 1) + 2 * i - 1] = w.im;
                     };
                 }
                 // special factors required by the general passes
                 if (ip > 5) {
                     f.tws = ofs;
                     ofs += 2 * ip;
-                    const s = self.mem[f.tws..][0 .. 2 * ip];
+                    const s = m[f.tws..][0 .. 2 * ip];
                     s[0] = 1;
                     s[1] = 0;
                     var i: usize = 2;

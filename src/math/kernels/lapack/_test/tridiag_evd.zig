@@ -12,6 +12,9 @@ const qrAlgorithm = troot.qrAlgorithm;
 
 const testing = std.testing;
 const check = @import("../../blas/_test/check.zig");
+const guard = @import("../../blas/_test/guard.zig");
+const blas = @import("../../blas/__root__.zig");
+const lcheck = @import("check.zig");
 
 const Solver = enum { qr, dc4, dc8 };
 
@@ -106,4 +109,36 @@ test "faer tridiag evd: random, clustered, graded and zero tridiagonals, f32 and
             for ([_]Solver{ .qr, .dc4, .dc8 }) |s| try expectTridiag(F, al, d, e, s);
         };
     }
+}
+
+/// `divideAndConquer` on `want` workers (`blas.config`), for
+/// `lcheck.expectSameBits`: the values, then `U`.
+const Threaded = struct {
+    n: usize,
+    threshold: usize,
+
+    fn run(c: Threaded, io: std.Io, want: u32, out: []f64) anyerror!void {
+        const saved = blas.config.cpu_count;
+        defer blas.config.cpu_count = saved;
+        blas.config.cpu_count = want;
+        const al = testing.allocator;
+        const n = c.n;
+        const d = out[0..n];
+        const e = try al.alloc(f64, n);
+        defer al.free(e);
+        check.fill(f64, d, n + c.threshold);
+        check.fill(f64, e, 2 * n);
+        e[n - 1] = 0;
+        const u: ops.Mat(f64) = .{ .ptr = out[n..].ptr, .rows = n, .cols = n, .ld = n };
+        var poison: guard.Poison = .{ .child = al };
+        try divideAndConquer(poison.allocator(), io, f64, d, e, u, c.threshold);
+    }
+};
+
+test "faer tridiag evd: divide and conquer's halves at once give one worker's bits at any worker count (#1237)" {
+    _ = blas.coreName();
+    for ([_]usize{ 9, 40, 129, 300 }) |n| for ([_]usize{ 4, 25 }) |thr| {
+        if (check.rig() and n > 129) continue;
+        try lcheck.expectSameBits(f64, Threaded{ .n = n, .threshold = thr }, Threaded.run, n + n * n, "tridiagonal divide and conquer");
+    };
 }

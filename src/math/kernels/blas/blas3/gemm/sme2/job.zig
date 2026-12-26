@@ -7,6 +7,7 @@
 //! arXiv:2512.21473. Plain Zig, no `asm`: imports stay in `linalg/blas/`.
 
 const std = @import("std");
+const sysinfo = @import("builtin");
 
 /// The streaming vector length the kernels are written for, in bytes:
 /// `s2_usable` takes 16 `f32` lanes only.
@@ -84,10 +85,33 @@ fn balance(total: usize, block: usize, step: usize) usize {
     return @min(roundUp((total + nblk - 1) / nblk, step), block);
 }
 
+/// Whether the calling thread keeps its last shapes' blockings: where the
+/// kernels can run (`driver.usable`) and threads have their own storage.
+const cached = sysinfo.target.cpu.arch == .aarch64 and !sysinfo.single_threaded and (sysinfo.target.os.tag.isDarwin() or sysinfo.target.os.tag == .linux);
+
+/// `blocking` through the calling thread's last eight shapes
+/// (`s2_blocking_for`): the search costs about a sixth of an `f32` multiply of
+/// order 64 on the M6 (#996).
+pub fn blockingFor(comptime F: type, m: usize, n: usize, k: usize) Blocking {
+    if (comptime !cached) return blocking(F, m, n, k);
+    // no job has `m == 0`
+    const C = struct {
+        /// Ties the type to `F`, so each precision keeps its own entries.
+        const float = F;
+        const Entry = struct { m: usize, n: usize, k: usize, b: Blocking };
+        threadlocal var entries: [8]Entry = @splat(.{ .m = 0, .n = 0, .k = 0, .b = .{ .mc = 0, .nc = 0, .kc = 0 } });
+        threadlocal var next: usize = 0;
+    };
+    for (&C.entries) |*e| if (e.m == m and e.n == n and e.k == k) return e.b;
+    const b = blocking(F, m, n, k);
+    C.entries[C.next] = .{ .m = m, .n = n, .k = k, .b = b };
+    C.next = (C.next + 1) % C.entries.len;
+    return b;
+}
+
 /// The blocking of an `m x n` by `k` job: the paper's model, eqs. 1 to 3
-/// (`s2_model`), rounded as `s2_blocking_for` does. Upstream keeps each
-/// thread's last eight shapes; this searches every call, tens of
-/// microseconds at most against the multiply.
+/// (`s2_model`), rounded as `s2_blocking_for` does; tens of microseconds
+/// for tall jobs, so the driver goes through `blockingFor`.
 pub fn blocking(comptime F: type, m: usize, n: usize, k: usize) Blocking {
     const S = Shape(F);
     const mr = S.vl;
@@ -157,4 +181,18 @@ test "the blocking stays in the model's budget and covers small jobs whole" {
         const s = blocking(F, 64, 64, 64);
         try std.testing.expect(s.mc >= 64 and s.nc >= 64 and s.kc >= 64);
     }
+}
+
+test "blockingFor is blocking, per precision, through more shapes than it keeps" {
+    inline for (.{ f32, f64 }) |F| {
+        for (0..2) |_| for (1..12) |i| {
+            const d = [3]usize{ 64 * i, 48 * i + 1, 4096 / i };
+            try std.testing.expectEqual(blocking(F, d[0], d[1], d[2]), blockingFor(F, d[0], d[1], d[2]));
+        };
+    }
+    // a shape cached for one precision is not the other's
+    const d = [3]usize{ 37, 5000, 3 };
+    _ = blockingFor(f32, d[0], d[1], d[2]);
+    try std.testing.expectEqual(blocking(f64, d[0], d[1], d[2]), blockingFor(f64, d[0], d[1], d[2]));
+    try std.testing.expectEqual(blocking(f32, d[0], d[1], d[2]), blockingFor(f32, d[0], d[1], d[2]));
 }

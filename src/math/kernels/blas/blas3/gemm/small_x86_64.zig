@@ -149,15 +149,47 @@ pub fn Skylakex(comptime T: type) type {
         }
 
         /// Dot blocks from row `from`: rows by 4, 2 and 1, columns by 4, 2 and 1.
+        /// `nn`'s rows are first copied along the depth, as upstream's `mbuf`,
+        /// where they fit `copy_depth`; the sums are the same either way.
         fn dotRows(comptime ta: bool, o: Ops, from: usize) void {
             var i = from;
             inline for (.{ 4, 2, 1 }) |r| {
                 while (i + r <= o.m) : (i += r) {
+                    if (!ta and o.k <= copy_depth) {
+                        var buf: [4 * copy_depth]T = undefined;
+                        dotCopied(r, o, i, &buf);
+                        continue;
+                    }
+                    // `tn`'s `A`: `m` rows of `op(A)` along its columns
+                    const a_end = if (ta) o.lda * (o.m - 1) + o.k else 0;
                     var j: usize = 0;
                     inline for (.{ 4, 2, 1 }) |w| {
-                        while (j + w <= o.n) : (j += w) dot(ta, r, w, o, i, j);
+                        while (j + w <= o.n) : (j += w) dot(ta, r, w, o, i, j, a_end);
                     }
                 }
+            }
+        }
+
+        /// The deepest `nn` copies for its dot rows: 16 KiB of four rows.
+        const copy_depth = 16384 / (4 * @sizeOf(T));
+
+        /// `nn`'s `rows` rows from `i` copied along the depth into `buf`,
+        /// zeros past it to a whole vector, then `tn`'s dot blocks on them:
+        /// one strided read of `A` for all columns, not one per block.
+        fn dotCopied(comptime rows: usize, o: Ops, i: usize, buf: []T) void {
+            const kp = std.mem.alignForward(usize, o.k, L);
+            for (0..rows) |r| {
+                const row = buf[r * kp ..][0..kp];
+                for (row[0..o.k], 0..) |*e, l| e.* = o.a[i + r + o.lda * l];
+                @memset(row[o.k..], 0);
+            }
+            var q = o;
+            q.a = buf.ptr;
+            q.lda = kp;
+            q.c = o.c + i;
+            var j: usize = 0;
+            inline for (.{ 4, 2, 1 }) |w| {
+                while (j + w <= o.n) : (j += w) dot(true, rows, w, q, 0, j, rows * kp);
             }
         }
 
@@ -175,22 +207,44 @@ pub fn Skylakex(comptime T: type) type {
             }
         }
 
+        /// How many of `k` columns `ld` apart, the last `extent` long, a whole
+        /// vector from `off` in each reads inside: those load whole, as
+        /// `maskz_loadu` would cost no more, and the lanes past the masked
+        /// ones are never stored.
+        fn whole(ld: usize, k: usize, off: usize, extent: usize) usize {
+            const over = (off + L) -| extent;
+            if (over == 0) return k;
+            return k -| (over + ld - 1) / ld;
+        }
+
         fn acrossBlock(comptime tb: bool, comptime nv: usize, comptime wn: usize, comptime masked: bool, o: Ops, i: usize, j: usize, rows: usize) void {
             var acc: [wn][nv]V = @splat(@splat(@splat(0)));
+            const full = if (masked) whole(o.lda, o.k, i, o.m) else o.k;
             for (0..o.k) |l| {
                 var av: [nv]V = undefined;
-                inline for (0..nv) |v| av[v] = load(o.a + o.lda * l + i + v * L, if (masked) rows else L);
+                inline for (0..nv) |v| av[v] = load(o.a + o.lda * l + i + v * L, if (l < full) L else rows);
                 inline for (0..wn) |q| {
                     const y = if (tb) o.b[o.ldb * l + j + q] else o.b[l + o.ldb * (j + q)];
                     inline for (0..nv) |v| acc[q][v] = madd(av[v], @splat(y), acc[q][v]);
                 }
             }
+            // a masked `C` by whole loads where they stay inside it and by
+            // lanes out, not through the stack: a call per column spilled (#1440)
+            const c_end = o.ldc * (o.n - 1) + o.m;
             inline for (0..wn) |q| inline for (0..nv) |v| {
-                const p = o.c + (j + q) * o.ldc + i + v * L;
-                const len = if (masked) rows else L;
+                const at = (j + q) * o.ldc + i + v * L;
+                const p = o.c + at;
                 var r = acc[q][v] * @as(V, @splat(o.alpha));
-                if (!o.b0) r = madd(load(p, len), @splat(o.beta), r);
-                store(p, r, len);
+                if (masked) {
+                    if (!o.b0) r = madd(loadIn(p, rows, at + L <= c_end), @splat(o.beta), r);
+                    const w: [L]T = r;
+                    inline for (0..L) |x| {
+                        if (x < rows) p[x] = w[x];
+                    }
+                } else {
+                    if (!o.b0) r = madd(p[0..L].*, @splat(o.beta), r);
+                    p[0..L].* = r;
+                }
             };
         }
 
@@ -211,9 +265,10 @@ pub fn Skylakex(comptime T: type) type {
 
         fn alongBlock(comptime ta: bool, comptime rows: usize, comptime nv: usize, comptime masked: bool, o: Ops, i: usize, j: usize, cols: usize) void {
             var acc: [rows][nv]V = @splat(@splat(@splat(0)));
+            const full = if (masked) whole(o.ldb, o.k, j, o.n) else o.k;
             for (0..o.k) |l| {
                 var bv: [nv]V = undefined;
-                inline for (0..nv) |v| bv[v] = load(o.b + o.ldb * l + j + v * L, if (masked) cols else L);
+                inline for (0..nv) |v| bv[v] = load(o.b + o.ldb * l + j + v * L, if (l < full) L else cols);
                 inline for (0..rows) |r| {
                     const x = if (ta) o.a[l + o.lda * (i + r)] else o.a[o.lda * l + i + r];
                     inline for (0..nv) |v| acc[r][v] = madd(@splat(x), bv[v], acc[r][v]);
@@ -232,32 +287,25 @@ pub fn Skylakex(comptime T: type) type {
         /// `L`-th product of the depth, the last part masked to zeros
         /// (`LOAD_KA_512`, `MASK_LOAD_KA_512`); then four rows (or four
         /// columns of fewer rows) reduce together (`REDUCE_4`), the rest one
-        /// at a time (`STORE_REDUCE`).
-        fn dot(comptime ta: bool, comptime rows: usize, comptime cols: usize, o: Ops, i: usize, j: usize) void {
+        /// at a time (`STORE_REDUCE`). `a_end` bounds `A`'s reads when `ta`.
+        fn dot(comptime ta: bool, comptime rows: usize, comptime cols: usize, o: Ops, i: usize, j: usize, a_end: usize) void {
             var acc: [rows][cols]V = @splat(@splat(@splat(0)));
+            // whole strips in a loop free of calls, so the sums stay in
+            // registers; the last part after it, in the same order (#1439)
+            const whole_k = o.k - o.k % L;
             var l: usize = 0;
-            while (l < o.k) : (l += L) {
-                const len = @min(L, o.k - l);
-                var av: [rows]V = undefined;
-                inline for (0..rows) |r| av[r] = if (ta) load(o.a + (i + r) * o.lda + l, len) else gather(L, o.a + i + r + o.lda * l, o.lda, len);
-                inline for (0..cols) |q| {
-                    const bv = load(o.b + (j + q) * o.ldb + l, len);
-                    inline for (0..rows) |r| acc[r][q] = madd(av[r], bv, acc[r][q]);
-                }
-            }
+            while (l < whole_k) : (l += L) strip(ta, rows, cols, true, o, i, j, l, a_end, &acc);
+            if (whole_k < o.k) strip(ta, rows, cols, false, o, i, j, whole_k, a_end, &acc);
             if (rows == 4) {
                 // `REDUCE_M4`: column `q`'s four rows, stored down it
                 inline for (0..cols) |q| {
-                    var s: @Vector(4, T) = undefined;
-                    inline for (0..4) |r| s[r] = pairs(L, acc[r][q]);
-                    four(o, s, o.c + (j + q) * o.ldc + i, 1);
+                    const s = pairs4(.{ acc[0][q], acc[1][q], acc[2][q], acc[3][q] });
+                    four(o, s, o.c + (j + q) * o.ldc + i, true, 1);
                 }
             } else if (cols == 4) {
                 // `REDUCE_N4`: row `r`'s four columns, stored across them
                 inline for (0..rows) |r| {
-                    var s: @Vector(4, T) = undefined;
-                    inline for (0..4) |q| s[q] = pairs(L, acc[r][q]);
-                    four(o, s, o.c + j * o.ldc + i + r, o.ldc);
+                    four(o, pairs4(acc[r]), o.c + j * o.ldc + i + r, false, o.ldc);
                 }
             } else inline for (0..rows) |r| inline for (0..cols) |q| {
                 const p = &o.c[(j + q) * o.ldc + i + r];
@@ -267,11 +315,35 @@ pub fn Skylakex(comptime T: type) type {
             };
         }
 
+        /// One strip of `dot`'s depth from `l`: `full`, or the last part,
+        /// zeros past it, by whole loads where they stay inside the operand.
+        inline fn strip(comptime ta: bool, comptime rows: usize, comptime cols: usize, comptime full: bool, o: Ops, i: usize, j: usize, l: usize, a_end: usize, acc: *[rows][cols]V) void {
+            const len = if (full) L else o.k - l;
+            const b_end = o.ldb * (o.n - 1) + o.k;
+            var av: [rows]V = undefined;
+            inline for (0..rows) |r| {
+                const at = (i + r) * o.lda + l;
+                av[r] = if (!ta) gather(L, o.a + i + r + o.lda * l, o.lda, len) else if (full) o.a[at..][0..L].* else loadIn(o.a + at, len, at + L <= a_end);
+            }
+            inline for (0..cols) |q| {
+                const at = (j + q) * o.ldb + l;
+                const bv: V = if (full) o.b[at..][0..L].* else loadIn(o.b + at, len, at + L <= b_end);
+                inline for (0..rows) |r| acc[r][q] = madd(av[r], bv, acc[r][q]);
+            }
+        }
+
         /// Four reduced sums to `C` from `p`, `step` apart: `alpha*s`, then
-        /// fused with `beta*C` (`STORE_REDUCE_M4`, `_N4`).
-        fn four(o: Ops, sums: @Vector(4, T), p: [*]T, step: usize) void {
-            var s = sums * @as(@Vector(4, T), @splat(o.alpha));
-            if (!o.b0) s = fma.madd(true, @Vector(4, T), gather(4, p, step, 4), @splat(o.beta), s);
+        /// fused with `beta*C` (`STORE_REDUCE_M4`, `_N4`); `contiguous` for
+        /// a `step` of 1, loaded and stored whole.
+        fn four(o: Ops, sums: @Vector(4, T), p: [*]T, comptime contiguous: bool, step: usize) void {
+            const W = @Vector(4, T);
+            var s = sums * @as(W, @splat(o.alpha));
+            if (contiguous) {
+                if (!o.b0) s = fma.madd(true, W, p[0..4].*, @splat(o.beta), s);
+                p[0..4].* = s;
+                return;
+            }
+            if (!o.b0) s = fma.madd(true, W, gather(4, p, step, 4), @splat(o.beta), s);
             scatter(4, p, step, s, 4);
         }
 
@@ -283,6 +355,15 @@ pub fn Skylakex(comptime T: type) type {
 
         inline fn load(p: [*]const T, len: usize) V {
             return loadPart(T, L, p, len);
+        }
+
+        /// `load`, by a whole vector with the lanes from `len` zeroed where
+        /// it stays `inside` the operand: no copy through the stack.
+        inline fn loadIn(p: [*]const T, len: usize, inside: bool) V {
+            if (!inside) return load(p, len);
+            const lane = comptime std.simd.iota(u32, L);
+            const keep = lane < @as(@Vector(L, u32), @splat(@intCast(len)));
+            return @select(T, keep, @as(V, p[0..L].*), @as(V, @splat(0)));
         }
 
         inline fn store(p: [*]T, v: V, len: usize) void {
@@ -301,10 +382,32 @@ pub fn Skylakex(comptime T: type) type {
             for (w[0..len], 0..) |e, x| p[x * step] = e;
         }
 
-        /// `REDUCE_4`'s sum of one vector: neighbors in pairs, then pairs
-        /// of those, down to one.
-        fn pairs(comptime n: usize, x: @Vector(n, T)) T {
-            if (n == 1) return x[0] else {
+        /// `REDUCE_4`'s sums of four vectors: each by neighbors in pairs,
+        /// then pairs of those, down to one; the four share each shuffle
+        /// and add, as upstream's unpacks do (#1440).
+        fn pairs4(x: [4]V) @Vector(4, T) {
+            return pairs(L, halves2(halves2(x[0], x[1]), halves2(x[2], x[3])));
+        }
+
+        /// `a`'s neighbor sums, then `b`'s, in one vector.
+        inline fn halves2(a: V, b: V) V {
+            const masks = comptime blk: {
+                var even: [L]i32 = undefined;
+                var odd: [L]i32 = undefined;
+                for (0..L / 2) |x| {
+                    even[x] = 2 * x;
+                    odd[x] = 2 * x + 1;
+                    even[L / 2 + x] = ~@as(i32, 2 * x);
+                    odd[L / 2 + x] = ~@as(i32, 2 * x + 1);
+                }
+                break :blk .{ even, odd };
+            };
+            return @shuffle(T, a, b, masks[0]) + @shuffle(T, a, b, masks[1]);
+        }
+
+        /// Neighbors in pairs, down to four lanes: four groups summed apart.
+        fn pairs(comptime n: usize, x: @Vector(n, T)) @Vector(4, T) {
+            if (n == 4) return x else {
                 const h = n / 2;
                 const even = comptime std.simd.iota(i32, h) * @as(@Vector(h, i32), @splat(2));
                 const odd = comptime even + @as(@Vector(h, i32), @splat(1));

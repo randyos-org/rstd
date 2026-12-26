@@ -20,6 +20,17 @@ pub fn Real(comptime R: type) type {
     return if (isComplex(R)) @FieldType(R, "re") else R;
 }
 
+/// Whether elements of `E` can be NaN: floats, and complex floats.
+pub fn hasNan(comptime E: type) bool {
+    return @typeInfo(Real(E)) == .float;
+}
+
+/// A complex element is NaN where either part is.
+pub fn isNan(comptime E: type, x: E) bool {
+    if (comptime !hasNan(E)) return false;
+    return if (comptime isComplex(E)) std.math.isNan(x.re) or std.math.isNan(x.im) else std.math.isNan(x);
+}
+
 /// A real element as the float `W`.
 pub inline fn to(comptime W: type, x: anytype) W {
     return switch (@typeInfo(@TypeOf(x))) {

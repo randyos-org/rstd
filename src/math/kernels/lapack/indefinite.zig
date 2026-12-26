@@ -9,13 +9,15 @@
 const std = @import("std");
 const mem = @import("../../../mem.zig");
 const types = @import("../blas/types.zig");
+const util = @import("../blas/util.zig");
+const portable = @import("../blas/portable.zig");
 const ops = @import("ops.zig");
+const interface = @import("interface.zig");
 const indefinite_panel = @import("indefinite_panel.zig");
 
 const Float = types.Float;
 const isComplex = types.isComplex;
 const scalar = ops.scalar;
-const add = ops.add;
 const sub = ops.sub;
 const mul = ops.mul;
 
@@ -47,6 +49,12 @@ pub fn View(comptime T: type) type {
 
         pub inline fn set(v: Self, i: usize, j: usize, x: T) void {
             v.at(i, j).* = x;
+        }
+
+        /// Rows `[i, rows)` of column `j` as they lie in memory, ascending
+        /// (`flip`: the read order reversed).
+        pub fn run(v: Self, i: usize, j: usize) [*]T {
+            return if (v.flip) v.p + (v.cols - 1 - j) * v.ld else v.p + i + j * v.ld;
         }
 
         /// Rows `r` and `s` over columns `[0, cols)`.
@@ -103,6 +111,51 @@ pub const Piv = struct {
     }
 };
 
+/// The index of `x`'s first NaN, else of its first largest `|x|`; the last
+/// of either for `last`. By vectors, as `iamaxCol`'s loop ran scalar (#1453).
+fn maxAt(comptime F: type, x: []const F, last: bool) usize {
+    const L = 2 * (std.simd.suggestVectorLength(F) orelse 4);
+    const V = @Vector(L, F);
+    if (x.len < @max(L, 64)) {
+        // one scalar pass: two cost `sytrf` at n = 64 4 to 7% (Zen 5 s, M6 d)
+        var best: usize = 0;
+        var m: F = -1;
+        for (0..x.len) |k| {
+            const at = if (last) x.len - 1 - k else k;
+            const e = @abs(x[at]);
+            if (std.math.isNan(e)) return at;
+            if (e > m) {
+                m = e;
+                best = at;
+            }
+        }
+        return best;
+    }
+    // the sum of nonnegative terms turns NaN only from a NaN
+    var vm: V = @splat(0);
+    var vs: V = @splat(0);
+    var i: usize = 0;
+    while (i + L <= x.len) : (i += L) {
+        const v = @abs(@as(V, x[i..][0..L].*));
+        vm = @max(vm, v);
+        vs += v;
+    }
+    var m = @reduce(.Max, vm);
+    var s = @reduce(.Add, vs);
+    for (x[i..]) |e| {
+        m = @max(m, @abs(e));
+        s += @abs(e);
+    }
+    const nan = std.math.isNan(s);
+    var k: usize = 0;
+    while (k < x.len) : (k += 1) {
+        const at = if (last) x.len - 1 - k else k;
+        const e = @abs(x[at]);
+        if (if (nan) std.math.isNan(e) else e == m) return at;
+    }
+    unreachable;
+}
+
 /// The element arithmetic of the `herm` or symmetric forms.
 pub fn El(comptime T: type, comptime herm_: bool) type {
     return struct {
@@ -126,6 +179,12 @@ pub fn El(comptime T: type, comptime herm_: bool) type {
         /// The first NaN, else the first largest `abs1` of column `j`'s rows
         /// `[lo, hi)`, `hi > lo`.
         pub fn iamaxCol(a: View(T), j: usize, lo: usize, hi: usize) usize {
+            if (comptime T == f32 or T == f64) {
+                // the column's rows as they lie in memory; `flip` reads them backwards
+                const r0 = if (a.flip) a.rows - hi else lo;
+                const r = maxAt(T, a.run(lo, j)[if (a.flip) r0 else 0..][0 .. hi - lo], a.flip);
+                return if (a.flip) a.rows - 1 - (r0 + r) else lo + r;
+            }
             var best = lo;
             var m: F = -1;
             for (lo..hi) |i| {
@@ -156,20 +215,24 @@ pub fn El(comptime T: type, comptime herm_: bool) type {
 
         /// `xSYR` or `xHER` (`herm`) on the lower triangle of `a`'s trailing
         /// `[k, n)`: `A += alpha x xᵀ` (`x xᴴ`), `x` column `c`'s rows `[k, n)`.
+        /// Complex: a column at a time by the `axpy` kernel, as OpenBLAS's
+        /// `zsyr_k.c` and `zher_k.c`; real: a loop, which beat `daxpy`'s
+        /// kernel at these lengths on Haswell (#1228). A zero `x(j)` is
+        /// skipped (`zher.f`).
         pub fn rank1(a: View(T), c: usize, k: usize, alpha: T) void {
             const n = a.rows;
             for (k..n) |j| {
                 const xj = a.get(j, c);
-                if (ops.isZero(T, xj)) {
-                    if (comptime herm) a.set(j, j, real(a.get(j, j)));
-                    continue;
+                if (!ops.isZero(T, xj)) {
+                    const t = if (comptime herm) ops.mulReal(T, cj(xj), alpha.re) else mul(T, alpha, xj);
+                    if (comptime isComplex(T)) {
+                        const axpy = portable.kernel(T, interface.table(T), .axpy_k);
+                        const len: types.BlasLong = @intCast(n - j);
+                        const y = util.raw(T, a.run(j, j));
+                        _ = @call(.auto, axpy, .{ len, 0, 0 } ++ util.scalarArgs(T, t) ++ .{ util.raw(T, a.run(j, c)), 1, y, 1, y, 0 });
+                    } else for (j..n) |i| a.set(i, j, a.get(i, j) + a.get(i, c) * t);
                 }
-                const t = if (comptime herm) ops.mulReal(T, cj(xj), alpha.re) else mul(T, alpha, xj);
-                if (comptime herm) {
-                    const d = mul(T, xj, t);
-                    a.set(j, j, .init(a.get(j, j).re + d.re, 0));
-                } else a.set(j, j, add(T, a.get(j, j), mul(T, xj, t)));
-                for (j + 1..n) |i| a.set(i, j, add(T, a.get(i, j), mul(T, a.get(i, c), t)));
+                if (comptime herm) a.set(j, j, real(a.get(j, j)));
             }
         }
 
@@ -358,4 +421,30 @@ fn twoByTwo(comptime T: type, comptime herm: bool, a: View(T), k: usize) void {
         a.set(j, k, wk);
         a.set(j, k + 1, wkp1);
     }
+}
+
+test "indefinite maxAt: the scalar loop's index, NaN, ties and infinity, both directions" {
+    var prng: std.Random.DefaultPrng = .init(1453);
+    const rnd = prng.random();
+    inline for (.{ f32, f64 }) |F| for (1..140) |len| for (0..12) |case| for ([_]bool{ false, true }) |last| {
+        var x: [140]F = undefined;
+        for (x[0..len]) |*e| e.* = @floatFromInt(@as(i32, rnd.intRangeAtMost(i32, -9, 9)));
+        if (case % 4 == 1) x[rnd.uintLessThan(usize, len)] = std.math.nan(F);
+        if (case % 4 == 2) x[rnd.uintLessThan(usize, len)] = -std.math.inf(F);
+        var want: usize = 0;
+        var m: F = -1;
+        for (0..len) |k| {
+            const at = if (last) len - 1 - k else k;
+            const e = @abs(x[at]);
+            if (std.math.isNan(e)) {
+                want = at;
+                break;
+            }
+            if (e > m) {
+                m = e;
+                want = at;
+            }
+        }
+        try std.testing.expectEqual(want, maxAt(F, x[0..len], last));
+    };
 }

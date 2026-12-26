@@ -3,7 +3,7 @@
 //! a long filter cut into `block`-sample parts, each convolved by
 //! overlap-save in `fft.RealPlan`'s unordered spectra (pffft's) through a
 //! frequency-domain delay line. Latency is one block; nothing allocates per
-//! block. f32 at pffft's sizes (`2 block = 32 2^a 3^b 5^c`).
+//! block. f32 and f64 at pffft's sizes (`2 block = 32 2^a 3^b 5^c`).
 
 const std = @import("std");
 const fft = @import("../kernels/fft/__root__.zig");
@@ -23,7 +23,7 @@ pub const InitError = Allocator.Error || error{
     ZeroLength,
     /// `2 block` is not one of pffft's real sizes.
     UnsupportedSize,
-    /// Not f32: pffft's f64 SIMD is later.
+    /// Not f32 or f64, the types pffft's unordered forms take.
     UnsupportedType,
 };
 
@@ -141,7 +141,7 @@ pub fn Convolver(comptime T: type) type {
 const testing = std.testing;
 
 /// `y[t] = sum h[k] x[t - k]`, in f64.
-fn direct(y: []f64, h: []const f32, x: []const f32) void {
+fn direct(comptime T: type, y: []f64, h: []const T, x: []const T) void {
     for (y, 0..) |*o, t| {
         var s: f64 = 0;
         for (h, 0..) |hk, k| {
@@ -152,32 +152,36 @@ fn direct(y: []f64, h: []const f32, x: []const f32) void {
     }
 }
 
-test "partitioned convolution matches direct convolution" {
-    var prng: std.Random.DefaultPrng = .init(31);
-    const r = prng.random();
-    // a partial last part, and one shorter than a block
-    for ([_]usize{ 100, 16, 5 }) |taps| {
-        const block = 16;
-        const blocks = 12;
-        const h = try testing.allocator.alloc(f32, taps);
-        defer testing.allocator.free(h);
-        for (h) |*v| v.* = r.float(f32) * 2 - 1;
-        var x: [blocks * block]f32 = undefined;
-        for (&x) |*v| v.* = r.float(f32) * 2 - 1;
-        var want: [x.len]f64 = undefined;
-        direct(&want, h, &x);
+test "partitioned convolution matches direct convolution, f32 and f64" {
+    inline for (.{ .{ f32, 1e-5 }, .{ f64, 1e-13 } }) |case| {
+        const T = case[0];
+        const tol: f64 = case[1];
+        var prng: std.Random.DefaultPrng = .init(31);
+        const r = prng.random();
+        // a partial last part, and one shorter than a block
+        for ([_]usize{ 100, 16, 5 }) |taps| {
+            const block = 16;
+            const blocks = 12;
+            const h = try testing.allocator.alloc(T, taps);
+            defer testing.allocator.free(h);
+            for (h) |*v| v.* = r.float(T) * 2 - 1;
+            var x: [blocks * block]T = undefined;
+            for (&x) |*v| v.* = r.float(T) * 2 - 1;
+            var want: [x.len]f64 = undefined;
+            direct(T, &want, h, &x);
 
-        var c = try Convolver(f32).init(testing.allocator, h, block);
-        defer c.deinit(testing.allocator);
-        var got: [x.len]f32 = undefined;
-        for (0..blocks) |k| try c.process(got[k * block ..][0..block], x[k * block ..][0..block]);
-        for (got, want) |g, w| try testing.expectApproxEqAbs(w, g, 1e-5 * @as(f64, @floatFromInt(taps)));
+            var c = try Convolver(T).init(testing.allocator, h, block);
+            defer c.deinit(testing.allocator);
+            var got: [x.len]T = undefined;
+            for (0..blocks) |k| try c.process(got[k * block ..][0..block], x[k * block ..][0..block]);
+            for (got, want) |g, w| try testing.expectApproxEqAbs(w, g, tol * @as(f64, @floatFromInt(taps)));
 
-        // after reset, the same input gives the same output, in place
-        c.reset();
-        var again = x;
-        for (0..blocks) |k| try c.process(again[k * block ..][0..block], again[k * block ..][0..block]);
-        try testing.expectEqualSlices(f32, &got, &again);
+            // after reset, the same input gives the same output, in place
+            c.reset();
+            var again = x;
+            for (0..blocks) |k| try c.process(again[k * block ..][0..block], again[k * block ..][0..block]);
+            try testing.expectEqualSlices(T, &got, &again);
+        }
     }
 }
 
@@ -187,7 +191,7 @@ test "partitioned convolution: sizes, types and short slices" {
     try testing.expectError(error.ZeroLength, Convolver(f32).init(testing.allocator, &.{}, 16));
     // 2 * 17 is not 32 2^a 3^b 5^c
     try testing.expectError(error.UnsupportedSize, Convolver(f32).init(testing.allocator, &h, 17));
-    try testing.expectError(error.UnsupportedType, Convolver(f64).init(testing.allocator, &.{ 1, 0.5 }, 16));
+    try testing.expectError(error.UnsupportedType, Convolver(f16).init(testing.allocator, &.{ 1, 0.5 }, 16));
 
     var c = try Convolver(f32).init(testing.allocator, &h, 48);
     defer c.deinit(testing.allocator);
