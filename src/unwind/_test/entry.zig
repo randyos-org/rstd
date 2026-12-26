@@ -202,3 +202,38 @@ test "entry: a function that begins again" {
     defer once.deinit();
     try testing.expect(!once.f.restarts());
 }
+
+/// Whether the eight bytes at `off` are as a function was given them, which
+/// makes a frame of 0x28 bytes and then does `insts`.
+fn unchanged(off: i64, insts: []const Inst) !bool {
+    const all = try std.mem.concat(testing.allocator, Inst, &.{ &.{stack(-0x28)}, insts, &.{ stack(0x28), flow(.leave) } });
+    defer testing.allocator.free(all);
+    var m: Made = try .init(all);
+    defer m.deinit();
+    return entry.isUnchanged(&m.f, at(all.len - 1), off, 8);
+}
+
+test "entry: a parameter in a variable of the function's own" {
+    // the frame ends at -0x30, so the variable at -0x10 is at rsp + 0x20
+    const put = store(rsp, 0x20, 8, rcx);
+    try testing.expect(try unchanged(-0x10, &.{ put, call }));
+    // one not kept in a general register
+    try testing.expect(try unchanged(-0x10, &.{ store(rsp, 0x20, 8, null), call }));
+    // stored again, in part, or its address made, or that of what is there
+    try testing.expect(!try unchanged(-0x10, &.{ put, call, store(rsp, 0x24, 4, rax) }));
+    try testing.expect(!try unchanged(-0x10, &.{ put, load(rax, .{ .register = .{ .reg = rsp, .off = 0x20 } }), call }));
+    try testing.expect(!try unchanged(-0x10, &.{ put, load(rax, .{ .register = .{ .reg = rsp, .off = 0x24 } }), call }));
+    // the address of another variable
+    try testing.expect(try unchanged(-0x10, &.{ put, load(rax, .{ .register = .{ .reg = rsp, .off = 0x18 } }), call }));
+    // only a part stored, or not as it begins
+    try testing.expect(!try unchanged(-0x10, &.{ store(rsp, 0x20, 4, rcx), call }));
+    try testing.expect(!try unchanged(-0x10, &.{ call, put }));
+}
+
+test "entry: a parameter given on the stack" {
+    // at 0x20 from the canonical address, rsp + 0x50
+    try testing.expect(try unchanged(0x20, &.{ load(rax, .{ .memory = .{ .base = rsp, .off = 0x50, .size = 8 } }), call }));
+    try testing.expect(!try unchanged(0x20, &.{ call, store(rsp, 0x50, 4, rax) }));
+    try testing.expect(!try unchanged(0x20, &.{load(rax, .{ .register = .{ .reg = rsp, .off = 0x50 } })}));
+    try testing.expect(try unchanged(0x20, &.{ store(rsp, 0x58, 8, rax), load(rax, .{ .register = .{ .reg = rsp, .off = 0x30 } }) }));
+}

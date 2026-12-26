@@ -12,6 +12,7 @@ const Allocator = std.mem.Allocator;
 pub const argument = @import("argument.zig").argument;
 pub const home = @import("home.zig").home;
 pub const Home = @import("home.zig").Home;
+pub const isUnchanged = @import("home.zig").isUnchanged;
 pub const Place = @import("kept.zig").Place;
 pub const isKept = @import("kept.zig").isKept;
 

@@ -1,5 +1,6 @@
 //! A parameter's register where the function stored it as it began: the
-//! four slots a caller leaves above the return address for that.
+//! four slots a caller leaves above the return address for that, or a
+//! variable of the function's own.
 
 const std = @import("std");
 const entry = @import("__root__.zig");
@@ -28,24 +29,69 @@ pub fn home(f: *const Function, ip: u64, reg: Reg) ?Home {
     if (ip < f.insts[at].end() and ip >= f.insts[0].addr) return null;
     const size = (f.insts[at].store orelse return null).slot.size;
 
+    // an object of the function's own ends below the return address
+    return if (isLeft(f, at, slot, size, 0, std.math.maxInt(i64))) .{ .off = slot, .size = size } else null;
+}
+
+/// Whether the parameter whose place is the `size` bytes at `off` from the
+/// frame's canonical address, as the debug information says, still is what
+/// the function was given, for one stopped at `ip`: the straight code it
+/// begins with stores it there, or the caller did, on the stack, and nothing
+/// else in it writes there or makes an address of it.
+pub fn isUnchanged(f: *const Function, ip: u64, off: i64, size: u8) bool {
+    if (f.stack.len == 0 or size == 0) return false;
+    if (off >= home_size) return isLeft(f, null, off, size, off, off + size);
+    const at = storedAt(f, off, size) orelse return false;
+    if (ip < f.insts[at].end() and ip >= f.insts[0].addr) return false;
+    return isLeft(f, at, off, size, off, off + size);
+}
+
+/// The four slots.
+const home_size = 32;
+
+/// Whether no instruction but `at` stores in the `size` bytes at `slot`, and
+/// none makes an address from `from` up to `to`.
+fn isLeft(f: *const Function, at: ?usize, slot: i64, size: u8, from: i64, to: i64) bool {
     const has_frame = f.hasFramePointer();
-    const frame: ?i64 = if (has_frame) for (f.insts, f.stack) |*i, sp| {
-        if (!i.makesFrame()) continue;
-        const l = i.load orelse return null;
-        break (sp orelse return null) + l.source.register.off;
-    } else null else null;
+    const frame = if (has_frame) frameOf(f) orelse return false else null;
     for (f.insts, f.stack, 0..) |*i, sp, n| {
         if (n == at) continue;
         if (i.takes()) |a| if (isFrames(a.base, frame) and !(has_frame and i.makesFrame())) {
-            // an object of the function's own ends below the return address
-            if (a.off == std.math.minInt(i64) or (baseOf(a.base, sp, frame) orelse return null) + a.off >= 0) return null;
+            if (a.off == std.math.minInt(i64)) return false;
+            const taken = (baseOf(a.base, sp, frame) orelse return false) + a.off;
+            if (taken >= from and taken < to) return false;
         };
         const s = (i.store orelse continue).slot;
         if (!isFrames(s.base, frame)) continue;
-        const off = (baseOf(s.base, sp, frame) orelse return null) + s.off;
-        if (off < slot + size and slot < off + s.size) return null;
+        const off = (baseOf(s.base, sp, frame) orelse return false) + s.off;
+        if (off < slot + size and slot < off + s.size) return false;
     }
-    return .{ .off = slot, .size = size };
+    return true;
+}
+
+/// Where the frame pointer of `f`, which has one, points.
+fn frameOf(f: *const Function) ?i64 {
+    for (f.insts, f.stack) |*i, sp| {
+        if (!i.makesFrame()) continue;
+        const l = i.load orelse return null;
+        return (sp orelse return null) + l.source.register.off;
+    }
+    return null;
+}
+
+/// The first instruction of the straight code `f` begins with that stores
+/// all of the `size` bytes at `slot`.
+fn storedAt(f: *const Function, slot: i64, size: u8) ?usize {
+    var frame: ?i64 = null;
+    for (f.insts, f.stack, 0..) |*i, sp, n| {
+        if (n != 0 and (!f.follows(n) or f.insts[n - 1].flow != .next)) return null;
+        if (i.makesFrame() and f.hasFramePointer()) frame = frameOf(f);
+        const s = (i.store orelse continue).slot;
+        if (!isFrames(s.base, frame)) continue;
+        const off = (baseOf(s.base, sp, frame) orelse return null) + s.off;
+        if (off <= slot and slot + size <= off + s.size) return n;
+    }
+    return null;
 }
 
 fn isFrames(base: Reg, frame: ?i64) bool {
