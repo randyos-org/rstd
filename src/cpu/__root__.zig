@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const sysinfo = @import("builtin");
+const dispatch = @import("dispatch.zig");
 
 pub const levels = @import("levels.zig");
 pub const x86 = @import("x86.zig");
@@ -20,6 +21,11 @@ pub const floor: Level = levels.ofCpu(Level, sysinfo.target.cpu);
 
 /// The environment variable that caps the level: `v1` to `v4`.
 pub const env_name = "RSTD_CPU_LEVEL";
+
+pub const call = dispatch.call;
+pub const callAt = dispatch.callAt;
+pub const chosen = dispatch.chosen;
+pub const reportSkip = dispatch.reportSkip;
 
 // 0 until known, else the level's value plus one
 var detected_cache: std.atomic.Value(u8) = .init(0);
@@ -108,4 +114,5 @@ test {
     _ = x86;
     _ = @import("_test/levels.zig");
     _ = @import("_test/choice.zig");
+    _ = @import("_test/dispatch.zig");
 }
