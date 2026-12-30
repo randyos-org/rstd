@@ -115,4 +115,5 @@ test {
     _ = @import("_test/levels.zig");
     _ = @import("_test/choice.zig");
     _ = @import("_test/dispatch.zig");
+    _ = @import("_test/multiversion.zig");
 }

@@ -29,6 +29,9 @@ pub const addShader = spirv.addShader;
 pub const addShaderWith = spirv.addShaderWith;
 pub const ShaderStage = spirv.ShaderStage;
 
+/// a module of hot functions built once per processor level (`rstd.cpu`)
+pub const cpu = @import("cpu.zig");
+
 const builder_file = @import("builder.zig");
 pub const getOptimize = builder_file.getOptimize;
 pub const getTarget = builder_file.getTarget;

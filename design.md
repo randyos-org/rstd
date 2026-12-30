@@ -335,7 +335,7 @@ const l = rstd.cpu.chosen(kernels); // the level of the copy `call` runs
 - **Other systems and architectures** (N524) keep this shape. Linux and macOS on x86-64 need only the environment read through `environ`; detection is the same, with macOS's lazy ZMM state taken as saved, as std does. aarch64's levels would be, for example, `armv8-a`, `armv8.2-a` with dotprod and fp16, and `armv9-a` with SVE2, detected with `HWCAP`s on Linux, `IsProcessorFeaturePresent` on Windows and `sysctl` on macOS, as the BLAS's `detect/arm64.zig` and `osinfo.zig` do. The other architectures the BLAS names (arm, power, riscv, s390x, mips, loongarch, sparc, wasm) have one level, `baseline`, until a ladder is defined for them. Where a target has one level, `rstd.cpu.Level` is `enum { baseline }` and `call` is a plain call.
 - **C sources:** a C library's hot files would be compiled once per level with their symbols renamed (`-D` prefixes); not done until a measurement asks for it.
 - **Copies in one compilation, not an object per level** (user, 2026-12-30; riptide-editor/riptide#997). An object per level, the BLAS's way, would compile the folder with std into a separate object per level, so that std's code a copy calls is built for the level too, at the cost of a C ABI boundary (a fixed exported signature, arguments by pointer, errors translated by name, no vectors or comptime parameters across it), one more LLVM compilation per level, and copies that cannot import modules that link C libraries. It stays a possible later opt-in mode of the same helper, with the same interface, for a hot path that measurements show needs std or rstd code at its level for full speed; it is not built.
-- **Status:** planned (N520 to N522).
+- **Status:** done (N520 to N522).
 
 ## Decisions
 

@@ -81,6 +81,8 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
     if (tsan and target.result.os.tag == .linux and target.result.abi.isGnu()) test_mod.sanitize_thread = true;
     test_mod.addImport("rstd_test_fonts", try testfonts.module(b));
     test_mod.addImport("rstd_test_bins", try testbins.module(b));
+    // the copies per level `rstd.cpu`'s tests call (src/cpu/_test/multiversion.zig)
+    test_mod.addImport("rstd_cpu_test_kernels", try rstdbuild.cpu.addMultiversion(b, .{ .name = "rstd_cpu_test_kernels", .dir = b.path("src/cpu/_test/kernels"), .target = target, .optimize = optimize }));
     // the program `rstd.demon`'s tests debug, also of 32 bits (src/_os/windows/demon/_test)
     if (target.result.os.tag == .windows and target.result.cpu.arch == .x86_64) {
         const x86 = b.resolveTargetQuery(.{ .cpu_arch = .x86, .os_tag = .windows, .abi = target.result.abi });
