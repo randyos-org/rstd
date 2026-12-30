@@ -6,6 +6,7 @@
 const std = @import("std");
 const sysinfo = @import("builtin");
 const dispatch = @import("dispatch.zig");
+const report = @import("report.zig");
 
 pub const levels = @import("levels.zig");
 pub const x86 = @import("x86.zig");
@@ -26,6 +27,8 @@ pub const call = dispatch.call;
 pub const callAt = dispatch.callAt;
 pub const chosen = dispatch.chosen;
 pub const reportSkip = dispatch.reportSkip;
+pub const writeLevels = report.writeLevels;
+pub const writeCopies = report.writeCopies;
 
 // 0 until known, else the level's value plus one
 var detected_cache: std.atomic.Value(u8) = .init(0);
@@ -116,4 +119,5 @@ test {
     _ = @import("_test/choice.zig");
     _ = @import("_test/dispatch.zig");
     _ = @import("_test/multiversion.zig");
+    _ = @import("_test/report.zig");
 }

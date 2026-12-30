@@ -325,17 +325,17 @@ One program, built for the oldest processor it supports, runs its hot functions 
 ```zig
 const kernels = @import("search_kernels"); // the module addMultiversion made
 const n = rstd.cpu.call(kernels, "countLines", .{bytes}); // the chosen copy
-const m = try rstd.cpu.callAt(kernels, .v3, "countLines", .{bytes}); // that copy; error.NotRunnable
+const m = rstd.cpu.callAt(kernels, .v3, "countLines", .{bytes}); // that copy; null where this CPU cannot run it
 const l = rstd.cpu.chosen(kernels); // the level of the copy `call` runs
 ```
 
-- **Testing:** `rstd.cpu.runnable(level)` says whether this CPU runs a level. A module's tests run `callAt` for each of its `levels`, compare each copy with the floor's result, and print, for each copy the CPU cannot run, that it was skipped and why (`skipped v4: this CPU runs up to v3`). `RSTD_CPU_LEVEL` forces a lower level for a whole run, for tests and bug reports, and a program reports the level, the detected level and each module's copy (RIPTIDE: `riptide cpu`).
+- **Testing:** `rstd.cpu.runnable(level)` says whether this CPU runs a level. A module's tests run `callAt` for each of its `levels`, compare each copy with the floor's result, and print, for each copy the CPU cannot run, that it was skipped and why (`skipped v4: this CPU runs up to v3`). `RSTD_CPU_LEVEL` forces a lower level for a whole run, for tests and bug reports, and a program reports the level, the detected level and each module's copy with `writeLevels` and `writeCopies` (N525; RIPTIDE: `riptide cpu`).
 - **The program's floor** is the `-Dcpu` of its release build. Windows 11 24H2 requires SSE4.2 and POPCNT, so Windows x86-64 releases are built with `-Dcpu=x86_64_v2` and get v3 and v4 copies. A build for the builder's own CPU (Zig's default) gets copies only of the levels that CPU lacks. A level's copy is built for that level's model alone, not the target's extra features.
 - **The BLAS** keeps its own choice: it needs model tables, cache sizes and blocking, which levels do not give, and its kernel objects are rooted at `kernels/blas/_kernel.zig`, so its detector cannot import `src/cpu` (an import outside the module path) without moving every architecture's object root. Later (N523), once that root can reach it, the instruction access moves to `src/cpu`, the BLAS's x86 detector reads it there, and `RSTD_CPU_LEVEL` caps the BLAS's core as well; the per-core detail stays the BLAS's.
 - **Other systems and architectures** (N524) keep this shape. Linux and macOS on x86-64 need only the environment read through `environ`; detection is the same, with macOS's lazy ZMM state taken as saved, as std does. aarch64's levels would be, for example, `armv8-a`, `armv8.2-a` with dotprod and fp16, and `armv9-a` with SVE2, detected with `HWCAP`s on Linux, `IsProcessorFeaturePresent` on Windows and `sysctl` on macOS, as the BLAS's `detect/arm64.zig` and `osinfo.zig` do. The other architectures the BLAS names (arm, power, riscv, s390x, mips, loongarch, sparc, wasm) have one level, `baseline`, until a ladder is defined for them. Where a target has one level, `rstd.cpu.Level` is `enum { baseline }` and `call` is a plain call.
 - **C sources:** a C library's hot files would be compiled once per level with their symbols renamed (`-D` prefixes); not done until a measurement asks for it.
 - **Copies in one compilation, not an object per level** (user, 2026-12-30; riptide-editor/riptide#997). An object per level, the BLAS's way, would compile the folder with std into a separate object per level, so that std's code a copy calls is built for the level too, at the cost of a C ABI boundary (a fixed exported signature, arguments by pointer, errors translated by name, no vectors or comptime parameters across it), one more LLVM compilation per level, and copies that cannot import modules that link C libraries. It stays a possible later opt-in mode of the same helper, with the same interface, for a hot path that measurements show needs std or rstd code at its level for full speed; it is not built.
-- **Status:** done (N520 to N522).
+- **Status:** done (N520 to N522, N525).
 
 ## Decisions
 
