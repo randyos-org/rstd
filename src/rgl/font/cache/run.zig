@@ -1,6 +1,7 @@
 //! A string as a run of pieces: one per codepoint, or per emoji of several,
-//! each its glyph's part of a page and its advance; cached per style for the frame unless it
-//! holds a tab, whose advance depends on where the run starts.
+//! each its glyph's part of a page and its advance; cached per style for the
+//! frame unless it holds a tab, whose advance depends on where the run
+//! starts, or its font's contextual alternates replace one of its glyphs.
 //!
 //! After `fnt_run_from_string` (`src/font_cache/font_cache.c`), commit
 //! d33d0a49 of EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
@@ -12,6 +13,8 @@ const sequence = @import("sequence.zig");
 const emoji = @import("../shape/emoji.zig");
 const utf8 = @import("../shape/utf8.zig");
 const GlyphCache = @import("../render/GlyphCache.zig");
+const Face = @import("Face.zig");
+const GlyphIndex = @import("../sfnt/types.zig").GlyphIndex;
 
 const Bounds = @import("../../rect.zig").Bounds;
 const PointF32 = @import("../../geometry.zig").PointF32;
@@ -21,6 +24,13 @@ const PointF32 = @import("../../geometry.zig").PointF32;
 /// is valid until the cache's next `frame` or `reset`. Panics on a tag the
 /// cache did not make.
 pub fn fromString(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32, tab_size_px: f32, flags: types.RasterFlags, string: []const u8) Cache.Error!types.Run {
+    return fromStringIn(self, tag, size, base_align_px, tab_size_px, flags, string, null);
+}
+
+/// `fromString`, the font's contextual alternates looking at `context`, the
+/// line around `string`, where `flags` asks for them; at `string` alone
+/// where `context` is null or does not hold it.
+pub fn fromStringIn(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32, tab_size_px: f32, flags: types.RasterFlags, string: []const u8, context: ?types.Context) Cache.Error!types.Run {
     const face = self.faceOf(tag);
     const style = try self.styleOf(tag, size, flags);
     const arena = self.frame_arena.allocator();
@@ -29,14 +39,17 @@ pub fn fromString(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32, t
         style.runs = .empty;
         style.run_frame = self.frame_index;
     }
-    if (style.runs.get(string)) |r| return r;
+    const alternates = if (flags.contextual_alternates) try alternatesOf(self, face, string, context) else &.{};
+    if (alternates.len == 0) if (style.runs.get(string)) |r| return r;
 
     // at most one piece per byte
     var pieces: std.ArrayList(types.Piece) = try .initCapacity(arena, string.len);
     var dim: PointF32 = .zero;
     var align_px = base_align_px;
-    var cacheable = true;
+    var cacheable = alternates.len == 0;
     var i: usize = 0;
+    // which character of `alternates`
+    var k: usize = 0;
     while (i < string.len) {
         const d = utf8.decode(string[i..]);
         // the selectors, joiners and the like that make one emoji of several
@@ -49,12 +62,15 @@ pub fn fromString(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32, t
                 if (part.glyph.rect.w > 0) dim.y = @max(dim.y, style.lineRasterHeight());
             }
             i += seq.len;
+            k += codepointCount(string[i - seq.len .. i]);
             continue;
         };
         i += d.size;
         const is_tab = d.codepoint == '\t';
         if (is_tab) cacheable = false;
-        const g = try self.glyphOf(style, face, if (is_tab) ' ' else d.codepoint);
+        const alternate: GlyphIndex = if (k < alternates.len and !is_tab) alternates[k] else .notdef;
+        k += 1;
+        const g = if (alternate != .notdef) try self.alternateGlyph(style, face, alternate) else try self.glyphOf(style, face, if (is_tab) ' ' else d.codepoint);
         var advance = g.advance;
         if (is_tab) {
             const tab = @floor(tab_size_px);
@@ -74,6 +90,29 @@ pub fn fromString(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32, t
     };
     if (cacheable) try style.runs.put(arena, try arena.dupe(u8, string), r);
     return r;
+}
+
+/// The glyphs of `string`'s characters, from its first, that its font's
+/// alternates replace in its line; empty where none are.
+fn alternatesOf(self: *Cache, face: *Face, string: []const u8, context: ?types.Context) Cache.Error![]const GlyphIndex {
+    var line = string;
+    var start: usize = 0;
+    if (context) |c| if (c.start <= c.line.len and c.line.len - c.start >= string.len and std.mem.eql(u8, c.line[c.start..][0..string.len], string)) {
+        line = c.line;
+        start = c.start;
+    };
+    const all = try face.alternates.glyphsOf(self.gpa, &face.sfnt, line);
+    if (all.len == 0) return &.{};
+    const before = codepointCount(line[0..start]);
+    return all[@min(before, all.len)..];
+}
+
+/// The characters of `s` as `utf8.decode` reads them.
+fn codepointCount(s: []const u8) usize {
+    var n: usize = 0;
+    var i: usize = 0;
+    while (i < s.len) : (n += 1) i += utf8.decode(s[i..]).size;
+    return n;
 }
 
 fn pieceOf(g: GlyphCache.Glyph, advance: f32, decode_size: u16) types.Piece {

@@ -10,6 +10,7 @@ const std = @import("std");
 const types = @import("types.zig");
 const sequence = @import("sequence.zig");
 const GlyphCache = @import("../render/GlyphCache.zig");
+const GlyphIndex = @import("../sfnt/types.zig").GlyphIndex;
 
 const Allocator = std.mem.Allocator;
 
@@ -25,11 +26,16 @@ pub const Key = struct {
 /// The key of bytes that are not UTF-8, which draw the missing glyph.
 pub const invalid_key: u32 = std.math.maxInt(u32);
 
+/// The key of glyph `gid`, which a font's alternates draw a character with.
+pub fn alternateKey(gid: GlyphIndex) u32 {
+    return 0x8000_0000 | @as(u32, @backingInt(gid));
+}
+
 em_px: f32,
 metrics: types.Metrics,
 flags: types.RasterFlags,
-/// Codepoints, or `invalid_key`, to their glyphs (`FNT_RasterCacheInfo`),
-/// with advances in whole pixels.
+/// Codepoints, `invalid_key`, or `alternateKey`s to their glyphs
+/// (`FNT_RasterCacheInfo`), with advances in whole pixels.
 glyphs: std.AutoHashMapUnmanaged(u32, GlyphCache.Glyph) = .empty,
 /// Emoji of several characters to their glyphs; keys and values are owned.
 sequences: std.StringHashMapUnmanaged([]const sequence.Part) = .empty,

@@ -42,6 +42,10 @@ pub const FStrOverrides = struct {
 pub const FStr = struct {
     string: []const u8,
     params: FStrParams,
+    /// Beyond the reference: the line the string is part of, for contextual
+    /// alternates; null where its line is it and the strings beside it in
+    /// its list of the same font, with contextual alternates and no line.
+    context: ?font.Context = null,
 };
 
 /// `DR_FStrList`
@@ -88,8 +92,15 @@ pub const FStrList = struct {
     pub fn copy(self: *const FStrList, arena: Allocator) Allocator.Error!FStrList {
         var dst: FStrList = .empty;
         try dst.items.ensureTotalCapacity(arena, self.items.items.len);
+        // a line the strings before share copied once
+        var line: struct { from: []const u8 = "", to: []const u8 = "" } = .{};
         for (self.items.items) |s| {
-            dst.items.appendAssumeCapacity(.{ .string = try arena.dupe(u8, s.string), .params = s.params });
+            var context = s.context;
+            if (context) |*c| {
+                if (c.line.ptr != line.from.ptr or c.line.len != line.from.len) line = .{ .from = c.line, .to = try arena.dupe(u8, c.line) };
+                c.line = line.to;
+            }
+            dst.items.appendAssumeCapacity(.{ .string = try arena.dupe(u8, s.string), .params = s.params, .context = context });
         }
         dst.total_size = self.total_size;
         return dst;
@@ -128,11 +139,23 @@ pub const FRunList = struct {
 /// not make.
 pub fn frunsFromFstrs(arena: Allocator, cache: *font.Cache, icon_font: ?font.Tag, tab_size_px: f32, strs: *const FStrList) font.Error!FRunList {
     var list: FRunList = .{};
-    try list.items.ensureTotalCapacity(arena, strs.items.items.len);
+    const all = strs.items.items;
+    try list.items.ensureTotalCapacity(arena, all.len);
     var base_align_px: f32 = 0;
-    for (strs.items.items) |s| {
+    var line: font.Context = .{ .line = "", .start = 0 };
+    var line_end: usize = 0;
+    for (all, 0..) |s, k| {
         const p = s.params;
-        const run = try cache.runFromString(p.font, p.size, base_align_px, tab_size_px, p.raster_flags, s.string);
+        var context = s.context;
+        if (context == null and p.raster_flags.contextual_alternates) {
+            if (k >= line_end) {
+                line_end = lineEnd(all, k);
+                line = .{ .line = try joined(arena, all[k..line_end]), .start = 0 };
+            }
+            context = line;
+            line.start += s.string.len;
+        }
+        const run = try cache.runFromStringIn(p.font, p.size, base_align_px, tab_size_px, p.raster_flags, s.string, context);
         list.items.appendAssumeCapacity(.{
             .run = run,
             .color = p.color,
@@ -145,6 +168,20 @@ pub fn frunsFromFstrs(arena: Allocator, cache: *font.Cache, icon_font: ?font.Tag
         base_align_px += run.dim.x;
     }
     return list;
+}
+
+/// The end of the strings from `all[k]` on whose context is their line.
+fn lineEnd(all: []const FStr, k: usize) usize {
+    var end = k + 1;
+    while (end < all.len and all[end].context == null and all[end].params.font == all[k].params.font and all[end].params.raster_flags.contextual_alternates) end += 1;
+    return end;
+}
+
+fn joined(arena: Allocator, strs: []const FStr) Allocator.Error![]const u8 {
+    if (strs.len == 1) return strs[0].string;
+    var out: std.ArrayList(u8) = .empty;
+    for (strs) |s| try out.appendSlice(arena, s.string);
+    return out.items;
 }
 
 /// `dr_dim_from_fstrs`

@@ -118,9 +118,11 @@ pub fn useSystemFallback(self: *Cache, io: std.Io) error{NoFontFallback}!void {
     self.reset();
 }
 
-/// Drops this frame's runs; runs made before are invalid after (`fnt_frame`).
+/// Drops this frame's runs, runs made before invalid after (`fnt_frame`),
+/// and the fonts' alternates of lines not drawn in it or the one before.
 pub fn frame(self: *Cache) void {
     self.frame_index += 1;
+    for (self.faces.items) |face| face.alternates.frame(self.gpa);
     _ = self.frame_arena.reset(.retain_capacity);
 }
 
@@ -281,6 +283,7 @@ pub fn metrics(self: *const Cache, tag: Tag, size: f32) types.Metrics {
 }
 
 pub const runFromString = run.fromString;
+pub const runFromStringIn = run.fromStringIn;
 pub const dimFromString = measure.dimFromString;
 pub const dimFromStrings = measure.dimFromStrings;
 pub const columnSize = measure.columnSize;
@@ -296,13 +299,16 @@ pub fn faceOf(self: *const Cache, tag: Tag) *Face {
 }
 
 /// The style of `tag` at `size` with `flags`, made on first use
-/// (`fnt_hash2style_from_tag_size_flags`).
+/// (`fnt_hash2style_from_tag_size_flags`); one for runs with contextual
+/// alternates and without, whose glyphs are the same.
 pub fn styleOf(self: *Cache, tag: Tag, size: f32, flags: types.RasterFlags) Allocator.Error!*Style {
-    const key: Style.Key = .{ .tag = tag, .size_bits = @bitCast(size), .flags = flags };
+    var raster = flags;
+    raster.contextual_alternates = false;
+    const key: Style.Key = .{ .tag = tag, .size_bits = @bitCast(size), .flags = raster };
     const entry = try self.styles.getOrPut(self.gpa, key);
     if (entry.found_existing) return entry.value_ptr.*;
     errdefer self.styles.removeByPtr(entry.key_ptr);
-    entry.value_ptr.* = try Style.create(self.gpa, types.emPixels(size), self.metrics(tag, size), flags);
+    entry.value_ptr.* = try Style.create(self.gpa, types.emPixels(size), self.metrics(tag, size), raster);
     return entry.value_ptr.*;
 }
 
@@ -330,6 +336,17 @@ pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!
         }
     }
     const g = try self.rasterize(style, from, gid, 1);
+    style.glyphs.putAssumeCapacityNoClobber(key, g);
+    return g;
+}
+
+/// The glyph `gid` of `face` itself in `style`, which its alternates put
+/// in a character's place, rasterized and placed on first use.
+pub fn alternateGlyph(self: *Cache, style: *Style, face: *Face, gid: GlyphIndex) Error!GlyphCache.Glyph {
+    const key = Style.alternateKey(gid);
+    if (style.glyphs.get(key)) |g| return g;
+    try style.glyphs.ensureUnusedCapacity(self.gpa, 1);
+    const g = try self.rasterize(style, .{ .face = face }, gid, 1);
     style.glyphs.putAssumeCapacityNoClobber(key, g);
     return g;
 }

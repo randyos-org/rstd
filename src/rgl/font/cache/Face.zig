@@ -12,6 +12,7 @@ const std = @import("std");
 const types = @import("types.zig");
 const Sfnt = @import("../sfnt/Sfnt.zig");
 const hint = @import("../hint/__root__.zig");
+const Alternates = @import("Alternates.zig");
 
 const Allocator = std.mem.Allocator;
 
@@ -33,6 +34,8 @@ ascent: f32,
 descent: f32,
 line_gap: f32,
 capital_height: f32,
+/// Its contextual alternates, read when first asked for.
+alternates: Alternates = .{},
 
 pub const Error = Allocator.Error || error{FontInvalid};
 
@@ -74,6 +77,7 @@ pub fn create(gpa: Allocator, data: []const u8, owns_data: bool, path: []const u
 }
 
 pub fn destroy(self: *Face, gpa: Allocator) void {
+    self.alternates.deinit(gpa);
     self.hinter.deinit();
     gpa.free(self.path);
     if (self.owns_data) gpa.free(self.data);

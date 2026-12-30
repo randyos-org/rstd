@@ -12,6 +12,7 @@ pub const Face = @import("Face.zig");
 
 pub const Tag = types.Tag;
 pub const RasterFlags = types.RasterFlags;
+pub const Context = types.Context;
 pub const Piece = types.Piece;
 pub const Run = types.Run;
 pub const Metrics = types.Metrics;
@@ -28,4 +29,5 @@ test {
     _ = @import("_test/measure.zig");
     _ = @import("_test/hinting.zig");
     _ = @import("_test/sequence.zig");
+    _ = @import("_test/alternates.zig");
 }
