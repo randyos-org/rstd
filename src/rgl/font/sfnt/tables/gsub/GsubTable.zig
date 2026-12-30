@@ -1,15 +1,14 @@
 //! The `GSUB` table (Glyph Substitution): its ligatures (`ligate`), lookups
 //! of type 4, alone or as extensions (type 7), which is what an emoji font
 //! draws a sequence of characters as one glyph with; and the substitutions
-//! of some features that leave one glyph for each (`Plan`), which
-//! contextual alternates are. Multiple and alternate substitution, contexts
-//! of type 5 and reverse chains are passed over, and so are lookup flags.
+//! of any features (`Plan`), such as contextual alternates. Contexts of
+//! type 5 and reverse chains are passed over, and so are lookup flags.
 //! Reads are checked: a table whose offsets are wrong substitutes nothing
 //! where they are.
 
 const bytes = @import("../../../../../bytes.zig");
-const Coverage = @import("../gpos/Coverage.zig");
 const Reader = @import("../Reader.zig");
+const substitute = @import("substitute.zig");
 const GlyphIndex = @import("../../types.zig").GlyphIndex;
 
 const GsubTable = @This();
@@ -76,7 +75,10 @@ fn applyLookup(self: GsubTable, lookup: usize, items: []Item) Error!usize {
                 if (try self.table.int(u16, at + 2) != 4) continue;
                 at += try self.table.int(u32, at + 4);
             }
-            const found = try self.ligatureAt(at, items[i..n]) orelse continue;
+            var gs: [max_components]GlyphIndex = undefined;
+            const k = @min(n - i, max_components);
+            for (gs[0..k], items[i..][0..k]) |*g, item| g.* = item.glyph;
+            const found = try substitute.ligatureAt(self.table, at, gs[0..k]) orelse continue;
             var len: u16 = 0;
             for (items[i..][0..found.count]) |item| len +|= item.len;
             items[i] = .{ .glyph = found.glyph, .len = len };
@@ -88,34 +90,13 @@ fn applyLookup(self: GsubTable, lookup: usize, items: []Item) Error!usize {
     return n;
 }
 
-const Ligature = struct { glyph: GlyphIndex, count: usize };
-
-/// The first ligature of the subtable at `at` that `items` begin with.
-fn ligatureAt(self: GsubTable, at: usize, items: []const Item) Error!?Ligature {
-    const t = self.table;
-    if (try t.int(u16, at) != 1) return null;
-    const covered = at + try t.int(u16, at + 2);
-    if (covered > t.data.len) return error.EndOfStream;
-    const coverage: Coverage = .{ .table_data = t.data[covered..] };
-    if (!coverage.isWhole()) return error.EndOfStream;
-    const index = coverage.index(items[0].glyph) orelse return null;
-    if (index >= try t.int(u16, at + 4)) return null;
-    const set = at + try t.int(u16, at + 6 + 2 * @as(usize, index));
-    next: for (0..try t.int(u16, set)) |i| {
-        const ligature = set + try t.int(u16, set + 2 + 2 * i);
-        const count: usize = try t.int(u16, ligature + 2);
-        if (count == 0 or count > items.len) continue;
-        for (items[1..count], 0..) |item, k| {
-            if (try t.int(u16, ligature + 4 + 2 * k) != @backingInt(item.glyph)) continue :next;
-        }
-        return .{ .glyph = @fromBackingInt(try t.int(u16, ligature)), .count = count };
-    }
-    return null;
-}
+/// The most glyphs a ligature here is made of.
+const max_components = 32;
 
 pub const Plan = @import("Plan.zig");
 
 test {
     _ = @import("_test/gsub.zig");
     _ = @import("_test/contextual.zig");
+    _ = @import("_test/features.zig");
 }

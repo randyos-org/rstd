@@ -7,7 +7,7 @@ const calt_font = @import("../../_test/calt_font.zig");
 const fancy = @import("../../../drawlist/fancy.zig");
 
 const testing = std.testing;
-const on: font.RasterFlags = .{ .contextual_alternates = true };
+const on: font.RasterFlags = .{ .features = true };
 
 /// Where each piece of `run` draws from its pen, in pixels.
 fn offsets(run: font.Run, out: []f32) []f32 {
@@ -91,4 +91,67 @@ test "font cache: lines shaped are kept for the frame after, then dropped" {
     cache.frame();
     cache.frame();
     try testing.expectEqual(0, face.alternates.current.count() + face.alternates.previous.count());
+}
+
+/// The width of each piece's glyph in its page, 0 for one that draws nothing.
+fn widths(run: font.Run, out: []f32) []f32 {
+    for (run.pieces, 0..) |p, i| out[i] = if (p.texture == null) 0 else p.subrect.max.x - p.subrect.min.x;
+    return out[0..run.pieces.len];
+}
+
+test "font cache: a ligature is drawn at its first character, and every character keeps its advance" {
+    const data = try calt_font.build(testing.allocator);
+    defer testing.allocator.free(data);
+    var cache: font.Cache = .init(testing.allocator);
+    defer cache.deinit();
+    const tag = try cache.tagFromData(data);
+    var a: [8]f32 = undefined;
+    try testing.expectEqualSlices([4]u8, &.{"calt".*}, cache.features());
+    try cache.setFeatures(&.{ "calt".*, "liga".* });
+
+    const plain = try cache.runFromString(tag, 30, 0, 0, .{}, "a->b");
+    const shaped = try cache.runFromString(tag, 30, 0, 0, on, "a->b");
+    try testing.expectEqual(plain.pieces.len, shaped.pieces.len);
+    try testing.expectEqual(plain.dim, shaped.dim);
+    for (plain.pieces, shaped.pieces) |p, s| {
+        try testing.expectEqual(p.advance, s.advance);
+        try testing.expectEqual(p.decode_size, s.decode_size);
+    }
+    // the arrow across two characters at the hyphen, nothing at the >
+    const w = widths(shaped, &a);
+    const cell = plain.pieces[1].advance;
+    try testing.expect(w[1] > cell and w[2] == 0);
+    try testing.expectEqual(plain.dim, try cache.dimFromString(tag, 30, 0, 0, "a->b"));
+
+    // in a terminal's cells the ligature keeps its width
+    const cells: font.RasterFlags = .{ .features = true, .max_advance = @intFromFloat(cell) };
+    try testing.expectEqual(w[1], widths(try cache.runFromString(tag, 30, 0, 0, cells, "a->b"), &a)[1]);
+
+    // across two strings of a line, the first draws it
+    const first = try cache.runFromStringIn(tag, 30, 0, 0, on, "a-", .{ .line = "a->b", .start = 0 });
+    const second = try cache.runFromStringIn(tag, 30, 0, 0, on, ">b", .{ .line = "a->b", .start = 2 });
+    try testing.expectEqual(w[1], widths(first, &a)[1]);
+    try testing.expect(second.pieces[0].texture == null);
+
+    // features set again drop the lines shaped before
+    try cache.setFeatures(&.{});
+    try testing.expectEqual(0, cache.faceOf(tag).alternates.current.count());
+    const none = try cache.runFromString(tag, 30, 0, 0, on, "a->b");
+    try testing.expect(widths(none, &a)[1] <= cell and none.pieces[2].texture != null);
+}
+
+test "font cache: the glyphs a ligature is split into go to its characters in turn" {
+    const data = try calt_font.build(testing.allocator);
+    defer testing.allocator.free(data);
+    var cache: font.Cache = .init(testing.allocator);
+    defer cache.deinit();
+    const tag = try cache.tagFromData(data);
+    var a: [8]f32 = undefined;
+    try cache.setFeatures(&.{"ss03".*});
+    const plain = try cache.runFromString(tag, 30, 0, 0, .{}, "a==b");
+    const shaped = try cache.runFromString(tag, 30, 0, 0, on, "a==b");
+    // the wide == at the first =, the space at the second
+    const w = widths(shaped, &a);
+    try testing.expect(w[1] > plain.pieces[1].advance and w[2] == 0);
+    try testing.expectEqual(plain.dim, shaped.dim);
 }

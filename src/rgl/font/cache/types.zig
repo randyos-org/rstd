@@ -21,13 +21,14 @@ pub const RasterFlags = struct {
     /// together, is drawn smaller to fit. None at 0. Beyond the reference:
     /// a terminal's cells do not grow with a fallback font's glyphs.
     max_advance: u16 = 0,
-    /// Beyond the reference: glyphs as the font's contextual alternates
-    /// (`calt`) pick them by the characters around each (`Alternates`).
-    /// Measuring a string passes it over.
-    contextual_alternates: bool = false,
+    /// Beyond the reference: glyphs as the cache's OpenType features
+    /// (`Cache.setFeatures`; contextual alternates by default) pick them by
+    /// the characters around each (`Alternates`). Measuring a string passes
+    /// it over, and every character keeps its own advance.
+    features: bool = false,
 };
 
-/// The line a string is part of, which contextual alternates look at
+/// The line a string is part of, which a font's features look at
 /// around it: the string is `line[start..][0..string.len]`.
 pub const Context = struct {
     line: []const u8,

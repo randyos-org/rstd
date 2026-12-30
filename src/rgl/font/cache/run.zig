@@ -1,7 +1,9 @@
 //! A string as a run of pieces: one per codepoint, or per emoji of several,
 //! each its glyph's part of a page and its advance; cached per style for the
 //! frame unless it holds a tab, whose advance depends on where the run
-//! starts, or its font's contextual alternates replace one of its glyphs.
+//! starts, or the cache's features replace one of its glyphs. A ligature
+//! is drawn at its first character; the characters it took draw nothing,
+//! and every character keeps its own glyph's advance.
 //!
 //! After `fnt_run_from_string` (`src/font_cache/font_cache.c`), commit
 //! d33d0a49 of EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
@@ -14,6 +16,7 @@ const emoji = @import("../shape/emoji.zig");
 const utf8 = @import("../shape/utf8.zig");
 const GlyphCache = @import("../render/GlyphCache.zig");
 const Face = @import("Face.zig");
+const Alternates = @import("Alternates.zig");
 const GlyphIndex = @import("../sfnt/types.zig").GlyphIndex;
 
 const Bounds = @import("../../rect.zig").Bounds;
@@ -27,8 +30,8 @@ pub fn fromString(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32, t
     return fromStringIn(self, tag, size, base_align_px, tab_size_px, flags, string, null);
 }
 
-/// `fromString`, the font's contextual alternates looking at `context`, the
-/// line around `string`, where `flags` asks for them; at `string` alone
+/// `fromString`, the cache's features looking at `context`, the line
+/// around `string`, where `flags` asks for them; at `string` alone
 /// where `context` is null or does not hold it.
 pub fn fromStringIn(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32, tab_size_px: f32, flags: types.RasterFlags, string: []const u8, context: ?types.Context) Cache.Error!types.Run {
     const face = self.faceOf(tag);
@@ -39,7 +42,7 @@ pub fn fromStringIn(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32,
         style.runs = .empty;
         style.run_frame = self.frame_index;
     }
-    const alternates = if (flags.contextual_alternates) try alternatesOf(self, face, string, context) else &.{};
+    const alternates = if (flags.features) try alternatesOf(self, face, string, context) else &.{};
     if (alternates.len == 0) if (style.runs.get(string)) |r| return r;
 
     // at most one piece per byte
@@ -70,8 +73,14 @@ pub fn fromStringIn(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32,
         if (is_tab) cacheable = false;
         const alternate: GlyphIndex = if (k < alternates.len and !is_tab) alternates[k] else .notdef;
         k += 1;
-        const g = if (alternate != .notdef) try self.alternateGlyph(style, face, alternate) else try self.glyphOf(style, face, if (is_tab) ' ' else d.codepoint);
-        var advance = g.advance;
+        const own = try self.glyphOf(style, face, if (is_tab) ' ' else d.codepoint);
+        var g = own;
+        if (alternate == Alternates.joined) {
+            g = .{};
+        } else if (alternate != .notdef) {
+            g = try self.alternateGlyph(style, face, alternate, 1 + joinedAt(alternates, k));
+        }
+        var advance = own.advance;
         if (is_tab) {
             const tab = @floor(tab_size_px);
             // the reference divides by a tab size of 0; here a tab is a space then
@@ -92,8 +101,15 @@ pub fn fromStringIn(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32,
     return r;
 }
 
-/// The glyphs of `string`'s characters, from its first, that its font's
-/// alternates replace in its line; empty where none are.
+/// How many characters from `k` a ligature before took.
+fn joinedAt(alternates: []const GlyphIndex, k: usize) usize {
+    var n: usize = 0;
+    while (k + n < alternates.len and alternates[k + n] == Alternates.joined) n += 1;
+    return n;
+}
+
+/// The glyphs of `string`'s characters, from its first, that the cache's
+/// features replace in its line; empty where none are.
 fn alternatesOf(self: *Cache, face: *Face, string: []const u8, context: ?types.Context) Cache.Error![]const GlyphIndex {
     var line = string;
     var start: usize = 0;
@@ -101,7 +117,9 @@ fn alternatesOf(self: *Cache, face: *Face, string: []const u8, context: ?types.C
         line = c.line;
         start = c.start;
     };
-    const all = try face.alternates.glyphsOf(self.gpa, &face.sfnt, line);
+    const tags = self.features();
+    if (tags.len == 0) return &.{};
+    const all = try face.alternates.glyphsOf(self.gpa, &face.sfnt, tags, line);
     if (all.len == 0) return &.{};
     const before = codepointCount(line[0..start]);
     return all[@min(before, all.len)..];

@@ -20,7 +20,11 @@ fn shape(sfnt: *const Sfnt, plan: *const Plan, text: []const u8) ![]GlyphIndex {
     errdefer out.deinit(testing.allocator);
     var it = (try std.unicode.Utf8View.init(text)).iterator();
     while (it.nextCodepoint()) |cp| try out.append(testing.allocator, sfnt.getGlyphIndex(cp) orelse .notdef);
-    plan.apply(out.items);
+    const clusters = try testing.allocator.alloc(u32, out.items.len);
+    defer testing.allocator.free(clusters);
+    var buf: Plan.Buffer = .init(out.items, clusters, out.items.len);
+    plan.apply(&buf);
+    out.shrinkRetainingCapacity(buf.glyphs.len);
     return out.toOwnedSlice(testing.allocator);
 }
 
@@ -73,7 +77,7 @@ test "calt: single substitutions and chained contexts of the three formats" {
     try testing.expectEqual(5, plan.lookups.len);
 }
 
-test "calt: no lookups for features a table lacks or of types not kept" {
+test "calt: no lookups for features a table lacks, and ligatures kept" {
     const data = try emoji_font.build(testing.allocator);
     defer testing.allocator.free(data);
     const sfnt = try Sfnt.init(testing.allocator, data, .{ .check = true });
@@ -81,10 +85,10 @@ test "calt: no lookups for features a table lacks or of types not kept" {
     var none: Plan = try .init(testing.allocator, gsub, &calt);
     defer none.deinit(testing.allocator);
     try testing.expectEqual(0, none.lookups.len);
-    // its ccmp has ligatures only
+    // its ccmp has one lookup, of ligatures
     var ligatures: Plan = try .init(testing.allocator, gsub, &.{"ccmp".*});
     defer ligatures.deinit(testing.allocator);
-    try testing.expectEqual(0, ligatures.lookups.len);
+    try testing.expectEqual(1, ligatures.lookups.len);
 }
 
 test "calt: a table cut short or wrong substitutes what it can and does not crash" {
@@ -94,17 +98,19 @@ test "calt: a table cut short or wrong substitutes what it can and does not cras
     const whole = (sfnt.gsub orelse return error.TestUnexpectedResult).table.data;
     const end = std.mem.trimEnd(u8, whole, "\x00").len;
     var random: std.Random.DefaultPrng = .init(1);
-    const text = glyphs(&.{ .paren, .m, .q, .j, .comma, .x, .x, .space, .i, .a, .z });
+    const text = glyphs(&.{ .paren, .m, .q, .j, .comma, .x, .x, .space, .i, .a, .z, .hyphen, .greater, .a, .equal, .equal, .equal });
     for (0..end) |n| {
         for (0..2) |wrong| {
             const copy = try testing.allocator.dupe(u8, whole[0..if (wrong == 0) n else end]);
             defer testing.allocator.free(copy);
             if (wrong == 1) copy[n] = random.random().int(u8);
-            var plan: Plan = try .init(testing.allocator, .{ .table = .{ .data = copy } }, &calt);
+            var plan: Plan = try .init(testing.allocator, .{ .table = .{ .data = copy } }, &.{ "calt".*, "liga".*, "cv01".*, "ss02".* });
             defer plan.deinit(testing.allocator);
             var gs: [text.len]GlyphIndex = undefined;
             for (&gs, text) |*g, t| g.* = @fromBackingInt(t);
-            plan.apply(&gs);
+            var clusters: [text.len]u32 = undefined;
+            var buf: Plan.Buffer = .init(&gs, &clusters, text.len);
+            plan.apply(&buf);
         }
     }
 }

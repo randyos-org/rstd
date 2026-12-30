@@ -1,6 +1,6 @@
 //! A `Plan` read from its table: the lookups of its features in the order
 //! of the lookup list, each subtable with the glyphs it may start at, single
-//! substitutions as maps (those a context names as well), and chained
+//! and alternate substitutions as maps (those a context names as well), and chained
 //! contexts of format 3 with their coverages as sets, each read once
 //! however many subtables share it.
 
@@ -56,7 +56,7 @@ const Reading = struct {
         var firsts: std.ArrayList(usize) = .empty;
         var singles = true;
         for (subs) |s| {
-            if (s.kind != 1) singles = false;
+            if (!isSingle(s.kind)) singles = false;
             const first = try firstCoverage(t, s.kind, s.at) orelse continue;
             try firsts.append(self.a, first);
             var st: Plan.Subtable = .{ .kind = s.kind, .at = s.at, .starts = try .ofCoverages(self.a, t, &.{first}) };
@@ -98,15 +98,20 @@ const Reading = struct {
         return i;
     }
 
-    /// The lookup `index` in `singles`, where it is a single substitution.
+    /// The lookup `index` in `singles`, where it is a single or alternate
+    /// substitution.
     fn nestedSingle(self: *Reading, index: u16) Error!void {
         if (self.singles.contains(index)) return;
         const at = substitute.lookupAt(self.t, index) catch return;
         const subs = try subtablesOf(self.a, self.t, at) orelse return;
-        for (subs) |s| if (s.kind != 1) return;
+        for (subs) |s| if (!isSingle(s.kind)) return;
         try self.singles.put(self.a, index, try singleOf(self.a, self.t, subs));
     }
 };
+
+fn isSingle(kind: u16) bool {
+    return kind == 1 or kind == 3;
+}
 
 const At = struct { kind: u16, at: usize };
 
@@ -121,7 +126,10 @@ fn subtablesOf(a: Allocator, t: Reader, at: usize) Error!?[]const At {
             o.kind = try t.int(u16, o.at + 2);
             o.at += try t.int(u32, o.at + 4);
         }
-        if (o.kind != 1 and o.kind != 6) return null;
+        switch (o.kind) {
+            1, 2, 3, 4, 6 => {},
+            else => return null,
+        }
     }
     return out;
 }
@@ -129,7 +137,7 @@ fn subtablesOf(a: Allocator, t: Reader, at: usize) Error!?[]const At {
 /// The coverage of the first glyph of a subtable at `at` of type `kind`;
 /// null for one that starts at none.
 fn firstCoverage(t: Reader, kind: u16, at: usize) Reader.Error!?usize {
-    if (kind == 1) return at + try t.int(u16, at + 2);
+    if (kind != 6) return at + try t.int(u16, at + 2);
     return switch (try t.int(u16, at)) {
         1, 2 => at + try t.int(u16, at + 2),
         3 => {
@@ -141,13 +149,14 @@ fn firstCoverage(t: Reader, kind: u16, at: usize) Reader.Error!?usize {
     };
 }
 
-/// What the single substitution subtables `subs` replace glyphs with, the
-/// first that covers a glyph its replacement.
+/// What the single and alternate substitution subtables `subs` replace
+/// glyphs with, an alternate one by its first alternate; the first that
+/// covers a glyph gives its replacement.
 fn singleOf(a: Allocator, t: Reader, subs: []const At) Error!Plan.Single {
     var out: Plan.Single = .empty;
     for (subs) |s| {
         const format = try t.int(u16, s.at);
-        if (format != 1 and format != 2) continue;
+        if (format != 1 and (format != 2 or s.kind == 3)) continue;
         const covered = s.at + try t.int(u16, s.at + 2);
         if (covered > t.data.len) return error.EndOfStream;
         const c: Coverage = .{ .table_data = t.data[covered..] };
@@ -176,7 +185,9 @@ fn singleOf(a: Allocator, t: Reader, subs: []const At) Error!Plan.Single {
                 g += 1;
                 index += 1;
             }) {
-                const to: u16 = if (format == 1)
+                const to: u16 = if (s.kind == 3)
+                    @backingInt(try substitute.firstAlternate(t, s.at, index) orelse continue)
+                else if (format == 1)
                     @as(u16, @intCast(g)) +% @as(u16, @bitCast(try t.int(i16, s.at + 4)))
                 else if (index < try t.int(u16, s.at + 4)) try t.int(u16, s.at + 6 + 2 * @as(usize, index)) else continue;
                 const e = try out.getOrPut(a, @intCast(g));

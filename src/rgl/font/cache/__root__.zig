@@ -9,6 +9,7 @@ const types = @import("types.zig");
 
 pub const Cache = @import("Cache.zig");
 pub const Face = @import("Face.zig");
+pub const feature_settings = @import("feature_settings.zig");
 
 pub const Tag = types.Tag;
 pub const RasterFlags = types.RasterFlags;
@@ -30,4 +31,5 @@ test {
     _ = @import("_test/hinting.zig");
     _ = @import("_test/sequence.zig");
     _ = @import("_test/alternates.zig");
+    _ = @import("_test/feature_settings.zig");
 }

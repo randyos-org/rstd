@@ -47,6 +47,9 @@ cell_glyphs: std.AutoHashMapUnmanaged(CellKey, GlyphCache.Glyph) = .empty,
 atlas: GlyphCache = .init(atlas_options),
 /// Looked in, in order, for what a font lacks (`setFallbacks`).
 fallbacks: std.ArrayList(Tag) = .empty,
+/// The OpenType features of runs with `RasterFlags.features`, as
+/// `setFeatures` set them; null for `default_features`.
+own_features: ?[]const [4]u8 = null,
 system: ?SystemFallback = null,
 
 const SystemFallback = struct {
@@ -89,6 +92,7 @@ pub fn deinit(self: *Cache) void {
     self.datas.deinit(self.gpa);
     self.frame_arena.deinit();
     self.fallbacks.deinit(self.gpa);
+    if (self.own_features) |f| self.gpa.free(f);
     if (sysinfo.target.os.tag == .windows) if (self.system) |*f| {
         f.found.deinit(self.gpa);
         f.fonts.close();
@@ -105,6 +109,28 @@ pub fn setFallbacks(self: *Cache, tags: []const Tag) Allocator.Error!void {
     self.fallbacks.deinit(self.gpa);
     self.fallbacks = .fromOwnedSlice(own);
     self.reset();
+}
+
+/// The features of runs with `RasterFlags.features` unless `setFeatures`
+/// says otherwise: contextual alternates.
+pub const default_features = [_][4]u8{"calt".*};
+
+/// From now on runs with `RasterFlags.features` draw the font's glyphs by
+/// the OpenType features `tags` (`liga`, `ss01`, `cv02`), applied in the
+/// order of the font's lookups as HarfBuzz does; a tag the font lacks does
+/// nothing. Runs made before in this frame are made again.
+pub fn setFeatures(self: *Cache, tags: []const [4]u8) Allocator.Error!void {
+    const own = try self.gpa.dupe([4]u8, tags);
+    if (self.own_features) |f| self.gpa.free(f);
+    self.own_features = own;
+    for (self.faces.items) |face| face.alternates.reset(self.gpa);
+    var it = self.styles.valueIterator();
+    while (it.next()) |style| style.*.run_frame = 0;
+}
+
+/// The features of runs with `RasterFlags.features`.
+pub fn features(self: *const Cache) []const [4]u8 {
+    return self.own_features orelse &default_features;
 }
 
 /// From now on a character neither a font nor `setFallbacks`' have a glyph
@@ -299,11 +325,11 @@ pub fn faceOf(self: *const Cache, tag: Tag) *Face {
 }
 
 /// The style of `tag` at `size` with `flags`, made on first use
-/// (`fnt_hash2style_from_tag_size_flags`); one for runs with contextual
-/// alternates and without, whose glyphs are the same.
+/// (`fnt_hash2style_from_tag_size_flags`); one for runs with features and
+/// without, whose glyphs are the same.
 pub fn styleOf(self: *Cache, tag: Tag, size: f32, flags: types.RasterFlags) Allocator.Error!*Style {
     var raster = flags;
-    raster.contextual_alternates = false;
+    raster.features = false;
     const key: Style.Key = .{ .tag = tag, .size_bits = @bitCast(size), .flags = raster };
     const entry = try self.styles.getOrPut(self.gpa, key);
     if (entry.found_existing) return entry.value_ptr.*;
@@ -335,18 +361,19 @@ pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!
             if (!unasked) break;
         }
     }
-    const g = try self.rasterize(style, from, gid, 1);
+    const g = try self.rasterize(style, from, gid, 1, 1);
     style.glyphs.putAssumeCapacityNoClobber(key, g);
     return g;
 }
 
-/// The glyph `gid` of `face` itself in `style`, which its alternates put
-/// in a character's place, rasterized and placed on first use.
-pub fn alternateGlyph(self: *Cache, style: *Style, face: *Face, gid: GlyphIndex) Error!GlyphCache.Glyph {
+/// The glyph `gid` of `face` itself in `style`, which its features put in
+/// the place of a character, or of `span` of them for a ligature, rasterized and
+/// placed on first use.
+pub fn alternateGlyph(self: *Cache, style: *Style, face: *Face, gid: GlyphIndex, span: usize) Error!GlyphCache.Glyph {
     const key = Style.alternateKey(gid);
     if (style.glyphs.get(key)) |g| return g;
     try style.glyphs.ensureUnusedCapacity(self.gpa, 1);
-    const g = try self.rasterize(style, .{ .face = face }, gid, 1);
+    const g = try self.rasterize(style, .{ .face = face }, gid, 1, span);
     style.glyphs.putAssumeCapacityNoClobber(key, g);
     return g;
 }
@@ -368,8 +395,9 @@ pub fn cellGlyph(self: *Cache, codepoint: u21, width: u16, height: u16) Allocato
 }
 
 /// The glyph `gid` of `from` in `style`, one of `share` that stand in the
-/// place of one, placed on the pages; its advance is in whole pixels.
-pub fn rasterize(self: *Cache, style: *const Style, from: Source, gid: GlyphIndex, share: usize) Error!GlyphCache.Glyph {
+/// place of one, or one that stands in the place of `cells` (a ligature),
+/// placed on the pages; its advance is in whole pixels.
+pub fn rasterize(self: *Cache, style: *const Style, from: Source, gid: GlyphIndex, share: usize, span: usize) Error!GlyphCache.Glyph {
     // the reference rasterizes nothing at a size of 0 or less
     if (style.em_px <= 0) return .{};
     var em_px = style.em_px * from.scale;
@@ -380,7 +408,7 @@ pub fn rasterize(self: *Cache, style: *const Style, from: Source, gid: GlyphInde
         if (own > 0 and line > own) em_px *= own / line;
     }
     if (style.flags.max_advance > 0) {
-        const max = @as(f32, @floatFromInt(style.flags.max_advance)) / @as(f32, @floatFromInt(share));
+        const max = @as(f32, @floatFromInt(style.flags.max_advance * span)) / @as(f32, @floatFromInt(share));
         const advance = @as(f32, @floatFromInt(from.face.sfnt.getGlyphMetrics(gid).advance_width)) * em_px / from.face.units_per_em;
         // half a pixel more rounds to it
         if (advance >= max + 0.5) em_px *= max / advance;

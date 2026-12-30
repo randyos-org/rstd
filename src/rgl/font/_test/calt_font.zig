@@ -3,7 +3,10 @@
 //! them, and a `GSUB` whose `calt` does it with single substitutions and
 //! chained contexts of the three formats, one of them an extension, in an
 //! order of its own; a second `calt` only the default script has, and a
-//! `ss01`.
+//! `ss01`; and for other features, a `liga` of two and three characters
+//! whose glyphs are as wide as those, a `cv01` of alternates, a `ss02` whose
+//! context applies the ligatures and a lookup after them, and a `ss03`
+//! that splits a ligature again.
 //! What HarfBuzz 14.5.1 makes of it is in `sfnt/tables/gsub/_test`.
 
 const std = @import("std");
@@ -15,7 +18,7 @@ const Allocator = std.mem.Allocator;
 const List = bytes.ByteArrayList;
 
 /// The glyphs, by their index.
-pub const G = enum(u16) { notdef, space, a, a_left, a_right, m, m_left, q, q_left, q_right, j, j_right, comma, paren, i, i_right, x, x_alt, y, z, z_alt, _ };
+pub const G = enum(u16) { notdef, space, a, a_left, a_right, m, m_left, q, q_left, q_right, j, j_right, comma, paren, i, i_right, x, x_alt, y, z, z_alt, hyphen, greater, equal, arrow, equal_2, equal_3, _ };
 
 /// A box, and the box moved left and right, as the copies are.
 const box = boxAt(100);
@@ -31,12 +34,19 @@ fn glyph(name: []const u8, codepoints: []const u21) write.Glyph {
     return .{ .name = name, .advance = 600, .contours = if (codepoints.len == 1 and codepoints[0] == ' ') &.{} else &.{shape}, .codepoints = codepoints };
 }
 
+/// A ligature of `n` characters, a box across their width.
+fn wideGlyph(name: []const u8, comptime n: i16) write.Glyph {
+    const shape = comptime [4]write.Point{ .{ .x = 100, .y = 0 }, .{ .x = 600 * n - 100, .y = 0 }, .{ .x = 600 * n - 100, .y = 500 }, .{ .x = 100, .y = 500 } };
+    return .{ .name = name, .advance = 600 * n, .contours = &.{&shape}, .codepoints = &.{} };
+}
+
 const glyphs = [_]write.Glyph{
-    glyph(".notdef", &.{}), glyph("space", &.{' '}), glyph("a", &.{'a'}),     glyph("a.left", &.{}),       glyph("a.right", &.{}),
-    glyph("m", &.{'m'}),    glyph("m.left", &.{}),   glyph("q", &.{'q'}),     glyph("q.left", &.{}),       glyph("q.right", &.{}),
-    glyph("j", &.{'j'}),    glyph("j.right", &.{}),  glyph("comma", &.{','}), glyph("parenleft", &.{'('}), glyph("i", &.{'i'}),
-    glyph("i.right", &.{}), glyph("x", &.{'x'}),     glyph("x.alt", &.{}),    glyph("y", &.{'y'}),         glyph("z", &.{'z'}),
-    glyph("z.alt", &.{}),
+    glyph(".notdef", &.{}),      glyph("space", &.{' '}),           glyph("a", &.{'a'}),       glyph("a.left", &.{}),       glyph("a.right", &.{}),
+    glyph("m", &.{'m'}),         glyph("m.left", &.{}),             glyph("q", &.{'q'}),       glyph("q.left", &.{}),       glyph("q.right", &.{}),
+    glyph("j", &.{'j'}),         glyph("j.right", &.{}),            glyph("comma", &.{','}),   glyph("parenleft", &.{'('}), glyph("i", &.{'i'}),
+    glyph("i.right", &.{}),      glyph("x", &.{'x'}),               glyph("x.alt", &.{}),      glyph("y", &.{'y'}),         glyph("z", &.{'z'}),
+    glyph("z.alt", &.{}),        glyph("hyphen", &.{'-'}),          glyph("greater", &.{'>'}), glyph("equal", &.{'='}),     wideGlyph("arrow", 2),
+    wideGlyph("equal_equal", 2), wideGlyph("equal_equal_equal", 3),
 };
 
 /// The font's bytes, the caller's.
@@ -212,7 +222,73 @@ fn lookups(arena: Allocator) ![]const []const u8 {
         try lookup(arena, 1, &.{try singleList(arena, &.{ .a, .m, .q }, &.{ .a_left, .m_left, .q_left })}),
         // 8: z to z.alt everywhere, its coverage a range
         try lookup(arena, 1, &.{try singleRange(arena)}),
+        // 9: ligatures, the longer first
+        try lookup(arena, 4, &.{try ligatures(arena)}),
+        // 10: alternates, of which a feature on takes the first
+        try lookup(arena, 3, &.{try alternates(arena, &.{ .a, .m }, &.{ &.{ .a_right, .a_left }, &.{.m_left} })}),
+        // 11: -> before a: the ligature, then the a after it to the left
+        try lookup(arena, 6, &.{try chainCoverages(arena, &.{}, &.{ &.{.hyphen}, &.{.greater}, &.{.a} }, &.{}, &.{ .{ .seq = 0, .lookup = 9 }, .{ .seq = 1, .lookup = 0 } })}),
+        // 12: == split again, as Commit Mono's ligatures are: the ligature and a space
+        try lookup(arena, 2, &.{try multiple(arena, .equal_2, &.{ .equal_2, .space })}),
     });
+}
+
+/// Ligature substitution format 1: -> and ==, ===.
+fn ligatures(arena: Allocator) ![]const u8 {
+    const sets = [_][]const []const G{
+        &.{&.{ .arrow, .greater }},
+        &.{ &.{ .equal_3, .equal, .equal }, &.{ .equal_2, .equal } },
+    };
+    var body: List = .empty;
+    var offsets: [sets.len]u16 = undefined;
+    const head = 6 + 2 * sets.len;
+    for (sets, &offsets) |set, *o| {
+        o.* = @intCast(head + body.items.len);
+        try u16s(arena, &body, &.{@intCast(set.len)});
+        var at = 2 + 2 * set.len;
+        for (set) |l| {
+            try u16s(arena, &body, &.{@intCast(at)});
+            at += 4 + 2 * (l.len - 1);
+        }
+        // each: the ligature, the count of its parts, the parts after the first
+        for (set) |l| {
+            try u16s(arena, &body, &.{ @backingInt(l[0]), @intCast(l.len) });
+            try u16s(arena, &body, try ids(arena, l[1..]));
+        }
+    }
+    var out: List = .empty;
+    try u16s(arena, &out, &.{ 1, @intCast(head + body.items.len), sets.len });
+    try u16s(arena, &out, &offsets);
+    try out.appendSlice(arena, body.items);
+    try out.appendSlice(arena, try coverage(arena, &.{ .hyphen, .equal }));
+    return out.items;
+}
+
+/// Multiple substitution format 1 of `from` to `to`.
+fn multiple(arena: Allocator, from: G, to: []const G) ![]const u8 {
+    var out: List = .empty;
+    try u16s(arena, &out, &.{ 1, @intCast(8 + 2 + 2 * to.len), 1, 8, @intCast(to.len) });
+    try u16s(arena, &out, try ids(arena, to));
+    try out.appendSlice(arena, try coverage(arena, &.{from}));
+    return out.items;
+}
+
+/// Alternate substitution format 1 of `from`, in order, to `to`.
+fn alternates(arena: Allocator, from: []const G, to: []const []const G) ![]const u8 {
+    var body: List = .empty;
+    var offsets: List = .empty;
+    const head = 6 + 2 * from.len;
+    for (to) |set| {
+        try u16s(arena, &offsets, &.{@intCast(head + body.items.len)});
+        try u16s(arena, &body, &.{@intCast(set.len)});
+        try u16s(arena, &body, try ids(arena, set));
+    }
+    var out: List = .empty;
+    try u16s(arena, &out, &.{ 1, @intCast(head + body.items.len), @intCast(from.len) });
+    try out.appendSlice(arena, offsets.items);
+    try out.appendSlice(arena, body.items);
+    try out.appendSlice(arena, try coverage(arena, from));
+    return out.items;
 }
 
 fn singleRange(arena: Allocator) ![]const u8 {
@@ -230,13 +306,17 @@ const features = [_]Feature{
     .{ .tag = "calt", .lookups = &.{ 8, 3, 6, 4, 5 } },
     .{ .tag = "calt", .lookups = &.{7} },
     .{ .tag = "ss01", .lookups = &.{7} },
+    .{ .tag = "liga", .lookups = &.{9} },
+    .{ .tag = "cv01", .lookups = &.{10} },
+    .{ .tag = "ss02", .lookups = &.{11} },
+    .{ .tag = "ss03", .lookups = &.{ 9, 12 } },
 };
 
 const Script = struct { tag: *const [4]u8, features: []const u16 };
 
 const scripts = [_]Script{
-    .{ .tag = "DFLT", .features = &.{ 0, 1, 2 } },
-    .{ .tag = "latn", .features = &.{ 0, 2 } },
+    .{ .tag = "DFLT", .features = &.{ 0, 1, 2, 3, 4, 5, 6 } },
+    .{ .tag = "latn", .features = &.{ 0, 2, 3, 4, 5, 6 } },
 };
 
 fn gsub(arena: Allocator) ![]const u8 {

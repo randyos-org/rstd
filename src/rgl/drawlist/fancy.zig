@@ -147,7 +147,7 @@ pub fn frunsFromFstrs(arena: Allocator, cache: *font.Cache, icon_font: ?font.Tag
     for (all, 0..) |s, k| {
         const p = s.params;
         var context = s.context;
-        if (context == null and p.raster_flags.contextual_alternates) {
+        if (context == null and p.raster_flags.features) {
             if (k >= line_end) {
                 line_end = lineEnd(all, k);
                 line = .{ .line = try joined(arena, all[k..line_end]), .start = 0 };
@@ -173,7 +173,7 @@ pub fn frunsFromFstrs(arena: Allocator, cache: *font.Cache, icon_font: ?font.Tag
 /// The end of the strings from `all[k]` on whose context is their line.
 fn lineEnd(all: []const FStr, k: usize) usize {
     var end = k + 1;
-    while (end < all.len and all[end].context == null and all[end].params.font == all[k].params.font and all[end].params.raster_flags.contextual_alternates) end += 1;
+    while (end < all.len and all[end].context == null and all[end].params.font == all[k].params.font and all[end].params.raster_flags.features) end += 1;
     return end;
 }
 
