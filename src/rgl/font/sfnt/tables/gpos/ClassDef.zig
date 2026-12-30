@@ -50,6 +50,17 @@ pub fn getClassRangeRecord(self: ClassDef, index: usize) ClassRangeRecord {
     return bytes.typeBEToNative(ClassRangeRecord, self.table_data[pos..]);
 }
 
+/// Whether every class value or range counted is within the data, without
+/// which `classOf` may read past its end.
+pub fn isWhole(self: ClassDef) bool {
+    if (self.table_data.len < 2 * @sizeOf(u16)) return false;
+    return switch (self.format()) {
+        1 => self.table_data.len >= 3 * @sizeOf(u16) and self.table_data.len >= 3 * @sizeOf(u16) + @as(usize, self.classCount()) * @sizeOf(u16),
+        2 => self.table_data.len >= 2 * @sizeOf(u16) + @as(usize, self.classRangeCount()) * @sizeOf(ClassRangeRecord),
+        else => true,
+    };
+}
+
 /// `glyph`'s class: "All glyphs not assigned to a class fall into class 0"
 /// (OpenType spec).
 pub fn classOf(self: ClassDef, glyph: GlyphIndex) u32 {

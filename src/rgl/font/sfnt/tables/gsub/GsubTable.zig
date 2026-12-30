@@ -1,9 +1,11 @@
-//! The `GSUB` table (Glyph Substitution), its ligatures only: lookups of
-//! type 4, alone or as extensions (type 7), which is what an emoji font
-//! draws a sequence of characters as one glyph with. Every other type
-//! (single, multiple, alternate and contextual substitution) is passed
-//! over, and so are lookup flags. Reads are checked: a table whose offsets
-//! are wrong substitutes nothing where they are.
+//! The `GSUB` table (Glyph Substitution): its ligatures (`ligate`), lookups
+//! of type 4, alone or as extensions (type 7), which is what an emoji font
+//! draws a sequence of characters as one glyph with; and the substitutions
+//! of some features that leave one glyph for each (`Plan`), which
+//! contextual alternates are. Multiple and alternate substitution, contexts
+//! of type 5 and reverse chains are passed over, and so are lookup flags.
+//! Reads are checked: a table whose offsets are wrong substitutes nothing
+//! where they are.
 
 const bytes = @import("../../../../../bytes.zig");
 const Coverage = @import("../gpos/Coverage.zig");
@@ -111,6 +113,9 @@ fn ligatureAt(self: GsubTable, at: usize, items: []const Item) Error!?Ligature {
     return null;
 }
 
+pub const Plan = @import("Plan.zig");
+
 test {
     _ = @import("_test/gsub.zig");
+    _ = @import("_test/contextual.zig");
 }
