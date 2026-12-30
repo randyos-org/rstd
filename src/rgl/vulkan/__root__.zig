@@ -32,6 +32,8 @@ pub const gpu = @import("gpu.zig");
 pub const atlas = @import("atlas.zig");
 /// What each image of a swap chain shows (#506); no Vulkan.
 pub const ImageAges = @import("ImageAges.zig");
+/// Which failures of a window's presenter may pass with time (N518); no Vulkan.
+pub const failure = @import("failure.zig");
 
 pub const ShapeKind = layout.ShapeKind;
 pub const RectInstance = layout.RectInstance;
@@ -486,4 +488,5 @@ test "drawTriangles records vertices and merges runs that share options" {
 test {
     _ = @import("_test/rects.zig");
     _ = @import("_test/ages.zig");
+    _ = @import("_test/failure.zig");
 }
