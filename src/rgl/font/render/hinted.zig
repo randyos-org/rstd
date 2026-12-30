@@ -138,8 +138,15 @@ pub fn glyphBitmapHinted(font: *hint.Font, gpa: Allocator, pixels: *std.ArrayLis
 /// As `glyphBitmapHinted`, at `size`, 26.6 pixels per em (`hint.Font.loadSize`),
 /// antialiased and shaded per `cov`.
 pub fn glyphBitmapHintedSize(font: *hint.Font, gpa: Allocator, pixels: *std.ArrayList(u8), gid: u16, size: u32, opts: hint.Font.Options, cov: rasterize.coverage.Options) Error!HintedBitmap {
+    return glyphBitmapHintedShifted(font, gpa, pixels, gid, size, 0, opts, cov);
+}
+
+/// As `glyphBitmapHintedSize`, the hinted outline moved right by `shift_x`,
+/// 26.6 pixels, before it is rasterized: the glyph at a fraction of a pixel.
+pub fn glyphBitmapHintedShifted(font: *hint.Font, gpa: Allocator, pixels: *std.ArrayList(u8), gid: u16, size: u32, shift_x: i32, opts: hint.Font.Options, cov: rasterize.coverage.Options) Error!HintedBitmap {
     var g = try font.loadSize(gpa, gid, size, opts);
     defer g.deinit(gpa);
+    for (g.points) |*p| p[0] += shift_x;
     var r: HintedBitmap = .{ .bitmap = .empty, .advance = g.advance, .lsb_delta = g.lsb_delta, .rsb_delta = g.rsb_delta, .em = g.em };
     if (g.points.len == 0) return r;
     var lo: [2]i32 = g.points[0];

@@ -32,4 +32,5 @@ test {
     _ = @import("_test/sequence.zig");
     _ = @import("_test/alternates.zig");
     _ = @import("_test/feature_settings.zig");
+    _ = @import("_test/advance.zig");
 }

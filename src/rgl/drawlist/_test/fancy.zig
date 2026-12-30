@@ -52,7 +52,7 @@ test "drawlist: fancy runs are laid out one after another" {
     var cache: font.Cache = .init(testing.allocator);
     defer cache.deinit();
     const tag = try fonts.open(&cache, fonts.consolas);
-    const col = try cache.columnSize(tag, 11);
+    const col = try cache.columnSize(tag, 11, .{});
 
     var list: draw.FStrList = .empty;
     try list.pushNew(arena, .{ .font = tag, .color = white, .size = 11 }, .{}, "abc");

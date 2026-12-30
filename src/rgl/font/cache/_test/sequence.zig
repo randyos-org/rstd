@@ -32,11 +32,11 @@ test "font cache: a sequence the font has a ligature for is one piece" {
     try testing.expectEqual(man.subrect, run.pieces[4].subrect);
     try testing.expectEqual(5 * man.advance, run.dim.x);
     // measured by piece: no place within the family
-    try testing.expectEqual(0, try cache.charPosFromX(tag, 12, 0, 0, "\u{1F468}\u{200D}\u{1F466}", man.advance * 0.4));
-    try testing.expectEqual(11, try cache.charPosFromX(tag, 12, 0, 0, "\u{1F468}\u{200D}\u{1F466}", man.advance * 0.6));
+    try testing.expectEqual(0, try cache.charPosFromX(tag, 12, 0, 0, .{}, "\u{1F468}\u{200D}\u{1F466}", man.advance * 0.4));
+    try testing.expectEqual(11, try cache.charPosFromX(tag, 12, 0, 0, .{}, "\u{1F468}\u{200D}\u{1F466}", man.advance * 0.6));
     const text = "\u{1F468}\u{200D}\u{1F466}\u{1F468}";
     for ([_]usize{ 0, 4, 7, 11, 15, 99 }, [_]f32{ 0, 0, 0, 1, 2, 2 }, [_]bool{ false, true, true, false, false, false }) |pos, advances, inside| {
-        const place = try cache.placeOf(tag, 12, 0, 0, text, pos);
+        const place = try cache.placeOf(tag, 12, 0, 0, .{}, text, pos);
         try testing.expectEqual(advances * man.advance, place.x);
         try testing.expectEqual(inside, place.inside);
     }

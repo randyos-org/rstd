@@ -339,11 +339,17 @@ pub fn styleOf(self: *Cache, tag: Tag, size: f32, flags: types.RasterFlags) Allo
 }
 
 /// `codepoint`'s glyph in `style`, a fallback font's on the same baseline
-/// when the font has none, or the font's missing glyph when neither has it or `codepoint` is null (bytes that are not UTF-8), rasterized and
-/// placed on first use.
-pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!GlyphCache.Glyph {
-    const key: u32 = codepoint orelse Style.invalid_key;
+/// when the font has none, or the font's missing glyph when neither has it
+/// or `codepoint` is null (bytes that are not UTF-8), shifted right by
+/// `phase` of `Style.phases`, rasterized and placed on first use. A glyph
+/// in colors or that draws nothing is the same at every phase: phase 0's.
+pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21, phase: u8) Error!GlyphCache.Glyph {
+    const key: Style.GlyphKey = .{ .key = codepoint orelse Style.invalid_key, .phase = phase };
     if (style.glyphs.get(key)) |g| return g;
+    if (phase != 0) {
+        const whole = try self.glyphOf(style, face, codepoint, 0);
+        if (!isPhased(whole)) return whole;
+    }
     try style.glyphs.ensureUnusedCapacity(self.gpa, 1);
     var from: Source = .{ .face = face };
     var gid: GlyphIndex = .notdef;
@@ -361,19 +367,23 @@ pub fn glyphOf(self: *Cache, style: *Style, face: *Face, codepoint: ?u21) Error!
             if (!unasked) break;
         }
     }
-    const g = try self.rasterize(style, from, gid, 1, 1);
+    const g = try self.rasterize(style, from, gid, 1, 1, phase);
     style.glyphs.putAssumeCapacityNoClobber(key, g);
     return g;
 }
 
 /// The glyph `gid` of `face` itself in `style`, which its features put in
-/// the place of a character, or of `span` of them for a ligature, rasterized and
-/// placed on first use.
-pub fn alternateGlyph(self: *Cache, style: *Style, face: *Face, gid: GlyphIndex, span: usize) Error!GlyphCache.Glyph {
-    const key = Style.alternateKey(gid);
+/// the place of a character, or of `span` of them for a ligature, at
+/// `phase` as `glyphOf`, rasterized and placed on first use.
+pub fn alternateGlyph(self: *Cache, style: *Style, face: *Face, gid: GlyphIndex, span: usize, phase: u8) Error!GlyphCache.Glyph {
+    const key: Style.GlyphKey = .{ .key = Style.alternateKey(gid), .phase = phase };
     if (style.glyphs.get(key)) |g| return g;
+    if (phase != 0) {
+        const whole = try self.alternateGlyph(style, face, gid, span, 0);
+        if (!isPhased(whole)) return whole;
+    }
     try style.glyphs.ensureUnusedCapacity(self.gpa, 1);
-    const g = try self.rasterize(style, .{ .face = face }, gid, 1, span);
+    const g = try self.rasterize(style, .{ .face = face }, gid, 1, span, phase);
     style.glyphs.putAssumeCapacityNoClobber(key, g);
     return g;
 }
@@ -394,10 +404,18 @@ pub fn cellGlyph(self: *Cache, codepoint: u21, width: u16, height: u16) Allocato
     return g;
 }
 
+/// Whether a glyph's pixels are rasterized again for each phase: not one in
+/// colors, or one that draws nothing.
+pub fn isPhased(g: GlyphCache.Glyph) bool {
+    return g.page != null and !g.colored;
+}
+
 /// The glyph `gid` of `from` in `style`, one of `share` that stand in the
-/// place of one, or one that stands in the place of `cells` (a ligature),
-/// placed on the pages; its advance is in whole pixels.
-pub fn rasterize(self: *Cache, style: *const Style, from: Source, gid: GlyphIndex, share: usize, span: usize) Error!GlyphCache.Glyph {
+/// place of one, or one that stands in the place of `span` (a ligature),
+/// shifted right by `phase` of `Style.phases` unless it is in colors,
+/// placed on the pages; its advance is in whole pixels unless `style`'s
+/// flags ask for the font's own.
+pub fn rasterize(self: *Cache, style: *const Style, from: Source, gid: GlyphIndex, share: usize, span: usize, phase: u8) Error!GlyphCache.Glyph {
     // the reference rasterizes nothing at a size of 0 or less
     if (style.em_px <= 0) return .{};
     var em_px = style.em_px * from.scale;
@@ -421,8 +439,10 @@ pub fn rasterize(self: *Cache, style: *const Style, from: Source, gid: GlyphInde
         .opts = .{ .target = if (style.flags.smooth) .light else .normal },
     } else null;
     const cov = coverageOf(style.flags);
-    var g = if (from.plain) try self.atlas.addPlain(self.gpa, from.face.sfnt, gid, scale, hinting, cov) else try self.atlas.addWith(self.gpa, from.face.sfnt, gid, scale, hinting, cov);
-    g.advance = @round(g.advance);
+    const shift = @as(f32, @floatFromInt(phase)) / Style.phases;
+    var g = if (from.plain) try self.atlas.addPlain(self.gpa, from.face.sfnt, gid, scale, hinting, cov, shift) else try self.atlas.addWith(self.gpa, from.face.sfnt, gid, scale, hinting, cov, shift);
+    // without whole pixels, the font's own advance, whatever the hinter's
+    g.advance = if (style.flags.whole_pixel_advance) @round(g.advance) else @as(f32, @floatFromInt(from.face.sfnt.getGlyphMetrics(gid).advance_width)) * scale;
     return g;
 }
 

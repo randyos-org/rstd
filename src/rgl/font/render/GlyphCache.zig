@@ -145,23 +145,24 @@ pub fn getOrAddHinted(self: *Self, gpa: Allocator, font: *hint.Font, glyph: Glyp
 /// (unhinted at `scale` when the hinter fails on it), and places it; nothing
 /// is looked up or remembered.
 pub fn add(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f32, hinting: ?Hinting) Error!Glyph {
-    return self.addWith(gpa, sfnt, glyph, scale, hinting, .{});
+    return self.addWith(gpa, sfnt, glyph, scale, hinting, .{}, 0);
 }
 
-/// As `add`, antialiased and shaded per `cov`; a glyph the font draws in
-/// colors is, unhinted, its edges by exact area.
-pub fn addWith(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f32, hinting: ?Hinting, cov: rasterize.coverage.Options) Error!Glyph {
+/// As `add`, antialiased and shaded per `cov`, and shifted right by
+/// `shift_x` pixels, the bearing staying whole; a glyph the font draws in
+/// colors is, unhinted and not shifted, its edges by exact area.
+pub fn addWith(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f32, hinting: ?Hinting, cov: rasterize.coverage.Options, shift_x: f32) Error!Glyph {
     if (try self.addColored(gpa, sfnt, glyph, scale)) |g| return g;
-    return self.addPlain(gpa, sfnt, glyph, scale, hinting, cov);
+    return self.addPlain(gpa, sfnt, glyph, scale, hinting, cov, shift_x);
 }
 
 /// As `addWith`, by the glyph's own outline also where the font draws it in
 /// colors.
-pub fn addPlain(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f32, hinting: ?Hinting, cov: rasterize.coverage.Options) Error!Glyph {
+pub fn addPlain(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scale: f32, hinting: ?Hinting, cov: rasterize.coverage.Options, shift_x: f32) Error!Glyph {
     self.scratch.clearRetainingCapacity();
     hinted: {
         const hn = hinting orelse break :hinted;
-        const r = rasterize.glyphBitmapHintedSize(hn.font, gpa, &self.scratch, @backingInt(glyph), hn.size, hn.opts, cov) catch |err| switch (err) {
+        const r = rasterize.glyphBitmapHintedShifted(hn.font, gpa, &self.scratch, @backingInt(glyph), hn.size, @intFromFloat(@round(shift_x * 64)), hn.opts, cov) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
                 self.scratch.clearRetainingCapacity();
@@ -171,7 +172,7 @@ pub fn addPlain(self: *Self, gpa: Allocator, sfnt: Sfnt, glyph: GlyphIndex, scal
         const advance = r.advanceAt(hn.size);
         return self.store(gpa, .{ .bearing_x = r.bitmap.off_x, .bearing_y = r.bitmap.off_y, .advance = advance }, r.bitmap.width, r.bitmap.height);
     }
-    const bmp = rasterize.glyphBitmapWith(sfnt, gpa, &self.scratch, glyph, scale, scale, cov) catch |err| switch (err) {
+    const bmp = rasterize.glyphBitmapShaded(sfnt, gpa, &self.scratch, glyph, scale, scale, shift_x, 0, cov) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return error.GlyphInvalid,
     };

@@ -26,6 +26,12 @@ pub const RasterFlags = struct {
     /// the characters around each (`Alternates`). Measuring a string passes
     /// it over, and every character keeps its own advance.
     features: bool = false,
+    /// Advances rounded to whole pixels, as the reference rounds them, so
+    /// that cells tile (a terminal). Beyond the reference, false: each glyph
+    /// advances by the font's own advance and is drawn at the quarter pixel
+    /// nearest its pen (`Style.phases`), as browsers place text. Measuring
+    /// takes this flag of the text measured.
+    whole_pixel_advance: bool = true,
 };
 
 /// The line a string is part of, which a font's features look at
@@ -48,6 +54,8 @@ pub const Piece = struct {
     /// The glyph's part of `texture`, in its pixels.
     subrect: Bounds,
     /// From the pen on the baseline to the top left of `subrect`'s pixels.
+    /// Without whole-pixel advances it holds the pen's fraction too, so
+    /// that the pixels land on whole pixels where the line starts on one.
     offset: PointF32,
     advance: f32,
     /// The bytes of the string the piece stands for.

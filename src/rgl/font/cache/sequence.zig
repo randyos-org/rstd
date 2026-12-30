@@ -46,12 +46,12 @@ pub fn partsOf(self: *Cache, style: *Style, face: *Face, text: []const u8, prese
     defer parts.deinit(self.gpa);
     if (best) |b| {
         try parts.ensureTotalCapacity(self.gpa, b.items.len);
-        for (b.items) |item| parts.appendAssumeCapacity(.{ .glyph = try self.rasterize(style, b.font, item.glyph, b.items.len, 1), .len = item.len });
+        for (b.items) |item| parts.appendAssumeCapacity(.{ .glyph = try self.rasterize(style, b.font, item.glyph, b.items.len, 1, 0), .len = item.len });
     } else for (cps) |cp| {
         // no font has all of it: each character by itself
         if (parts.items.len > 0 and emoji.isInvisible(cp.value)) {
             parts.items[parts.items.len - 1].len += cp.len;
-        } else try parts.append(self.gpa, .{ .glyph = try self.glyphOf(style, face, cp.value), .len = cp.len });
+        } else try parts.append(self.gpa, .{ .glyph = try self.glyphOf(style, face, cp.value, 0), .len = cp.len });
     }
 
     try style.sequences.ensureUnusedCapacity(self.gpa, 1);

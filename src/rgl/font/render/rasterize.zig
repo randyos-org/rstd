@@ -58,6 +58,8 @@ pub fn rasterizeCurves(gpa: Allocator, result: Coverage, curves: tessellate.Flat
 pub const glyphBitmapHinted = hinted.glyphBitmapHinted;
 /// As `glyphBitmapHinted`, at a 26.6 size that need not be whole.
 pub const glyphBitmapHintedSize = hinted.glyphBitmapHintedSize;
+/// As `glyphBitmapHintedSize`, moved right by a fraction of a pixel.
+pub const glyphBitmapHintedShifted = hinted.glyphBitmapHintedShifted;
 
 /// Caller owns returned memory.
 pub fn glyphBitmap(
@@ -96,7 +98,8 @@ pub fn glyphBitmapSubpixel(
     return glyphBitmapShaded(sfnt, gpa, pixels, glyph, scale_x, scale_y, shift_x, shift_y, .{});
 }
 
-fn glyphBitmapShaded(sfnt: Sfnt, gpa: Allocator, pixels: *std.ArrayList(u8), glyph: GlyphIndex, scale_x: f32, scale_y: f32, shift_x: f32, shift_y: f32, cov: coverage.Options) !aux_types.GlyphBitmap {
+/// As `glyphBitmapSubpixel`, antialiased and shaded per `cov`.
+pub fn glyphBitmapShaded(sfnt: Sfnt, gpa: Allocator, pixels: *std.ArrayList(u8), glyph: GlyphIndex, scale_x: f32, scale_y: f32, shift_x: f32, shift_y: f32, cov: coverage.Options) !aux_types.GlyphBitmap {
     const vertices = try sfnt.glyphShape(gpa, glyph);
     defer gpa.free(vertices);
 

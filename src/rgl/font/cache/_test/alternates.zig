@@ -36,7 +36,7 @@ test "font cache: contextual alternates replace glyphs and keep the advances" {
     const y = offsets(shaped, &b);
     try testing.expect(y[0] < x[0] and y[1] < x[1] and y[2] > x[2] and y[3] == x[3]);
     // measuring passes them over, and so does a run without the flag
-    try testing.expectEqual(plain.dim, try cache.dimFromString(tag, 30, 0, 0, "mqj,"));
+    try testing.expectEqual(plain.dim, try cache.dimFromString(tag, 30, 0, 0, .{}, "mqj,"));
     try testing.expectEqualSlices(f32, x, offsets(try cache.runFromString(tag, 30, 0, 0, .{}, "mqj,"), &b));
 }
 
@@ -121,7 +121,7 @@ test "font cache: a ligature is drawn at its first character, and every characte
     const w = widths(shaped, &a);
     const cell = plain.pieces[1].advance;
     try testing.expect(w[1] > cell and w[2] == 0);
-    try testing.expectEqual(plain.dim, try cache.dimFromString(tag, 30, 0, 0, "a->b"));
+    try testing.expectEqual(plain.dim, try cache.dimFromString(tag, 30, 0, 0, .{}, "a->b"));
 
     // in a terminal's cells the ligature keeps its width
     const cells: font.RasterFlags = .{ .features = true, .max_advance = @intFromFloat(cell) };

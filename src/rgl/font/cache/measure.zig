@@ -1,7 +1,9 @@
 //! What the interface measures text with: a string's size, the width of a
 //! column, the byte nearest an x offset, and a string wrapped to a width.
 //! Each lays the text out as a run without raster flags, as the reference
-//! does; panics on a tag the cache did not make.
+//! does, but for the advance of the flags of the text measured
+//! (`RasterFlags.whole_pixel_advance`), so that what is measured is what is
+//! drawn; panics on a tag the cache did not make.
 //!
 //! After `fnt_dim_from_tag_size_string`, `fnt_dim_from_tag_size_string_list`,
 //! `fnt_column_size_from_tag_size`, `fnt_char_pos_from_tag_size_string_p`
@@ -17,16 +19,21 @@ const Allocator = std.mem.Allocator;
 const PointF32 = @import("../../geometry.zig").PointF32;
 const Tag = types.Tag;
 
+/// The flags text drawn with `flags` is measured with.
+fn measured(flags: types.RasterFlags) types.RasterFlags {
+    return .{ .whole_pixel_advance = flags.whole_pixel_advance };
+}
+
 /// `fnt_dim_from_tag_size_string`
-pub fn dimFromString(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab_size_px: f32, string: []const u8) Cache.Error!PointF32 {
-    return (try self.runFromString(tag, size, base_align_px, tab_size_px, .{}, string)).dim;
+pub fn dimFromString(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab_size_px: f32, flags: types.RasterFlags, string: []const u8) Cache.Error!PointF32 {
+    return (try self.runFromString(tag, size, base_align_px, tab_size_px, measured(flags), string)).dim;
 }
 
 /// The widths added, the heights' largest (`fnt_dim_from_tag_size_string_list`).
-pub fn dimFromStrings(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab_size_px: f32, strings: []const []const u8) Cache.Error!PointF32 {
+pub fn dimFromStrings(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab_size_px: f32, flags: types.RasterFlags, strings: []const []const u8) Cache.Error!PointF32 {
     var sum: PointF32 = .zero;
     for (strings) |s| {
-        const d = try dimFromString(self, tag, size, base_align_px, tab_size_px, s);
+        const d = try dimFromString(self, tag, size, base_align_px, tab_size_px, flags, s);
         sum.x += d.x;
         sum.y = @max(sum.y, d.y);
     }
@@ -34,14 +41,14 @@ pub fn dimFromStrings(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab
 }
 
 /// The advance of "H" (`fnt_column_size_from_tag_size`).
-pub fn columnSize(self: *Cache, tag: Tag, size: f32) Cache.Error!f32 {
-    return (try dimFromString(self, tag, size, 0, 0, "H")).x;
+pub fn columnSize(self: *Cache, tag: Tag, size: f32, flags: types.RasterFlags) Cache.Error!f32 {
+    return (try dimFromString(self, tag, size, 0, 0, flags, "H")).x;
 }
 
 /// The byte offset of the piece boundary nearest `x` pixels from the
 /// string's start (`fnt_char_pos_from_tag_size_string_p`).
-pub fn charPosFromX(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab_size_px: f32, string: []const u8, x: f32) Cache.Error!usize {
-    const r = try self.runFromString(tag, size, base_align_px, tab_size_px, .{}, string);
+pub fn charPosFromX(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab_size_px: f32, flags: types.RasterFlags, string: []const u8, x: f32) Cache.Error!usize {
+    const r = try self.runFromString(tag, size, base_align_px, tab_size_px, measured(flags), string);
     var best_bytes: usize = 0;
     var best_px = std.math.inf(f32);
     var off_bytes: usize = 0;
@@ -71,8 +78,8 @@ pub const Place = struct {
 
 /// Where the byte offset `pos` of `string` is, the reverse of
 /// `charPosFromX`. Beyond the reference, which measures the string cut there.
-pub fn placeOf(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab_size_px: f32, string: []const u8, pos: usize) Cache.Error!Place {
-    const r = try self.runFromString(tag, size, base_align_px, tab_size_px, .{}, string);
+pub fn placeOf(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab_size_px: f32, flags: types.RasterFlags, string: []const u8, pos: usize) Cache.Error!Place {
+    const r = try self.runFromString(tag, size, base_align_px, tab_size_px, measured(flags), string);
     var at: usize = 0;
     var x: f32 = 0;
     for (r.pieces) |p| {
@@ -89,9 +96,9 @@ pub fn placeOf(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab_size_p
 /// `string` without its outer whitespace, the list allocated from `arena`
 /// (`fnt_wrapped_string_lines_from_font_size_string_max`). Unlike the
 /// reference, a string ending in whitespace keeps its last line.
-pub fn wrappedLines(self: *Cache, arena: Allocator, tag: Tag, size: f32, base_align_px: f32, tab_size_px: f32, string: []const u8, max: f32) Cache.Error![]const []const u8 {
+pub fn wrappedLines(self: *Cache, arena: Allocator, tag: Tag, size: f32, base_align_px: f32, tab_size_px: f32, flags: types.RasterFlags, string: []const u8, max: f32) Cache.Error![]const []const u8 {
     var lines: std.ArrayList([]const u8) = .empty;
-    const pieces = (try self.runFromString(tag, size, base_align_px, tab_size_px, .{}, string)).pieces;
+    const pieces = (try self.runFromString(tag, size, base_align_px, tab_size_px, measured(flags), string)).pieces;
     var off_px: f32 = 0;
     var off_bytes: usize = 0;
     var line_start: usize = 0;

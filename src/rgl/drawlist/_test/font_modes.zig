@@ -40,7 +40,7 @@ test "drawlist: a sample of every raster mode, written to look at" {
             const metrics = cache.metrics(tag, size);
             y += @ceil(metrics.ascent);
             const line = try arena.print("{s} {d}: {s}", .{ m.name, size, sample });
-            try b.text(arena, &cache, tag, size, 0, 4 * try cache.columnSize(tag, size), m.flags, .{ .x = 6, .y = y }, text, line);
+            try b.text(arena, &cache, tag, size, 0, 4 * try cache.columnSize(tag, size, .{}), m.flags, .{ .x = 6, .y = y }, text, line);
             y += @ceil(metrics.descent + metrics.line_gap);
         }
         y += 6;

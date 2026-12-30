@@ -93,9 +93,9 @@ test "font cache: a monospace font's columns, and a hinted run" {
     defer cache.deinit();
     const tag = try fonts.open(&cache, fonts.consolas);
 
-    const col = try cache.columnSize(tag, 11);
+    const col = try cache.columnSize(tag, 11, .{});
     try testing.expect(col > 4 and col < 12);
-    try testing.expectEqual(4 * col, (try cache.dimFromString(tag, 11, 0, 0, "iW.m")).x);
+    try testing.expectEqual(4 * col, (try cache.dimFromString(tag, 11, 0, 0, .{}, "iW.m")).x);
     for ([_]font.RasterFlags{ .{ .hinted = true }, .{ .hinted = true, .smooth = true } }) |flags| {
         const run = try cache.runFromString(tag, 11, 0, 0, flags, "iW.m");
         for (run.pieces) |p| {
@@ -109,7 +109,7 @@ test "font cache: a tab advances to the next tab stop and is not cached" {
     var cache: font.Cache = .init(testing.allocator);
     defer cache.deinit();
     const tag = try fonts.open(&cache, fonts.consolas);
-    const col = try cache.columnSize(tag, 11);
+    const col = try cache.columnSize(tag, 11, .{});
 
     const run = try cache.runFromString(tag, 11, 0, 40, .{}, "a\tb");
     try testing.expectEqual(@as(usize, 3), run.pieces.len);

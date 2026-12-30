@@ -94,7 +94,7 @@ test "drawlist: a run list too wide is cut short before its trailer" {
     var cache: font.Cache = .init(testing.allocator);
     defer cache.deinit();
     const tag = try fonts.open(&cache, fonts.consolas);
-    const col = try cache.columnSize(tag, 11);
+    const col = try cache.columnSize(tag, 11, .{});
 
     var list: draw.FStrList = .empty;
     try list.pushNew(arena, .{ .font = tag, .color = white, .size = 11, .underline_thickness = 1 }, .{}, "abcdefghij");
@@ -125,7 +125,7 @@ test "drawlist: fuzzy matches are rounded rectangles behind their glyphs, cut at
     var cache: font.Cache = .init(testing.allocator);
     defer cache.deinit();
     const tag = try fonts.open(&cache, fonts.consolas);
-    const col = try cache.columnSize(tag, 11);
+    const col = try cache.columnSize(tag, 11, .{});
 
     var list: draw.FStrList = .empty;
     try list.pushNew(arena, .{ .font = tag, .color = white, .size = 11 }, .{}, "abcdefghij");
@@ -170,7 +170,7 @@ test "drawlist: a sample of text written to a PNG" {
     for (lines) |l| {
         const m = cache.metrics(l.tag, l.size);
         y += @ceil(m.ascent);
-        try b.text(arena, &cache, l.tag, l.size, 0, 4 * try cache.columnSize(l.tag, l.size), l.flags, .{ .x = 6, .y = y }, white, l.text);
+        try b.text(arena, &cache, l.tag, l.size, 0, 4 * try cache.columnSize(l.tag, l.size, .{}), l.flags, .{ .x = 6, .y = y }, white, l.text);
         y += @ceil(m.descent + m.line_gap);
     }
     var surface = try rgl.Surface.init(arena, 520, @intFromFloat(y + 4), .{ .sw = .{ .fill = .{ .r = 30, .g = 30, .b = 36, .a = 255 } } });
