@@ -82,6 +82,9 @@ pub const Metrics = struct {
     descent: f32 = 0,
     line_gap: f32 = 0,
     capital_height: f32 = 0,
+    /// How far the font's highest glyph rises above the baseline, which
+    /// accents and symbols may take above the ascent.
+    top: f32 = 0,
 
     /// `fnt_line_height_from_metrics`
     pub fn lineHeight(self: Metrics) f32 {

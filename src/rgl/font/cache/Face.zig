@@ -34,6 +34,8 @@ ascent: f32,
 descent: f32,
 line_gap: f32,
 capital_height: f32,
+/// How far the highest glyph rises above the baseline (`head`'s yMax).
+top: f32,
 /// Its contextual alternates, read when first asked for.
 alternates: Alternates = .{},
 
@@ -71,6 +73,7 @@ pub fn create(gpa: Allocator, data: []const u8, owns_data: bool, path: []const u
         .descent = descent,
         .line_gap = @max(line_height - ascent - descent, 0),
         .capital_height = @floatFromInt(sfnt.capitalHeight()),
+        .top = @floatFromInt(head.yMax()),
     };
     self.hinter = .init(gpa, &self.sfnt);
     return self;
@@ -92,5 +95,6 @@ pub fn metrics(self: *const Face, size: f32) types.Metrics {
         .descent = k * self.descent,
         .line_gap = k * self.line_gap,
         .capital_height = k * self.capital_height,
+        .top = k * self.top,
     };
 }

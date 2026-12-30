@@ -18,6 +18,7 @@ test "font cache: metrics are sane and scale with the size" {
     try testing.expect(small.ascent > 0 and small.descent > 0);
     try testing.expect(small.ascent > small.descent);
     try testing.expect(small.capital_height > 0 and small.capital_height < small.ascent);
+    try testing.expect(small.top >= small.capital_height);
     try testing.expect(small.lineHeight() >= small.ascent + small.descent);
     // 11 points are about 15 pixels at 96 DPI
     try testing.expect(small.lineHeight() > 12 and small.lineHeight() < 22);
