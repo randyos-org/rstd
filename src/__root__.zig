@@ -29,6 +29,7 @@ pub const artifact = @import("artifact/__root__.zig");
 pub const bytes = @import("bytes.zig");
 pub const codeview = @import("codeview/__root__.zig");
 pub const dap = @import("dap/__root__.zig");
+pub const cpu = @import("cpu/__root__.zig");
 pub const crypto = @import("crypto/__root__.zig");
 pub const debug = @import("debug.zig");
 pub const demon = @import("demon/__root__.zig");
