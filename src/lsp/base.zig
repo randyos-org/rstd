@@ -60,7 +60,11 @@ pub const Reader = struct {
             const colon = std.mem.findScalar(u8, line, ':') orelse return error.BadHeader;
             const name = std.mem.trim(u8, line[0..colon], " ");
             if (!std.ascii.eqlIgnoreCase(name, "Content-Length")) continue;
-            length = std.fmt.parseInt(usize, std.mem.trim(u8, line[colon + 1 ..], " "), 10) catch return error.BadHeader;
+            // a number past `usize` is too large, as on any target it is past `max_body`
+            length = std.fmt.parseInt(usize, std.mem.trim(u8, line[colon + 1 ..], " "), 10) catch |err| switch (err) {
+                error.Overflow => return error.MessageTooLarge,
+                error.InvalidCharacter => return error.BadHeader,
+            };
         }
         const n = length orelse return error.MissingContentLength;
         if (n > max_body) return error.MessageTooLarge;
