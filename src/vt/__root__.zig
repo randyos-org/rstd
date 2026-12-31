@@ -28,6 +28,13 @@ pub const max_marks = cell.max_marks;
 const zigstd = @import("../zigstd.zig");
 
 test {
-    zigstd.testRefAllDecls(@This());
-    if (ghostty.available) _ = @import("_test/ghostty.zig");
+    // without libghostty-vt (no `-Dvt`, or a target it does not build for,
+    // such as 32-bit x86) only what needs none of it
+    if (ghostty.available) {
+        zigstd.testRefAllDecls(@This());
+        _ = @import("_test/ghostty.zig");
+    } else {
+        _ = cell;
+        _ = sgr;
+    }
 }

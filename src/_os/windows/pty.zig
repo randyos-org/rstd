@@ -7,8 +7,9 @@ const pty = @import("../../pty/__root__.zig");
 const pc = @import("conpty.zig");
 const environment = @import("environment.zig");
 const Job = @import("job.zig").Job;
-const Server = @import("conserver/Server.zig");
 const ghostty = @import("../../vt/ghostty.zig");
+/// Its screen is libghostty-vt's, so it is missing where that is.
+const Server = if (ghostty.available) @import("conserver/Server.zig") else @import("conserver/Missing.zig");
 
 const kernel32 = win32.kernel32;
 const Allocator = std.mem.Allocator;

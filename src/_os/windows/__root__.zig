@@ -3,8 +3,9 @@ pub const clipboard_image = @import("clipboard_image.zig");
 pub const commctrl = @import("commctrl.zig");
 pub const compressed_file = @import("compressed_file.zig");
 pub const console = @import("console.zig");
-/// `void` elsewhere, as `rstd.demon.Demon` is.
-pub const conserver = if (sysinfo.target.os.tag == .windows) @import("conserver/__root__.zig") else void;
+/// `void` elsewhere, as `rstd.demon.Demon` is, and without libghostty-vt
+/// (no `-Dvt`, or 32-bit x86), which keeps its screens.
+pub const conserver = if (sysinfo.target.os.tag == .windows and ghostty.available) @import("conserver/__root__.zig") else void;
 pub const conpty = @import("conpty.zig");
 /// `void` elsewhere, as `conserver` is.
 pub const dbgeng = if (sysinfo.target.os.tag == .windows) @import("dbgeng/__root__.zig") else void;
@@ -26,6 +27,7 @@ pub const stdio = @import("stdio.zig");
 pub const undecorate = if (sysinfo.target.os.tag == .windows) @import("undecorate.zig") else void;
 
 const sysinfo = @import("builtin");
+const ghostty = @import("../../vt/ghostty.zig");
 const zigstd = @import("../../zigstd.zig");
 
 test {
