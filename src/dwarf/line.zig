@@ -139,7 +139,7 @@ fn entries(arena: Allocator, u: *const Unit, c: *Cursor, enc: form.Encoding) Err
     // entries without a column would take no bytes, however many
     if (columns.len == 0) return if (count == 0) &.{} else error.BadLineHeader;
     var out: std.ArrayList(SourceFile) = .empty;
-    for (0..count) |_| {
+    for (0..std.math.cast(usize, count) orelse return error.BadLineHeader) |_| {
         var e: SourceFile = .{ .name = "", .dir = 0 };
         for (columns) |col| {
             const v = try form.read(c, col.form, 0, enc);
