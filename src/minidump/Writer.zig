@@ -166,7 +166,7 @@ pub fn write(gpa: Allocator, w: *std.Io.Writer, source: Source, p: Process, full
         for (memory) |r| _ = try h.put(format.MemoryDescriptor64{ .start = r.min, .size = r.len() });
     } else {
         _ = try h.put(@as(u32, @intCast(memory.len)));
-        var at = start;
+        var at: u64 = start;
         for (memory) |r| {
             const d: format.MemoryDescriptor = .{ .start = r.min, .location = .{ .size = @intCast(r.len()), .foff = @intCast(at) } };
             try h.list.appendSlice(a, std.mem.asBytes(&d));

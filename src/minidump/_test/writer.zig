@@ -96,7 +96,7 @@ test "minidump: one written says what it was given, and has the memory" {
         for ([_]u64{ Memory.teb.min, 0x21000, 0x22ff0, regs.rip, Memory.image.min + 0x2800 }) |at| {
             var b: [16]u8 = undefined;
             try testing.expectEqual(16, d.read(at, &b));
-            for (b, at..) |x, a| try testing.expectEqual(memory.byte(a), x);
+            for (b, 0..) |x, k| try testing.expectEqual(memory.byte(at + k), x);
         }
         var b: [1]u8 = undefined;
         try testing.expectEqual(@intFromBool(full), d.read(0x20000, &b));

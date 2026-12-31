@@ -238,7 +238,7 @@ pub fn finish(w: *Writer, form: Form) Allocator.Error![]u8 {
             h.physical_memory.page_count = h.physical_memory.runs[0].page_count;
             try out.appendSlice(w.arena, std.mem.asBytes(&h));
             const all = try w.arena.alloc(u64, @intCast(h.physical_memory.page_count));
-            for (all, base..) |*d, n| d.* = n;
+            for (all, 0..) |*d, k| d.* = base + k;
             numbers = all;
         },
         .bitmap => {
