@@ -2,7 +2,7 @@ const std = @import("std");
 const sysinfo = @import("builtin");
 const win32 = @import("win32");
 const job_mod = @import("../job.zig");
-const Demon = @import("../demon/Demon.zig");
+const ProcessIter = @import("../demon/ProcessIter.zig");
 
 const testing = std.testing;
 const kernel32 = win32.kernel32;
@@ -62,7 +62,7 @@ fn idOf(job: job_mod.Job, name: []const u8) !u32 {
     defer arena.deinit();
     for (0..1000) |_| {
         const ids = try job.processIds(arena.allocator());
-        var it: Demon.ProcessIter = .init();
+        var it: ProcessIter = .init();
         defer it.deinit();
         while (try it.next(arena.allocator())) |p| {
             if (std.mem.findScalar(u32, ids, @intCast(p.pid)) != null and std.ascii.eqlIgnoreCase(p.name, name)) return @intCast(p.pid);

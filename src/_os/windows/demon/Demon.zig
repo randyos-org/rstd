@@ -31,12 +31,15 @@ const attach_mod = @import("attach.zig");
 const kernel32 = win32.kernel32;
 const threading = win32.system.threading;
 const vmem = win32.system.memory;
-const tool_help = win32.system.diagnostics.tool_help;
 const HANDLE = win32.foundation.HANDLE;
 const Allocator = std.mem.Allocator;
 const Handle = demon.Handle;
 const Entity = entity.Entity;
 const Store = entity.Store;
+
+comptime {
+    if (!demon.has_demon) @compileError("rstd.demon.Demon reads x64 registers and runs on x64 Windows only; check rstd.demon.has_demon");
+}
 
 /// The code put into each process for halting: a `ret`, then `int3`s;
 /// `W32_DMN_INJECTED_CODE_SIZE`.
@@ -467,33 +470,8 @@ pub fn moduleTlsVaddr(d: *Demon, thread: Handle, module: Handle) ?u64 {
     return slot;
 }
 
-/// The system's processes, by name and ID; `dmn_process_iter_*`.
-pub const ProcessIter = struct {
-    snapshot: HANDLE,
-    count: u64 = 0,
-
-    pub fn init() ProcessIter {
-        return .{ .snapshot = kernel32.CreateToolhelp32Snapshot(.{ .SNAPPROCESS = 1 }, 0) };
-    }
-
-    pub fn deinit(it: *ProcessIter) void {
-        _ = kernel32.CloseHandle(it.snapshot);
-    }
-
-    /// The next process, its name in `arena`.
-    pub fn next(it: *ProcessIter, arena: Allocator) Allocator.Error!?demon.ProcessInfo {
-        var entry = std.mem.zeroes(tool_help.PROCESSENTRY32W);
-        entry.dwSize = @sizeOf(tool_help.PROCESSENTRY32W);
-        const ok = if (it.count == 0) kernel32.Process32FirstW(it.snapshot, &entry) else kernel32.Process32NextW(it.snapshot, &entry);
-        it.count += 1;
-        if (ok == 0) return null;
-        const name = std.unicode.utf16LeToUtf8Alloc(arena, std.mem.sliceTo(&entry.szExeFile, 0)) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => try arena.dupe(u8, ""),
-        };
-        return .{ .name = name, .pid = entry.th32ProcessID };
-    }
-};
+/// The system's processes, by name and ID.
+pub const ProcessIter = @import("ProcessIter.zig");
 
 test {
     std.testing.refAllDecls(Demon);
