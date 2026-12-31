@@ -11,8 +11,17 @@ const Allocator = zigstd.Allocator;
 const StdIo = zigstd.StdIo;
 
 /// The last stamp `Image.touch` gave, for every image of the process, so
-/// that no two changes share one.
-var last_stamp: atomic.Value(u64) = .init(0);
+/// that no two changes share one; behind a spin lock, as 32-bit targets
+/// have no 64-bit atomics and a 32-bit count could wrap.
+var last_stamp: u64 = 0;
+var stamp_lock: atomic.Mutex = .unlocked;
+
+fn nextStamp() u64 {
+    while (!stamp_lock.tryLock()) atomic.spinLoopHint();
+    defer stamp_lock.unlock();
+    last_stamp += 1;
+    return last_stamp;
+}
 
 /// A `width` x `height` grid of `Pixel`s, row-major with no row padding.
 /// Channels belong in `Pixel` itself (`u8`, `[3]f64`, `RGBA`, ...).
@@ -36,7 +45,7 @@ pub fn Image(comptime Pixel: type) type {
 
         /// Says its pixels changed: a new stamp, unique in the process.
         pub fn touch(self: *Self) void {
-            self.stamp = last_stamp.fetchAdd(1, .monotonic) + 1;
+            self.stamp = nextStamp();
         }
 
         pub fn deinit(self: *Self, alloc: Allocator) void {
