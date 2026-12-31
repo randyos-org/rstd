@@ -134,7 +134,7 @@ test "pdb: TPI and IPI headers and hash chains" {
         try testing.expectEqual(@as(u64, t.itype_opl - t.itype_first), n);
         var th: pdb.TpiHash = try .init(gpa, &strtbl, &t, m.stream(t.hash_sn));
         defer th.deinit(gpa);
-        try testing.expectEqual(@as(usize, n), th.items.len);
+        try testing.expectEqual(n, th.items.len);
         try testing.expect(th.bucket_count > 0);
     }
 }

@@ -93,17 +93,20 @@ pub const RawStreamTable = struct {
         const map_size = dir_pages * index_size;
         const map_pages = std.math.divCeil(u64, map_size, page_size) catch unreachable;
 
-        const directory = try gpa.alloc(u8, dir_size);
+        // no larger than `data`
+        const directory = try gpa.alloc(u8, @intCast(dir_size));
         errdefer gpa.free(directory);
         var out: u64 = 0;
         const per_map_page = (page_size - map_skip) / index_size;
-        for (0..map_pages) |i| {
+        // more map pages than `usize` counts: no file in memory has them
+        for (0..std.math.cast(usize, map_pages) orelse return error.TruncatedMsf) |i| {
             // in 2.0 the one "map page" is the header page, read from map_skip
             const map_page: u64 = if (index_size == 2) 0 else bytes.readAt(u32, data, super_map_off + 4 * i) orelse return error.TruncatedMsf;
             if (map_page >= page_count) return error.TruncatedMsf;
             const remaining_pages = std.math.divCeil(u64, dir_size - out, page_size) catch unreachable;
             const n = @min(per_map_page, remaining_pages);
-            for (0..n) |j| {
+            // no more than a page holds
+            for (0..@intCast(n)) |j| {
                 const at = map_page * page_size + map_skip + j * index_size;
                 const page: u64 = if (index_size == 4) bytes.readAt(u32, data, at) orelse return error.TruncatedMsf else bytes.readAt(u16, data, at) orelse return error.TruncatedMsf;
                 if (page >= page_count) return error.TruncatedMsf;
