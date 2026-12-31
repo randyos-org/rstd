@@ -46,7 +46,8 @@ pub fn columnSize(self: *Cache, tag: Tag, size: f32, flags: types.RasterFlags) C
 }
 
 /// The byte offset of the piece boundary nearest `x` pixels from the
-/// string's start (`fnt_char_pos_from_tag_size_string_p`).
+/// string's start (`fnt_char_pos_from_tag_size_string_p`); the last where
+/// several are at one place.
 pub fn charPosFromX(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab_size_px: f32, flags: types.RasterFlags, string: []const u8, x: f32) Cache.Error!usize {
     const r = try self.runFromString(tag, size, base_align_px, tab_size_px, measured(flags), string);
     var best_bytes: usize = 0;
@@ -55,7 +56,8 @@ pub fn charPosFromX(self: *Cache, tag: Tag, size: f32, base_align_px: f32, tab_s
     var off_px: f32 = 0;
     for (0..r.pieces.len + 1) |i| {
         const d = @abs(off_px - x);
-        if (d < best_px) {
+        // past a piece of no advance (a combining mark), not before it
+        if (d < best_px or (d == best_px and i > 0 and r.pieces[i - 1].advance == 0)) {
             best_bytes = off_bytes;
             best_px = d;
         }

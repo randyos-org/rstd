@@ -4,7 +4,8 @@
 //! holds a tab, whose advance depends on where the run starts, or the
 //! cache's features replace one of its glyphs. A ligature is drawn at its
 //! first character; the characters it took draw nothing, and every
-//! character keeps its own glyph's advance.
+//! character keeps its own glyph's advance. A combining mark advances
+//! nothing and is drawn over the character before it (`marks`).
 //!
 //! After `fnt_run_from_string` (`src/font_cache/font_cache.c`), commit
 //! d33d0a49 of EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
@@ -19,6 +20,7 @@ const GlyphCache = @import("../render/GlyphCache.zig");
 const Face = @import("Face.zig");
 const Alternates = @import("Alternates.zig");
 const Style = @import("Style.zig");
+const marks = @import("marks.zig");
 const GlyphIndex = @import("../sfnt/types.zig").GlyphIndex;
 
 const Bounds = @import("../../rect.zig").Bounds;
@@ -59,17 +61,24 @@ pub fn fromStringIn(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32,
     var i: usize = 0;
     // which character of `alternates`
     var k: usize = 0;
+    // the last character drawn that is not a mark, which marks go over
+    var base_x = base_align_px;
+    var base_w: f32 = 0;
+    var has_base = false;
     while (i < string.len) {
         const d = utf8.decode(string[i..]);
         // the selectors, joiners and the like that make one emoji of several
         // characters all start with such a byte
         if (i + d.size < string.len and string[i + d.size] >= 0xE2) if (emoji.sequence(string[i..])) |seq| {
+            base_x = align_px;
             for (try sequence.partsOf(self, style, face, string[i..][0..seq.len], seq.presentation)) |part| {
                 pieces.appendAssumeCapacity(pieceAt(part.glyph, part.glyph.advance, part.len, align_px, whole));
                 align_px += part.glyph.advance;
                 dim.x += part.glyph.advance;
                 if (part.glyph.rect.w > 0) dim.y = @max(dim.y, style.lineRasterHeight());
             }
+            base_w = align_px - base_x;
+            has_base = true;
             i += seq.len;
             k += codepointCount(string[i - seq.len .. i]);
             continue;
@@ -79,6 +88,18 @@ pub fn fromStringIn(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32,
         if (is_tab) cacheable = false;
         const alternate: GlyphIndex = if (k < alternates.len and !is_tab) alternates[k] else .notdef;
         k += 1;
+        if (alternate == .notdef) if (d.codepoint) |cp| if (marks.isMark(cp)) {
+            if (!has_base) {
+                // none in the run: over a space's width before it
+                base_w = (try self.glyphOf(style, face, ' ', 0)).advance;
+                base_x = align_px - base_w;
+                has_base = true;
+            }
+            const g = try markGlyph(self, style, face, cp, base_x, base_w, whole);
+            pieces.appendAssumeCapacity(g.piece(d.size, align_px, whole));
+            if (g.glyph.rect.w > 0) dim.y = @max(dim.y, style.lineRasterHeight());
+            continue;
+        };
         const phase = if (whole) 0 else Style.Phase.of(align_px).phase;
         // a character an alternate replaces gives only its advance
         const own = try self.glyphOf(style, face, if (is_tab) ' ' else d.codepoint, if (alternate == .notdef) phase else 0);
@@ -90,6 +111,9 @@ pub fn fromStringIn(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32,
         }
         var advance = own.advance;
         if (is_tab) advance = tabAdvance(own.advance, align_px, tab_size_px, whole);
+        base_x = align_px;
+        base_w = advance;
+        has_base = true;
         pieces.appendAssumeCapacity(pieceAt(g, advance, d.size, align_px, whole));
         align_px += advance;
         dim.x += advance;
@@ -103,6 +127,30 @@ pub fn fromStringIn(self: *Cache, tag: types.Tag, size: f32, base_align_px: f32,
     };
     if (cacheable) try style.runs.put(arena, .{ .string = try arena.dupe(u8, string), .base_bits = key.base_bits }, r);
     return r;
+}
+
+const Mark = struct {
+    glyph: GlyphCache.Glyph,
+    /// Where its pen is in the line.
+    pen: f32,
+
+    /// Its piece, of no advance, in a run whose pen is at `at`.
+    fn piece(self: Mark, decode_size: u16, at: f32, whole: bool) types.Piece {
+        var p = pieceAt(self.glyph, 0, decode_size, self.pen, whole);
+        p.offset.x += self.pen - at;
+        return p;
+    }
+};
+
+/// The combining mark `cp` over a character drawn from `base_x`, `base_w`
+/// wide, at the phase of where its pen goes; on a whole pixel with
+/// whole-pixel advances.
+fn markGlyph(self: *Cache, style: *Style, face: *Face, cp: u21, base_x: f32, base_w: f32, whole: bool) Cache.Error!Mark {
+    const g0 = try self.glyphOf(style, face, cp, 0);
+    const pen = marks.penOver(g0.advance, @floatFromInt(g0.bearing_x), @floatFromInt(g0.rect.w), base_x, base_w);
+    if (whole) return .{ .glyph = g0, .pen = @round(pen) };
+    const g = try self.glyphOf(style, face, cp, Style.Phase.of(pen).phase);
+    return .{ .glyph = g, .pen = pen };
 }
 
 /// How many characters from `k` a ligature before took.
