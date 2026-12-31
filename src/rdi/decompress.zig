@@ -170,20 +170,18 @@ fn writeSection(out: []u8, s: Section) void {
     std.mem.writeInt(u64, out[24..32], s.unpacked_size, .little);
 }
 
-/// One Zstandard section into `dst`, which it must fill exactly.
+/// One Zstandard section into `dst`, which it must fill exactly: in one
+/// buffer, as the reference's `ZSTD_decompressDCtx`, so that no window is
+/// kept apart, and with zstd's default limit on a frame's window
+/// (`ZSTD_WINDOWLOG_LIMIT_DEFAULT` of `zstd.h`, 27).
 fn zstdDecode(gpa: Allocator, src: []const u8, dst: []u8) DecompressError!void {
+    // a block's room past the end, so that output too long is seen
+    const buf = try gpa.alloc(u8, std.math.add(usize, dst.len, std.compress.zstd.block_size_max) catch return error.OutOfMemory);
+    defer gpa.free(buf);
     var in: std.Io.Reader = .fixed(src);
-    var zd: std.compress.zstd.Decompress = .init(&in, &.{}, .{ .window_len = std.math.maxInt(u32) });
-    var out: std.Io.Writer.Allocating = .init(gpa);
-    defer out.deinit();
-    while (out.written().len <= dst.len) {
-        const room = dst.len - out.written().len + 1;
-        _ = zd.reader.stream(&out.writer, .limited(room)) catch |err| switch (err) {
-            error.EndOfStream => break,
-            error.WriteFailed => return error.OutOfMemory,
-            error.ReadFailed => return error.DecompressionFailed,
-        };
-    }
-    if (out.written().len != dst.len) return error.DecompressionFailed;
-    @memcpy(dst, out.written());
+    var zd: std.compress.zstd.Decompress = .init(&in, &.{}, .{ .window_len = 1 << 27 });
+    var out: std.Io.Writer = .fixed(buf);
+    const n = zd.reader.streamRemaining(&out) catch return error.DecompressionFailed;
+    if (n != dst.len) return error.DecompressionFailed;
+    @memcpy(dst, buf[0..n]);
 }
