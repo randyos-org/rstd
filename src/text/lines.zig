@@ -76,7 +76,7 @@ pub fn toggleComment(gpa: Allocator, buf: *Buffer, prefix: []const u8) EditError
     const blocks = try touched(arena, buf);
     var all = true;
     var any = false;
-    for (blocks) |b| for (b.first..b.last + 1) |row| {
+    for (blocks) |b| for (@intCast(b.first)..@intCast(b.last + 1)) |row| {
         if (isBlank(buf, row)) continue;
         any = true;
         all = all and startsWith(buf, row, prefix);
@@ -85,7 +85,7 @@ pub fn toggleComment(gpa: Allocator, buf: *Buffer, prefix: []const u8) EditError
     var reps: std.ArrayList(Replacement) = .empty;
     for (blocks) |b| {
         if (all) {
-            for (b.first..b.last + 1) |row| {
+            for (@intCast(b.first)..@intCast(b.last + 1)) |row| {
                 if (isBlank(buf, row)) continue;
                 const at = indentEnd(buf, row);
                 var end = at + prefix.len;
@@ -95,11 +95,11 @@ pub fn toggleComment(gpa: Allocator, buf: *Buffer, prefix: []const u8) EditError
             continue;
         }
         var least: u64 = std.math.maxInt(u64);
-        for (b.first..b.last + 1) |row| {
+        for (@intCast(b.first)..@intCast(b.last + 1)) |row| {
             if (!isBlank(buf, row)) least = @min(least, indentEnd(buf, row) - buf.lineStart(row));
         }
         const text = try std.mem.concat(arena, u8, &.{ prefix, " " });
-        for (b.first..b.last + 1) |row| {
+        for (@intCast(b.first)..@intCast(b.last + 1)) |row| {
             if (isBlank(buf, row)) continue;
             const at = buf.lineStart(row) + least;
             try reps.append(arena, .{ .range = .{ .min = at, .max = at }, .text = text });

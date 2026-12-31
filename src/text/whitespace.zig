@@ -73,7 +73,7 @@ pub fn detectIndent(buf: *const Buffer) ?Indent {
 pub fn trimTrailing(gpa: Allocator, buf: *Buffer) EditError!usize {
     var reps: std.ArrayList(Replacement) = .empty;
     defer reps.deinit(gpa);
-    for (0..buf.lineCount()) |row| {
+    for (0..@intCast(buf.lineCount())) |row| {
         const line = buf.lineRange(row);
         var o = line.max;
         while (o > line.min and (buf.byteAt(o - 1) == ' ' or buf.byteAt(o - 1) == '\t')) o -= 1;
@@ -93,7 +93,7 @@ pub fn convertLineEndings(gpa: Allocator, buf: *Buffer, ending: format.LineEndin
     defer reps.deinit(gpa);
     const want = ending.bytes();
     const lines = buf.lineCount();
-    for (0..lines -| 1) |row| {
+    for (0..@intCast(lines -| 1)) |row| {
         const r: Range = .{ .min = buf.lineRange(row).max, .max = buf.lineStart(row + 1) };
         // the line's ending is `\r\n` or `\n`
         const crlf = r.len() == 2;

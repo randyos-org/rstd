@@ -27,8 +27,8 @@ pub fn column(gpa: Allocator, buf: *const Buffer, from: Point, to: Point, tab_wi
     const a = @min(from.row, last);
     const b = @min(to.row, last);
     const first = @min(a, b);
-    const out = try gpa.alloc(Selection, @max(a, b) - first + 1);
-    for (out, first..) |*s, row| s.* = .{
+    const out = try gpa.alloc(Selection, @intCast(@max(a, b) - first + 1));
+    for (out, @as(usize, @intCast(first))..) |*s, row| s.* = .{
         .mark = columns.offsetOn(buf, row, from.column, tab_width),
         .cursor = columns.offsetOn(buf, row, to.column, tab_width),
     };
