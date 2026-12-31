@@ -22,7 +22,7 @@ took: [max_images]u64 = @splat(0),
 /// A new frame, which changed within `changed` (null for nothing).
 pub fn next(a: *ImageAges, changed: ?PixelBox) void {
     a.frame += 1;
-    a.changes[a.frame % kept] = changed;
+    a.changes[slot(a.frame)] = changed;
 }
 
 /// Whether image `i` shows any frame.
@@ -37,10 +37,15 @@ pub fn behind(a: *const ImageAges, i: usize, whole: PixelBox) ?PixelBox {
     if (!a.shows(i) or a.frame - a.took[i] >= kept) return whole;
     var out: ?PixelBox = null;
     var n = a.took[i] + 1;
-    while (n <= a.frame) : (n += 1) if (a.changes[n % kept]) |c| {
+    while (n <= a.frame) : (n += 1) if (a.changes[slot(n)]) |c| {
         out = if (out) |o| o.unite(c) else c;
     };
     return out;
+}
+
+/// Where frame `n` keeps its changes.
+fn slot(n: u64) usize {
+    return @intCast(n % kept);
 }
 
 /// Image `i` now shows this frame.

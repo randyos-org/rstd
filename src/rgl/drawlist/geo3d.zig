@@ -102,7 +102,7 @@ pub fn mesh(
         @backingInt(filter),
     };
     const hash = hashFromBytes(std.mem.asBytes(&key));
-    const slot = &params.mesh_slots[hash % params.mesh_slots.len];
+    const slot = &params.mesh_slots[@intCast(hash % params.mesh_slots.len)];
 
     var node = slot.*;
     while (node) |n| : (node = n.next) {
