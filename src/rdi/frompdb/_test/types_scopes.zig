@@ -310,9 +310,9 @@ fn damagedStream(data: []const u8, sn: pdb.msf.StreamNumber, seed: u64) ![]u8 {
     var rng: std.Random.DefaultPrng = .init(seed);
     var k: u64 = 0;
     while (k < s.page_count) : (k += 1) {
-        const at = s.indices_off + k * st.index_size;
+        const at: usize = @intCast(s.indices_off + k * st.index_size);
         const page: u64 = if (st.index_size == 4) std.mem.readInt(u32, st.directory[at..][0..4], .little) else std.mem.readInt(u16, st.directory[at..][0..2], .little);
-        const bytes_ = copy[page * st.page_size ..][0..st.page_size];
+        const bytes_ = copy[@intCast(page * st.page_size)..][0..@intCast(st.page_size)];
         // keep the first page's header so the passes read past it
         if (k == 0) rng.fill(bytes_[64..]) else rng.fill(bytes_);
     }

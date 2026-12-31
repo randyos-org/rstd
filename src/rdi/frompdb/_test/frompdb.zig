@@ -198,9 +198,9 @@ test "rdi frompdb: a damaged PDB is an error" {
     const dbi = st.streams[pdb.FixedStream.dbi];
     var k: u64 = 0;
     while (k < dbi.page_count) : (k += 1) {
-        const at = dbi.indices_off + k * st.index_size;
+        const at: usize = @intCast(dbi.indices_off + k * st.index_size);
         const page: u64 = if (st.index_size == 4) std.mem.readInt(u32, st.directory[at..][0..4], .little) else std.mem.readInt(u16, st.directory[at..][0..2], .little);
-        @memset(copy[page * st.page_size ..][0..st.page_size], 0);
+        @memset(copy[@intCast(page * st.page_size)..][0..@intCast(st.page_size)], 0);
     }
     try testing.expectError(error.MissingDbi, frompdb.toFile(gpa, .{ .pdb_data = copy }));
 }

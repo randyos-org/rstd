@@ -14,8 +14,10 @@ const Allocator = std.mem.Allocator;
 /// `CV2R_LinkNameNode`.
 pub const LinkName = struct {
     name: []const u8,
-    /// Bumped atomically by the symbols pass of every unit.
-    referencing_symbol_count: u64 = 0,
+    /// Bumped atomically by the symbols pass of every unit, once for each
+    /// procedure that takes it; procedures are fewer than the bytes of
+    /// their records, so a `usize` holds it.
+    referencing_symbol_count: usize = 0,
 };
 
 /// `CV2R_LinkNameMap`. The reference pushes each record at the front of
@@ -33,14 +35,14 @@ pub const Map = struct {
     /// for none.
     pub fn take(m: *const Map, voff: u64) []const u8 {
         const n = m.find(voff) orelse return "";
-        _ = @atomicRmw(u64, &n.referencing_symbol_count, .Add, 1, .monotonic);
+        _ = @atomicRmw(usize, &n.referencing_symbol_count, .Add, 1, .monotonic);
         return n.name;
     }
 
     /// Whether a symbol took the link name at `voff`.
     pub fn taken(m: *const Map, voff: u64) bool {
         const n = m.find(voff) orelse return false;
-        return @atomicLoad(u64, &n.referencing_symbol_count, .monotonic) != 0;
+        return @atomicLoad(usize, &n.referencing_symbol_count, .monotonic) != 0;
     }
 };
 
