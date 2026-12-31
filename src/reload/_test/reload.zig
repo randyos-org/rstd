@@ -92,7 +92,7 @@ test "a build not finished is not taken" {
     const live = try place.join("live");
     defer gpa.free(live);
     const image = bins.lib_c_image;
-    for ([_][]const u8{ "", "MZ", image[0..image.len / 2] }) |part| {
+    for ([_][]const u8{ "", "MZ", image[0 .. image.len / 2] }) |part| {
         try place.write("lib_c.dll", part);
         try zigstd.testExpectError(error.NotWhole, reload.copy(gpa, io, source, live));
     }
