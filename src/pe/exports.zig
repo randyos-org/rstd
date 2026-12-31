@@ -51,18 +51,21 @@ pub fn exportsFromData(gpa: Allocator, sections: []const coff.SectionHeader, raw
     const n_addrs: u64 = header.number_of_entries;
     if (name_off + 4 * n_names > raw_data.len or addr_off + 4 * n_addrs > raw_data.len or ord_off + 2 * n_names > raw_data.len) return .{};
 
+    // both fit in memory, as their tables are in `raw_data`
+    const names: usize = @intCast(n_names);
+    const addrs: usize = @intCast(n_addrs);
     // the address table's nonzero entries; a NONAME export has no name
     var count: usize = 0;
-    for (0..n_addrs) |i| {
+    for (0..addrs) |i| {
         if (bytes.readAt(u32, raw_data, addr_off + 4 * i).? != 0) count += 1;
     }
-    const used = try gpa.alloc(bool, n_addrs);
+    const used = try gpa.alloc(bool, addrs);
     defer gpa.free(used);
     @memset(used, false);
     var list: std.ArrayList(Export) = try .initCapacity(gpa, count);
     errdefer list.deinit(gpa);
 
-    for (0..n_names) |i| {
+    for (0..names) |i| {
         const name_voff = bytes.readAt(u32, raw_data, name_off + 4 * i).?;
         const name = bytes.cstrAt(raw_data, coff.foffFromVoff(sections, name_voff));
         const ordinal_nb = bytes.readAt(u16, raw_data, ord_off + 2 * i).?;
@@ -73,9 +76,9 @@ pub fn exportsFromData(gpa: Allocator, sections: []const coff.SectionHeader, raw
         if (dir_virt_range.contains(voff)) forwarder = bytes.cstrAt(raw_data, coff.foffFromVoff(sections, voff));
         try list.append(gpa, .{ .forwarder = forwarder, .name = name, .voff = voff, .ordinal = @as(u64, header.ordinal_base) + ordinal_nb });
     }
-    for (0..n_addrs) |nb| {
+    for (0..addrs) |nb| {
         const voff = bytes.readAt(u32, raw_data, addr_off + 4 * nb).?;
-        if (voff != 0 and !used[nb]) try list.append(gpa, .{ .voff = voff, .ordinal = header.ordinal_base + nb });
+        if (voff != 0 and !used[nb]) try list.append(gpa, .{ .voff = voff, .ordinal = @as(u64, header.ordinal_base) + nb });
     }
     return .{
         .flags = header.flags,

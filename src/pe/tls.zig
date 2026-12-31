@@ -45,7 +45,8 @@ pub fn tlsFromData(gpa: Allocator, machine: BinInfo.Machine, image_base: u64, se
     };
     const size: u64 = if (wide) 8 else 4;
     const foff = coff.foffFromVoff(sections, header.callbacks_address -% image_base);
-    var count: u64 = 0;
+    // each one is read from `raw_data`, so they are fewer than its bytes
+    var count: usize = 0;
     while (readAddr(raw_data, foff + count * size, wide)) |a| : (count += 1) {
         if (a == 0) break;
     }

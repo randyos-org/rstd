@@ -83,7 +83,8 @@ fn relocate(info: *const BinInfo, data: []const u8, delta: u64, voff: u64, dst: 
             } else {
                 std.mem.writeInt(u32, buf[0..4], (bytes.readAt(u32, data, foff) orelse continue) +% @as(u32, @truncate(delta)), .little);
             }
-            for (buf[0..size], at..) |b, a| {
+            for (buf[0..size], 0..) |b, k| {
+                const a = at + k;
                 if (a >= voff and a < end) dst[@intCast(a - voff)] = b;
             }
         }
