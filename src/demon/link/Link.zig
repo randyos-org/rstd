@@ -48,8 +48,12 @@ out_buf: [16 << 10]u8 = undefined,
 in: socket.Reader = undefined,
 out: socket.Writer = undefined,
 writing: Io.Mutex = .init,
-/// When something last came, in milliseconds.
-heard: std.atomic.Value(i64) = .init(0),
+/// When it began, in milliseconds; `heard` counts from it.
+began_ms: i64 = 0,
+/// When something last came, in milliseconds after `began_ms`, wrapping
+/// in 49 days: only its distance from now is read, which a cut keeps
+/// near `silence_ms`. 32 bits, as 32-bit targets have no 64-bit atomics.
+heard: std.atomic.Value(u32) = .init(0),
 silent: std.atomic.Value(bool) = .init(false),
 beat: std.Thread = undefined,
 /// What reads, whose end is the connection's.
@@ -63,6 +67,7 @@ is_cut: std.atomic.Value(bool) = .init(false),
 /// place.
 pub fn start(l: *Link, io: Io, stream: net.Stream, opts: Options, reader: Reader) StartError!void {
     l.* = .{ .io = io, .stream = stream, .opts = opts, .reader = reader };
+    l.began_ms = l.nowMs();
     l.in = .init(stream, io, &l.in_buf);
     l.out = .init(stream, io, &l.out_buf);
     l.hear();
@@ -103,15 +108,22 @@ fn nowMs(l: *Link) i64 {
     return Io.Timestamp.now(l.io, .awake).toMilliseconds();
 }
 
+/// Milliseconds since it began, wrapping.
+fn sinceMs(l: *Link) u32 {
+    return @truncate(@as(u64, @intCast(@max(l.nowMs() - l.began_ms, 0))));
+}
+
 fn hear(l: *Link) void {
-    l.heard.store(l.nowMs(), .release);
+    l.heard.store(l.sinceMs(), .release);
 }
 
 fn beatOn(l: *Link) void {
     while (true) {
         l.waitMs(&l.cut_now, l.opts.beat_ms);
         if (l.cut_now.isSet()) break;
-        if (l.nowMs() - l.heard.load(.acquire) > l.opts.silence_ms) {
+        // read before the clock, so that it is never after it
+        const heard = l.heard.load(.acquire);
+        if (l.sinceMs() -% heard > l.opts.silence_ms) {
             l.silent.store(true, .release);
             l.cut();
             break;
