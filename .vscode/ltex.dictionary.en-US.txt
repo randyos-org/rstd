@@ -187,6 +187,7 @@ Buluç
 bvec
 bwork
 bytecode
+bytenop
 byval
 cachestat
 callgsubr
@@ -758,6 +759,7 @@ fsmr
 fsmtp
 fsopen
 fspick
+fsqrt
 fst
 fstat
 fstatat
@@ -1352,6 +1354,7 @@ lxvd
 lxvx
 lyap
 Lzaxpy
+lzcnt
 lzma
 machineinstrs
 MACI
@@ -1430,6 +1433,7 @@ mount_setattr
 mov
 movapd
 movaps
+movbe
 MOVBE
 movddup
 move_mount
@@ -1944,6 +1948,7 @@ Ryzen
 Saad
 safmax
 safmin
+sahf
 salq
 samax
 samin
@@ -2391,6 +2396,7 @@ tuxcall
 tvec
 Tview
 Txxxxx
+tzcnt
 TZRZF
 UAHDESTROYWINDOW
 UAHDRAWMENU
