@@ -54,6 +54,10 @@ cff2: ?tables.CffTable = null,
 /// Legacy pair kerning, the fallback for GPOS.
 kern: ?tables.KernTable = null,
 gpos: ?tables.GposTable = null,
+gsub: ?tables.GsubTable = null,
+/// Glyphs drawn in colors, with the palettes of `cpal`.
+colr: ?tables.ColrTable = null,
+cpal: ?tables.CpalTable = null,
 /// For FreeType-exact ascender, descender and line height.
 os2: ?tables.Os2Table = null,
 
@@ -164,6 +168,9 @@ pub fn init(alloc: Allocator, font_data: []const u8, options: InitOptions) SfntE
             .glyf => self.glyf = tables.GlyfTable.init(table_data),
             .kern => self.kern = try tables.KernTable.init(table_data, options.check),
             .GPOS => self.gpos = try tables.GposTable.init(table_data, options.check),
+            .GSUB => self.gsub = try tables.GsubTable.init(table_data, options.check),
+            .COLR => self.colr = try tables.ColrTable.init(table_data, options.check),
+            .CPAL => self.cpal = try tables.CpalTable.init(table_data, options.check),
             .CFF => self.cff = try tables.CffTable.init(table_data, options.check),
             .CFF2 => self.cff2 = try tables.cff2.init(table_data, options.check),
             .@"OS/2" => self.os2 = try tables.Os2Table.init(table_data, options.check),
@@ -262,6 +269,17 @@ pub fn scaleForPixelHeight(self: Self, height: f32) f32 {
     const m = self.verticalMetrics();
     const span: f32 = @floatFromInt(m.ascender - m.descender);
     return height / span;
+}
+
+/// The height of capitals: OS/2's sCapHeight, else the top of "H", else the
+/// ascender (`verticalMetrics`).
+pub fn capitalHeight(self: Self) i32 {
+    if (self.os2) |os2| {
+        if (os2.version() >= 2 and os2.sCapHeight() > 0) return os2.sCapHeight();
+    }
+    const h = self.getGlyphIndex('H') orelse return self.verticalMetrics().ascender;
+    const box = self.getGlyphBoundingBox(h) orelse return self.verticalMetrics().ascender;
+    return box.y_max;
 }
 
 /// Format-agnostic glyph bounding box: dispatches like `glyphShape`.

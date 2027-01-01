@@ -5,6 +5,7 @@
 //! f64 (wider types in their own), written to the caller's slice.
 
 const std = @import("std");
+const scalar = @import("../../scalar.zig");
 
 /// MATLAB's `'symmetric'` (filter design) and `'periodic'` (spectral
 /// analysis: the symmetric window one longer, its last point dropped).
@@ -50,14 +51,14 @@ pub fn window(comptime T: type, out: []T, kind: Window, symmetry: Symmetry) Erro
     const pi = std.math.pi;
     switch (kind) {
         .hann => for (out, 0..) |*w, n| {
-            w.* = @floatCast(0.5 - 0.5 * @cos(2 * pi * f(H, n) / m));
+            w.* = @floatCast(0.5 - 0.5 * scalar.cos(2 * pi * f(H, n) / m));
         },
         .hamming => for (out, 0..) |*w, n| {
-            w.* = @floatCast(0.54 - 0.46 * @cos(2 * pi * f(H, n) / m));
+            w.* = @floatCast(0.54 - 0.46 * scalar.cos(2 * pi * f(H, n) / m));
         },
         .blackman => for (out, 0..) |*w, n| {
             const x = 2 * pi * f(H, n) / m;
-            w.* = @floatCast(0.42 - 0.5 * @cos(x) + 0.08 * @cos(2 * x));
+            w.* = @floatCast(0.42 - 0.5 * scalar.cos(x) + 0.08 * scalar.cos(2 * x));
         },
         .kaiser => |beta| {
             const b: H = @floatCast(beta);
@@ -68,7 +69,7 @@ pub fn window(comptime T: type, out: []T, kind: Window, symmetry: Symmetry) Erro
             }
         },
         .sine => for (out, 0..) |*w, n| {
-            w.* = @floatCast(@sin(pi * (f(H, n) + 0.5) / f(H, len)));
+            w.* = @floatCast(scalar.sin(pi * (f(H, n) + 0.5) / f(H, len)));
         },
         .kbd => |beta| {
             // the cumulative Kaiser window of `len / 2 + 1` points, square-rooted

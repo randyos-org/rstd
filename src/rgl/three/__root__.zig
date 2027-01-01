@@ -32,4 +32,5 @@ pub const drawTriangles = draw3.drawTriangles;
 test {
     _ = camera;
     _ = @import("_test/raster.zig");
+    _ = @import("sample.zig");
 }

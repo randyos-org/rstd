@@ -2,6 +2,7 @@
 //! deviations, with NaNs and infinities.
 
 const std = @import("std");
+const bitwise = @import("../../blas/_test/bitwise.zig");
 const check = @import("../../blas/_test/check.zig");
 const stats = @import("../__root__.zig");
 
@@ -71,6 +72,9 @@ fn expectPathsAgree(comptime T: type, nan: stats.Nan, x: []const T) !void {
 }
 
 test "medianAbsDeviation: the sort and the selections give the same bits" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     const nan = std.math.nan(f64);
     const inf = std.math.inf(f64);
     inline for (.{ f32, f64 }) |T| {

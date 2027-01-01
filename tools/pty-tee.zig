@@ -25,26 +25,6 @@ const HANDLE = win32.foundation.HANDLE;
 const COORD = console.COORD;
 const L = rstd.bytes.L;
 
-/// The pseudoconsole calls, bound from a `conpty.dll` by name.
-const Conpty = struct {
-    CreatePseudoConsole: ?*const @TypeOf(k32.CreatePseudoConsole),
-    ResizePseudoConsole: ?*const @TypeOf(k32.ResizePseudoConsole),
-    ClosePseudoConsole: ?*const @TypeOf(k32.ClosePseudoConsole),
-
-    const inbox: Conpty = .{
-        .CreatePseudoConsole = &k32.CreatePseudoConsole,
-        .ResizePseudoConsole = &k32.ResizePseudoConsole,
-        .ClosePseudoConsole = &k32.ClosePseudoConsole,
-    };
-
-    /// `path`'s calls, or null when it does not load or lacks one.
-    fn load(path: []const u8) ?Conpty {
-        var lib = rstd.dll.Dll.open(path) catch return null;
-        const bound = rstd.dll.bind(Conpty, &lib, rstd.dll.exactName);
-        return if (bound.count() == @typeInfo(Conpty).@"struct".field_names.len) bound.fns else null;
-    }
-};
-
 /// The size used when stdout is not a console.
 const default_size: COORD = .{ .X = 120, .Y = 30 };
 
@@ -52,6 +32,22 @@ var out: ?HANDLE = null;
 var log: HANDLE = undefined;
 var pc: ?console.HPCON = null;
 var conpty: Conpty = undefined;
+
+/// The pseudoconsole's calls: Windows' own, or those of the DLL at a path.
+const Conpty = struct {
+    create: *const @TypeOf(k32.CreatePseudoConsole) = &k32.CreatePseudoConsole,
+    resize: *const @TypeOf(k32.ResizePseudoConsole) = &k32.ResizePseudoConsole,
+    close: *const @TypeOf(k32.ClosePseudoConsole) = &k32.ClosePseudoConsole,
+
+    fn open(path: [:0]const u16) ?Conpty {
+        var lib: rstd.dll.WinDll = .{ .handle = k32.LoadLibraryExW(path, null, .{}) orelse return null };
+        return .{
+            .create = lib.lookup(@FieldType(Conpty, "create"), "ConptyCreatePseudoConsole") orelse return null,
+            .resize = lib.lookup(@FieldType(Conpty, "resize"), "ConptyResizePseudoConsole") orelse return null,
+            .close = lib.lookup(@FieldType(Conpty, "close"), "ConptyClosePseudoConsole") orelse return null,
+        };
+    }
+};
 
 const usage = "usage: pty-tee [--conpty <conpty.dll>] <log> <command line>\n";
 
@@ -64,14 +60,12 @@ pub fn main() void {
         i = next;
         next = skipToken(cmdline, i, &arg);
         if (next == i) usageExit();
-        var path: [arg.len * 3]u8 = undefined;
-        const n = std.unicode.utf16LeToUtf8(&path, std.mem.sliceTo(&arg, 0)) catch fail("the conpty path is not UTF-16");
-        conpty = Conpty.load(path[0..n]) orelse fail("cannot load the conpty dll");
+        conpty = Conpty.open(std.mem.sliceTo(&arg, 0)) orelse fail("cannot load the conpty dll");
         i = next;
         next = skipToken(cmdline, i, &arg);
-    } else conpty = Conpty.load("conpty.dll") orelse inbox: {
+    } else conpty = Conpty.open(L("conpty.dll")) orelse inbox: {
         std.debug.print("pty-tee: no conpty.dll beside pty-tee or on PATH; Windows' own pseudoconsole redraws the output, so the log is not the command's bytes\n", .{});
-        break :inbox .inbox;
+        break :inbox .{};
     };
     if (next == i or cmdline[next] == 0) usageExit();
     const log_path = arg;
@@ -111,7 +105,7 @@ pub fn main() void {
     if (k32.CreatePipe(&pty_in_r, &pty_in_w, null, 0) == 0 or k32.CreatePipe(&pty_out_r, &pty_out_w, null, 0) == 0) fail("cannot create pipes");
     // the cursor's place is asked of this console, rather than the screen cleared
     const flags: u32 = if (in_console and out_console) console.PSEUDOCONSOLE_INHERIT_CURSOR else 0;
-    if (conpty.CreatePseudoConsole.?(consoleSize() orelse default_size, pty_in_r, pty_out_w, flags, &pc).failed) fail("cannot create a pseudoconsole");
+    if (conpty.create(consoleSize() orelse default_size, pty_in_r, pty_out_w, flags, &pc).failed) fail("cannot create a pseudoconsole");
     // the pseudoconsole holds its own copies; closing these lets the output pipe end
     _ = k32.CloseHandle(pty_in_r);
     _ = k32.CloseHandle(pty_out_w);
@@ -145,7 +139,7 @@ pub fn main() void {
     var code: u32 = 1;
     _ = k32.GetExitCodeProcess(pi.hProcess, &code);
     // flushes the last output and ends the pipe
-    conpty.ClosePseudoConsole.?(pc);
+    conpty.close(pc);
     reader.join();
     _ = k32.CloseHandle(log);
     if (in_console) {
@@ -203,7 +197,7 @@ fn resize() void {
         k32.Sleep(200);
         const now = consoleSize() orelse continue;
         if (now.X != last.X or now.Y != last.Y) {
-            _ = conpty.ResizePseudoConsole.?(pc, now);
+            _ = conpty.resize(pc, now);
             last = now;
         }
     }

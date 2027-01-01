@@ -462,6 +462,10 @@ pub fn trtrsWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, tra
 }
 
 test "unblockedProduct upper: the vector update gives the scalar loop's bits" {
+    const bitwise = @import("../blas/_test/bitwise.zig");
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     var prng: std.Random.DefaultPrng = .init(1446);
     const rnd = prng.random();
     inline for (.{ f32, f64 }) |T| for (1..80) |n| for ([_]usize{ n, n + 5 }) |lda| {

@@ -1,7 +1,9 @@
 //! Tests of `../vector.zig`.
 
 const std = @import("std");
+const bitwise = @import("../../kernels/blas/_test/bitwise.zig");
 const fma = @import("../../kernels/blas/fma.zig");
+const util = @import("../../kernels/blas/util.zig");
 const vroot = @import("../vector.zig");
 
 const Elem = vroot.Elem;
@@ -110,12 +112,14 @@ test "mulAdd matches plain arithmetic regardless of which path it takes" {
 }
 
 /// The formulas as of 4a8caada (`linalg.vector`, `rsimd.mix`), which `N` 2 to
-/// 4 must keep bit for bit (font and SDF output).
+/// 4 must keep bit for bit (font and SDF output). On x87 each partial sum of
+/// `dot` is stored, as `dot` stores it: held in a register, a sum past `f64`'s
+/// range has no fixed bits (issue #264); elsewhere the store is nothing.
 const Before = struct {
     fn dot(a: anytype, b: @TypeOf(a)) @TypeOf(a[0]) {
         const T = @TypeOf(a[0]);
-        var acc: T = a[0] * b[0];
-        inline for (1..@typeInfo(@TypeOf(a)).vector.len) |i| acc = fma.mulAdd(T, a[i], b[i], acc);
+        var acc: T = util.rounded(T, a[0] * b[0]);
+        inline for (1..@typeInfo(@TypeOf(a)).vector.len) |i| acc = util.rounded(T, fma.mulAdd(T, a[i], b[i], acc));
         return acc;
     }
 
@@ -143,7 +147,7 @@ const Before = struct {
     }
 };
 
-const expectSameBits = @import("../../kernels/blas/_test/bitwise.zig").expectSameBits;
+const expectSameBits = bitwise.expectSameBits;
 
 fn expectAsBefore(comptime T: type, comptime n: comptime_int, random: std.Random) !void {
     const scales = [_]f64{ 1, 1e-3, 1e3, 1e30, 1e-30, 1e200, 1e-200 };
@@ -173,6 +177,9 @@ fn expectAsBefore(comptime T: type, comptime n: comptime_int, random: std.Random
 }
 
 test "N 2 to 4 keep the formulas' bits as before" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     var prng: std.Random.DefaultPrng = .init(0x5eed);
     inline for (.{ f32, f64 }) |T| inline for (2..5) |n| try expectAsBefore(T, n, prng.random());
 }

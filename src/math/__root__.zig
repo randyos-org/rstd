@@ -13,6 +13,9 @@ pub const x87_f64 = scalar.x87_f64;
 pub const floor = scalar.floor;
 pub const ceil = scalar.ceil;
 pub const round = scalar.round;
+pub const sin = scalar.sin;
+pub const cos = scalar.cos;
+pub const tan = scalar.tan;
 pub const Fraction = scalar.Fraction;
 pub const rationalApprox = scalar.rationalApprox;
 

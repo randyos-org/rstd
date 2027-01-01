@@ -286,3 +286,51 @@ pub inline fn safeSlice(val: []const u8, offset: usize, len: usize, check: bool)
     if (check) try checkSlice(val, offset, len);
     return val[offset .. offset + len];
 }
+
+/// The `T` at `off` in little-endian `data`, read unaligned; null where it
+/// runs past the end. The RAD Debugger's `str8_deserial_read_struct`
+/// (`base/base_strings.c`, d33d0a49), without its partial reads.
+pub fn readAt(comptime T: type, data: []const u8, off: u64) ?T {
+    if (off > data.len or data.len - off < @sizeOf(T)) return null;
+    const o: usize = @intCast(off);
+    var v: T = undefined;
+    @memcpy(std.mem.asBytes(&v), data[o..][0..@sizeOf(T)]);
+    if (arch_endian == .big) std.mem.byteSwap(T, &v);
+    return v;
+}
+
+/// The zero-terminated string at `off` in `data`, without its zero; up to
+/// the end where it has none, empty past the end. `str8_deserial_read_cstr`.
+pub fn cstrAt(data: []const u8, off: u64) []const u8 {
+    if (off >= data.len) return "";
+    const rest = data[@intCast(off)..];
+    return rest[0 .. std.mem.findScalar(u8, rest, 0) orelse rest.len];
+}
+
+/// `data[min..max]` clamped to `data`, empty where `min` is past `max`.
+/// `str8_substr`.
+pub fn clampedSlice(data: []const u8, min: u64, max: u64) []const u8 {
+    const hi: usize = @intCast(@min(max, data.len));
+    const lo: usize = @intCast(@min(min, hi));
+    return data[lo..hi];
+}
+
+/// A range of offsets, `min` included and `max` not. The RAD Debugger's
+/// `Rng1U64` (`base/base_core.h`).
+pub const Range = struct {
+    min: u64 = 0,
+    max: u64 = 0,
+
+    pub fn len(r: Range) u64 {
+        return if (r.max > r.min) r.max - r.min else 0;
+    }
+
+    pub fn contains(r: Range, x: u64) bool {
+        return r.min <= x and x < r.max;
+    }
+
+    /// Its bytes in `data`, clamped to `data`.
+    pub fn of(r: Range, data: []const u8) []const u8 {
+        return clampedSlice(data, r.min, r.max);
+    }
+};

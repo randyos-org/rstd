@@ -7,6 +7,7 @@ const std = @import("std");
 const sysinfo = @import("builtin");
 const fma = @import("../kernels/blas/fma.zig");
 const types = @import("../kernels/blas/types.zig");
+const util = @import("../kernels/blas/util.zig");
 
 /// SPIR-V (rgl's shaders) has no f64, which `length`'s `hypot` fallback
 /// needs; shader inputs never near its extremes, so `length` skips it there.
@@ -134,21 +135,39 @@ pub const Real = types.Float;
 /// `Σ a b` over the real parts in storage order (`re`, then `im`, per complex
 /// element), each product after the first fused into the sum as `mulAdd` says.
 /// The caller passes `R` and `complex`: every comptime call here counts
-/// against the caller's branch quota, once per inline call.
+/// against the caller's branch quota, once per inline call. Where the x87
+/// computes `R`, each partial sum is stored (`spilled`).
 inline fn partDot(comptime R: type, comptime complex: bool, a: anytype, b: @TypeOf(a)) R {
+    const spill = comptime util.onX87(R);
     if (!complex) {
         var acc: R = a[0] * b[0];
-        inline for (1..count(@TypeOf(a))) |i| acc = mulAdd(R, a[i], b[i], acc);
+        if (spill) acc = spilled(R, acc);
+        inline for (1..count(@TypeOf(a))) |i| {
+            acc = mulAdd(R, a[i], b[i], acc);
+            if (spill) acc = spilled(R, acc);
+        }
         return acc;
     }
     var acc: R = a[0].re * b[0].re;
+    if (spill) acc = spilled(R, acc);
     acc = mulAdd(R, a[0].im, b[0].im, acc);
+    if (spill) acc = spilled(R, acc);
     inline for (1..count(@TypeOf(a))) |i| {
         acc = mulAdd(R, a[i].re, b[i].re, acc);
+        if (spill) acc = spilled(R, acc);
         acc = mulAdd(R, a[i].im, b[i].im, acc);
+        if (spill) acc = spilled(R, acc);
     }
     return acc;
 }
+
+/// `x` through memory, for the x87: its registers keep a wider exponent, so
+/// a sum past `R`'s range stays finite or nonzero until a spill the
+/// compiler places per code path (issue #264), and `length` would take
+/// `@sqrt` of a square that `R` cannot hold on one path and `hypot` on
+/// another. Stored, it is an `R` as SSE2 rounds it, but for double rounding
+/// of a result below `R`'s normal range.
+const spilled = util.rounded;
 
 /// Every element `x`.
 pub inline fn splat(comptime V: type, x: Elem(V)) V {
@@ -172,11 +191,16 @@ pub fn dot(a: anytype, b: @TypeOf(a)) Elem(@TypeOf(a)) {
     if (on_spirv and comptime spirvVec(@TypeOf(a))) return spvDot(a, b);
     if (comptime !isComplex(T)) return partDot(T, false, a, b);
     const R = @FieldType(T, "re");
+    const spill = comptime util.onX87(R);
     var im: R = a[0].re * b[0].im;
+    if (spill) im = spilled(R, im);
     im = mulAdd(R, -a[0].im, b[0].re, im);
+    if (spill) im = spilled(R, im);
     inline for (1..count(@TypeOf(a))) |i| {
         im = mulAdd(R, a[i].re, b[i].im, im);
+        if (spill) im = spilled(R, im);
         im = mulAdd(R, -a[i].im, b[i].re, im);
+        if (spill) im = spilled(R, im);
     }
     return .{ .re = partDot(R, true, a, b), .im = im };
 }

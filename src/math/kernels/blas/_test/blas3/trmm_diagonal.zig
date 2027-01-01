@@ -1,6 +1,7 @@
 //! Tests of `../../blas3/trmm/`'s vector diagonal blocks and fused tiles (#719).
 
 const std = @import("std");
+const bitwise = @import("../bitwise.zig");
 const gk = @import("../../blas3/gemm/kernel.zig");
 const tk = @import("../../blas3/trmm/kernel.zig");
 
@@ -58,6 +59,9 @@ fn checkGeometry(comptime F: type, comptime geo: gk.Geometry) !void {
 }
 
 test "trmm's vector diagonal block has the scalar loop's bits, infinities too, and its NaNs" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     inline for (.{ f32, f64 }) |F| {
         checkGeometry(F, gk.geometry(F)) catch |e| if (e != error.SkipZigTest) return e;
         try checkGeometry(F, .{ .vl = 4, .mv = 2, .nr = 3 });
@@ -111,6 +115,9 @@ fn checkFused(comptime F: type, comptime geo: gk.Geometry) !void {
 }
 
 test "trmm's fused tile sums each element's kept depths in order, infinities too" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     inline for (.{ f32, f64 }) |F| {
         checkFused(F, gk.geometry(F)) catch |e| if (e != error.SkipZigTest) return e;
         try checkFused(F, .{ .vl = 4, .mv = 2, .nr = 3 });
@@ -162,6 +169,9 @@ fn checkComplex(comptime F: type, comptime geo: gk.Geometry) !void {
 }
 
 test "trmm's complex vector diagonal block has the scalar loop's bits" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     inline for (.{ f32, f64 }) |F| {
         checkComplex(F, gk.geometry(std.math.Complex(F))) catch |e| if (e != error.SkipZigTest) return e;
         try checkComplex(F, .{ .vl = 2, .mv = 2, .nr = 3 });

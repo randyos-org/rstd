@@ -14,6 +14,7 @@ const Rect = geometry.Rect;
 const vga_font = @import("font/vga/__root__.zig");
 const zigstd = @import("../zigstd.zig");
 const Allocator = zigstd.Allocator;
+const rect_inst = @import("rect.zig");
 const three = @import("three/__root__.zig");
 
 pub const InitOptions = struct {
@@ -291,4 +292,10 @@ test "drawImage blits a source RgbaImage's pixels" {
     try zigstd.testExpectTrue(surface.target.getPixel(3, 3).equals(red));
     try zigstd.testExpectTrue(surface.target.getPixel(4, 4).equals(red));
     try zigstd.testExpectTrue(surface.target.getPixel(4, 3).equals(color.RGBA.blank));
+}
+
+/// Rectangle instances (`rect_inst.drawPixels`), blended in linear light onto
+/// the surface's sRGB-encoded pixels.
+pub fn drawRects(surface: *SwSurface, group: rect_inst.Group, instances: []const rect_inst.Instance) void {
+    rect_inst.drawPixels(&surface.target, group, instances);
 }

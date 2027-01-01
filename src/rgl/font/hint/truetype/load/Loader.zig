@@ -30,6 +30,8 @@ allocator: Allocator,
 inst: *Instance,
 /// The load hints, as `FT_LOAD_NO_HINTING` is off.
 hinted: bool,
+/// The instance's scale for the load, hinted or not.
+scale: i32,
 /// The programs run: `hinted`, unless `prep` turned hinting off.
 run: bool,
 points: std.ArrayList(Point) = .empty,
@@ -49,8 +51,8 @@ vadvance: u16 = 0,
 /// or `prep` fails a hinted load; a failed glyph program keeps what it did
 /// unless the instance is pedantic, as in FreeType.
 pub fn load(allocator: Allocator, inst: *Instance, gid: u16, hinted: bool) Error!Glyph {
-    if (hinted) if (inst.failed) |err| return err;
-    var l: Loader = .{ .allocator = allocator, .inst = inst, .hinted = hinted, .run = hinted and !inst.hinting_off };
+    if (hinted) if (inst.failed) |kept| return kept.again();
+    var l: Loader = .{ .allocator = allocator, .inst = inst, .hinted = hinted, .scale = if (hinted) inst.scale else inst.unhinted_scale, .run = hinted and !inst.hinting_off };
     defer l.points.deinit(allocator);
     defer l.tags.deinit(allocator);
     defer l.contours.deinit(allocator);
@@ -194,7 +196,7 @@ fn setPhantoms(l: *Loader) void {
 }
 
 fn scalePhantoms(l: *Loader) void {
-    const sc = l.inst.scale;
+    const sc = l.scale;
     l.pp[0][0] = fixed.mul(l.pp[0][0], sc);
     l.pp[1][0] = fixed.mul(l.pp[1][0], sc);
     inline for (2..4) |i| {
@@ -220,7 +222,7 @@ fn simple(l: *Loader, gid: u16, data: []const u8, n_contours: usize) Error!void 
     if (unrounded) |u| try l.applyDeltas(gid, z.cur, g.contours, u);
     // the hinter's font units are the varied points, rounded
     @memcpy(z.orus, z.cur);
-    const sc = l.inst.scale;
+    const sc = l.scale;
     if (unrounded) |u| {
         // scaled from the unrounded 26.6 points; FT_LOAD_NO_SCALE keeps the rounded ones
         if (!l.inst.unscaled) for (z.cur, u) |*p, q| {
@@ -356,7 +358,7 @@ fn place(l: *Loader, c: glyf.Component, start_point: usize, num_base: usize) Err
             x = fixed.mul(x, trig.vectorLength(c.xx, c.xy));
             y = fixed.mul(y, trig.vectorLength(c.yy, c.yx));
         }
-        const sc = l.inst.scale;
+        const sc = l.scale;
         x = fixed.mul(x, sc);
         y = fixed.mul(y, sc);
         if (c.flags & glyf.round_xy_to_grid != 0 and l.run) {

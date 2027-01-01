@@ -1,0 +1,90 @@
+//! The 16-color attributes of the console functions (`FOREGROUND_RED` and
+//! the like) and the looks of `rstd.vt`'s cells. The attributes' colors
+//! order red and blue the other way round than the terminal's; 7 on 0 are
+//! the terminal's own colors.
+const std = @import("std");
+const cell = @import("../../../vt/cell.zig");
+
+pub const default: u16 = 0x07;
+pub const default_popup: u16 = 0xF5;
+
+/// `COMMON_LVB_REVERSE_VIDEO`, `_UNDERSCORE`, `_LEADING_BYTE`, `_TRAILING_BYTE`.
+pub const reverse: u16 = 0x4000;
+pub const underscore: u16 = 0x8000;
+pub const leading: u16 = 0x0100;
+pub const trailing: u16 = 0x0200;
+/// All the bits there are: the colors, the ones above and the grid lines'.
+pub const valid: u16 = 0xDFFF;
+
+const intensity: u16 = 0x08;
+
+/// Windows' colors 0 to 15 as a new console has them (`COLORREF`).
+pub const colors = [16]u32{
+    0x0C0C0C, 0xDA3700, 0x0EA113, 0xDD963A, 0x1F0FC5, 0x981788, 0x009CC1, 0xCCCCCC,
+    0x767676, 0xFF783B, 0x0CC616, 0xD6D661, 0x5648E7, 0x9E00B4, 0xA5F1F9, 0xF2F2F2,
+};
+
+/// The other order's number of color `i` of 16.
+fn swapped(i: u16) u16 {
+    return (i & 0b1010) | (i & 1) << 2 | (i >> 2 & 1);
+}
+
+pub fn fromStyle(style: cell.Style) u16 {
+    var a = index(style.fg, default & 0xF) | index(style.bg, default >> 4) << 4;
+    const dim = switch (style.fg) {
+        .default => true,
+        .index => |i| i < 8,
+        .rgb => false,
+    };
+    if (style.bold and dim) a |= intensity;
+    if (style.inverse) a |= reverse;
+    if (style.underline) a |= underscore;
+    return a;
+}
+
+fn index(color: cell.Color, other: u16) u16 {
+    return switch (color) {
+        .default => other,
+        .index => |i| if (i < 16) swapped(i) else nearest(cell.paletteRgb(i)),
+        .rgb => |c| nearest(c),
+    };
+}
+
+/// The color of Windows' 16 closest to `rgb`.
+fn nearest(rgb: [3]u8) u16 {
+    var best: u16 = 0;
+    var least: u32 = std.math.maxInt(u32);
+    for (colors, 0..) |color, i| {
+        var distance: u32 = 0;
+        for (rgb, 0..) |v, k| {
+            const d = @as(i32, v) - @as(u8, @truncate(color >> @intCast(8 * k)));
+            distance += @intCast(d * d);
+        }
+        if (distance >= least) continue;
+        least = distance;
+        best = @intCast(i);
+    }
+    return best;
+}
+
+/// The look of `attributes`. The grid lines have none.
+pub fn toStyle(attributes: u16) cell.Style {
+    const fg = attributes & 0xF;
+    const bg = attributes >> 4 & 0xF;
+    return .{
+        .fg = if (fg == default & 0xF) .default else .{ .index = @intCast(swapped(fg)) },
+        .bg = if (bg == default >> 4) .default else .{ .index = @intCast(swapped(bg)) },
+        .inverse = attributes & reverse != 0,
+        .underline = attributes & underscore != 0,
+    };
+}
+
+test "conserver attributes: there and back" {
+    try std.testing.expectEqual(default, fromStyle(toStyle(default)));
+    try std.testing.expectEqual(0xC09C, fromStyle(toStyle(0xC09C)));
+    try std.testing.expectEqual(cell.Color{ .index = 9 }, toStyle(0x0C).fg);
+    try std.testing.expectEqual(default, fromStyle(.{}));
+    try std.testing.expectEqual(0x0F, fromStyle(.{ .bold = true }));
+    try std.testing.expectEqual(0x1C, fromStyle(.{ .fg = .{ .index = 1 }, .bg = .{ .index = 4 }, .bold = true }));
+    try std.testing.expectEqual(0x0C, fromStyle(.{ .fg = .{ .rgb = .{ 250, 60, 70 } } }));
+}

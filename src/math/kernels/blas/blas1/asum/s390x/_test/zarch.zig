@@ -53,6 +53,9 @@ fn model(comptime F: type, comptime complex: bool, comptime abs: bool, n: usize,
 }
 
 test "zarch's asum and sum ports add in upstream's order, bit for bit, on any machine" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     inline for (.{ f32, f64 }) |F| inline for (.{ false, true }) |complex| inline for (.{ false, true }) |abs| {
         const kern = &zarch.Sum(F, complex, abs).k;
         var x: [2 * 3 * 300]F = undefined;

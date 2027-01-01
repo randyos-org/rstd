@@ -140,6 +140,9 @@ fn run(comptime F: type, comptime fuse: bool, comptime trans: bool, m: usize, n:
 }
 
 test "zarch's real gemv ports sum as upstream's blocks do, bit for bit, on any machine" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     const rows = [_]usize{ 1, 2, 3, 4, 7, 8, 12, 16, 33, 68, 1027, 2053 };
     const cols = [_]usize{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 13 };
     inline for (.{ false, true }) |fuse| inline for (.{ f32, f64 }) |F| {

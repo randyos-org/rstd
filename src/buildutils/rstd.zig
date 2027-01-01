@@ -20,6 +20,9 @@ pub const RstdOptions = struct {
     /// RenderDoc capture support in `rgl.renderdoc`; fetches renderdoc and
     /// translate-c only when set.
     renderdoc: bool = false,
+    /// libghostty-vt for `rstd.vt`, which needs it; fetched and built from
+    /// source only when set.
+    vt: bool = false,
 };
 
 pub fn addRstd(
@@ -35,6 +38,7 @@ pub fn addRstd(
         .optimize = options.optimize,
         .@"blas-cores" = options.blas_cores,
         .renderdoc = options.renderdoc,
+        .vt = options.vt,
     });
     // rstd_mod already has its own "build_options" import, wired up by
     // rstd's own build.zig when it configured itself; don't re-add one

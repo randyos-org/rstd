@@ -3,6 +3,7 @@
 //! any chunk and worker count.
 
 const std = @import("std");
+const bitwise = @import("../../blas/_test/bitwise.zig");
 const fft = @import("../__root__.zig");
 const pffft = @import("../pffft/__root__.zig");
 const plan_file = @import("../plan.zig");
@@ -82,6 +83,9 @@ test "pffft through io, real: the serial bits at any chunk and worker count, f32
 }
 
 test "RealPlan from insideMin: a batch of one has the serial transform's bits" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     const al = testing.allocator;
     _ = fft.useAccelerate(false);
     defer _ = fft.useAccelerate(true);

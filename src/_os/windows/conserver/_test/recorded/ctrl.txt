@@ -1,0 +1,41 @@
+alone: 1 of 8
+  number 0
+no room: 0 of 0
+three: 3 of 8
+  number 2
+  number 1
+  number 0
+three: 3 of 3
+  number 2
+  number 1
+  number 0
+three: 3 of 2
+  number 99
+  number 99
+break to one: ok
+  first ended with 11
+  mine { 0, 0, 0 }
+Ctrl+C to one: ok
+  second ended with 10
+  mine { 0, 0, 0 }
+Ctrl+C to all: ok
+  third ended with 10
+  mine { 1, 0, 0 }
+to one that ended: ok
+to no group: error 87
+no event: error 87
+  mine { 0, 0, 0 }
+alone again: 1 of 8
+  number 0
+== screen
+0: 
+1: 
+2: 
+3: 
+4: 
+5: 
+6: 
+7: 
+8: 
+9: 
+cursor 0,0

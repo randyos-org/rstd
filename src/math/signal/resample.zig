@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const dsp = @import("../kernels/dsp/__root__.zig");
+const scalar = @import("../scalar.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -79,5 +80,5 @@ fn tap(comptime W: type, fc: W, m: W, w: anytype) W {
 fn sinc(comptime W: type, x: W) W {
     if (x == 0) return 1;
     const y = std.math.pi * x;
-    return @sin(y) / y;
+    return scalar.sin(y) / y;
 }

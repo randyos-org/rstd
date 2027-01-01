@@ -82,6 +82,9 @@ fn step(comptime F: type, comptime fuse: bool, dot: *[4]F, x: []const F, y: []co
 const sizes = [_]usize{ 0, 1, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 32, 33, 47, 48, 63, 64, 65, 100, 129 };
 
 test "zarch's dot ports sum in upstream's order, bit for bit, on any machine" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     var x: [2 * 3 * 140]f64 = undefined;
     var y: [2 * 3 * 140]f64 = undefined;
     inline for (.{ false, true }) |fuse| {
@@ -100,6 +103,9 @@ test "zarch's dot ports sum in upstream's order, bit for bit, on any machine" {
 }
 
 test "zarch's complex dot ports sum in upstream's order, bit for bit, on any machine" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     inline for (.{ f32, f64 }) |F| inline for (.{ false, true }) |conj| inline for (.{ false, true }) |fuse| {
         const slot: Slot = if (F == f32) (if (conj) .cdotc_k else .cdotu_k) else if (conj) .zdotc_k else .zdotu_k;
         const k = zarch.With(fuse).entry(slot);

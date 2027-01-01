@@ -206,6 +206,9 @@ fn run(comptime F: type, comptime p10: bool, comptime trans: bool, m: usize, n: 
 }
 
 test "POWER8 to 10's real gemv ports sum as upstream's blocks do, bit for bit, on any machine" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     const rows = [_]usize{ 1, 2, 3, 4, 7, 8, 12, 33, 1027, 2053, 4103 };
     const cols = [_]usize{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 15, 16, 23 };
     inline for (.{ false, true }) |p10| inline for (.{ f32, f64 }) |F| {

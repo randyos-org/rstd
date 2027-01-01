@@ -79,6 +79,9 @@ fn want(comptime slot: Slot, n: usize, inc: usize, f: anytype) @TypeOf(f[0]) {
 }
 
 test "the MSA asum ports sum in upstream's order, bit for bit, on any machine" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     inline for (.{ .{ f32, Slot.sasum_k, 1 }, .{ f64, Slot.dasum_k, 1 }, .{ f32, Slot.casum_k, 2 }, .{ f64, Slot.zasum_k, 2 } }) |r| {
         const F = r[0];
         const w = r[2];

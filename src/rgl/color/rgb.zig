@@ -92,6 +92,10 @@ pub const RGBAf32 = packed struct {
         return .{ self.r, self.g, self.b, self.a };
     }
 
+    pub inline fn fromArray(v: [4]f32) Self {
+        return .{ .r = v[0], .g = v[1], .b = v[2], .a = v[3] };
+    }
+
     pub inline fn toRGBA(self: Self) RGBA {
         return .{
             .r = floatToByte(self.r),

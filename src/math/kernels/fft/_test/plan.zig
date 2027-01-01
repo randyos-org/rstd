@@ -2,6 +2,7 @@
 //! batches and errors; a stub's tests skip.
 
 const std = @import("std");
+const bitwise = @import("../../blas/_test/bitwise.zig");
 const fft = @import("../__root__.zig");
 
 const Complex = std.math.Complex;
@@ -353,6 +354,9 @@ test "RealPlan: 97 takes the general passes, 1009 Bluestein's; strided channels 
 }
 
 test "a batch runs as many at once as the scratch holds, with one slot's bits" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     const al = testing.allocator;
     const n = 24;
     const count = 7;
@@ -436,6 +440,9 @@ fn checkRealLanes(comptime T: type, plan: anytype, n: usize, lanes: usize) !void
 }
 
 test "a real batch's SIMD lanes keep each transform's bits: mixed radix, the general passes, Bluestein's, StaticRealPlan" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     // rstd's own, not vDSP's
     _ = fft.useAccelerate(false);
     defer _ = fft.useAccelerate(true);
@@ -462,6 +469,9 @@ test "a real batch's SIMD lanes keep each transform's bits: mixed radix, the gen
 }
 
 test "a batch's SIMD lanes keep each transform's bits: mixed radix, the generic pass, Bluestein's, StaticPlan" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     // rstd's own, not vDSP's
     _ = fft.useAccelerate(false);
     defer _ = fft.useAccelerate(true);

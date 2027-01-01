@@ -1,6 +1,7 @@
 //! Tests of `../../blas3/gemm/small.zig`.
 
 const std = @import("std");
+const bitwise = @import("../bitwise.zig");
 const sysinfo = @import("builtin");
 const types = @import("../../types.zig");
 const fma = @import("../../fma.zig");
@@ -408,6 +409,9 @@ fn checkPower10(comptime T: type) !void {
 }
 
 test "POWER10 small kernels: upstream's stores, on any target" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     try checkPower10(f32);
     try checkPower10(f64);
 }

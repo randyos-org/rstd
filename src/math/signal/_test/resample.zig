@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const signal = @import("../__root__.zig");
+const scalar = @import("../../scalar.zig");
 
 const testing = std.testing;
 
@@ -11,7 +12,7 @@ test "resample: a slow sinusoid at the new rate, in the interior" {
     const io = testing.io;
     const f = 0.01;
     var x: [400]f64 = undefined;
-    for (&x, 0..) |*v, n| v.* = @sin(2 * std.math.pi * f * @as(f64, @floatFromInt(n)));
+    for (&x, 0..) |*v, n| v.* = scalar.sin(2 * std.math.pi * f * @as(f64, @floatFromInt(n)));
     for ([_][2]usize{ .{ 3, 2 }, .{ 2, 5 }, .{ 6, 4 }, .{ 1, 3 } }) |r| {
         const y = try signal.resample(al, io, f64, &x, r[0], r[1]);
         defer al.free(y);
@@ -20,7 +21,7 @@ test "resample: a slow sinusoid at the new rate, in the interior" {
         // away from the zero-padded ends
         const edge = 40 * r[0] / r[1] + 10;
         for (edge..y.len - edge) |k| {
-            const want = @sin(2 * std.math.pi * f * @as(f64, @floatFromInt(k)) * step);
+            const want = scalar.sin(2 * std.math.pi * f * @as(f64, @floatFromInt(k)) * step);
             try testing.expectApproxEqAbs(want, y[k], 5e-3);
         }
     }

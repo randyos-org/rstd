@@ -1,0 +1,378 @@
+at first
+  info: ok
+  4 of 50
+step 0
+  text: 3 [a<d><a>]
+  shown: 80 [> a                                                                             ]
+  cursor: at 0,2
+step 1
+  text: 12 [first line<d><a>]
+  shown: 80 [> first line                                                                    ]
+  cursor: at 0,2
+step 2
+  text: 12 [second one<d><a>]
+  shown: 80 [> second one                                                                    ]
+  cursor: at 0,2
+step 3
+  text: 12 [second one<d><a>]
+  shown: 80 [> second one                                                                    ]
+  cursor: at 0,2
+step 4
+  text: 12 [second one<d><a>]
+  shown: 80 [> second one                                                                    ]
+  cursor: at 0,2
+step 5
+  text: 12 [first line<d><a>]
+  shown: 80 [> first line                                                                    ]
+  cursor: at 0,2
+step 6
+  text: 12 [first line<d><a>]
+  shown: 80 [> first line                                                                    ]
+  cursor: at 0,2
+step 7
+  text: 12 [second one<d><a>]
+  shown: 80 [> second one                                                                    ]
+  cursor: at 0,2
+step 8
+  text: 7 [third<d><a>]
+  shown: 80 [> third                                                                         ]
+  cursor: at 0,2
+step 9
+  text: 12 [first line<d><a>]
+  shown: 80 [> first line                                                                    ]
+  cursor: at 0,2
+step 10
+  text: 12 [second one<d><a>]
+  shown: 80 [> second one                                                                    ]
+  cursor: at 0,2
+step 11
+  text: 3 [a<d><a>]
+  shown: 80 [> a                                                                             ]
+  cursor: at 0,2
+step 12
+  text: 3 [a<d><a>]
+  shown: 80 [> a                                                                             ]
+  cursor: at 0,2
+step 13
+  text: 4 [a!<d><a>]
+  shown: 80 [> a!                                                                            ]
+  cursor: at 0,2
+step 14
+  text: 3 [a<d><a>]
+  shown: 80 [> a                                                                             ]
+  cursor: at 0,2
+step 15
+  text: 12 [second one<d><a>]
+  shown: 80 [> second one                                                                    ]
+  cursor: at 0,2
+step 16
+  text: 12 [first line<d><a>]
+  shown: 80 [> first line                                                                    ]
+  cursor: at 0,2
+step 17
+  text: 4 [zz<d><a>]
+  shown: 80 [> zz                                                                            ]
+  cursor: at 0,2
+step 18
+  text: 12 [first line<d><a>]
+  shown: 80 [> first line                                                                    ]
+  cursor: at 0,2
+step 19
+  text: 2 [<d><a>]
+  shown: 80 [>                                                                               ]
+  cursor: at 0,2
+step 20
+  text: 4 [xy<d><a>]
+  shown: 80 [> xy                                                                            ]
+  cursor: at 0,2
+step 21
+  text: 4 [xy<d><a>]
+  shown: 80 [> xy                                                                            ]
+  cursor: at 0,2
+step 22
+  text: 4 [xy<d><a>]
+  shown: 80 [> xy                                                                            ]
+  cursor: at 0,2
+step 23
+  text: 27 [longer than the last line<d><a>]
+  shown: 80 [> longer than the last line                                                     ]
+  cursor: at 0,2
+step 24
+  text: 3 [a<d><a>]
+  shown: 80 [> a                                                                             ]
+  cursor: at 0,2
+history then: 296 148
+history in 2000
+  units: 296
+  text: 148 [a<0>first line<0>second one<0>first line<0>second one<0>third<0>first line<0>second one<0>a<0>a!<0>a<0>second one<0>first line<0>zz<0>first line<0>xy<0>longer than the last line<0>a<0>]
+  bytes: 148
+  61006669727374206c696e65007365636f6e64206f6e65006669727374206c696e65007365636f6e64206f6e65007468697264006669727374206c696e65007365636f6e64206f6e6500610061210061007365636f6e64206f6e65006669727374206c696e65007a7a006669727374206c696e65007879006c6f6e676572207468616e20746865206c617374206c696e65006100
+history in 10
+  units: error 111
+  text: 4 [####]
+  bytes: error 111
+  23232323
+history in 0
+  units: 296
+  text: 148 [####################################################################################################################################################]
+  bytes: error 111
+  23232323
+alias hi
+  add: ok
+alias two
+  add: ok
+alias none
+  add: error 87
+alias gone
+  add: ok
+alias gone again
+  add: ok
+alias gone more
+  add: ok
+step 25
+  text: 11 [hello , !<d><a>]
+  shown: 80 [> hi                                                                            ]
+  cursor: at 0,2
+step 26
+  text: 30 [hello there, there  you all!<d><a>]
+  shown: 80 [> HI there  you all                                                             ]
+  cursor: at 0,2
+step 27
+  text: 5 [ hi<d><a>]
+  shown: 80 [>  hi                                                                           ]
+  cursor: at 0,2
+step 28
+  text: 7 [one a<d><a>]
+  text: 13 [two b <>|$$<d><a>]
+  shown: 80 [> two a b                                                                       ]
+  cursor: at 0,2
+step 29
+  text: 11 [hello , !<d><a>]
+  shown: 80 [> hi                                                                            ]
+  cursor: at 0,2
+step 30
+  text: 7 [other<d><a>]
+  shown: 80 [> other                                                                         ]
+  cursor: at 0,2
+aliases: 90 45, programs: 40 20
+aliases in 200
+  units: 90
+  text: 16 [hi=hello $1, $*!]
+  text: 27 [two=one $1$Ttwo $2 $L$g$B$$]
+  bytes: 45
+  programs: 40
+  text: 4 [cons]
+aliases in 10
+  units: error 111
+  text: 4 [####]
+  bytes: error 111
+  23232323
+  programs: error 111
+  text: 4 [####]
+aliases in 0
+  units: error 111
+  text: 4 [####]
+  bytes: error 111
+  23232323
+  programs: error 111
+  text: 4 [####]
+alias: 2 [hi]
+  room 200
+  units: 28
+  text: 16 [hello $1, $*!<0>##]
+  bytes: error 31
+  23232323232323232323232323232323
+alias: 2 [HI]
+  room 6
+  units: 6
+  text: 16 [################]
+  bytes: error 31
+  23232323232323232323232323232323
+alias: 2 [hi]
+  room 0
+  units: error 122
+  text: 16 [################]
+  bytes: error 31
+  23232323232323232323232323232323
+alias: 2 [no]
+  room 200
+  units: error 31
+  text: 16 [################]
+  bytes: error 31
+  23232323232323232323232323232323
+alias: 0 []
+  room 200
+  units: error 31
+  text: 16 [################]
+  bytes: error 31
+  23232323232323232323232323232323
+step 31
+  text: 7 [other<d><a>]
+  shown: 80 [> other                                                                         ]
+  cursor: at 0,2
+step 32
+  text: 11 [hello , !<d><a>]
+  shown: 80 [> hi                                                                            ]
+  cursor: at 0,2
+step 33
+  text: 3 [x<d><a>]
+  shown: 80 [> x                                                                             ]
+  cursor: at 0,2
+step 34
+  text: 3 [x<d><a>]
+  shown: 80 [> x                                                                             ]
+  cursor: at 0,2
+step 35
+  text: 11 [hello , !<d><a>]
+  shown: 80 [> hi                                                                            ]
+  cursor: at 0,2
+history at the end: 10 5
+history in 2000
+  units: 10
+  text: 5 [x<0>hi<0>]
+  bytes: 5
+  7800686900
+history in 10
+  units: 10
+  text: 5 [x<0>hi<0>]
+  bytes: 5
+  7800686900
+history in 0
+  units: 10
+  text: 5 [#####]
+  bytes: error 111
+  23232323
+set { 5, 3, 1 }
+  set: ok
+  now
+  info: ok
+  3 of 5
+set { 40000, 3, 0 }
+  set: error 87
+  now
+  info: ok
+  3 of 5
+set { 5, 40000, 0 }
+  set: error 87
+  now
+  info: ok
+  3 of 5
+set { 5, 3, 2 }
+  set: error 87
+  now
+  info: ok
+  3 of 5
+history of five: 10 5
+history in 2000
+  units: 10
+  text: 5 [x<0>hi<0>]
+  bytes: 5
+  7800686900
+history in 10
+  units: 10
+  text: 5 [x<0>hi<0>]
+  bytes: 5
+  7800686900
+history in 0
+  units: 10
+  text: 5 [#####]
+  bytes: error 111
+  23232323
+fewer: ok
+history of two: 10 5
+history in 2000
+  units: 10
+  text: 5 [x<0>hi<0>]
+  bytes: 5
+  7800686900
+history in 10
+  units: 10
+  text: 5 [x<0>hi<0>]
+  bytes: 5
+  7800686900
+history in 0
+  units: 10
+  text: 5 [#####]
+  bytes: error 111
+  23232323
+expunged: error 111
+history expunged: 0 0
+history in 2000
+  units: error 111
+  text: 4 [####]
+  bytes: error 111
+  23232323
+history in 10
+  units: error 111
+  text: 4 [####]
+  bytes: error 111
+  23232323
+history in 0
+  units: error 111
+  text: 4 [####]
+  bytes: error 111
+  23232323
+aliases: 90 45, programs: 40 20
+aliases in 200
+  units: 90
+  text: 16 [hi=hello $1, $*!]
+  text: 27 [two=one $1$Ttwo $2 $L$g$B$$]
+  bytes: 45
+  programs: 40
+  text: 4 [cons]
+aliases in 10
+  units: error 111
+  text: 4 [####]
+  bytes: error 111
+  23232323
+  programs: error 111
+  text: 4 [####]
+aliases in 0
+  units: error 111
+  text: 4 [####]
+  bytes: error 111
+  23232323
+  programs: error 111
+  text: 4 [####]
+alias: 2 [hi]
+  room 200
+  units: 28
+  text: 16 [hello $1, $*!<0>##]
+  bytes: error 31
+  23232323232323232323232323232323
+alias: 2 [HI]
+  room 6
+  units: 6
+  text: 16 [################]
+  bytes: error 31
+  23232323232323232323232323232323
+alias: 2 [hi]
+  room 0
+  units: error 122
+  text: 16 [################]
+  bytes: error 31
+  23232323232323232323232323232323
+alias: 2 [no]
+  room 200
+  units: error 31
+  text: 16 [################]
+  bytes: error 31
+  23232323232323232323232323232323
+alias: 0 []
+  room 200
+  units: error 31
+  text: 16 [################]
+  bytes: error 31
+  23232323232323232323232323232323
+== screen
+0: step 35;
+1: > hi
+2: 
+3: 
+4: 
+5: 
+6: 
+7: 
+8: 
+9: 
+cursor 0,2

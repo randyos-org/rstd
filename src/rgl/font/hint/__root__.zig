@@ -22,4 +22,5 @@ test {
     _ = @import("_test/auto_refs.zig");
     _ = @import("_test/font.zig");
     _ = @import("_test/tricky.zig");
+    _ = @import("_test/size.zig");
 }

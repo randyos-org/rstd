@@ -1,0 +1,161 @@
+step 0, mode 87
+  from: at 2,1
+  text: 7 [hello<d><a>]
+  to: at 0,2
+step 1, mode 87
+  from: at 2,1
+  text: 6 [hexy<d><a>]
+  to: at 0,2
+step 2, mode 87
+  from: at 2,1
+  text: 21 [one Ywo/three  Zour<d><a>]
+  to: at 0,2
+step 3, mode 87
+  from: at 2,1
+  text: 3 [b<d><a>]
+  to: at 0,2
+step 4, mode 87
+  from: at 2,1
+  text: 4 [-f<d><a>]
+  to: at 0,2
+step 5, mode 87
+  from: at 2,1
+  text: 6 [ad f<d><a>]
+  to: at 0,2
+step 6, mode 87
+  from: at 2,1
+  text: 5 [new<d><a>]
+  to: at 0,2
+step 7, mode 87
+  from: at 2,1
+  text: 7 [XYZbc<d><a>]
+  to: at 0,2
+step 8, mode 87
+  from: at 2,1
+  text: 7 [a<9>b<1>c<d><a>]
+  to: at 0,2
+step 9, mode 87
+  from: at 2,1
+  text: 3 [x<d><a>]
+  to: at 0,2
+step 10, mode 87
+  from: at 2,1
+  text: 4 [<d83d><de00><d><a>]
+  to: at 0,2
+step 11, mode 87
+  from: at 2,1
+  text: 42 [0123456789012345678901234567890123456789<d><a>]
+  to: at 0,3
+step 12, mode 87
+  from: at 2,1
+  text: 40 [01234567890123456789012345678901234567<d><a>]
+  to: at 0,3
+step 13, mode 87
+  from: at 2,1
+  text: 40 [0123456789012345678901234567890123456!<d><a>]
+  to: at 0,3
+step 14, mode 87
+  from: at 2,1
+  text: 41 [0123456789012345678901234567890123456<4e00>x<d><a>]
+  to: at 0,3
+step 15, mode 87
+  from: at 2,1
+  text: 5 [<1a>zz<d><a>]
+  to: at 0,2
+step 16, mode 87
+  from: at 2,1
+  text: 3 [<1a><d><a>]
+  to: at 0,2
+step 17, mode 87
+  from: at 2,1
+  text: 5 [a lon]
+  text: 5 [ger l]
+  text: 5 [ine t]
+  text: 5 [han t]
+  text: 5 [here ]
+  text: 5 [is ro]
+  text: 5 [om fo]
+  text: 3 [r<d><a>]
+  to: at 0,2
+step 18, mode 87
+  from: at 2,1
+  bytes 627974
+  bytes 657320
+  bytes c3a9e2
+  bytes 82acf0
+  bytes 9f9880
+  bytes 0d0a
+  to: at 0,2
+step 19, mode 87
+  from: at 2,1
+  bytes 62797465
+  bytes 73208285
+  bytes 0d0a
+  to: at 0,2
+step 20, mode 87
+  from: at 2,1
+  bytes 
+  to: at 0,2
+step 21, mode 83
+  from: at 2,1
+  text: 11 [not shown<d><a>]
+  to: at 0,2
+step 22, mode 86
+  from: at 2,1
+  text: 5 [raw<8><d>]
+  to: at 0,1
+step 23, mode 87
+  from: at 2,1
+  text: 6 [oxxr<d><a>]
+  to: at 0,2
+step 24, mode a7
+  from: at 2,1
+  text: 10 [xxinsert<d><a>]
+  to: at 0,2
+step 25, mode 87
+  from: at 2,1
+  text: 3 [ab<9>]
+  held 0
+  to: at 4,1
+step 26, mode 87
+  from: at 2,1
+  text: 3 [ab<9>]
+  held 0
+  to: at 4,1
+step 27, mode 87
+  from: at 5,1
+  text: 4 [dx<d><a>]
+  held 0
+  to: at 0,2
+step 28, mode 87
+  from: at 2,2
+  text: 42 [.123456789012345678901234567890123456789<d><a>]
+  to: at 0,3
+step 29, mode 87
+  from: at 31,9
+  text: 12 [at the end<d><a>]
+  to: at 0,9
+step 30, mode 87
+  from: at 2,1
+  text: 4 [two ]
+  text: 4 [line]
+  text: 3 [s<d><a>]
+  text: 4 [seco]
+  text: 4 [nd<d><a>]
+  to: at 0,3
+step 31, mode 87
+  from: at 2,1
+  text: 8 [colors<d><a>]
+  to: at 0,2
+== screen
+0: step 31;
+1: <4>> <14>colors<7> 
+2: 
+3: 
+4: 
+5: 
+6: 
+7: 
+8: 
+9: 
+cursor 0,2

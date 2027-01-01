@@ -1,0 +1,13 @@
+# The files of microsoft/terminal that define the console driver's protocol,
+# read by tools/conserver-upstream.sh, and the commit they were last looked at.
+# Once the code answers a change, move the commit.
+commit 852689efb13d7b5097470fdcd13c6c0f24512fe3
+dep/Console/condrv.h
+dep/Console/conmsgl1.h
+dep/Console/conmsgl2.h
+dep/Console/conmsgl3.h
+src/server/ApiMessage.h
+src/server/ApiSorter.cpp
+src/server/ConDrvDeviceComm.cpp
+src/server/DeviceHandle.cpp
+src/winconpty/winconpty.h

@@ -66,31 +66,33 @@ pub fn deinit(t: Texture, dev: vk.DeviceProxy) void {
     dev.freeMemory(t.mem, null);
 }
 
-/// Copies `bytes` in through a staging buffer and one command buffer.
-fn upload(t: Texture, ctx: Context, bytes: []const u8) !void {
+/// Copies `bytes` (its whole size, tightly packed) in through a staging
+/// buffer and one command buffer, and waits; what it held is not kept.
+pub fn upload(t: Texture, ctx: Context, bytes: []const u8) !void {
     const dev = ctx.dev;
     var staging: gpu.InstanceBuffer = .{};
     defer staging.deinit(dev);
     try staging.uploadUsage(dev, ctx.mem_props, bytes, .{ .transfer_src = true });
-    var cmd: [1]vk.CommandBuffer = undefined;
-    try dev.allocateCommandBuffers(&.{ .command_pool = ctx.pool, .level = .primary, .command_buffer_count = 1 }, &cmd);
-    defer dev.freeCommandBuffers(ctx.pool, &cmd);
-    try dev.beginCommandBuffer(cmd[0], &.{ .flags = .{ .one_time_submit = true } });
-    barrier(dev, cmd[0], t.image, .undefined, .transfer_dst_optimal);
-    const region = [_]vk.BufferImageCopy{.{
-        .buffer_offset = 0,
-        .buffer_row_length = 0,
-        .buffer_image_height = 0,
-        .image_subresource = color_layers,
-        .image_offset = .{ .x = 0, .y = 0, .z = 0 },
-        .image_extent = .{ .width = t.width, .height = t.height, .depth = 1 },
-    }};
-    dev.cmdCopyBufferToImage(cmd[0], staging.buf, t.image, .transfer_dst_optimal, &region);
-    barrier(dev, cmd[0], t.image, .transfer_dst_optimal, .shader_read_only_optimal);
-    try dev.endCommandBuffer(cmd[0]);
-    const info = [_]vk.SubmitInfo{.{ .command_buffer_count = 1, .p_command_buffers = &cmd }};
-    try dev.queueSubmit(ctx.queue, &info, .null);
-    try dev.queueWaitIdle(ctx.queue);
+    const Copy = struct {
+        t: Texture,
+        dev: vk.DeviceProxy,
+        from: vk.Buffer,
+
+        fn record(c: @This(), cmd: vk.CommandBuffer) void {
+            barrier(c.dev, cmd, c.t.image, .undefined, .transfer_dst_optimal);
+            const region = [_]vk.BufferImageCopy{.{
+                .buffer_offset = 0,
+                .buffer_row_length = 0,
+                .buffer_image_height = 0,
+                .image_subresource = color_layers,
+                .image_offset = .{ .x = 0, .y = 0, .z = 0 },
+                .image_extent = .{ .width = c.t.width, .height = c.t.height, .depth = 1 },
+            }};
+            c.dev.cmdCopyBufferToImage(cmd, c.from, c.t.image, .transfer_dst_optimal, &region);
+            barrier(c.dev, cmd, c.t.image, .transfer_dst_optimal, .shader_read_only_optimal);
+        }
+    };
+    try gpu.submitOnce(ctx, Copy{ .t = t, .dev = dev, .from = staging.buf }, Copy.record);
 }
 
 /// A layout transition of `img`, ordered after every earlier command.
@@ -144,9 +146,15 @@ pub fn descriptorPool(dev: vk.DeviceProxy, sets: u32) !vk.DescriptorPool {
 /// A descriptor set from `pool` for `pipeline`'s layout, binding this
 /// texture with `with`.
 pub fn descriptorSet(t: Texture, dev: vk.DeviceProxy, pool: vk.DescriptorPool, pipeline: gpu.Pipeline, with: vk.Sampler) !vk.DescriptorSet {
+    return viewSet(dev, pool, pipeline, t.view, with);
+}
+
+/// `descriptorSet` for any image's `view`, in `shader_read_only_optimal`
+/// when it is read.
+pub fn viewSet(dev: vk.DeviceProxy, pool: vk.DescriptorPool, pipeline: gpu.Pipeline, view: vk.ImageView, with: vk.Sampler) !vk.DescriptorSet {
     var set: [1]vk.DescriptorSet = undefined;
     try dev.allocateDescriptorSets(&.{ .descriptor_pool = pool, .descriptor_set_count = 1, .p_set_layouts = &.{pipeline.descriptor_set_layout} }, &set);
-    const info = [_]vk.DescriptorImageInfo{.{ .sampler = with, .image_view = t.view, .image_layout = .shader_read_only_optimal }};
+    const info = [_]vk.DescriptorImageInfo{.{ .sampler = with, .image_view = view, .image_layout = .shader_read_only_optimal }};
     const write = [_]vk.WriteDescriptorSet{.{
         .dst_set = set[0],
         .dst_binding = 0,

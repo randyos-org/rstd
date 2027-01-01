@@ -345,7 +345,8 @@ pub fn separate(h: *GlyphHints, e: Extrema, flags: u32, accent_height_limit: i64
         if (high_height > accent_height_limit) return;
         var min_distance: i64 = 64;
         for (e.min, e.max, 0..) |lo, hi, c| {
-            if (c == high) continue;
+            // a contour that spans nothing is passed over, where the reference's sum overflows
+            if (c == high or lo > hi) continue;
             // the other contour must reach below the accent
             const distance = high_min - hi;
             if (distance < 64 and distance < min_distance and lo < high_min) min_distance = distance;
@@ -377,7 +378,7 @@ pub fn separate(h: *GlyphHints, e: Extrema, flags: u32, accent_height_limit: i64
         if (low_height > accent_height_limit) return;
         var min_distance: i64 = 64;
         for (e.min, e.max, 0..) |lo, hi, c| {
-            if (c == low) continue;
+            if (c == low or lo > hi) continue;
             const distance = lo - low_max;
             if (distance < 64 and distance < min_distance and hi > low_max) min_distance = distance;
         }

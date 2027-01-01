@@ -69,6 +69,7 @@ pub fn installGeneric(vt: *Vtable) void {
 
 const sysinfo = @import("builtin");
 const check = @import("../../_test/check.zig");
+const bitwise = @import("../../_test/bitwise.zig");
 const fma = @import("../../fma.zig");
 const driver = @import("driver.zig");
 
@@ -179,6 +180,9 @@ test "x86_64's rot drivers rotate every element as the reference's blocks do, bi
 }
 
 test "POWER8 to 10's rot ports round the block's products and contract the rest, bit for bit" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     const power = @import("power/kernel.zig");
     // the C contracts by the core's flags, so the model does too
     inline for (.{ .{ .srot_k, f32, 1, 16 }, .{ .drot_k, f64, 1, 16 }, .{ .csrot_k, f32, 2, 8 }, .{ .zdrot_k, f64, 2, 4 } }) |r| {

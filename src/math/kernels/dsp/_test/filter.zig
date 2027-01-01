@@ -1,6 +1,7 @@
 //! `biquad` and `decimate` against hand values and direct sums.
 
 const std = @import("std");
+const bitwise = @import("../../blas/_test/bitwise.zig");
 const strided = @import("../../blas/strided.zig");
 const check = @import("../../blas/_test/check.zig");
 const dsp = @import("../__root__.zig");
@@ -10,6 +11,9 @@ const ConstStrided = strided.ConstStrided;
 const Strided = strided.Strided;
 
 test "biquad: impulse and step responses, cascades, state across calls, in place" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     const S = dsp.BiquadSection(f64);
     // y[n] = x[n] + 0.5 y[n - 1]: impulse response 0.5^n
     const pole = [_]S{.{ .b0 = 1, .b1 = 0, .b2 = 0, .a1 = -0.5, .a2 = 0 }};

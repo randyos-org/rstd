@@ -113,6 +113,9 @@ const sizes = check.sizes ++ [_]usize{ 128, 129, 250 };
 const incs = [_][2]usize{ .{ 1, 1 }, .{ 2, 1 }, .{ 1, 3 }, .{ 3, 2 } };
 
 test "the MSA ddot port sums in upstream's order, bit for bit, on any machine" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     var x: [check.capacity * 2]f64 = undefined;
     var y: [check.capacity * 2]f64 = undefined;
     inline for (.{ false, true }) |fuse| {
@@ -128,6 +131,9 @@ test "the MSA ddot port sums in upstream's order, bit for bit, on any machine" {
 }
 
 test "the MSA cdot and zdot ports sum in upstream's order, bit for bit, on any machine" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     inline for (.{ .{ f32, Slot.cdotu_k, false }, .{ f32, Slot.cdotc_k, true }, .{ f64, Slot.zdotu_k, false }, .{ f64, Slot.zdotc_k, true } }) |r| {
         const F = r[0];
         var x: [check.capacity * 2]F = undefined;

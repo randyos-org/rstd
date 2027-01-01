@@ -134,7 +134,7 @@ pub fn run(h: *Headless, gpa: Allocator) !u32 {
         defer gpa.free(vert);
         const frag = try aligned(gpa, @embedFile(name ++ ".frag.spv"));
         defer gpa.free(frag);
-        const pipeline = try gpu.createPipelineWith(h.dev, target.render_pass, vert, frag, &attrs, @sizeOf(Instance), false, .{ .blend = false });
+        const pipeline = try gpu.createPipelineWith(h.dev, target.render_pass, vert, frag, &attrs, @sizeOf(Instance), false, .{ .blend = .none });
         defer pipeline.deinit(h.dev);
         var worst: f32 = 0;
         for (cases, 0..) |in, ci| {

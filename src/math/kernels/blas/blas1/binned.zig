@@ -17,6 +17,7 @@ const util = @import("../util.zig");
 const compensated = @import("compensated.zig");
 const types = @import("../types.zig");
 const reduced = @import("reduced.zig");
+const scalar = @import("../../../scalar.zig");
 
 const Io = std.Io;
 const Float = types.Float;
@@ -148,7 +149,8 @@ pub fn Binned(comptime F: type) type {
                 if (b >= bins) break;
                 const m = extractor(b);
                 const qtr = quarter(b);
-                const t = @floor(util.rounded(F, a.p[k] - m) / qtr);
+                // `scalar.floor`: `@floor` keeps fractions on x87 (issue #264)
+                const t = scalar.floor(util.rounded(F, a.p[k] - m) / qtr);
                 a.p[k] = util.rounded(F, a.p[k] - t * qtr);
                 a.c[k] += @intFromFloat(t);
             }

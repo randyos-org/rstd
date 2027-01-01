@@ -44,6 +44,18 @@ pub fn getRangeRecord(self: Coverage, i: usize) RangeRecord {
     return bytes.typeBEToNative(RangeRecord, self.table_data[pos..]);
 }
 
+/// Whether every glyph or range counted is within the data, without which
+/// `index` may read past its end.
+pub fn isWhole(self: Coverage) bool {
+    if (self.table_data.len < 2 * @sizeOf(u16)) return false;
+    const size: usize = switch (self.format()) {
+        1 => @sizeOf(u16),
+        2 => @sizeOf(RangeRecord),
+        else => 0,
+    };
+    return self.table_data.len >= 2 * @sizeOf(u16) + size * bytes.getU16BE(self.table_data[@sizeOf(u16)..]);
+}
+
 /// `glyph`'s coverage index, or null if it isn't covered.
 pub fn index(self: Coverage, glyph: GlyphIndex) ?u32 {
     const needle = @backingInt(glyph);

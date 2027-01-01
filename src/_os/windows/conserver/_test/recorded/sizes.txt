@@ -1,0 +1,40 @@
+buffer 40x10
+  set: ok
+buffer 39x10
+  set: error 87
+buffer 40x9
+  set: error 87
+buffer 0x0
+  set: error 87
+buffer -5x10
+  set: error 87
+buffer 32767x10
+  set: error 87
+buffer 40x32767
+  set: error 87
+window { 1, 0, 0, 39, 9 }
+  set: ok
+window { 0, 0, 0, 0, 0 }
+  set: ok
+window { 1, 5, 0, 4, 9 }
+  set: error 87
+window { 1, 0, 5, 39, 4 }
+  set: error 87
+window { 0, 0, 1, 0, 0 }
+  set: ok
+all set: ok
+all set for no width: error 87
+got: ok
+  size 40x10 window .{ .Left = 0, .Top = 0, .Right = 39, .Bottom = 9 } looks 2e 4f color 123456
+== screen
+0: <2e>in its look<7> 
+1: 
+2: 
+3: 
+4: 
+5: 
+6: 
+7: 
+8: 
+9: 
+cursor 11,0

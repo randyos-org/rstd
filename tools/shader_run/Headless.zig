@@ -1,11 +1,10 @@
-//! A Vulkan device with no window, for the shader harness (issue #380): the
-//! loader, an instance, the first device with a graphics queue, and helpers
+//! A Vulkan device with no window, for the shader harness (issue #380):
+//! `gpu.Device` (N343), the first device with a graphics queue, and helpers
 //! for buffers, images, render targets, one-shot submissions and readback.
 //! Lives in place: `init` fills a `Headless` the caller owns, as the
 //! proxies point into it.
 
 const std = @import("std");
-const sysinfo = @import("builtin");
 const vk = @import("vulkan");
 const rstd = @import("rstd");
 
@@ -14,87 +13,28 @@ const Allocator = std.mem.Allocator;
 
 const Headless = @This();
 
-const loader_name = switch (sysinfo.os.tag) {
-    .windows => "vulkan-1.dll",
-    .macos => "libvulkan.1.dylib",
-    else => "libvulkan.so.1",
-};
-
-var get_instance_proc_addr: vk.PfnGetInstanceProcAddr = undefined;
-
-fn getInstanceProcAddr(instance: ?vk.Instance, proc: [*:0]const u8) vk.PfnVoidFunction {
-    return get_instance_proc_addr(instance, proc);
-}
-
-lib: rstd.dll.Dll,
-base: vk.BaseWrapper,
-inst_wrapper: vk.InstanceWrapper,
-inst: vk.InstanceProxy,
-phys: vk.PhysicalDevice,
-props: vk.PhysicalDeviceProperties,
+device: gpu.Device,
+/// The device's, copied for the helpers here and the harness's checks.
 mem_props: vk.PhysicalDeviceMemoryProperties,
-dev_wrapper: vk.DeviceWrapper,
 dev: vk.DeviceProxy,
 queue: vk.Queue,
 pool: vk.CommandPool,
 
 pub fn init(h: *Headless, gpa: Allocator) !void {
-    h.lib = rstd.dll.Dll.openZ(loader_name) catch return error.NoVulkanLoader;
-    errdefer h.lib.close();
-    get_instance_proc_addr = h.lib.lookup(vk.PfnGetInstanceProcAddr, "vkGetInstanceProcAddr") orelse return error.NoVulkanLoader;
-    h.base = vk.BaseWrapper.load(getInstanceProcAddr);
-
-    const app: vk.ApplicationInfo = .{
-        .p_application_name = "rstd-shader-run",
-        .application_version = 0,
-        .p_engine_name = "rgl",
-        .engine_version = 0,
-        .api_version = vk.API_VERSION_1_2.toU32(),
-    };
-    const inst = try h.base.createInstance(&.{ .p_application_info = &app }, null);
-    h.inst_wrapper = vk.InstanceWrapper.load(inst, h.base.dispatch.vkGetInstanceProcAddr.?);
-    h.inst = .init(inst, &h.inst_wrapper);
-    errdefer h.inst.destroyInstance(null);
-
-    // the first device with a graphics queue: lavapipe in CI
-    const devices = try h.inst.enumeratePhysicalDevicesAlloc(gpa);
-    defer gpa.free(devices);
-    const family = for (devices) |d| {
-        if (try graphicsFamily(h.inst, gpa, d)) |f| {
-            h.phys = d;
-            break f;
-        }
-    } else return error.NoVulkanDevice;
-    h.props = h.inst.getPhysicalDeviceProperties(h.phys);
-    h.mem_props = h.inst.getPhysicalDeviceMemoryProperties(h.phys);
-
-    const priority = [_]f32{1};
-    const queues = [_]vk.DeviceQueueCreateInfo{.{ .queue_family_index = family, .queue_count = 1, .p_queue_priorities = &priority }};
-    const dev = try h.inst.createDevice(h.phys, &.{ .queue_create_info_count = queues.len, .p_queue_create_infos = &queues }, null);
-    h.dev_wrapper = vk.DeviceWrapper.load(dev, h.inst_wrapper.dispatch.vkGetDeviceProcAddr.?);
-    h.dev = .init(dev, &h.dev_wrapper);
-    errdefer h.dev.destroyDevice(null);
-    h.queue = h.dev.getDeviceQueue(family, 0);
-    h.pool = try h.dev.createCommandPool(&.{ .queue_family_index = family }, null);
+    try h.device.init(gpa, .{ .name = "rstd-shader-run" });
+    h.mem_props = h.device.mem_props;
+    h.dev = h.device.dev;
+    h.queue = h.device.queue;
+    h.pool = h.device.pool;
 }
 
 pub fn deinit(h: *Headless) void {
-    h.dev.destroyCommandPool(h.pool, null);
-    h.dev.destroyDevice(null);
-    h.inst.destroyInstance(null);
-    h.lib.close();
+    h.device.deinit();
 }
 
 /// The device's name, as the driver reports it.
 pub fn deviceName(h: *const Headless) []const u8 {
-    return std.mem.sliceTo(&h.props.device_name, 0);
-}
-
-fn graphicsFamily(inst: vk.InstanceProxy, gpa: Allocator, d: vk.PhysicalDevice) !?u32 {
-    const families = try inst.getPhysicalDeviceQueueFamilyPropertiesAlloc(d, gpa);
-    defer gpa.free(families);
-    for (families, 0..) |f, i| if (f.queue_flags.graphics) return @intCast(i);
-    return null;
+    return h.device.name();
 }
 
 /// Records with `record(ctx, cmd)` into a one-time command buffer, submits

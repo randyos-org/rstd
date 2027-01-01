@@ -3,7 +3,9 @@
 //! count, `RealPlan` along one axis, and the errors.
 
 const std = @import("std");
+const bitwise = @import("../../blas/_test/bitwise.zig");
 const fft = @import("../__root__.zig");
+const scalar = @import("../../../scalar.zig");
 const array = @import("../../../linalg/array.zig");
 
 const testing = std.testing;
@@ -48,7 +50,7 @@ fn directDft(comptime T: type, out: []Complex(f64), x: []const Complex(T), dims:
                 } else if (j != idx[d]) same = false;
             }
             if (!same) continue;
-            const w: Complex(f64) = .init(@cos(angle), @sin(angle));
+            const w: Complex(f64) = .init(scalar.cos(angle), scalar.sin(angle));
             acc = acc.add(w.mul(.init(@floatCast(xv.re), @floatCast(xv.im))));
         }
         o.* = acc;
@@ -108,6 +110,9 @@ test "transformAxes: a permuted, reversed view has a contiguous copy's bits; any
 }
 
 test "realForwardAxes: RealPlan along one axis, then the complex DFT along the others" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     const al = testing.allocator;
     const dims = [_]usize{ 5, 8, 3 };
     var x = try array.Array(f64).init(al, &dims);
@@ -173,6 +178,9 @@ test "transformAxes and realForwardAxes: bad axes and shapes" {
 }
 
 test "transformAxes: SIMD lanes keep each line's bits" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     const al = testing.allocator;
     _ = fft.useAccelerate(false);
     defer _ = fft.useAccelerate(true);
