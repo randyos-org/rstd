@@ -14,6 +14,7 @@ const ops = @import("../../kernels/lapack/ops.zig");
 const util = @import("util.zig");
 const products = @import("products.zig");
 const inverse = @import("inverse.zig");
+const scalar = @import("../../scalar.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -72,7 +73,7 @@ fn padeScaled(comptime T: type, ar: Allocator, io: Io, a: Mat(T)) ExpmError!Mat(
     const a10 = try mul(T, ar, io, a4, a6);
     const d10 = std.math.pow(f64, norm1(T, a10), 1.0 / 10.0);
     const eta5 = @min(eta3, @max(d8, d10));
-    var s: u32 = if (eta5 > theta[4]) @intFromFloat(@ceil(std.math.log2(eta5 / theta[4]))) else 0;
+    var s: u32 = if (eta5 > theta[4]) @intFromFloat(scalar.ceil(std.math.log2(eta5 / theta[4]))) else 0;
     if (s > 0) scaleAll(T, &.{ a, a2, a4, a6 }, s);
     const extra = try ell(T, ar, a, 13);
     if (extra > 0) {
@@ -174,7 +175,7 @@ fn ell(comptime T: type, ar: Allocator, a: Mat(T), m: u32) Allocator.Error!u32 {
     for (1..2 * m + 2) |i| recip *= @floatFromInt(i);
     const alpha = p_norm / (an * recip);
     const u = std.math.ldexp(@as(f64, 1), -53);
-    const v = @ceil(std.math.log2(alpha / u) / @as(f64, @floatFromInt(2 * m)));
+    const v = scalar.ceil(std.math.log2(alpha / u) / @as(f64, @floatFromInt(2 * m)));
     return if (v > 0) @intFromFloat(v) else 0;
 }
 

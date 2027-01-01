@@ -18,6 +18,7 @@ const triangular = @import("../blas/blas2/triangular.zig");
 const level2 = @import("../blas/blas2/ops.zig");
 const sym = @import("../blas/blas2/symmetric.zig");
 const laswp = @import("../blas/ext/laswp/kernel.zig");
+const math_scalar = @import("../../scalar.zig");
 const Vtable = @import("../blas/Vtable.zig");
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");
@@ -351,7 +352,7 @@ fn panelCrew(want: u32, rows: usize, next: usize, jb: usize, cols: usize) u32 {
     const panel = r * nx * nx - nx * nx * nx / 3;
     const update = r * b * @as(f64, @floatFromInt(cols));
     const w: f64 = @floatFromInt(want);
-    const k: u32 = @intFromFloat(@round(w * panel / (panel + update)));
+    const k: u32 = @intFromFloat(math_scalar.round(w * panel / (panel + update)));
     return std.math.clamp(k, 1, want - 1);
 }
 

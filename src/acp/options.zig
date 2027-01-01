@@ -4,12 +4,12 @@
 //! options SHOULD use `configOptions` exclusively and ignore `modes`".
 
 const std = @import("std");
-const lsp_types = @import("../lsp/types.zig");
+const values = @import("../jsonrpc/__root__.zig").values;
 
 const Allocator = std.mem.Allocator;
 const Json = std.json.Value;
-const get = lsp_types.get;
-const optString = lsp_types.optString;
+const get = values.get;
+const optString = values.optString;
 
 pub const Category = enum { mode, model, model_config, speed, thought_level, other };
 
@@ -67,7 +67,7 @@ pub fn read(arena: Allocator, v: ?Json) Allocator.Error![]const Option {
             .id = id,
             .name = optString(i, "name") orelse id,
             .description = optString(i, "description") orelse "",
-            .category = lsp_types.enumOf(Category, i, "category", .other),
+            .category = values.enumOf(Category, i, "category", .other),
             .value = value,
         });
     }

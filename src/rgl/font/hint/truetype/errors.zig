@@ -37,7 +37,7 @@ pub const Error = error{
 };
 
 /// An error as it is kept: an error's number is another one in each
-/// compilation, and a font may be used by two (`rstd.layout`).
+/// compilation, and a font may be used by two (`rstd.debug.layout`).
 pub const Kept = enum {
     CodeOverflow,
     InvalidCodeRange,

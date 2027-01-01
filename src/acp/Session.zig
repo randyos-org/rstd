@@ -6,7 +6,7 @@
 //! copied into the session's own memory.
 
 const std = @import("std");
-const jsonrpc = @import("../lsp/jsonrpc.zig");
+const jsonrpc = @import("../jsonrpc/__root__.zig");
 const Client = @import("Client.zig");
 const types = @import("types.zig");
 const updates = @import("updates.zig");
