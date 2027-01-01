@@ -28,6 +28,9 @@ fn expectSame(comptime F: type, want: F, got: F, what: []const u8, n: usize, inc
 }
 
 test "P5600's MSA rot ports give upstream's bits on every branch, on any machine" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     inline for (.{ .{ f32, Slot.srot_k, 1 }, .{ f64, Slot.drot_k, 1 }, .{ f32, Slot.csrot_k, 2 }, .{ f64, Slot.zdrot_k, 2 } }) |r| {
         const F = r[0];
         const w = r[2];

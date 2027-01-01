@@ -40,6 +40,9 @@ fn wantT(comptime F: type, comptime fuse: bool, m: usize, n: usize, alpha: F, a:
 }
 
 test "the MSA real gemv ports sum in upstream's order, bit for bit, on any machine" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     inline for (.{ f32, f64 }) |F| inline for (.{ false, true }) |fuse| {
         const E = msa.With(fuse);
         const kn = E.entry(if (F == f32) .sgemv_n else .dgemv_n);

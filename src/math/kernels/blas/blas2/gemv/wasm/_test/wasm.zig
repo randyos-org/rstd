@@ -143,6 +143,9 @@ fn run(comptime F: type, comptime trans: bool, m: usize, n: usize, lda: usize, i
 }
 
 test "WebAssembly's SIMD128 gemv ports sum as upstream's kernels do, bit for bit, on any machine" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     const rows = [_]usize{ 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 33, 67 };
     const cols = [_]usize{ 1, 2, 3, 4, 5, 7, 8, 9, 12, 13, 16, 17, 23 };
     inline for (.{ f32, f64 }) |F| inline for (.{ false, true }) |trans| {

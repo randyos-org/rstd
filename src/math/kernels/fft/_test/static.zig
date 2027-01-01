@@ -3,6 +3,7 @@
 //! radix, the generic passes, Bluestein's, pffft's), batches and errors.
 
 const std = @import("std");
+const bitwise = @import("../../blas/_test/bitwise.zig");
 const fft = @import("../__root__.zig");
 
 const testing = std.testing;
@@ -118,6 +119,9 @@ fn checkReal(comptime T: type, comptime n: usize) !void {
 }
 
 test "StaticPlan has Plan's bits: every path, a strided batch, in place" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     // rstd's own, not vDSP's
     _ = fft.useAccelerate(false);
     defer _ = fft.useAccelerate(true);
@@ -132,6 +136,9 @@ test "StaticPlan has Plan's bits: every path, a strided batch, in place" {
 }
 
 test "StaticRealPlan has RealPlan's bits: every path, strided channels, both ways" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     _ = fft.useAccelerate(false);
     defer _ = fft.useAccelerate(true);
     inline for (.{ f32, f64 }) |T| {

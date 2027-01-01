@@ -1,7 +1,9 @@
 //! Tests of `../vector.zig`.
 
 const std = @import("std");
+const bitwise = @import("../../kernels/blas/_test/bitwise.zig");
 const fma = @import("../../kernels/blas/fma.zig");
+const scalar = @import("../../scalar.zig");
 const vroot = @import("../vector.zig");
 
 const Elem = vroot.Elem;
@@ -143,10 +145,14 @@ const Before = struct {
     }
 };
 
-const expectSameBits = @import("../../kernels/blas/_test/bitwise.zig").expectSameBits;
+const expectSameBits = bitwise.expectSameBits;
 
 fn expectAsBefore(comptime T: type, comptime n: comptime_int, random: std.Random) !void {
-    const scales = [_]f64{ 1, 1e-3, 1e3, 1e30, 1e-30, 1e200, 1e-200 };
+    const all_scales = [_]f64{ 1, 1e-3, 1e3, 1e30, 1e-30, 1e200, 1e-200 };
+    // not 1e±200 for x87 `f64`: their squares leave `f64`'s exponent range,
+    // which x87 registers keep even at double precision, so paths differ
+    // where a square is stored (issue #264)
+    const scales = if (comptime scalar.x87_f64 and T == f64) all_scales[0..5] else all_scales[0..];
     const V = Vec(n, T);
     for (0..200) |trial| {
         const s: T = @floatCast(scales[trial % scales.len]);
@@ -173,6 +179,9 @@ fn expectAsBefore(comptime T: type, comptime n: comptime_int, random: std.Random
 }
 
 test "N 2 to 4 keep the formulas' bits as before" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     var prng: std.Random.DefaultPrng = .init(0x5eed);
     inline for (.{ f32, f64 }) |T| inline for (2..5) |n| try expectAsBefore(T, n, prng.random());
 }

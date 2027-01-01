@@ -1,6 +1,7 @@
 //! Tests of `../../blas3/trsm/kernel.zig`'s vector solves (#720).
 
 const std = @import("std");
+const bitwise = @import("../bitwise.zig");
 const gk = @import("../../blas3/gemm/kernel.zig");
 const tk = @import("../../blas3/trsm/kernel.zig");
 const fill = @import("trmm_diagonal.zig").fill;
@@ -52,6 +53,9 @@ fn checkGeometry(comptime F: type, comptime geo: gk.Geometry) !void {
 }
 
 test "trsm's vector solves have the scalar solves' bits" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     inline for (.{ f32, f64 }) |F| {
         checkGeometry(F, gk.geometry(F)) catch |e| if (e != error.SkipZigTest) return e;
         try checkGeometry(F, .{ .vl = 4, .mv = 2, .nr = 3 });

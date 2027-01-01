@@ -2,6 +2,7 @@
 //! mode, its NaN and infinities, and its bits at any worker count.
 
 const std = @import("std");
+const bitwise = @import("../../blas/_test/bitwise.zig");
 const types = @import("../../blas/types.zig");
 const strided = @import("../../blas/strided.zig");
 const threading = @import("../../blas/threading.zig");
@@ -114,6 +115,9 @@ test "deviationSums: a NaN or an infinity makes both sums NaN or infinite" {
 }
 
 test "deviationSums: omitting NaNs sums the rest, `.fast` as `.plain`" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     inline for (all_types) |T| {
         for (modes) |s| {
             var x: [100]T = undefined;

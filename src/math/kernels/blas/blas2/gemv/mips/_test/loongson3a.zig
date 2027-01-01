@@ -60,6 +60,9 @@ const ms = [_]usize{ 1, 2, 3, 4, 5, 7, 9, 17 };
 const ns = [_]usize{ 1, 2, 3, 5, 8 };
 
 test "Loongson 3R3's real gemv ports add in upstream's order, bit for bit, on any machine" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     inline for (.{ f32, f64 }) |F| inline for (.{ false, true }) |fuse| inline for (.{ false, true }) |trans| {
         const R = real.Real(F, fuse);
         const kern = if (trans) &R.t else &R.n;
@@ -81,6 +84,9 @@ test "Loongson 3R3's real gemv ports add in upstream's order, bit for bit, on an
 }
 
 test "Loongson 3R3's complex gemv ports add in upstream's order, bit for bit, on any machine" {
+    // at double precision on x87: its default rounds per code path (issue #264)
+    const fp = bitwise.doublePrecision();
+    defer if (fp) |p| p.apply();
     const forms = .{ Slot.cgemv_n, Slot.cgemv_r, Slot.cgemv_o, Slot.cgemv_s, Slot.cgemv_t, Slot.cgemv_c, Slot.cgemv_u, Slot.cgemv_d, Slot.zgemv_n, Slot.zgemv_r, Slot.zgemv_o, Slot.zgemv_s, Slot.zgemv_t, Slot.zgemv_c, Slot.zgemv_u, Slot.zgemv_d };
     inline for (forms) |slot| inline for (.{ false, true }) |fuse| {
         const F = if (@tagName(slot)[0] == 'c') f32 else f64;

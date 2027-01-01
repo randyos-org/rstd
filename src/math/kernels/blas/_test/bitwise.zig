@@ -7,6 +7,7 @@ const zigstd = @import("../../../../zigstd.zig");
 const math = @import("../../../__root__.zig");
 const types = @import("../types.zig");
 const check = @import("check.zig");
+const FpState = @import("../FpState.zig");
 
 const isComplex = types.isComplex;
 const FloatOf = types.Float;
@@ -29,6 +30,17 @@ pub fn sameBitsOrX87(comptime T: type, a: []const T, b: []const T) bool {
         if (!(d <= tol)) return false;
     }
     return true;
+}
+
+/// Where `f64` runs on the x87 (`x87_f64`), this thread's x87 at double
+/// precision, for a bit-for-bit comparison of two code paths: at its default
+/// extended precision the compiler picks, per path, where results are
+/// rounded (issue #264); at double each is rounded as SSE2 rounds it.
+/// Returns the state to `apply` after, or null if nothing changed; off
+/// `x87_f64` nothing does, so `f80` code keeps its precision there.
+pub fn doublePrecision() ?FpState {
+    if (comptime !math.x87_f64) return null;
+    return FpState.capture().doublePrecision().adopt();
 }
 
 fn mag(x: anytype) f64 {
