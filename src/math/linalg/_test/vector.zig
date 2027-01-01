@@ -3,7 +3,7 @@
 const std = @import("std");
 const bitwise = @import("../../kernels/blas/_test/bitwise.zig");
 const fma = @import("../../kernels/blas/fma.zig");
-const scalar = @import("../../scalar.zig");
+const util = @import("../../kernels/blas/util.zig");
 const vroot = @import("../vector.zig");
 
 const Elem = vroot.Elem;
@@ -112,12 +112,14 @@ test "mulAdd matches plain arithmetic regardless of which path it takes" {
 }
 
 /// The formulas as of 4a8caada (`linalg.vector`, `rsimd.mix`), which `N` 2 to
-/// 4 must keep bit for bit (font and SDF output).
+/// 4 must keep bit for bit (font and SDF output). On x87 each partial sum of
+/// `dot` is stored, as `dot` stores it: held in a register, a sum past `f64`'s
+/// range has no fixed bits (issue #264); elsewhere the store is nothing.
 const Before = struct {
     fn dot(a: anytype, b: @TypeOf(a)) @TypeOf(a[0]) {
         const T = @TypeOf(a[0]);
-        var acc: T = a[0] * b[0];
-        inline for (1..@typeInfo(@TypeOf(a)).vector.len) |i| acc = fma.mulAdd(T, a[i], b[i], acc);
+        var acc: T = util.rounded(T, a[0] * b[0]);
+        inline for (1..@typeInfo(@TypeOf(a)).vector.len) |i| acc = util.rounded(T, fma.mulAdd(T, a[i], b[i], acc));
         return acc;
     }
 
@@ -148,11 +150,7 @@ const Before = struct {
 const expectSameBits = bitwise.expectSameBits;
 
 fn expectAsBefore(comptime T: type, comptime n: comptime_int, random: std.Random) !void {
-    const all_scales = [_]f64{ 1, 1e-3, 1e3, 1e30, 1e-30, 1e200, 1e-200 };
-    // not 1e±200 for x87 `f64`: their squares leave `f64`'s exponent range,
-    // which x87 registers keep even at double precision, so paths differ
-    // where a square is stored (issue #264)
-    const scales = if (comptime scalar.x87_f64 and T == f64) all_scales[0..5] else all_scales[0..];
+    const scales = [_]f64{ 1, 1e-3, 1e3, 1e30, 1e-30, 1e200, 1e-200 };
     const V = Vec(n, T);
     for (0..200) |trial| {
         const s: T = @floatCast(scales[trial % scales.len]);
