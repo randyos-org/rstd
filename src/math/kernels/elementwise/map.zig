@@ -65,9 +65,10 @@ inline fn unaryReal(comptime op: Unary, v: anytype) @TypeOf(v) {
         .log => @log(v),
         .log2 => @log2(v),
         .log10 => @log10(v),
-        .sin => @sin(v),
-        .cos => @cos(v),
-        .tan => @tan(v),
+        // right on the x87 too (issue #481)
+        .sin => scalar.sin(v),
+        .cos => scalar.cos(v),
+        .tan => scalar.tan(v),
         .abs => @abs(v),
         // exact on the x87 too (issue #264)
         .floor => if (@typeInfo(@TypeOf(v)) == .vector) @floor(v) else scalar.floor(v),
@@ -368,12 +369,12 @@ pub fn sinCos(io: Io, comptime T: type, x: ConstStrided(T), s: Strided(T), c: St
 /// Darwin's `__sincos_stret`, whose bits differ from `@sin`'s on
 /// x86_64-macos (#1210, #1211).
 noinline fn sinOf(comptime V: type, v: V) V {
-    return @sin(v);
+    return scalar.sin(v);
 }
 
 /// `@cos` alone in a call, as `sinOf`.
 noinline fn cosOf(comptime V: type, v: V) V {
-    return @cos(v);
+    return scalar.cos(v);
 }
 
 /// `f` over `n` elements' chunks, on `axpy`'s thresholds.

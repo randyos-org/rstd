@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const fft = @import("../__root__.zig");
+const scalar = @import("../../../scalar.zig");
 
 const TrigTransformPlan = fft.TrigTransformPlan;
 const Kind = fft.TrigTransformKind;
@@ -32,14 +33,14 @@ fn direct(kind: Kind, out: []f64, x: []const f64) void {
         for (x, 0..) |v, j| {
             const jf: f64 = @floatFromInt(j);
             s += v * switch (kind) {
-                .dct1 => if (j == 0) 1 else if (j == n - 1) (if (k % 2 == 0) @as(f64, 1) else -1) else 2 * @cos(pi * kf * jf / (nf - 1)),
-                .dct2 => 2 * @cos(pi * kf * (2 * jf + 1) / (2 * nf)),
-                .dct3 => if (j == 0) 1 else 2 * @cos(pi * (2 * kf + 1) * jf / (2 * nf)),
-                .dct4 => 2 * @cos(pi * (2 * kf + 1) * (2 * jf + 1) / (4 * nf)),
-                .dst1 => 2 * @sin(pi * (kf + 1) * (jf + 1) / (nf + 1)),
-                .dst2 => 2 * @sin(pi * (kf + 1) * (2 * jf + 1) / (2 * nf)),
-                .dst3 => if (j == n - 1) (if (k % 2 == 0) @as(f64, 1) else -1) else 2 * @sin(pi * (2 * kf + 1) * (jf + 1) / (2 * nf)),
-                .dst4 => 2 * @sin(pi * (2 * kf + 1) * (2 * jf + 1) / (4 * nf)),
+                .dct1 => if (j == 0) 1 else if (j == n - 1) (if (k % 2 == 0) @as(f64, 1) else -1) else 2 * scalar.cos(pi * kf * jf / (nf - 1)),
+                .dct2 => 2 * scalar.cos(pi * kf * (2 * jf + 1) / (2 * nf)),
+                .dct3 => if (j == 0) 1 else 2 * scalar.cos(pi * (2 * kf + 1) * jf / (2 * nf)),
+                .dct4 => 2 * scalar.cos(pi * (2 * kf + 1) * (2 * jf + 1) / (4 * nf)),
+                .dst1 => 2 * scalar.sin(pi * (kf + 1) * (jf + 1) / (nf + 1)),
+                .dst2 => 2 * scalar.sin(pi * (kf + 1) * (2 * jf + 1) / (2 * nf)),
+                .dst3 => if (j == n - 1) (if (k % 2 == 0) @as(f64, 1) else -1) else 2 * scalar.sin(pi * (2 * kf + 1) * (jf + 1) / (2 * nf)),
+                .dst4 => 2 * scalar.sin(pi * (2 * kf + 1) * (2 * jf + 1) / (4 * nf)),
             };
         }
         o.* = s;
@@ -162,13 +163,13 @@ test "ModifiedCosineTransform matches its definition and its inverse's; odd leng
         const tol = 32 * eps * (@log2(nf) + 2) * norm(x);
         for (coef, 0..) |got, k| {
             var s: f64 = 0;
-            for (x, 0..) |v, j| s += @as(f64, v) * @cos(pi / nf * (@as(f64, @floatFromInt(j)) + 0.5 + nf / 2) * (@as(f64, @floatFromInt(k)) + 0.5));
+            for (x, 0..) |v, j| s += @as(f64, v) * scalar.cos(pi / nf * (@as(f64, @floatFromInt(j)) + 0.5 + nf / 2) * (@as(f64, @floatFromInt(k)) + 0.5));
             try testing.expectApproxEqAbs(s, @as(f64, got), tol);
         }
         try m.backward(big, coef, scratch);
         for (big, 0..) |got, j| {
             var s: f64 = 0;
-            for (coef, 0..) |v, k| s += @as(f64, v) * @cos(pi / nf * (@as(f64, @floatFromInt(j)) + 0.5 + nf / 2) * (@as(f64, @floatFromInt(k)) + 0.5));
+            for (coef, 0..) |v, k| s += @as(f64, v) * scalar.cos(pi / nf * (@as(f64, @floatFromInt(j)) + 0.5 + nf / 2) * (@as(f64, @floatFromInt(k)) + 0.5));
             try testing.expectApproxEqAbs(2 * s / nf, @as(f64, got), tol);
         }
         try testing.expectError(error.SliceTooShort, m.forward(coef[0 .. n - 1], x, scratch));

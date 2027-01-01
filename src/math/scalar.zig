@@ -1,7 +1,9 @@
-//! Scalar math: exact `floor`, `ceil` and `round` where the builtins are not.
+//! Scalar math: exact `floor`, `ceil` and `round`, and right `sin`, `cos` and
+//! `tan`, where the builtins are not.
 
 const std = @import("std");
 const sysinfo = @import("builtin");
+const FpState = @import("kernels/blas/FpState.zig");
 
 /// `f64` math on x87: compiler-rt's `f64` `@floor`, `@ceil` and `@round`
 /// keep fraction bits there (issue #264); `@trunc` masks bits, so it is exact.
@@ -27,6 +29,53 @@ pub fn round(x: anytype) @TypeOf(x) {
     const t = @trunc(x);
     if (@abs(x - t) < 0.5) return t;
     return if (x < 0) t - 1 else t + 1;
+}
+
+/// `@sin`, right on x87 too: there compiler-rt's argument reduction keeps
+/// fraction bits past about 9π/4 (issue #481), so it runs with the x87 set
+/// to double precision, which gives SSE2's bits. `f32` and `f64` reduce in
+/// `f64`, so both, and vectors of them; other types are `@sin`.
+pub fn sin(x: anytype) @TypeOf(x) {
+    if (comptime !x87_f64 or !reducesInF64(@TypeOf(x))) return @sin(x);
+    return atDoublePrecision(.sin, x);
+}
+
+/// `@cos`, right on x87 too, as `sin`.
+pub fn cos(x: anytype) @TypeOf(x) {
+    if (comptime !x87_f64 or !reducesInF64(@TypeOf(x))) return @cos(x);
+    return atDoublePrecision(.cos, x);
+}
+
+/// `@tan`, right on x87 too, as `sin`.
+pub fn tan(x: anytype) @TypeOf(x) {
+    if (comptime !x87_f64 or !reducesInF64(@TypeOf(x))) return @tan(x);
+    return atDoublePrecision(.tan, x);
+}
+
+fn reducesInF64(comptime V: type) bool {
+    const F = switch (@typeInfo(V)) {
+        .vector => |v| v.child,
+        else => V,
+    };
+    return F == f32 or F == f64;
+}
+
+/// `op` of `x` with the x87 at double precision (`FpState.doublePrecision`),
+/// then as before; the volatile copies keep the call between the two.
+fn atDoublePrecision(comptime op: enum { sin, cos, tan }, x: anytype) @TypeOf(x) {
+    const F = @TypeOf(x);
+    const prior = FpState.capture().doublePrecision().adopt();
+    defer if (prior) |p| p.apply();
+    var in = x;
+    var out: F = undefined;
+    const vin: *volatile F = &in;
+    const vout: *volatile F = &out;
+    vout.* = switch (op) {
+        .sin => @sin(vin.*),
+        .cos => @cos(vin.*),
+        .tan => @tan(vin.*),
+    };
+    return vout.*;
 }
 
 pub fn Fraction(comptime F: type) type {
@@ -93,5 +142,23 @@ test "floor, ceil and round are exact, on x87 too" {
     try std.testing.expectEqual(@as(f64, -3), round(-x));
     for ([_]f64{ 0.5, -0.5, 2.5, -2.5, 0.49999999999999994, 1e300, -0.0 }, [_]f64{ 1, -1, 3, -3, 0, 1e300, -0.0 }) |v, want| {
         try std.testing.expectEqual(want, round(v));
+    }
+}
+
+test "sin and cos past π/4 have SSE2's bits, on x87 too" {
+    // x86_64's results from Zig 0.17.1's compiler-rt, which x87 code calls too
+    const xs = [_]f64{ 0.5, 3, 30, 1e3, 1e7, 1e22, 1e300 };
+    const sins = [_]u64{ 0x3fdeaee8744b05f0, 0x3fc210386db6d55b, 0xbfef9df47f1c903d, 0x3fea75cc150a206b, 0x3fdaea414a8a3352, 0xbfeb453ab76bf397, 0xbfea2c16b010e385 };
+    const coss = [_]u64{ 0x3fec1528065b7d50, 0xbfefae04be85e5d2, 0x3fc3be82f2505a52, 0x3fe1ff026793f1bc, 0xbfed085be7a8f4a1, 0x3fe0be2cef01c8f4, 0xbfe2699022adc4c1 };
+    for (xs, sins, coss) |x0, s, c| {
+        var x = x0;
+        _ = &x;
+        if (comptime x87_f64) {
+            try std.testing.expectEqual(s, @as(u64, @bitCast(sin(x))));
+            try std.testing.expectEqual(c, @as(u64, @bitCast(cos(x))));
+        } else {
+            try std.testing.expectApproxEqRel(@as(f64, @bitCast(s)), sin(x), 4 * std.math.floatEps(f64));
+            try std.testing.expectApproxEqRel(@as(f64, @bitCast(c)), cos(x), 4 * std.math.floatEps(f64));
+        }
     }
 }

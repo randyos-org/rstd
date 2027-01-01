@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const fft = @import("../__root__.zig");
+const scalar = @import("../../../scalar.zig");
 const array = @import("../../../linalg/array.zig");
 
 const testing = std.testing;
@@ -48,7 +49,7 @@ fn directDft(comptime T: type, out: []Complex(f64), x: []const Complex(T), dims:
                 } else if (j != idx[d]) same = false;
             }
             if (!same) continue;
-            const w: Complex(f64) = .init(@cos(angle), @sin(angle));
+            const w: Complex(f64) = .init(scalar.cos(angle), scalar.sin(angle));
             acc = acc.add(w.mul(.init(@floatCast(xv.re), @floatCast(xv.im))));
         }
         o.* = acc;

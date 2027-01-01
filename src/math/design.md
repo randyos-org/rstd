@@ -606,6 +606,9 @@ The `*With` forms take an `Accuracy` last ([#1255](https://github.com/randyos-or
 | `floor(x: anytype) @TypeOf(x)` | `⌊x⌋`; `@floor`, but exact for `f64` on the x87 (`x87_f64`) | rstd | yes (#608) |
 | `ceil(x: anytype) @TypeOf(x)` | `⌈x⌉`, as `floor` | rstd | yes (#608) |
 | `round(x: anytype) @TypeOf(x)` | to nearest, ties away from zero, as `floor` | rstd | yes (#608) |
+| `sin(x: anytype) @TypeOf(x)` | `sin x`; `@sin`, but right for `f32` and `f64` (and vectors of them) on the x87, where compiler-rt's argument reduction keeps fraction bits past about 9π/4 ([#481](https://github.com/randyos-org/rstd/issues/481)): there the call runs with the x87 at double precision, which gives x86_64's bits | rstd | v0.2.0 (#1868) |
+| `cos(x: anytype) @TypeOf(x)` | `cos x`, as `sin` | rstd | v0.2.0 (#1868) |
+| `tan(x: anytype) @TypeOf(x)` | `tan x`, as `sin` | rstd | v0.2.0 (#1868) |
 | `rationalApprox(x: anytype, tol: ?@TypeOf(x)) Fraction(@TypeOf(x))` | the continued fraction of `x` within `tol` (MATLAB `rat`) | MATLAB `rat` | yes (#608) |
 | `x87_f64: bool` | whether `f64` math runs on the x87 (32-bit x86 without SSE2), where compiler-rt's `f64` `@floor`, `@ceil` and `@round` keep fraction bits ([#264](https://github.com/randyos-org/rstd/issues/264)) | rstd | yes (#608) |
 
@@ -752,7 +755,7 @@ The plans (`Plan`, `RealPlan` and the stubs) are in `kernels.fft`; this layer, n
 
 ### Scalar functions
 
-`floor`, `ceil`, `round`, `rationalApprox`, `Fraction` and `x87_f64`, as in the Kernel API's last table; the scalar functions users call directly.
+`floor`, `ceil`, `round`, `sin`, `cos`, `tan`, `rationalApprox`, `Fraction` and `x87_f64`, as in the Kernel API's last table; the scalar functions users call directly.
 
 ## Shared infrastructure
 

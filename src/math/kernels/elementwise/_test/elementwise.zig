@@ -36,9 +36,9 @@ fn want1(comptime op: Unary, v: anytype) @TypeOf(v) {
         .log => @log(v),
         .log2 => @log2(v),
         .log10 => @log10(v),
-        .sin => @sin(v),
-        .cos => @cos(v),
-        .tan => @tan(v),
+        .sin => scalar.sin(v),
+        .cos => scalar.cos(v),
+        .tan => scalar.tan(v),
         .abs => @abs(v),
         .floor => scalar.floor(v),
         .ceil => scalar.ceil(v),
@@ -264,8 +264,8 @@ test "sincos: sin's and cos's bits at any stride, in place on either output" {
             const c = try Strided(T).init(bc[0..span(n, st[1])], n, st[1]);
             try ew.sincos(check.io, T, x, s, c);
             for (0..n) |i| {
-                try testing.expectEqual(bits(T, @sin(x.get(i))), bits(T, s.get(i)));
-                try testing.expectEqual(bits(T, @cos(x.get(i))), bits(T, c.get(i)));
+                try testing.expectEqual(bits(T, scalar.sin(x.get(i))), bits(T, s.get(i)));
+                try testing.expectEqual(bits(T, scalar.cos(x.get(i))), bits(T, c.get(i)));
             }
         };
     }
@@ -274,8 +274,8 @@ test "sincos: sin's and cos's bits at any stride, in place on either output" {
     var c: [10]f64 = undefined;
     try ew.sincos(check.io, f64, .of(&x), .of(&x), .of(&c));
     for (x0, x, c) |a, s, k| {
-        try testing.expectEqual(@sin(a), s);
-        try testing.expectEqual(@cos(a), k);
+        try testing.expectEqual(scalar.sin(a), s);
+        try testing.expectEqual(scalar.cos(a), k);
     }
 }
 

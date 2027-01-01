@@ -7,6 +7,7 @@ const ew = @import("../../__root__.zig");
 const low = @import("../util.zig");
 const low_sin = @import("../sin.zig");
 const lc = @import("check.zig");
+const scalar = @import("../../../../scalar.zig");
 
 fn ref(x: f128) f128 {
     return @sin(x);
@@ -36,7 +37,7 @@ test "sinWith .low: NaN, infinities, signed zeros and subnormals exact" {
 fn one(comptime T: type) fn (T) T {
     return struct {
         fn f(x: T) T {
-            return if (comptime low.available(T)) (low_sin.Sin(T){}).one(x) else @sin(x);
+            return if (comptime low.available(T)) (low_sin.Sin(T){}).one(x) else scalar.sin(x);
         }
     }.f;
 }

@@ -5,6 +5,7 @@
 const std = @import("std");
 const fft = @import("../fft.zig");
 const kernels_fft = @import("../kernels/fft/__root__.zig");
+const scalar = @import("../scalar.zig");
 
 const testing = std.testing;
 const pi = std.math.pi;
@@ -14,7 +15,8 @@ fn fill(comptime T: type, x: []T, seed: u64) void {
     for (x) |*v| v.* = prng.random().float(T) * 2 - 1;
 }
 
-/// SciPy's unnormalized DCT and DST of types I to IV, in f64 loops.
+/// SciPy's unnormalized DCT and DST of types I to IV, in f64 loops; `scalar`'s
+/// `cos` and `sin`, which x87 code gets right (issue #481).
 fn direct(cosine: bool, t: fft.TrigType, x: []const f64, out: []f64) void {
     const n = x.len;
     const nf: f64 = @floatFromInt(n);
@@ -25,15 +27,15 @@ fn direct(cosine: bool, t: fft.TrigType, x: []const f64, out: []f64) void {
             const jf: f64 = @floatFromInt(j);
             const sign: f64 = if (k % 2 == 0) 1 else -1;
             s += if (cosine) switch (t) {
-                .i => if (j == 0) v else if (j == n - 1) sign * v else 2 * v * @cos(pi * kf * jf / (nf - 1)),
-                .ii => 2 * v * @cos(pi * kf * (2 * jf + 1) / (2 * nf)),
-                .iii => if (j == 0) v else 2 * v * @cos(pi * (2 * kf + 1) * jf / (2 * nf)),
-                .iv => 2 * v * @cos(pi * (2 * kf + 1) * (2 * jf + 1) / (4 * nf)),
+                .i => if (j == 0) v else if (j == n - 1) sign * v else 2 * v * scalar.cos(pi * kf * jf / (nf - 1)),
+                .ii => 2 * v * scalar.cos(pi * kf * (2 * jf + 1) / (2 * nf)),
+                .iii => if (j == 0) v else 2 * v * scalar.cos(pi * (2 * kf + 1) * jf / (2 * nf)),
+                .iv => 2 * v * scalar.cos(pi * (2 * kf + 1) * (2 * jf + 1) / (4 * nf)),
             } else switch (t) {
-                .i => 2 * v * @sin(pi * (kf + 1) * (jf + 1) / (nf + 1)),
-                .ii => 2 * v * @sin(pi * (kf + 1) * (2 * jf + 1) / (2 * nf)),
-                .iii => if (j == n - 1) sign * v else 2 * v * @sin(pi * (2 * kf + 1) * (jf + 1) / (2 * nf)),
-                .iv => 2 * v * @sin(pi * (2 * kf + 1) * (2 * jf + 1) / (4 * nf)),
+                .i => 2 * v * scalar.sin(pi * (kf + 1) * (jf + 1) / (nf + 1)),
+                .ii => 2 * v * scalar.sin(pi * (kf + 1) * (2 * jf + 1) / (2 * nf)),
+                .iii => if (j == n - 1) sign * v else 2 * v * scalar.sin(pi * (2 * kf + 1) * (jf + 1) / (2 * nf)),
+                .iv => 2 * v * scalar.sin(pi * (2 * kf + 1) * (2 * jf + 1) / (4 * nf)),
             };
         }
         o.* = s;
@@ -98,7 +100,7 @@ test "mdct against its definition, imdct against the kernel" {
     try testing.expectEqual(@as(usize, n), c.len);
     for (c, 0..) |g, k| {
         var s: f64 = 0;
-        for (x, 0..) |v, j| s += v * @cos(pi / @as(f64, n) * (@as(f64, @floatFromInt(j)) + 0.5 + @as(f64, n) / 2) * (@as(f64, @floatFromInt(k)) + 0.5));
+        for (x, 0..) |v, j| s += v * scalar.cos(pi / @as(f64, n) * (@as(f64, @floatFromInt(j)) + 0.5 + @as(f64, n) / 2) * (@as(f64, @floatFromInt(k)) + 0.5));
         try testing.expectApproxEqAbs(s, g, 1e-12);
     }
     const back = try fft.imdct(al, f64, c);

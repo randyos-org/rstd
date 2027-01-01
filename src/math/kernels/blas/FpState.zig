@@ -54,6 +54,15 @@ pub fn towardZero(s: FpState) FpState {
     if (comptime fp_reg) |r| t.ctl = (t.ctl & ~@as(r.Int, r.rounding)) | r.toward_zero;
     return t;
 }
+/// `s` with the x87 rounding each result to double precision, as SSE2 does
+/// in its exponent range: precision control 0b10 (Intel SDM vol. 1,
+/// 8.1.5.2); `s` itself without an x87.
+pub fn doublePrecision(s: FpState) FpState {
+    var t = s;
+    if (comptime fp_x87) t.x87 = (t.x87 & ~@as(u16, 0x300)) | 0x200;
+    return t;
+}
+
 /// A register of floating-point control and status bits.
 const FpReg = struct {
     Int: type,
