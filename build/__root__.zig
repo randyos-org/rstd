@@ -10,8 +10,8 @@ const wasmtest = @import("wasmtest.zig");
 const sshtest = @import("sshtest.zig");
 const testfonts = @import("testfonts.zig");
 const vtbuild = @import("vt.zig");
-/// The debug-format tests' programs, for dependents' tests too:
-/// `testbins.module(dep.builder)`.
+/// The tests' programs of `pe`, `elf` and hot reload, for dependents' tests
+/// too (`testbins.module(dep.builder)`), and the way to make more (`addBins`).
 pub const testbins = @import("testbins.zig");
 const hintrefs = @import("hintrefs.zig");
 const bench = @import("bench.zig");
@@ -83,20 +83,8 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
     test_mod.addImport("rstd_test_bins", try testbins.module(b));
     // the copies per level `rstd.cpu`'s tests call (src/cpu/_test/multiversion.zig)
     test_mod.addImport("rstd_cpu_test_kernels", try rstdbuild.cpu.addMultiversion(b, .{ .name = "rstd_cpu_test_kernels", .dir = b.path("src/cpu/_test/kernels"), .target = target, .optimize = optimize }));
-    // the program `rstd.demon`'s tests debug, also of 32 bits (src/_os/windows/demon/_test)
     if (target.result.os.tag == .windows and target.result.cpu.arch == .x86_64) {
         const x86 = b.resolveTargetQuery(.{ .cpu_arch = .x86, .os_tag = .windows, .abi = target.result.abi });
-        const opts = b.addOptions();
-        for ([_]ResolvedTarget{ target, x86 }, [_][]const u8{ "path", "path_x86" }) |t, name| {
-            const debuggee = b.addExecutable(.{ .name = "demon-debuggee", .root_module = b.createModule(.{
-                .root_source_file = b.path("src/_os/windows/demon/_test/debuggee.zig"),
-                .target = t,
-                .optimize = optimize,
-            }) });
-            rstdbuild.addWin32ToModIfWinTgt(b, t, debuggee.root_module);
-            opts.addOptionPath(name, debuggee.getEmittedBin());
-        }
-        test_mod.addImport("rstd_demon_debuggee", opts.createModule());
         // the program the pseudo console's width test runs (src/vt/_test/conpty.zig)
         const conpty_child = b.addExecutable(.{ .name = "conpty-child", .root_module = b.createModule(.{
             .root_source_file = b.path("src/vt/_test/conpty_child.zig"),
@@ -119,28 +107,6 @@ pub fn addRstdTest(b: *Build, mod: *Module, target: ResolvedTarget, optimize: Op
             conserver_opts.addOptionPath(name, child.getEmittedBin());
         }
         test_mod.addImport("rstd_conserver_child", conserver_opts.createModule());
-        // the program the Debugger Engine's tests debug, with a PDB beside it, also of 32 bits (src/_os/windows/dbgeng/_test)
-        const dbgeng_opts = b.addOptions();
-        for ([_]std.Target.Cpu.Arch{ .x86_64, .x86 }, [_][]const u8{ "path", "path_x86" }) |arch, name| {
-            const mod_c = b.createModule(.{
-                .root_source_file = null,
-                .target = b.resolveTargetQuery(.{ .cpu_arch = arch, .os_tag = .windows, .abi = .gnu }),
-                .optimize = .debug,
-                .link_libc = true,
-            });
-            mod_c.addCSourceFile(.{ .file = b.path("src/_os/windows/dbgeng/_test/debuggee.c"), .flags = &.{ "-std=c11", "-gcodeview", "-fno-sanitize=all" } });
-            const debuggee = b.addExecutable(.{ .name = "dbgeng-debuggee", .root_module = mod_c, .use_llvm = true, .use_lld = true });
-            _ = debuggee.getEmittedPdb();
-            dbgeng_opts.addOptionPath(name, debuggee.getEmittedBin());
-        }
-        dbgeng_opts.addOptionPath("source", b.path("src/_os/windows/dbgeng/_test/debuggee.c"));
-        const plugin_mod = b.createModule(.{ .root_source_file = null, .target = target, .optimize = .debug, .link_libc = true });
-        plugin_mod.addCSourceFile(.{ .file = b.path("src/_os/windows/dbgeng/_test/plugin.c"), .flags = &.{ "-std=c11", "-gcodeview", "-fno-sanitize=all" } });
-        const plugin = b.addLibrary(.{ .name = "dbgeng-plugin", .root_module = plugin_mod, .linkage = .dynamic, .use_llvm = true, .use_lld = true });
-        _ = plugin.getEmittedPdb();
-        dbgeng_opts.addOptionPath("plugin", plugin.getEmittedBin());
-        dbgeng_opts.addOptionPath("plugin_source", b.path("src/_os/windows/dbgeng/_test/plugin.c"));
-        test_mod.addImport("rstd_dbgeng_debuggee", dbgeng_opts.createModule());
     }
     const t = b.addTest(.{ .root_module = test_mod, .filters = filters });
     // x86_64 ELF defaults to the self-hosted backend, which fails the MRRR
