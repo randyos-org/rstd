@@ -1,7 +1,7 @@
 const std = @import("std");
 
 const RgbaImage = @import("../image.zig").RgbaImage;
-const png = @import("png.zig");
+const png = @import("png/__root__.zig");
 const bytes = @import("../../bytes.zig");
 
 const zigstd = @import("../../zigstd.zig");

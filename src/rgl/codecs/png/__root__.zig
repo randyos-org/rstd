@@ -1,11 +1,11 @@
 const std = @import("std");
 const flate = std.compress.flate;
 
-const color = @import("../color/__root__.zig");
+const color = @import("../../color/__root__.zig");
 const RGBA = color.RGBA;
-const RgbaImage = @import("../image.zig").RgbaImage;
-const bytes = @import("../../bytes.zig");
-const zigstd = @import("../../zigstd.zig");
+const RgbaImage = @import("../../image.zig").RgbaImage;
+const bytes = @import("../../../bytes.zig");
+const zigstd = @import("../../../zigstd.zig");
 const Allocator = zigstd.Allocator;
 const StdIo = zigstd.StdIo;
 const equal = zigstd.equal;
@@ -19,6 +19,13 @@ const Crc32 = std.hash.Crc32;
 // const structAsBytes = bytes.structAsBytes;
 
 const png_signature = [_]u8{ 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
+/// The eight bytes every PNG starts with.
+pub const signature = png_signature;
+
+const rows = @import("rows.zig");
+pub const encodeRows = rows.encodeRows;
+pub const RowsOptions = rows.RowsOptions;
+pub const EncodeRowsError = rows.EncodeRowsError;
 
 /// What `encode` can fail with.
 pub const EncodeError = Allocator.Error;
@@ -120,7 +127,7 @@ pub const ColorType = enum(u8) {
 
 pub const IHdr = struct {
     const Self = @This();
-    const size = 13;
+    pub const size = 13;
     width: u32,
     height: u32,
     bit_depth: u8,
@@ -270,15 +277,15 @@ pub fn decode(alloc: Allocator, raw_bytes: []const u8, options: DecodeOptions) D
     var inflate_buf: [flate.max_window_len]u8 = undefined;
     var decompress: flate.Decompress = .init(&idat_reader, .zlib, &inflate_buf);
 
-    var uncompressed: StdIo.Writer.Allocating = try .initCapacity(alloc, want);
-    defer uncompressed.deinit();
-    // the reader is fixed, so a read fails only on a corrupt stream, and the
-    // writer only when its allocator does
-    _ = decompress.reader.streamRemaining(&uncompressed.writer) catch |err| return switch (err) {
+    // the reader is fixed, so a read fails only on a corrupt stream; no more
+    // than the header's size is inflated, whatever the stream holds
+    const limit = std.math.add(usize, want, 1) catch return error.ImageTooLarge;
+    const filtered = decompress.reader.allocRemaining(alloc, .limited(limit)) catch |err| return switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
         error.ReadFailed => error.CorruptImageData,
-        error.WriteFailed => error.OutOfMemory,
+        error.StreamTooLong => error.WrongImageDataSize,
     };
-    const filtered = uncompressed.written();
+    defer alloc.free(filtered);
     if (filtered.len != want) return error.WrongImageDataSize;
 
     var img = try RgbaImage.init(alloc, width, height, .blank);
@@ -410,6 +417,17 @@ test "decode frees the image when a scanline's filter type is invalid" {
     const raw_bytes = try encodeScanlines(alloc, 1, 1, &.{ 5, 1, 2, 3, 4 });
     defer alloc.free(raw_bytes);
     try zigstd.testExpectError(error.UnknownFilter, decode(alloc, raw_bytes, .{}));
+}
+
+test "decode inflates no more than the header's size" {
+    const alloc = zigstd.testAllocator;
+    // a 1x1 image whose stream holds a thousand rows
+    const scanline = [_]u8{ 0, 1, 2, 3, 4 };
+    var long: [5000]u8 = undefined;
+    for (&long, 0..) |*byte, i| byte.* = scanline[i % scanline.len];
+    const raw_bytes = try encodeScanlines(alloc, 1, 1, &long);
+    defer alloc.free(raw_bytes);
+    try zigstd.testExpectError(error.WrongImageDataSize, decode(alloc, raw_bytes, .{}));
 }
 
 test "decode rejects a non-PNG signature" {

@@ -5,7 +5,7 @@ const std = @import("std");
 const sysinfo = @import("builtin");
 const win32 = @import("win32");
 const dib = @import("../../rgl/codecs/dib.zig");
-const png = @import("../../rgl/codecs/png.zig");
+const png = @import("../../rgl/codecs/png/__root__.zig");
 
 const kernel32 = win32.kernel32;
 const user32 = win32.user32;
