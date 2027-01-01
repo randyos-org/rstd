@@ -3,13 +3,13 @@
 //! time, and the times in it.
 
 const std = @import("std");
-const lsp_types = @import("../lsp/types.zig");
+const values = @import("../jsonrpc/__root__.zig").values;
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;
-const optString = lsp_types.optString;
-const reqString = lsp_types.reqString;
-pub const ReadError = lsp_types.ReadError;
+const optString = values.optString;
+const reqString = values.reqString;
+pub const ReadError = values.ReadError;
 
 /// A session the agent has: its ID, its folder (absolute), its title where
 /// it has one, and when it was last used, in seconds since 1970 (UTC),
@@ -21,7 +21,7 @@ pub const Page = struct { sessions: []const Session, next: ?[]const u8 = null };
 
 /// The page of the answer `v`, in `arena`.
 pub fn page(arena: Allocator, v: Value) ReadError!Page {
-    const items = try lsp_types.array(lsp_types.get(v, "sessions") orelse return error.BadParams);
+    const items = try values.array(values.get(v, "sessions") orelse return error.BadParams);
     const out = try arena.alloc(Session, items.len);
     for (items, out) |i, *o| o.* = .{
         .id = try reqString(i, "sessionId"),

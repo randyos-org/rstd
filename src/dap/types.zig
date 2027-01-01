@@ -7,18 +7,18 @@
 //! known, are passed over. Strings read point into the parsed message.
 
 const std = @import("std");
-const lsp_types = @import("../lsp/types.zig");
-const jsonrpc = @import("../lsp/jsonrpc.zig");
+const jsonrpc = @import("../jsonrpc/__root__.zig");
+const values = jsonrpc.values;
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;
 
-pub const ReadError = lsp_types.ReadError;
+pub const ReadError = values.ReadError;
 
-pub const get = lsp_types.get;
-pub const optString = lsp_types.optString;
-pub const reqString = lsp_types.reqString;
-pub const enumOf = lsp_types.enumOf;
+pub const get = values.get;
+pub const optString = values.optString;
+pub const reqString = values.reqString;
+pub const enumOf = values.enumOf;
 
 /// A module's ID, a number or a string.
 pub const ModuleId = jsonrpc.Id;
@@ -184,7 +184,7 @@ fn optU64(v: ?Value, name: []const u8) ?u64 {
 /// The array member `name` of `v`; empty where it is missing.
 pub fn list(v: ?Value, name: []const u8) ReadError![]const Value {
     const a = get(v, name) orelse return &.{};
-    return lsp_types.array(a);
+    return values.array(a);
 }
 
 /// The capabilities `v` gives; none where it is null.

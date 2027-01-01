@@ -1,11 +1,11 @@
 //! Tests: JSON-RPC messages written from Zig values and read back.
 
 const std = @import("std");
-const jsonrpc = @import("../jsonrpc.zig");
+const jsonrpc = @import("../__root__.zig");
 
 const testing = std.testing;
 
-test "lsp jsonrpc: requests, notifications and responses written" {
+test "jsonrpc: requests, notifications and responses written" {
     const gpa = testing.allocator;
     const req = try jsonrpc.request(gpa, .{ .number = 1 }, "initialize", .{ .processId = @as(?i64, null), .rootUri = "file:///x" });
     defer gpa.free(req);
@@ -21,7 +21,7 @@ test "lsp jsonrpc: requests, notifications and responses written" {
     try testing.expectEqualStrings("{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32601,\"message\":\"no\"}}", err);
 }
 
-test "lsp jsonrpc: messages read" {
+test "jsonrpc: messages read" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();

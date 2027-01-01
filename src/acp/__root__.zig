@@ -2,7 +2,7 @@
 //! 1.39.1), the client's side, as an editor speaks it to an agent it
 //! starts: `types` are the protocol's, `Client` one connection's
 //! requests, answers and events, and `Session` what a client shows of a
-//! session. The messages are `lsp.jsonrpc`'s and the framing a message a
+//! session. The messages are `jsonrpc`'s and the framing a message a
 //! line, `mcp.Lines`; the process is the caller's.
 
 pub const types = @import("types.zig");

@@ -5,9 +5,18 @@
 
 const std = @import("std");
 const sysinfo = @import("builtin");
+const values = @import("../jsonrpc/__root__.zig").values;
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;
+const ReadError = values.ReadError;
+const object = values.object;
+const array = values.array;
+const string = values.string;
+const number = values.number;
+const get = values.get;
+const optString = values.optString;
+const reqString = values.reqString;
 
 /// A 0-based line, and a character in it in UTF-16 code units.
 pub const Position = struct { line: u32, character: u32 };
@@ -80,11 +89,6 @@ pub const PublishDiagnostics = struct {
     uri: []const u8,
     version: ?i64 = null,
     diagnostics: []const Diagnostic,
-};
-
-pub const ReadError = Allocator.Error || error{
-    /// A value is missing or of another type than the protocol's.
-    BadParams,
 };
 
 /// The parameters of `textDocument/publishDiagnostics` from `params`, in
@@ -168,68 +172,6 @@ pub fn syncKind(result: Value) SyncKind {
         else => 0,
     };
     return std.enums.fromInt(SyncKind, kind) orelse .none;
-}
-
-/// The object `v` is.
-pub fn object(v: Value) ReadError!std.json.ObjectMap {
-    return switch (v) {
-        .object => |o| o,
-        else => error.BadParams,
-    };
-}
-
-/// The items of the array `v` is.
-pub fn array(v: Value) ReadError![]const Value {
-    return switch (v) {
-        .array => |a| a.items,
-        else => error.BadParams,
-    };
-}
-
-/// The string `v` is.
-pub fn string(v: Value) ReadError![]const u8 {
-    return switch (v) {
-        .string => |s| s,
-        else => error.BadParams,
-    };
-}
-
-/// The `u32` `v` is.
-pub fn number(v: Value) ReadError!u32 {
-    return switch (v) {
-        .integer => |n| std.math.cast(u32, n) orelse error.BadParams,
-        else => error.BadParams,
-    };
-}
-
-/// The member `name` of the object `v`; null where `v` is no object or
-/// has no such member, or it is null.
-pub fn get(v: ?Value, name: []const u8) ?Value {
-    const o = v orelse return null;
-    const m = switch (o) {
-        .object => |m| m,
-        else => return null,
-    };
-    const got = m.get(name) orelse return null;
-    return if (got == .null) null else got;
-}
-
-/// The string member `name` of `v`, or null.
-pub fn optString(v: ?Value, name: []const u8) ?[]const u8 {
-    const s = get(v, name) orelse return null;
-    return if (s == .string) s.string else null;
-}
-
-/// The string member `name` of `v`.
-pub fn reqString(v: ?Value, name: []const u8) ReadError![]const u8 {
-    return optString(v, name) orelse error.BadParams;
-}
-
-/// The enumeration `E`'s value named by the string member `name` of `v`;
-/// `default` where it is missing or not known.
-pub fn enumOf(comptime E: type, v: ?Value, name: []const u8, default: E) E {
-    const s = optString(v, name) orelse return default;
-    return std.meta.stringToEnum(E, s) orelse default;
 }
 
 /// The `Position` `v` holds.

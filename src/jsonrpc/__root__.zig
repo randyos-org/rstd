@@ -1,10 +1,13 @@
-//! JSON-RPC 2.0 messages, as the Language Server Protocol sends them: a
+//! JSON-RPC 2.0 messages, as the Language Server Protocol, the Model Context
+//! Protocol, and the Agent Client Protocol send them: a
 //! request (an ID, a method and its parameters), a response to one (its
 //! ID and a result or an error), and a notification (a method and its
 //! parameters, no answer). Bodies are written from Zig values by
-//! `std.json` and read into `std.json.Value`s.
+//! `std.json` and read into `std.json.Value`s, which `values` reads.
 
 const std = @import("std");
+
+pub const values = @import("values.zig");
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;
@@ -123,5 +126,6 @@ pub fn errorResponse(gpa: Allocator, id: Id, code: i64, message: []const u8) All
 pub const method_not_found = -32601;
 
 test {
+    _ = values;
     _ = @import("_test/jsonrpc.zig");
 }

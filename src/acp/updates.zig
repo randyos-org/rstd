@@ -3,15 +3,15 @@
 //! Commands"), its title, the tokens it used, and notices.
 
 const std = @import("std");
-const lsp_types = @import("../lsp/types.zig");
+const values = @import("../jsonrpc/__root__.zig").values;
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;
-const get = lsp_types.get;
-const optString = lsp_types.optString;
-const reqString = lsp_types.reqString;
-const enumOf = lsp_types.enumOf;
-pub const ReadError = lsp_types.ReadError;
+const get = values.get;
+const optString = values.optString;
+const reqString = values.reqString;
+const enumOf = values.enumOf;
+pub const ReadError = values.ReadError;
 
 pub const Priority = enum { high, medium, low };
 pub const PlanStatus = enum { pending, in_progress, completed };
@@ -52,7 +52,7 @@ pub const Notice = struct { severity: Severity, title: []const u8, description: 
 
 /// The entries of the array `v`, in `arena`.
 pub fn entries(arena: Allocator, v: Value) ReadError![]const PlanEntry {
-    const items = try lsp_types.array(v);
+    const items = try values.array(v);
     const out = try arena.alloc(PlanEntry, items.len);
     for (items, out) |i, *o| o.* = .{
         .content = try reqString(i, "content"),
@@ -74,7 +74,7 @@ pub fn plan(arena: Allocator, v: Value) ReadError!Plan {
 
 /// The commands of the array `v`, in `arena`.
 pub fn commands(arena: Allocator, v: Value) ReadError![]const Command {
-    const items = try lsp_types.array(v);
+    const items = try values.array(v);
     const out = try arena.alloc(Command, items.len);
     for (items, out) |i, *o| o.* = .{ .name = try reqString(i, "name"), .description = optString(i, "description") orelse "", .hint = optString(get(i, "input"), "hint") };
     return out;

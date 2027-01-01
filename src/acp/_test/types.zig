@@ -3,7 +3,7 @@
 //! "Initialization"; schema 1.39.1).
 
 const std = @import("std");
-const jsonrpc = @import("../../lsp/jsonrpc.zig");
+const jsonrpc = @import("../../jsonrpc/__root__.zig");
 const types = @import("../types.zig");
 
 const testing = std.testing;

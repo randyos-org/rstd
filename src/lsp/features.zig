@@ -5,11 +5,12 @@
 
 const std = @import("std");
 const types = @import("types.zig");
+const values = @import("../jsonrpc/__root__.zig").values;
 
 const Allocator = std.mem.Allocator;
 const Range = types.Range;
-const ReadError = types.ReadError;
-const array = types.array;
+const ReadError = values.ReadError;
+const array = values.array;
 const Value = std.json.Value;
 
 /// Text for a person, plain or in Markdown: a `MarkupContent`, a string,
@@ -90,8 +91,8 @@ pub fn completionList(arena: Allocator, result: Value) ReadError!CompletionList 
 }
 
 fn completionItem(arena: Allocator, v: Value) ReadError!CompletionItem {
-    const o = try types.object(v);
-    const label = try types.string(o.get("label") orelse return error.BadParams);
+    const o = try values.object(v);
+    const label = try values.string(o.get("label") orelse return error.BadParams);
     var item: CompletionItem = .{
         .label = label,
         .detail = optString(o.get("detail")) orelse "",
@@ -126,9 +127,9 @@ pub fn textEdits(arena: Allocator, v: Value) ReadError![]const TextEdit {
 
 /// A `TextEdit`, or the insert of an `InsertReplaceEdit`.
 pub fn textEdit(v: Value) ReadError!TextEdit {
-    const o = try types.object(v);
+    const o = try values.object(v);
     const r = o.get("range") orelse o.get("insert") orelse return error.BadParams;
-    return .{ .range = try types.range(r), .new_text = try types.string(o.get("newText") orelse return error.BadParams) };
+    return .{ .range = try types.range(r), .new_text = try values.string(o.get("newText") orelse return error.BadParams) };
 }
 
 /// The text of `v`, a `MarkupContent`, a `MarkedString` or an array of
@@ -137,8 +138,8 @@ pub fn markup(arena: Allocator, v: Value) ReadError!Markup {
     switch (v) {
         .string => |s| return .{ .value = s },
         .object => |o| {
-            const value = try types.string(o.get("value") orelse return error.BadParams);
-            if (o.get("language")) |lang| return .{ .markdown = true, .value = try arena.print("```{s}\n{s}\n```", .{ try types.string(lang), value }) };
+            const value = try values.string(o.get("value") orelse return error.BadParams);
+            if (o.get("language")) |lang| return .{ .markdown = true, .value = try arena.print("```{s}\n{s}\n```", .{ try values.string(lang), value }) };
             const kind = optString(o.get("kind")) orelse "plaintext";
             return .{ .markdown = std.mem.eql(u8, kind, "markdown"), .value = value };
         },
@@ -166,7 +167,7 @@ pub const Hover = struct {
 /// empty contents.
 pub fn hover(arena: Allocator, result: Value) ReadError!?Hover {
     if (result == .null) return null;
-    const o = try types.object(result);
+    const o = try values.object(result);
     const contents = try markup(arena, o.get("contents") orelse return error.BadParams);
     if (std.mem.trim(u8, contents.value, " \t\r\n").len == 0) return null;
     return .{ .contents = contents, .range = if (o.get("range")) |r| try types.range(r) else null };
@@ -206,7 +207,7 @@ pub const SignatureHelp = struct {
 /// none, or for no signatures.
 pub fn signatureHelp(arena: Allocator, result: Value) ReadError!?SignatureHelp {
     if (result == .null) return null;
-    const o = try types.object(result);
+    const o = try values.object(result);
     const list = try array(o.get("signatures") orelse return error.BadParams);
     if (list.len == 0) return null;
     const sigs = try arena.alloc(Signature, list.len);
@@ -219,8 +220,8 @@ pub fn signatureHelp(arena: Allocator, result: Value) ReadError!?SignatureHelp {
 }
 
 fn signature(arena: Allocator, v: Value) ReadError!Signature {
-    const o = try types.object(v);
-    const label = try types.string(o.get("label") orelse return error.BadParams);
+    const o = try values.object(v);
+    const label = try values.string(o.get("label") orelse return error.BadParams);
     var s: Signature = .{ .label = label, .active_parameter = optNumber(o.get("activeParameter")) };
     if (o.get("documentation")) |d| s.documentation = try markup(arena, d);
     if (o.get("parameters")) |l| {
@@ -239,7 +240,7 @@ fn signature(arena: Allocator, v: Value) ReadError!Signature {
 /// A parameter of the signature `label`, whose label is a string found in
 /// it from byte `from` on, or a range of it in UTF-16 code units.
 fn parameter(arena: Allocator, label: []const u8, from: usize, v: Value) ReadError!Parameter {
-    const o = try types.object(v);
+    const o = try values.object(v);
     var p: Parameter = .{};
     if (o.get("documentation")) |d| p.documentation = try markup(arena, d);
     switch (o.get("label") orelse return error.BadParams) {
@@ -249,8 +250,8 @@ fn parameter(arena: Allocator, label: []const u8, from: usize, v: Value) ReadErr
         },
         .array => |a| {
             if (a.items.len != 2) return error.BadParams;
-            p.start = types.byteColumn(label, try types.number(a.items[0]));
-            p.end = @max(p.start, types.byteColumn(label, try types.number(a.items[1])));
+            p.start = types.byteColumn(label, try values.number(a.items[0]));
+            p.end = @max(p.start, types.byteColumn(label, try values.number(a.items[1])));
         },
         else => return error.BadParams,
     }
@@ -260,7 +261,7 @@ fn parameter(arena: Allocator, label: []const u8, from: usize, v: Value) ReadErr
 /// Whether a server's capabilities (`InitializeResult.capabilities`) offer
 /// `provider` (`hoverProvider`, `definitionProvider`): true, or options.
 pub fn provides(capabilities: Value, provider: []const u8) bool {
-    const caps = types.object(capabilities) catch return false;
+    const caps = values.object(capabilities) catch return false;
     return switch (caps.get(provider) orelse return false) {
         .bool => |b| b,
         .object => true,
@@ -272,8 +273,8 @@ pub fn provides(capabilities: Value, provider: []const u8) bool {
 /// (`completionProvider`'s `triggerCharacters`, `signatureHelpProvider`'s
 /// `retriggerCharacters`); none where they are missing.
 pub fn characters(arena: Allocator, capabilities: Value, provider: []const u8, field: []const u8) Allocator.Error![]const []const u8 {
-    const caps = types.object(capabilities) catch return &.{};
-    const options = types.object(caps.get(provider) orelse return &.{}) catch return &.{};
+    const caps = values.object(capabilities) catch return &.{};
+    const options = values.object(caps.get(provider) orelse return &.{}) catch return &.{};
     const list = array(options.get(field) orelse return &.{}) catch return &.{};
     var out: std.ArrayList([]const u8) = .empty;
     for (list) |c| if (c == .string and c.string.len != 0) try out.append(arena, c.string);

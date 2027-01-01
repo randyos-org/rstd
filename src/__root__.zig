@@ -39,6 +39,7 @@ pub const elf = @import("elf/__root__.zig");
 pub const gdbremote = @import("gdbremote/__root__.zig");
 pub const io = @import("io.zig");
 pub const itanium = @import("itanium.zig");
+pub const jsonrpc = @import("jsonrpc/__root__.zig");
 pub const kerneldump = @import("kerneldump/__root__.zig");
 pub const layout = @import("layout/__root__.zig");
 pub const log = @import("log.zig");

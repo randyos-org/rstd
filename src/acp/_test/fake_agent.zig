@@ -6,7 +6,7 @@
 //! client and says its text; `wait` asks and waits until canceled.
 
 const std = @import("std");
-const jsonrpc = @import("../../lsp/jsonrpc.zig");
+const jsonrpc = @import("../../jsonrpc/__root__.zig");
 const Lines = @import("../../mcp/Lines.zig");
 const Client = @import("../Client.zig");
 const Session = @import("../Session.zig");

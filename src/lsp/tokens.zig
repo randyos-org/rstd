@@ -5,9 +5,10 @@
 
 const std = @import("std");
 const types = @import("types.zig");
+const values = @import("../jsonrpc/__root__.zig").values;
 
 const Allocator = std.mem.Allocator;
-const ReadError = types.ReadError;
+const ReadError = values.ReadError;
 const Value = std.json.Value;
 
 /// The protocol's token types and modifiers, which a client says it knows.
@@ -43,16 +44,16 @@ pub const Legend = struct {
 /// The legend of a server's capabilities (`InitializeResult.capabilities`),
 /// where it gives the tokens of whole documents; null where it does not.
 pub fn legend(arena: Allocator, capabilities: Value) Allocator.Error!?Legend {
-    const caps = types.object(capabilities) catch return null;
-    const options = types.object(caps.get("semanticTokensProvider") orelse return null) catch return null;
+    const caps = values.object(capabilities) catch return null;
+    const options = values.object(caps.get("semanticTokensProvider") orelse return null) catch return null;
     const full = options.get("full") orelse return null;
     if (!(full == .object or (full == .bool and full.bool))) return null;
-    const l = types.object(options.get("legend") orelse return null) catch return null;
+    const l = values.object(options.get("legend") orelse return null) catch return null;
     return .{ .types = try names(arena, l.get("tokenTypes")), .modifiers = try names(arena, l.get("tokenModifiers")) };
 }
 
 fn names(arena: Allocator, v: ?Value) Allocator.Error![]const []const u8 {
-    const list = types.array(v orelse return &.{}) catch return &.{};
+    const list = values.array(v orelse return &.{}) catch return &.{};
     const out = try arena.alloc([]const u8, list.len);
     for (list, out) |n, *o| o.* = if (n == .string) n.string else "";
     return out;
@@ -65,19 +66,19 @@ pub const Token = struct { line: u32, start: u32, length: u32, type: u32, modifi
 /// The tokens of a `SemanticTokens` result, in `arena`; none for null.
 pub fn decode(arena: Allocator, result: Value) ReadError![]const Token {
     if (result == .null) return &.{};
-    const o = try types.object(result);
-    const data = try types.array(o.get("data") orelse return error.BadParams);
+    const o = try values.object(result);
+    const data = try values.array(o.get("data") orelse return error.BadParams);
     if (data.len % 5 != 0) return error.BadParams;
     const out = try arena.alloc(Token, data.len / 5);
     var line: u32 = 0;
     var start: u32 = 0;
     for (out, 0..) |*t, i| {
         const d = data[i * 5 ..][0..5];
-        const delta_line = try types.number(d[0]);
-        const delta_start = try types.number(d[1]);
+        const delta_line = try values.number(d[0]);
+        const delta_start = try values.number(d[1]);
         line = std.math.add(u32, line, delta_line) catch return error.BadParams;
         start = if (delta_line == 0) std.math.add(u32, start, delta_start) catch return error.BadParams else delta_start;
-        t.* = .{ .line = line, .start = start, .length = try types.number(d[2]), .type = try types.number(d[3]), .modifiers = try types.number(d[4]) };
+        t.* = .{ .line = line, .start = start, .length = try values.number(d[2]), .type = try values.number(d[3]), .modifiers = try values.number(d[4]) };
     }
     return out;
 }

@@ -4,12 +4,12 @@
 //! `server/discover`; a legacy one (2025-11-25 and earlier) opens with the
 //! `initialize` handshake, and is answered in the version it agreed
 //! (the revision's "Versioning and Compatibility"). The messages are
-//! `lsp.jsonrpc`'s; the transport is the caller's (`lines` for stdio).
+//! `jsonrpc`'s; the transport is the caller's (`lines` for stdio).
 //! The server answers what it can itself and hands tool calls to its
 //! caller, who answers them with `toolResult`.
 
 const std = @import("std");
-const jsonrpc = @import("../lsp/jsonrpc.zig");
+const jsonrpc = @import("../jsonrpc/__root__.zig");
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;

@@ -6,10 +6,11 @@
 const std = @import("std");
 const features = @import("features.zig");
 const types = @import("types.zig");
+const values = @import("../jsonrpc/__root__.zig").values;
 
 const Allocator = std.mem.Allocator;
 const Range = types.Range;
-const ReadError = types.ReadError;
+const ReadError = values.ReadError;
 const TextEdit = features.TextEdit;
 const Value = std.json.Value;
 
@@ -33,12 +34,12 @@ pub fn locations(arena: Allocator, result: Value) ReadError![]const Location {
 }
 
 fn location(v: Value) ReadError!Location {
-    const o = try types.object(v);
+    const o = try values.object(v);
     if (o.get("targetUri")) |uri| return .{
-        .uri = try types.string(uri),
+        .uri = try values.string(uri),
         .range = try types.range(o.get("targetSelectionRange") orelse o.get("targetRange") orelse return error.BadParams),
     };
-    return .{ .uri = try types.string(o.get("uri") orelse return error.BadParams), .range = try types.range(o.get("range") orelse return error.BadParams) };
+    return .{ .uri = try values.string(o.get("uri") orelse return error.BadParams), .range = try types.range(o.get("range") orelse return error.BadParams) };
 }
 
 /// `SymbolKind`; a number the protocol does not name is kept.
@@ -93,15 +94,15 @@ pub const Symbol = struct {
 pub fn symbols(arena: Allocator, result: Value) ReadError![]const Symbol {
     if (result == .null) return &.{};
     var out: std.ArrayList(Symbol) = .empty;
-    for (try types.array(result)) |v| try symbol(arena, &out, v, 0);
+    for (try values.array(result)) |v| try symbol(arena, &out, v, 0);
     return out.items;
 }
 
 fn symbol(arena: Allocator, out: *std.ArrayList(Symbol), v: Value, depth: u32) ReadError!void {
-    const o = try types.object(v);
+    const o = try values.object(v);
     var s: Symbol = .{
-        .name = try types.string(o.get("name") orelse return error.BadParams),
-        .kind = if (o.get("kind")) |k| @as(SymbolKind, @fromBackingInt(std.math.cast(u8, try types.number(k)) orelse 0)) else null,
+        .name = try values.string(o.get("name") orelse return error.BadParams),
+        .kind = if (o.get("kind")) |k| @as(SymbolKind, @fromBackingInt(std.math.cast(u8, try values.number(k)) orelse 0)) else null,
         .depth = depth,
         .range = .{ .start = .{ .line = 0, .character = 0 }, .end = .{ .line = 0, .character = 0 } },
     };
@@ -110,12 +111,12 @@ fn symbol(arena: Allocator, out: *std.ArrayList(Symbol), v: Value, depth: u32) R
     if (o.get("selectionRange")) |r| {
         s.range = try types.range(r);
     } else if (o.get("location")) |l| {
-        const lo = try types.object(l);
-        s.uri = try types.string(lo.get("uri") orelse return error.BadParams);
+        const lo = try values.object(l);
+        s.uri = try values.string(lo.get("uri") orelse return error.BadParams);
         if (lo.get("range")) |r| s.range = try types.range(r);
     } else if (o.get("range")) |r| s.range = try types.range(r);
     try out.append(arena, s);
-    if (o.get("children")) |c| for (try types.array(c)) |child| try symbol(arena, out, child, depth + 1);
+    if (o.get("children")) |c| for (try values.array(c)) |child| try symbol(arena, out, child, depth + 1);
 }
 
 /// The edits of one document.
@@ -126,16 +127,16 @@ pub const FileEdits = struct { uri: []const u8, edits: []const TextEdit };
 /// deleted are left out. None for null.
 pub fn workspaceEdit(arena: Allocator, result: Value) ReadError![]const FileEdits {
     if (result == .null) return &.{};
-    const o = try types.object(result);
+    const o = try values.object(result);
     var out: std.ArrayList(FileEdits) = .empty;
     if (o.get("documentChanges")) |changes| {
-        for (try types.array(changes)) |c| {
-            const co = try types.object(c);
-            const doc = types.object(co.get("textDocument") orelse continue) catch continue;
-            try out.append(arena, .{ .uri = try types.string(doc.get("uri") orelse return error.BadParams), .edits = try features.textEdits(arena, co.get("edits") orelse return error.BadParams) });
+        for (try values.array(changes)) |c| {
+            const co = try values.object(c);
+            const doc = values.object(co.get("textDocument") orelse continue) catch continue;
+            try out.append(arena, .{ .uri = try values.string(doc.get("uri") orelse return error.BadParams), .edits = try features.textEdits(arena, co.get("edits") orelse return error.BadParams) });
         }
     } else if (o.get("changes")) |changes| {
-        var it = (try types.object(changes)).iterator();
+        var it = (try values.object(changes)).iterator();
         while (it.next()) |e| try out.append(arena, .{ .uri = e.key_ptr.*, .edits = try features.textEdits(arena, e.value_ptr.*) });
     }
     return out.items;

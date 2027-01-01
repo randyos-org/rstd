@@ -2,14 +2,14 @@
 //! Protocol (version 1; agentclientprotocol.com, schema 1.39.1): the
 //! bodies of the requests it makes, with IDs of its own, and what each
 //! message of the agent's means, as an event. The messages are
-//! `lsp.jsonrpc`'s, a body a line on the agent's standard streams
+//! `jsonrpc`'s, a body a line on the agent's standard streams
 //! (`mcp.Lines` frames them); the process and the transport are the
 //! caller's. Requests the agent makes come out as events, answered by the
 //! caller with this file's answer bodies; one the client does not know,
 //! or whose parameters it cannot read, is answered here, as a reply.
 
 const std = @import("std");
-const jsonrpc = @import("../lsp/jsonrpc.zig");
+const jsonrpc = @import("../jsonrpc/__root__.zig");
 const types = @import("types.zig");
 const options = @import("options.zig");
 const sessions = @import("sessions.zig");

@@ -7,7 +7,7 @@
 //! servers). Strings read point into the parsed message.
 
 const std = @import("std");
-const lsp_types = @import("../lsp/types.zig");
+const values = @import("../jsonrpc/__root__.zig").values;
 const config = @import("options.zig");
 const updates = @import("updates.zig");
 
@@ -17,7 +17,7 @@ const Value = std.json.Value;
 /// The protocol version this client speaks.
 pub const protocol_version: i64 = 1;
 
-pub const ReadError = lsp_types.ReadError;
+pub const ReadError = values.ReadError;
 
 pub const StopReason = enum { end_turn, max_tokens, max_turn_requests, refusal, cancelled, other };
 pub const ToolKind = enum { read, edit, delete, move, search, execute, think, fetch, switch_mode, other };
@@ -170,10 +170,10 @@ pub const PromptBlock = union(enum) {
     }
 };
 
-pub const get = lsp_types.get;
-pub const optString = lsp_types.optString;
-pub const reqString = lsp_types.reqString;
-pub const enumOf = lsp_types.enumOf;
+pub const get = values.get;
+pub const optString = values.optString;
+pub const reqString = values.reqString;
+pub const enumOf = values.enumOf;
 
 /// The variables of the object `v`, each a name and a string.
 fn envMap(arena: Allocator, v: ?Value) Allocator.Error![]const EnvVariable {
@@ -203,7 +203,7 @@ fn optBool(v: ?Value, name: []const u8) bool {
 
 fn optLine(v: ?Value, name: []const u8) ?u32 {
     const n = get(v, name) orelse return null;
-    return lsp_types.number(n) catch null;
+    return values.number(n) catch null;
 }
 
 fn optEnum(comptime E: type, v: ?Value, name: []const u8, default: E) ?E {
@@ -214,9 +214,9 @@ fn optEnum(comptime E: type, v: ?Value, name: []const u8, default: E) ?E {
 /// The strings of the array `v`, in `arena`; none where it is missing.
 pub fn strings(arena: Allocator, v: ?Value) ReadError![]const []const u8 {
     const a = v orelse return &.{};
-    const items = try lsp_types.array(a);
+    const items = try values.array(a);
     const out = try arena.alloc([]const u8, items.len);
-    for (items, out) |x, *o| o.* = try lsp_types.string(x);
+    for (items, out) |x, *o| o.* = try values.string(x);
     return out;
 }
 
@@ -224,7 +224,7 @@ pub fn strings(arena: Allocator, v: ?Value) ReadError![]const []const u8 {
 /// `arena`; none where it is missing.
 pub fn envVariables(arena: Allocator, v: ?Value) ReadError![]const EnvVariable {
     const a = v orelse return &.{};
-    const items = try lsp_types.array(a);
+    const items = try values.array(a);
     const out = try arena.alloc(EnvVariable, items.len);
     for (items, out) |x, *o| o.* = .{ .name = try reqString(x, "name"), .value = try reqString(x, "value") };
     return out;
@@ -277,13 +277,13 @@ pub fn toolUpdate(arena: Allocator, v: Value) ReadError!ToolUpdate {
         .status = optEnum(ToolStatus, v, "status", .pending),
     };
     if (get(v, "content")) |c| {
-        const items = try lsp_types.array(c);
+        const items = try values.array(c);
         const list = try arena.alloc(ToolContent, items.len);
         for (items, list) |i, *o| o.* = try toolContent(i);
         out.content = list;
     }
     if (get(v, "locations")) |l| {
-        const items = try lsp_types.array(l);
+        const items = try values.array(l);
         const list = try arena.alloc(Location, items.len);
         for (items, list) |i, *o| o.* = .{ .path = try reqString(i, "path"), .line = optLine(i, "line") };
         out.locations = list;
@@ -320,7 +320,7 @@ fn chunk(v: Value) ReadError!Chunk {
 
 /// The permission options `v`, in `arena`.
 pub fn options(arena: Allocator, v: Value) ReadError![]const PermissionOption {
-    const items = try lsp_types.array(v);
+    const items = try values.array(v);
     const out = try arena.alloc(PermissionOption, items.len);
     for (items, out) |i, *o| o.* = .{
         .id = try reqString(i, "optionId"),
@@ -341,7 +341,7 @@ pub fn agent(arena: Allocator, v: Value) ReadError!Agent {
     const info = get(v, "agentInfo");
     var methods: []AuthMethod = &.{};
     if (get(v, "authMethods")) |m| {
-        const items = try lsp_types.array(m);
+        const items = try values.array(m);
         methods = try arena.alloc(AuthMethod, items.len);
         for (items, methods) |i, *o| {
             o.* = .{
