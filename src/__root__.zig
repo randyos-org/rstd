@@ -27,6 +27,7 @@ pub const acp = @import("acp/__root__.zig");
 pub const arch = @import("arch/__root__.zig");
 pub const artifact = @import("artifact/__root__.zig");
 pub const bytes = @import("bytes.zig");
+pub const clipboard = @import("clipboard.zig");
 pub const codeview = @import("codeview/__root__.zig");
 pub const dap = @import("dap/__root__.zig");
 pub const cpu = @import("cpu/__root__.zig");
