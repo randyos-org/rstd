@@ -5,6 +5,7 @@ pub const array = @import("array.zig");
 pub const sparse = @import("../kernels/sparse/__root__.zig");
 pub const gallery = @import("gallery.zig");
 pub const poly = @import("poly.zig");
+pub const rotation = @import("rotation.zig");
 const rref_ = @import("rref.zig");
 pub const Rref = rref_.Rref;
 pub const rref = rref_.rref;

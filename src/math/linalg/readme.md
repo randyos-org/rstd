@@ -35,14 +35,15 @@ defer r.deinit(allocator);
 
 | Family | Functions |
 | --- | --- |
-| Vectors | `dot`, `norm`, `vectorNorm` (1, 2, inf or `p`), `sum`, `max`, `min`, `axpy`, `scale`, `cross` |
+| Vectors | `dot`, `norm`, `vectorNorm` (1, 2, inf, or `p`), `sum`, `max`, `min`, `axpy`, `scale`, `cross` |
 | Products | `mul`, `outer`, `transpose`, `ctranspose`, and their `...Into` forms |
 | Element-wise | `add`, `sub`, `times` (`.*`), `rdivide` (`./`), `prod`, `map`, `realPart`, `imagPart`, `conj` |
 | Building | `identity`, `ones`, `tril`, `triu`, `diagMatrix`, `diagonal`, `kron` |
-| Solving | `solve` (square, triangular, Hermitian or least squares, chosen from the values), `inv`, `det`, `logDet`, `trace`, `rcond`, `rref` |
+| Solving | `solve` (square, triangular, Hermitian, or least squares, chosen from the values), `inv`, `det`, `logDet`, `trace`, `rcond`, `rref` |
 | Factorizations | `lu`, `chol`, `qr`, `svd`, `eig`, `hess`, `schur`, `schurComplex` |
 | From the SVD | `pinv`, `rank`, `cond`, `orth`, `nullSpace`, `matrixNorm` (1, inf, Frobenius, 2) |
 | Matrix functions | `expm`, `logm`, `sqrtm`, `powm`, `funm`, `sinm`, `cosm`, `atanm` |
+| Rotations | `rotation.aboutX`, `rotation.aboutY`, `rotation.aboutZ` (3 by 3, fixed size) |
 | Polynomials | `poly.roots`, `poly.poly`, `poly.charPoly`, `poly.polyval`, `poly.polyfit` |
 | Test matrices | `gallery.magic`, `gallery.hilbert`, `gallery.invHilbert`, `gallery.uniform`, `gallery.normal` |
 
