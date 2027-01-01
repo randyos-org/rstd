@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const mem = @import("../../../mem.zig");
+const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const hh = @import("householder.zig");
@@ -151,18 +152,44 @@ fn Secular(comptime F: type) type {
 
         const Self = @This();
 
-        /// `secular_eq`.
+        /// `secular_eq`: the terms a vector at a time, added in order, so the
+        /// divides overlap but the sum is the same (#1665).
         pub fn eval(e: Self, shift: F, mu: F) F {
             var res = e.rho_recip;
-            for (e.d, e.z) |d, z| res += z * (z / ((d - shift) - mu));
+            var i: usize = 0;
+            if (comptime vector_batch) {
+                const L = std.simd.suggestVectorLength(F) orelse 4;
+                const V = @Vector(L, F);
+                while (i + L <= e.d.len) : (i += L) {
+                    const d: V = e.d[i..][0..L].*;
+                    const z: V = e.z[i..][0..L].*;
+                    const q = z * (z / ((d - @as(V, @splat(shift))) - @as(V, @splat(mu))));
+                    inline for (0..L) |k| res += q[k];
+                }
+            }
+            for (e.d[i..], e.z[i..]) |d, z| res += z * (z / ((d - shift) - mu));
             return res;
         }
 
-        /// `batch_secular_eq`.
+        /// Whether `eval` and `batch` run in vectors: lanes that round as scalars do.
+        const vector_batch = (F == f32 or F == f64) and util.vectorIeee(F);
+
+        /// `batch_secular_eq`, its four sums as one vector's lanes (#1665).
         pub fn batch(e: Self, shift: [4]F, mu: [4]F) [4]F {
-            var res: [4]F = @splat(e.rho_recip);
+            if (comptime !vector_batch) {
+                var res: [4]F = @splat(e.rho_recip);
+                for (e.d, e.z) |d, z| {
+                    for (&res, mu, shift) |*r, m, s| r.* += z * (z / ((d - s) - m));
+                }
+                return res;
+            }
+            const V = @Vector(4, F);
+            const sv: V = shift;
+            const mv: V = mu;
+            var res: V = @splat(e.rho_recip);
             for (e.d, e.z) |d, z| {
-                for (&res, mu, shift) |*r, m, s| r.* += z * (z / ((d - s) - m));
+                const zv: V = @splat(z);
+                res += zv * (zv / ((@as(V, @splat(d)) - sv) - mv));
             }
             return res;
         }

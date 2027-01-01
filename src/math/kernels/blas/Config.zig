@@ -45,6 +45,10 @@ cpu_count: u32 = 1,
 /// (`cpu/detect/cache.zig`), 0 unknown.
 l3_bytes: u64 = 0,
 
+/// Not from the environment: the APIC ID bits below the L3's that `blas.init`
+/// caches (`cpu/detect/l3.zig`), null unknown.
+l3_shift: ?u5 = null,
+
 /// `LD_HWCAP_MASK` (s390x, `cpuid_zarch.h`): ANDed with `AT_HWCAP` to mask
 /// out features; parsed as `strtoul(p, NULL, 0)` (hex, octal or decimal).
 ld_hwcap_mask: ?u64 = null,

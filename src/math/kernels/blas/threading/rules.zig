@@ -221,6 +221,27 @@ fn zenLevel2(comptime family: Family, comptime T: type, core: anytype) ?Rule {
     };
 }
 
+/// rstd's own level-2 thresholds on `cooperlake` (Zen 5 here, 16 cores; Zen
+/// 4 and 6 land on it too), as `zenLevel2`: where 16 workers paid at least
+/// 1.05 times one in both of two `l2thread` runs (issue #1746), against
+/// OpenBLAS's 50 to 500, below which two workers ran 0.6 to 0.9 times one;
+/// `syr` from a second pass with these rules.
+/// `tbmv` never paid reliably to 2048. `sbmv`, `symv` and `hemv` keep
+/// OpenBLAS's, as `zenLevel2`'s do, and so does the complex symmetric `syr`.
+fn cooperlakeLevel2(comptime family: Family, comptime T: type, core: anytype) ?Rule {
+    if (!isX86(core, .cooperlake)) return null;
+    const complex = comptime types.isComplex(T);
+    const single = types.Float(T) == f32;
+    return switch (family) {
+        .syr => if (complex) null else .{ .serial_max = if (single) 383 else 127 },
+        .her => .{ .serial_max = 127 },
+        .trmv => .{ .serial_max = if (!complex and single) 191 else 127 },
+        .tpmv => .{ .serial_max = if (complex) 127 else if (single) 767 else 383 },
+        .tbmv => .{ .serial_max = 2047 },
+        else => null,
+    };
+}
+
 /// rstd's own `axpy` and `dot` split on `vortexm4` (the M6: 6 fast cores, 6
 /// efficiency ones): 5000-element chunks, at most 2 workers to 20000, 4 to
 /// 40000 and 6 to 70000, so a slow core never holds a large share. At 12
@@ -283,6 +304,7 @@ fn threshold(comptime family: Family, comptime T: type, core: anytype) Rule {
     if (haswellLevel2(family, T, core)) |r| return r;
     if (vortexm4Level2(family, T, core)) |r| return r;
     if (zenLevel2(family, T, core)) |r| return r;
+    if (cooperlakeLevel2(family, T, core)) |r| return r;
     if (vortexm4Level1(family, core)) |r| return r;
     if (haswellLevel1(family, T, core)) |r| return r;
     const complex = comptime types.isComplex(T);

@@ -36,6 +36,27 @@ pub inline fn off(comptime T: type, base: [*]T, offset: i64) [*]T {
     return @ptrCast(at(T, base, offset));
 }
 
+/// How many columns ahead the band walks (`sbmv`, `hbmv`, `tbmv`) prefetch
+/// `A`: on Zen 5 out of cache, complex double `hbmv` ran at 0.64 of OpenBLAS
+/// without and 1.10 with 16 (#1662).
+pub const band_prefetch: i64 = 16;
+
+/// Whether a band of `n` columns, `lda` apart, is past 32 MB, where the band
+/// walks prefetch: on Zen 5 4 MB bands ran up to 9% slower with the prefetch,
+/// 67 MB ones up to 1.7 times as fast; 32 MB is one CCD's L3 there (#1662).
+pub fn bandPrefetches(comptime T: type, n: i64, lda: i64) bool {
+    return n * lda * @sizeOf(T) > 32 << 20;
+}
+
+/// `len` elements from `p` prefetched for reading, 64 bytes at a time: the
+/// smallest line of the cores served (`std.atomic.cache_line` is 128 on
+/// x86_64, for false sharing, and skipped every other line).
+pub inline fn prefetchSpan(comptime T: type, p: [*]const T, len: usize) void {
+    const b: [*]const u8 = @ptrCast(p);
+    var i: usize = 0;
+    while (i < len * @sizeOf(T)) : (i += 64) @prefetch(b + i, .{});
+}
+
 /// Where a vector of `n` with stride `inc` starts: its last element when
 /// `inc < 0`. The vector must pass `fits`.
 pub fn first(comptime T: type, p: [*]T, n: isize, inc: isize) [*]T {
@@ -83,8 +104,8 @@ pub fn isOne(comptime T: type, v: T) bool {
 /// the stack; the rest comes from the allocator.
 pub const stack_bytes = 2048;
 
-/// Scratch for `F` elements: in the caller's `stack` when `stack_bytes` holds
-/// them, else from the allocator, aligned to `heap_align`.
+/// Scratch for `F` elements: in the caller's `stack` (most pass `stack_bytes`)
+/// when it holds them, else from the allocator, aligned to `heap_align`.
 pub fn Scratch(comptime F: type, comptime stack_align: usize, comptime heap_align: usize) type {
     return struct {
         const Self = @This();
@@ -92,8 +113,8 @@ pub fn Scratch(comptime F: type, comptime stack_align: usize, comptime heap_alig
         len: usize,
         heap: ?[]align(heap_align) F = null,
 
-        pub fn init(allocator: Allocator, stack: *align(stack_align) [stack_bytes]u8, len: usize) Allocator.Error!Self {
-            if (len * @sizeOf(F) <= stack_bytes) {
+        pub fn init(allocator: Allocator, stack: []align(stack_align) u8, len: usize) Allocator.Error!Self {
+            if (len * @sizeOf(F) <= stack.len) {
                 // tests poison it as their allocators do the heap: scratch
                 // read before it is written shows as NaN
                 if (sysinfo.is_test) @memset(stack, 0xff);

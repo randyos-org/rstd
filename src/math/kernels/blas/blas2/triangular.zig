@@ -232,8 +232,12 @@ fn split(allocator: Allocator, io: Io, comptime T: type, comptime kind: Kind, o:
     // `run` lays them out
     const xe: usize = if (copied) copyElems(T, un) else 0;
     const ge: usize = if (kind == .trmv) copyElems(F, comp * (2 * un + @as(usize, @intCast(o.dtb))) + 40) else 0;
-    const buf = try allocator.alignedAlloc(F, .@"64", xe + (if (serial) 1 else p.chunks.count) * ge);
-    defer allocator.free(buf);
+    // on the stack when it fits, as `call`'s: a heap buffer was a tenth of a
+    // small call (#1746)
+    var stack: [stack_bytes]u8 align(64) = undefined;
+    const sc = try util.Scratch(F, 64, 64).init(allocator, &stack, xe + (if (serial) 1 else p.chunks.count) * ge);
+    defer sc.deinit(allocator);
+    const buf = sc.slice();
     // as `call` clears it
     if (comptime isComplex(T) and sysinfo.target.cpu.arch == .x86_64) @memset(buf, 0);
     const xs: [*]T = if (copied) @ptrCast(buf.ptr) else x;
@@ -405,6 +409,7 @@ fn Split(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime o
         fn columns(s: *const Self, comptime fresh: bool, comptime down: bool, y: [*]T, yb: BlasLong, c0: BlasLong, c1: BlasLong) void {
             const n = s.n;
             const x = s.x;
+            const pf = kind == .tbmv and util.bandPrefetches(T, n, s.lda);
             var j = c0;
             while (j < c1) : (j += 1) {
                 const i = if (down) c1 - 1 - (j - c0) else j;
@@ -412,6 +417,10 @@ fn Split(comptime T: type, comptime kind: Kind, comptime lower: bool, comptime o
                 const len = if (kind == .tbmv) @min(room, s.k) else room;
                 const col: BlasLong = if (kind == .tbmv) i * s.lda else if (lower) i * n - @divExact(i * (i - 1), 2) else @divExact(i * (i + 1), 2);
                 const dp = off(T, s.a, col + (if (lower) 0 else if (kind == .tbmv) s.k else i));
+                if (pf) {
+                    const ahead = if (down) i - util.band_prefetch else i + util.band_prefetch;
+                    if (ahead >= 0 and ahead < n) util.prefetchSpan(T, off(T, s.a, ahead * s.lda), @intCast(s.lda));
+                }
                 const yi = at(T, y, i - yb);
                 const xi = at(T, x, i).*;
                 if (fresh) yi.* = std.mem.zeroes(T);
