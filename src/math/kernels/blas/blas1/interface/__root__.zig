@@ -5,18 +5,18 @@
 //! most routines thread on `io`, reductions folded in chunk order.
 
 const std = @import("std");
-const blas = @import("../__root__.zig");
-const threading = @import("../threading.zig");
-const types = @import("../types.zig");
-const util = @import("../util.zig");
-const portable = @import("../portable.zig");
-const accel = @import("../apple_accel.zig");
-const rot_root = @import("rot/__root__.zig");
-const rot_reals = @import("rot_reals.zig");
-const extremes = @import("interface_extreme.zig");
-const half = @import("interface_bf16.zig");
-const idot = @import("interface/dot.zig");
-const isum = @import("interface/sums.zig");
+const blas = @import("../../__root__.zig");
+const threading = @import("../../threading/__root__.zig");
+const types = @import("../../types.zig");
+const util = @import("../../util.zig");
+const portable = @import("../../portable.zig");
+const accel = @import("../../apple_accel/__root__.zig");
+const rot_root = @import("../rot/__root__.zig");
+const rot_reals = @import("../rot_reals.zig");
+const extremes = @import("../interface_extreme.zig");
+const half = @import("../interface_bf16.zig");
+const idot = @import("dot.zig");
+const isum = @import("sums.zig");
 
 const Io = std.Io;
 const isComplex = types.isComplex;
@@ -231,7 +231,7 @@ pub const Best = extremes.Best;
 
 /// `?ROT`, `CSROT`/`ZDROT` (`interface/rot.c`, `zrot.c`): the plane rotation
 /// `x := c*x + s*y`, `y := c*y - s*x`, with real `c` and `s`. Long complex
-/// vectors at unit strides take the real kernel on x86_64 (`rot_reals.zig`).
+/// vectors at unit strides take the real kernel on x86_64 (`../rot_reals.zig`).
 pub fn rot(io: Io, comptime T: type, n: isize, x: [*]T, incx: isize, y: [*]T, incy: isize, c: Float(T), s: Float(T)) Error!void {
     if (n <= 0) return;
     try spanXY(T, T, n, incx, incy);

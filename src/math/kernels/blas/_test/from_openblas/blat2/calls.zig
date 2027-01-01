@@ -5,7 +5,7 @@ const ob = @import("../__root__.zig");
 const blas = @import("../../../__root__.zig");
 const l2 = @import("../../../blas2/core.zig");
 const guard = @import("../../guard.zig");
-const b2 = @import("../blat2.zig");
+const b2 = @import("__root__.zig");
 const mk = @import("make.zig");
 
 const Float = ob.Float;

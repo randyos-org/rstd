@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const l2 = @import("../../blas2/core.zig");
-const driver = @import("../../blas3/driver.zig");
+const driver = @import("../../blas3/driver/__root__.zig");
 const test_io = @import("../io.zig");
 const types = @import("../../types.zig");
 const portable = @import("../../portable.zig");
@@ -28,7 +28,7 @@ const gemmtHalf = hroot.gemmtHalf;
 
 const testing = std.testing;
 const check = @import("../check.zig");
-const params = @import("../../blas3/gemm/params.zig");
+const params = @import("../../blas3/gemm/params/__root__.zig");
 const zigstd = @import("../../../../../zigstd.zig");
 
 const kinds = std.enums.values(HalfPrecision);

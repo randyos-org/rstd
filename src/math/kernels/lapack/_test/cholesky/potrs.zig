@@ -9,7 +9,7 @@ const guard = @import("../../../blas/_test/guard.zig");
 const reference = @import("../../../blas/_test/reference.zig");
 const lcheck = @import("../check.zig");
 const fixtures = @import("../fixtures.zig");
-const ch = @import("../cholesky.zig");
+const ch = @import("__root__.zig");
 
 const Allocator = std.mem.Allocator;
 const Uplo = types.Uplo;

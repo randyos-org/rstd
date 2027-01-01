@@ -4,11 +4,11 @@
 
 const std = @import("std");
 const blas = @import("../__root__.zig");
-const driver = @import("driver.zig");
+const driver = @import("driver/__root__.zig");
 const loops = @import("loops.zig");
 const interface = @import("interface.zig");
 const threaded = @import("threaded.zig");
-const threading = @import("../threading.zig");
+const threading = @import("../threading/__root__.zig");
 const types = @import("../types.zig");
 const half_precision = @import("../half_precision.zig");
 const portable = @import("../portable.zig");

@@ -7,7 +7,7 @@ const portable = @import("../../../portable.zig");
 const util = @import("../../../util.zig");
 const check = @import("../../check.zig");
 const bitwise = @import("../../bitwise.zig");
-const ed = @import("../edge.zig");
+const ed = @import("__root__.zig");
 const er = @import("runs.zig");
 
 const BlasLong = types.BlasLong;

@@ -1,8 +1,8 @@
-//! Tests of `../array.zig`: shapes, and each view against the element it
+//! Tests of `../array/__root__.zig`: shapes, and each view against the element it
 //! should reach.
 
 const std = @import("std");
-const array = @import("../array.zig");
+const array = @import("../array/__root__.zig");
 
 const testing = std.testing;
 const Array = array.Array;

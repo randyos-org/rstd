@@ -5,7 +5,7 @@ const sysinfo = @import("builtin");
 const FpState = @import("../FpState.zig");
 const Qos = @import("Qos.zig");
 const chunking = @import("chunks.zig");
-const Plan = @import("../threading.zig").Plan;
+const Plan = @import("__root__.zig").Plan;
 const Tasks = @import("tasks.zig").Tasks;
 const pool = @import("pool.zig");
 

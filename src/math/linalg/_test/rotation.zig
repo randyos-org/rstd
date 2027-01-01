@@ -1,7 +1,7 @@
 //! Tests of `../rotation.zig`.
 
 const std = @import("std");
-const matrix = @import("../matrix.zig");
+const matrix = @import("../matrix/__root__.zig");
 const rotation = @import("../rotation.zig");
 
 const quarter = std.math.pi / 2.0;

@@ -5,7 +5,7 @@
 
 const std = @import("std");
 const types = @import("../blas/types.zig");
-const driver = @import("../blas/blas3/driver.zig");
+const driver = @import("../blas/blas3/driver/__root__.zig");
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");
 const relapack = @import("relapack.zig");

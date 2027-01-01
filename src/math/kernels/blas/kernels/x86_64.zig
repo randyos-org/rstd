@@ -8,7 +8,7 @@
 const std = @import("std");
 const coretypes = @import("../cpu/coretypes.zig");
 const registry = @import("../registry.zig");
-const vector = @import("../vector.zig");
+const vector = @import("../vector/__root__.zig");
 
 pub const Core = coretypes.X86CoreType;
 

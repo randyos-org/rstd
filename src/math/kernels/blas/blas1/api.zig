@@ -1,14 +1,14 @@
 //! The public level-1 routines, on strided views (`strided.zig`, issue #309):
 //! the views' counts must agree, and a negative stride is the view's vector
 //! read backward wherever the reference would do nothing (`scal`, `asum`,
-//! `sum`, the extremes). Each delegates to `interface.zig`, the
+//! `sum`, the extremes). Each delegates to `interface/__root__.zig`, the
 //! reference-shaped core the LAPACK routines and the ported tests call; a view
 //! always fits memory, so the core's stride errors cannot occur.
 
 const std = @import("std");
 const types = @import("../types.zig");
 const strided = @import("../strided.zig");
-const core = @import("interface.zig");
+const core = @import("interface/__root__.zig");
 const compensated = @import("compensated.zig");
 const binned = @import("binned.zig");
 const fast = @import("fast.zig");

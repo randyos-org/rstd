@@ -5,7 +5,7 @@
 //! serial plan's at any worker count.
 
 const std = @import("std");
-const threading = @import("../../blas/threading.zig");
+const threading = @import("../../blas/threading/__root__.zig");
 
 const Io = std.Io;
 

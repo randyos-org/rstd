@@ -2,7 +2,7 @@
 
 const sysinfo = @import("builtin");
 const coretypes = @import("../../../cpu/coretypes.zig");
-const params = @import("../params.zig");
+const params = @import("../params/__root__.zig");
 const Table = params.Table;
 
 /// `BUFFER_SIZE` of a core with no table of its own.

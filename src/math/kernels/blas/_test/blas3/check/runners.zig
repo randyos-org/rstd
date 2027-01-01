@@ -5,10 +5,10 @@ const types = @import("../../../types.zig");
 const Vtable = @import("../../../Vtable.zig");
 const blas = @import("../../../__root__.zig");
 const l3 = @import("../../../blas3/core.zig");
-const driver = @import("../../../blas3/driver.zig");
+const driver = @import("../../../blas3/driver/__root__.zig");
 const driver3m = @import("../../../blas3/driver3m.zig");
 const guard = @import("../../guard.zig");
-const c3 = @import("../check.zig");
+const c3 = @import("__root__.zig");
 
 const isComplex = types.isComplex;
 const testing = std.testing;

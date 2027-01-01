@@ -9,7 +9,7 @@ const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const hh = @import("householder.zig");
 const blas = @import("../blas/__root__.zig");
-const threading = @import("../blas/threading.zig");
+const threading = @import("../blas/threading/__root__.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

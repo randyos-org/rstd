@@ -1,7 +1,7 @@
 //! The complex `@Vector` level-2 kernels: `gemv` under every transpose and conjugation, and `symv`, `hemv` from either triangle.
 
 const types = @import("../../types.zig");
-const complex = @import("../complex.zig");
+const complex = @import("__root__.zig");
 
 const BlasLong = types.BlasLong;
 

@@ -5,7 +5,7 @@
 const types = @import("../../types.zig");
 const Vtable = @import("../../Vtable.zig");
 const portable = @import("../../portable.zig");
-const params = @import("params.zig");
+const params = @import("params/__root__.zig");
 const sme2 = @import("sme2/driver.zig");
 const stest = @import("../../_test/blas3/small.zig");
 

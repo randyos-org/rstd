@@ -6,7 +6,7 @@ const std = @import("std");
 const sysinfo = @import("builtin");
 const types = @import("../../types.zig");
 const util = @import("../../util.zig");
-const gk = @import("../gemm/kernel.zig");
+const gk = @import("../gemm/kernel/__root__.zig");
 
 const BlasLong = types.BlasLong;
 

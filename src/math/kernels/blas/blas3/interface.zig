@@ -4,12 +4,12 @@
 
 const std = @import("std");
 const blas = @import("../__root__.zig");
-const driver = @import("driver.zig");
+const driver = @import("driver/__root__.zig");
 const driver3m = @import("driver3m.zig");
 const threaded = @import("threaded.zig");
 const types = @import("../types.zig");
 const util = @import("../util.zig");
-const accel = @import("../apple_accel.zig");
+const accel = @import("../apple_accel/__root__.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

@@ -3,12 +3,12 @@
 const std = @import("std");
 const zigstd = @import("../../../../../../zigstd.zig");
 const Vtable = @import("../../../Vtable.zig");
-const driver = @import("../../../blas3/driver.zig");
-const threading = @import("../../../threading.zig");
+const driver = @import("../../../blas3/driver/__root__.zig");
+const threading = @import("../../../threading/__root__.zig");
 const test_io = @import("../../io.zig");
 const types = @import("../../../types.zig");
 const check = @import("../../check.zig");
-const th = @import("../threaded.zig");
+const th = @import("__root__.zig");
 
 const Io = std.Io;
 const Error = driver.Error;

@@ -3,13 +3,13 @@
 
 const std = @import("std");
 const rstd = @import("rstd");
-const bench = @import("bench.zig");
-const bb = @import("blas_bench.zig");
-const obx86 = @import("obx86.zig");
-const tb = @import("libs/table.zig");
-const k2 = @import("kernels/level2.zig");
-const k3 = @import("kernels/level3.zig");
-const kg = @import("kernels/own_gemm.zig");
+const bench = @import("../bench.zig");
+const bb = @import("../blas_bench.zig");
+const obx86 = @import("../obx86.zig");
+const tb = @import("../libs/table.zig");
+const k2 = @import("level2.zig");
+const k3 = @import("level3.zig");
+const kg = @import("own_gemm.zig");
 
 const Io = std.Io;
 const blas = rstd.math.kernels.blas;

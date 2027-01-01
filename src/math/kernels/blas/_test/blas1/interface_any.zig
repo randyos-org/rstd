@@ -1,4 +1,4 @@
-//! `blas1/interface.zig`'s tests at the float types without vtable slots.
+//! `blas1/interface/__root__.zig`'s tests at the float types without vtable slots.
 
 const std = @import("std");
 const types = @import("../../types.zig");
@@ -6,7 +6,7 @@ const util = @import("../../util.zig");
 const check = @import("../check.zig");
 const reference = @import("../reference.zig");
 const blas2_interface = @import("../../blas2/interface.zig");
-const interface = @import("../../blas1/interface.zig");
+const interface = @import("../../blas1/interface/__root__.zig");
 
 const isComplex = types.isComplex;
 const Float = types.Float;

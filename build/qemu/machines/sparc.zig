@@ -1,7 +1,7 @@
 //! The SPARC rigs.
 
 const std = @import("std");
-const machines = @import("../machines.zig");
+const machines = @import("__root__.zig");
 
 const Machine = machines.Machine;
 const small_filters = machines.small_filters;

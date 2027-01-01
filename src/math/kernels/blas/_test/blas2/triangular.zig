@@ -208,7 +208,7 @@ test "f80 without slots: triangular routines match dense arithmetic with portabl
     try Check(check.f80_unslotted, every_kind)(&vt);
 }
 
-// in three, so each fits a rig image (`build/qemu/machines.zig`'s `sparc64-debug`)
+// in three, so each fits a rig image (`build/qemu/machines/__root__.zig`'s `sparc64-debug`)
 test "every linked core's kernels give the same triangular results, real" {
     try check.eachCore(Check(real, every_kind));
 }

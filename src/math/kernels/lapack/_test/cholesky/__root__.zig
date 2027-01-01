@@ -1,17 +1,17 @@
-//! Tests of `../cholesky.zig`.
+//! Tests of `../../cholesky.zig`.
 
 const std = @import("std");
 const sysinfo = @import("builtin");
-const blas = @import("../../blas/__root__.zig");
-const types = @import("../../blas/types.zig");
-const accel = @import("../../blas/apple_accel.zig");
-const Vtable = @import("../../blas/Vtable.zig");
-const ops = @import("../ops.zig");
-const cholesky = @import("../cholesky.zig");
-const check = @import("../../blas/_test/check.zig");
-const guard = @import("../../blas/_test/guard.zig");
-const lcheck = @import("check.zig");
-const fixtures = @import("fixtures.zig");
+const blas = @import("../../../blas/__root__.zig");
+const types = @import("../../../blas/types.zig");
+const accel = @import("../../../blas/apple_accel/__root__.zig");
+const Vtable = @import("../../../blas/Vtable.zig");
+const ops = @import("../../ops.zig");
+const cholesky = @import("../../cholesky.zig");
+const check = @import("../../../blas/_test/check.zig");
+const guard = @import("../../../blas/_test/guard.zig");
+const lcheck = @import("../check.zig");
+const fixtures = @import("../fixtures.zig");
 
 const Uplo = types.Uplo;
 const isComplex = types.isComplex;
@@ -206,7 +206,7 @@ test "potrf goes to Accelerate where it routes, and agrees with rstd's" {
 }
 
 test {
-    _ = @import("cholesky/parallel.zig");
-    _ = @import("cholesky/potri.zig");
-    _ = @import("cholesky/potrs.zig");
+    _ = @import("parallel.zig");
+    _ = @import("potri.zig");
+    _ = @import("potrs.zig");
 }

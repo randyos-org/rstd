@@ -11,7 +11,7 @@
 const coretypes = @import("../../../cpu/coretypes.zig");
 const registry = @import("../../../registry.zig");
 const util = @import("../../../util.zig");
-const vector = @import("../../../vector.zig");
+const vector = @import("../../../vector/__root__.zig");
 
 const Slot = util.Slot;
 

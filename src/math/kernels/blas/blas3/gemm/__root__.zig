@@ -1,15 +1,15 @@
-//! The gemm blocking parameters and Zig kernels (`params.zig`, `kernel.zig`),
+//! The gemm blocking parameters and Zig kernels (`params/__root__.zig`, `kernel/__root__.zig`),
 //! and their tests.
 
 const types = @import("../../types.zig");
-pub const params = @import("params.zig");
-pub const kernel = @import("kernel.zig");
+pub const params = @import("params/__root__.zig");
+pub const kernel = @import("kernel/__root__.zig");
 const kernels = @import("../kernels.zig");
-const check3 = @import("../../_test/blas3/check.zig");
+const check3 = @import("../../_test/blas3/check/__root__.zig");
 const Vtable = @import("../../Vtable.zig");
 const std = @import("std");
 const sysinfo = @import("builtin");
-const driver = @import("../driver.zig");
+const driver = @import("../driver/__root__.zig");
 const portable = @import("../../portable.zig");
 const check = @import("../../_test/check.zig");
 const util = @import("../../util.zig");

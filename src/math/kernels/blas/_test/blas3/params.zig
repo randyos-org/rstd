@@ -1,4 +1,4 @@
-//! `blas3/gemm/params.zig`'s tests.
+//! `blas3/gemm/params/__root__.zig`'s tests.
 
 const std = @import("std");
 const Vtable = @import("../../Vtable.zig");
@@ -6,9 +6,9 @@ const data = params.tables;
 const coretypes = @import("../../cpu/coretypes.zig");
 const corespec = @import("../../cpu/corespec.zig");
 const select = @import("../../cpu/select.zig");
-const driver = @import("../../blas3/driver.zig");
+const driver = @import("../../blas3/driver/__root__.zig");
 const slots = @import("../../slots.zig");
-const params = @import("../../blas3/gemm/params.zig");
+const params = @import("../../blas3/gemm/params/__root__.zig");
 
 const Gemm = slots.Gemm;
 const Param = slots.Param;
@@ -83,7 +83,7 @@ fn qOf(vt: *const Vtable) [q_gemms.len]i32 {
 }
 
 /// Every core of `family` resolves to sane parameters; one test per family,
-/// so each fits a rig image (`build/qemu/machines.zig`'s `sparc64-debug`).
+/// so each fits a rig image (`build/qemu/machines/__root__.zig`'s `sparc64-debug`).
 fn checkFamily(comptime family: Family) !void {
     @setEvalBranchQuota(2_000_000);
     inline for (@typeInfo(CoreOf(family)).@"enum".field_names) |cname| {

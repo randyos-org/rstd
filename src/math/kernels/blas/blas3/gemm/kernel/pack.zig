@@ -3,7 +3,7 @@
 const std = @import("std");
 const sysinfo = @import("builtin");
 const types = @import("../../../types.zig");
-const kroot = @import("../kernel.zig");
+const kroot = @import("__root__.zig");
 
 const BlasLong = types.BlasLong;
 const panelWidth = kroot.panelWidth;

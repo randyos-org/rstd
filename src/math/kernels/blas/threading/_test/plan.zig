@@ -5,7 +5,7 @@ const std = @import("std");
 const sysinfo = @import("builtin");
 const blas = @import("../../__root__.zig");
 const Config = @import("../../Config.zig");
-const threading = @import("../../threading.zig");
+const threading = @import("../__root__.zig");
 const zigstd = @import("../../../../../zigstd.zig");
 const coretypes = @import("../../cpu/coretypes.zig");
 

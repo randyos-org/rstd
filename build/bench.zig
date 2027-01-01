@@ -7,7 +7,7 @@ const Build = rstdbuild.Build;
 const Optimize = rstdbuild.Optimize;
 const buildroot = @import("__root__.zig");
 const qemutest = @import("qemu/__root__.zig");
-const machines = @import("qemu/machines.zig");
+const machines = @import("qemu/machines/__root__.zig");
 const tools = @import("tools.zig");
 const darwin_labels = @import("darwin_labels.zig");
 

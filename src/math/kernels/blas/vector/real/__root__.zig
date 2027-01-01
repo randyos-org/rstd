@@ -2,13 +2,13 @@
 
 const std = @import("std");
 const sysinfo = @import("builtin");
-const types = @import("../types.zig");
-const util = @import("../util.zig");
-const extremum = @import("../blas1/extremum.zig");
-const shared = @import("util.zig");
-const real_reductions = @import("real/reductions.zig");
-const real_extremes = @import("real/extremes.zig");
-const real_level2 = @import("real/level2.zig");
+const types = @import("../../types.zig");
+const util = @import("../../util.zig");
+const extremum = @import("../../blas1/extremum.zig");
+const shared = @import("../util.zig");
+const real_reductions = @import("reductions.zig");
+const real_extremes = @import("extremes.zig");
+const real_level2 = @import("level2.zig");
 
 const BlasLong = types.BlasLong;
 const Find = extremum.Find;

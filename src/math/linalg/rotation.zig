@@ -3,7 +3,7 @@
 //! axis (right-handed), so `mul(aboutZ(T, a), v)` is `v` turned by `a`. The
 //! transpose turns the frame instead of the vector.
 
-const matrix = @import("matrix.zig");
+const matrix = @import("matrix/__root__.zig");
 
 pub fn Rotation(comptime T: type) type {
     return matrix.StaticMat(3, 3, T);

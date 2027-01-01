@@ -18,7 +18,7 @@ const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
 const types = @import("../../blas/types.zig");
 const blas = @import("../../blas/__root__.zig");
-const apple_accel = @import("../../blas/apple_accel.zig");
+const apple_accel = @import("../../blas/apple_accel/__root__.zig");
 const test_io = @import("../../blas/_test/io.zig");
 
 const test_types = .{ f32, f64, types.Complex32, types.Complex64 };

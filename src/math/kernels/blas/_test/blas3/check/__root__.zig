@@ -4,16 +4,16 @@
 
 const std = @import("std");
 const sysinfo = @import("builtin");
-const types = @import("../../types.zig");
-const Vtable = @import("../../Vtable.zig");
-const driver = @import("../../blas3/driver.zig");
-const driver3m = @import("../../blas3/driver3m.zig");
-const portable = @import("../../portable.zig");
-const check = @import("../check.zig");
-const pattern = @import("../pattern.zig");
-const reference = @import("../reference.zig");
-const c3one = @import("check/one.zig");
-const c3run = @import("check/runners.zig");
+const types = @import("../../../types.zig");
+const Vtable = @import("../../../Vtable.zig");
+const driver = @import("../../../blas3/driver/__root__.zig");
+const driver3m = @import("../../../blas3/driver3m.zig");
+const portable = @import("../../../portable.zig");
+const check = @import("../../check.zig");
+const pattern = @import("../../pattern.zig");
+const reference = @import("../../reference.zig");
+const c3one = @import("one.zig");
+const c3run = @import("runners.zig");
 
 const Float = types.Float;
 const isComplex = types.isComplex;

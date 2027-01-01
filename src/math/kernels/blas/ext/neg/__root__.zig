@@ -1,5 +1,5 @@
 //! Tests of `kernel.zig`'s `neg` kernels (`neg_tcopy`), which the gemm
-//! kernels' sets install (`gemm/kernel.zig`).
+//! kernels' sets install (`gemm/kernel/__root__.zig`).
 
 const std = @import("std");
 const blas = @import("../../__root__.zig");

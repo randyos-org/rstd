@@ -8,7 +8,7 @@ const types = @import("../types.zig");
 const util = @import("../util.zig");
 const Vtable = @import("../Vtable.zig");
 const slots = @import("../slots.zig");
-const gk = @import("gemm/kernel.zig");
+const gk = @import("gemm/kernel/__root__.zig");
 
 const Slot = util.Slot;
 const Gemm = slots.Gemm;

@@ -4,7 +4,7 @@
 
 const std = @import("std");
 const blas = @import("../../__root__.zig");
-const threading = @import("../../threading.zig");
+const threading = @import("../../threading/__root__.zig");
 const test_io = @import("../io.zig");
 const types = @import("../../types.zig");
 const Vtable = @import("../../Vtable.zig");

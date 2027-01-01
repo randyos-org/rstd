@@ -4,7 +4,7 @@ const std = @import("std");
 const rstd = @import("rstd");
 const bench = @import("../bench.zig");
 const bb = @import("../blas_bench.zig");
-const libs = @import("../libs.zig");
+const libs = @import("../libs/__root__.zig");
 const k3 = @import("level3.zig");
 
 const Io = std.Io;

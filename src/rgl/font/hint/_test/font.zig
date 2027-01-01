@@ -1,9 +1,9 @@
 //! Tests: the hinting front end's default choice and loads against
-//! FreeType's (`refs.zig`), and hinted bitmaps against unhinted ones and
+//! FreeType's (`refs/__root__.zig`), and hinted bitmaps against unhinted ones and
 //! FreeType's outlines, under `-Dtest-fonts`.
 
 const std = @import("std");
-const refs = @import("refs.zig");
+const refs = @import("refs/__root__.zig");
 const Sfnt = @import("../../sfnt/Sfnt.zig");
 const Font = @import("../Font.zig");
 const Glyph = @import("../Glyph.zig");

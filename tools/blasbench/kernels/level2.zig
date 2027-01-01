@@ -4,7 +4,7 @@ const std = @import("std");
 const rstd = @import("rstd");
 const bench = @import("../bench.zig");
 const bb = @import("../blas_bench.zig");
-const kn = @import("../kernels.zig");
+const kn = @import("__root__.zig");
 
 const Io = std.Io;
 const blas = rstd.math.kernels.blas;

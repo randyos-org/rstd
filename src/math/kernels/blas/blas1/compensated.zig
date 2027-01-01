@@ -65,7 +65,7 @@ const api = @import("api.zig");
 const strided = @import("../strided.zig");
 const check = @import("../_test/check.zig");
 const test_io = @import("../_test/io.zig");
-const threading = @import("../threading.zig");
+const threading = @import("../threading/__root__.zig");
 
 test "compensated: the sums plain summation loses" {
     const io = check.io;

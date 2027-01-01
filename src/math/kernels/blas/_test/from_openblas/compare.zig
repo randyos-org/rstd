@@ -7,7 +7,7 @@ const ob = @import("__root__.zig");
 const blas = @import("../../__root__.zig");
 const l3 = @import("../../blas3/core.zig");
 const l2 = @import("../../blas2/core.zig");
-const l1 = @import("../../blas1/interface.zig");
+const l1 = @import("../../blas1/interface/__root__.zig");
 const check = @import("../check.zig");
 const types = @import("../../types.zig");
 

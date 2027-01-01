@@ -5,7 +5,7 @@
 //! reference has it. Complex keeps the generic ones, as upstream (issue #589).
 
 const types = @import("../../types.zig");
-const gk = @import("kernel.zig");
+const gk = @import("kernel/__root__.zig");
 const small_kernel = @import("small_kernel.zig");
 
 const BlasLong = types.BlasLong;

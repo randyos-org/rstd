@@ -21,7 +21,7 @@ once however many runs.
 | --- | --- | --- |
 | rstd | this repository, branch `review` | `72b2efc` |
 | rstd design doc | `design.md`, a draft then on branch `wip/blas-docs` | 2026-10-22, since rebased onto `review` |
-| rstd arm64 `@Vector` kernels | `vector.zig`, then on branch `wip/arm64-vector` | `4407e5a`, landed on `review` as `eecfe67` |
+| rstd arm64 `@Vector` kernels | `vector/__root__.zig`, then on branch `wip/arm64-vector` | `4407e5a`, landed on `review` as `eecfe67` |
 | BLIS | <https://github.com/flame/blis> | tag `2.1`, `caf0db6be1202d9c83c79b51e75eceb96aa8b556`, 2026-06-25 |
 | OpenBLAS | the checkout the kernels were converted from | `v0.3.34-794-gdbf2c24c9` |
 | Reference BLAS (Reference-LAPACK) | <https://github.com/Reference-LAPACK/lapack> | last release v3.12.1 (2025-01-08); `master` as of 2026-10-22 |
@@ -59,7 +59,7 @@ and complex, has since landed on `review` (`0f0bcde`, `ada0a2e`, `078049e`).
 
 **rstd.** Portable `sdot` multiplies in f64 (exact for f32 operands) and sums sequentially in
 f64 (`review:blas1/dot/__root__.zig` lines 69-120, `Dot(f32, f64, f32)`). The arm64 `@Vector`
-`sdot` does the same with two vector accumulators of `4 * lanes` (`wip/arm64-vector:vector.zig`,
+`sdot` does the same with two vector accumulators of `4 * lanes` (`wip/arm64-vector:vector/__root__.zig`,
 `Real.dot`, commit `4407e5a`). `dsdot` sums in f64 and returns f64. `sdsdot` adds `alpha` after
 the f64 sum, then rounds.
 
@@ -103,7 +103,7 @@ before the f64 sum differs from `sdsdot.f` only in f64 rounding; harmless.
 
 **Follow-up (T25, 2026-10-29, `wip/vecsum`).**
 
-- **`sum`.** `vector.zig` has a `@Vector` `sum`, real and complex: `f32` widened to `f64`
+- **`sum`.** `vector/__root__.zig` has a `@Vector` `sum`, real and complex: `f32` widened to `f64`
   lanes, as the portable kernel sums, and rounded once. Unit stride: float `i` of each `2 * AW`
   into lane `i % AW` of sum `i / AW % 2` (`AW` is `W`, or half of it for `f32` where two accumulators of `W` doubles would fill more than half the vector registers: T21); then the two sums lane by lane, the lanes in order,
   and the floats left in order (`Real.plainSum`). Strided: element `i` into lane `i % 4`, or by
@@ -170,11 +170,11 @@ before the f64 sum differs from `sdsdot.f` only in f64 rounding; harmless.
   and f64. If the result is NaN it rescans for a NaN and otherwise returns `+Inf`. So the
   *semantics* match LAPACK 3.10 (Inf for any Inf, NaN for NaN), but the *algorithm* is the
   pre-3.10 one (old `dnrm2.f`, LAPACK's old `dlassq`), not Blue's.
-- arm64 `@Vector` (`wip/arm64-vector:vector.zig`, `squares`, `root`, `scaledNrm2`): plain sum of
+- arm64 `@Vector` (`wip/arm64-vector:vector/__root__.zig`, `squares`, `root`, `scaledNrm2`): plain sum of
   squares in `F`, accepted when `floatMin/eps * n <= s <= floatMax`, else the scaled loop. The
   acceptance test is sound: squares lost to underflow total at most about `n * floatMin`, which
   the lower bound keeps below `eps * s`.
-- Interface: `incx == 0` gives `sqrt(n) * |x[0]|` (`blas1/interface.zig`, `nrm2`), as
+- Interface: `incx == 0` gives `sqrt(n) * |x[0]|` (`blas1/interface/__root__.zig`, `nrm2`), as
   `interface/nrm2.c` does.
 - Converted kernels: x86_64 keeps OpenBLAS's `nrm2_sse.S` (f32 widened to f64, unscaled) and
   `nrm2.S` (x87 f80, unscaled). POWER, Loongson, loongarch64 and SPARC fall back to the portable
@@ -234,7 +234,7 @@ as easily as `(scale, ssq)`.
 NaN is chosen only if it is first, and then is never replaced. The arm64 `@Vector` `firstMax`
 copies that rule. The `?amax` *value* routines follow the same scan, so a NaN after the first
 element is ignored. Several converted x86_64, POWER, loongarch64 and arm64 kernels are left as
-`nan_lanes` quirks (`_test/blas1/edge.zig`), so the rule is not uniform across cores. Complex keys
+`nan_lanes` quirks (`_test/blas1/edge/__root__.zig`), so the rule is not uniform across cores. Complex keys
 `|re| + |im|` can overflow to Inf for finite elements; nothing handles that.
 
 **Reference 3.12.1 (released).** `idamax.f` replaced on `DABS(DX(I)).GT.DMAX`: rstd's rule.
@@ -376,15 +376,15 @@ A threaded `ger` (T01) keeps this: each thread runs the runs within its columns.
 
 **If the reference drops the skip:** remove the run loop in `gerImpl` (one kernel call),
 the `isZero` tests in `rankColumns`/`rank2Columns`, the `skip` term of the edge tests'
-reference (`_test/blas2/edge.zig`, `rankRun`), and the Accelerate `ger` route for a non-finite
-`x` (`apple_accel.zig`), which exists only for the skip.
+reference (`_test/blas2/edge/__root__.zig`, `rankRun`), and the Accelerate `ger` route for a non-finite
+`x` (`apple_accel/__root__.zig`), which exists only for the skip.
 
 ## 6. NaN/Inf propagation for alpha = 0 and beta = 0; the `scal` flag
 
 **rstd.** `gemm`/`gemv`/level 3: `beta == 0` never reads `C`/`y`; `alpha == 0` (or `k == 0`)
-returns after scaling by `beta` without touching `A`/`B` (`wip/blas-docs:blas3/driver.zig:379-381`).
+returns after scaling by `beta` without touching `A`/`B` (`wip/blas-docs:blas3/driver/__root__.zig:379-381`).
 Public `scal` passes flag 1: a zero `alpha` turns NaN and Inf into NaN, finite into 0
-(`review:blas1/interface.zig`, `scal`); internal `beta` scaling passes flag 0 (store zeros).
+(`review:blas1/interface/__root__.zig`, `scal`); internal `beta` scaling passes flag 0 (store zeros).
 `axpy` returns for `alpha == 0`.
 
 **Reference.** `dgemm.f` now documents it (master, 2025-01-19): "If alpha is zero, NaNs or Infs
@@ -409,10 +409,10 @@ more faithful than BLIS on `scal`.
 
 ## 7. Level 3
 
-**rstd** (`wip/blas-docs`). `blas3/driver.zig` is `driver/level3/level3.c`: `R`-wide column blocks
+**rstd** (`wip/blas-docs`). `blas3/driver/__root__.zig` is `driver/level3/level3.c`: `R`-wide column blocks
 (BLIS `NC`), `Q`-deep slices (`KC`), `P`-tall row blocks (`MC`), packed `B` once per slice,
 packed `A` once per block, register tile (`MR x NR`) from `geometryFor` in
-`blas3/gemm/kernel.zig`. One driver serves `gemm`, `symm`/`hemm` (pack the symmetric operand
+`blas3/gemm/kernel/__root__.zig`. One driver serves `gemm`, `symm`/`hemm` (pack the symmetric operand
 densified), `syrk`/`herk`/`syr2k`/`her2k` (diagonal tiles through a scratch tile). `trsm`/`trmm`
 follow `trsm_L.c`, `trsm_R.c`, `trmm_L.c`, `trmm_R.c` with Zig ports of the generic
 `trsm_kernel_*.c` (gemm update, then `solve` per tile, pre-inverted diagonal). `beta` is a
@@ -546,8 +546,8 @@ the stated goal. Pitfalls found:
 2. **Single-threaded builds.** "Threading compiles out under `single_threaded`" must still chunk
    above the threshold, or single-threaded and threaded builds differ. Say so explicitly.
 3. **Inputs to chunk sizes.** Chunk sizes and thresholds must not read the CPU count,
-   `OPENBLAS_NUM_THREADS` or `Io` limits. Per-core tables (`threading.zig`'s `rule`) are fine.
-4. **`Q` must not depend on threads.** `blas3/gemm/params.zig` picks LA464's set by
+   `OPENBLAS_NUM_THREADS` or `Io` limits. Per-core tables (`threading/__root__.zig`'s `rule`) are fine.
+4. **`Q` must not depend on threads.** `blas3/gemm/params/__root__.zig` picks LA464's set by
    `env.threads == 1` (`la464_sets`, lines 212-224); today only `P` and `R` differ between the
    single- and multi-thread sets, and `Q` differs only by L3 size, so the rule holds. Add a test
    that `Q` is identical for every thread count, since a future set could break it silently.
@@ -608,7 +608,7 @@ but VORTEX and VORTEXM4 always take the large set (`param.h:3625`), as `params_d
 ## 10. Special values and denormals
 
 **rstd.** The library never changes MXCSR/FPCR; tests require that denormals do not flush
-(`_test/blas1/edge.zig`; `pattern.Pattern.denormal` in level 3). Level-2 `trsv` divides by the diagonal for
+(`_test/blas1/edge/__root__.zig`; `pattern.Pattern.denormal` in level 3). Level-2 `trsv` divides by the diagonal for
 real types and multiplies by a reciprocal for complex (`blas2/triangular_driver.zig`, `trsv`); level-3
 `trsm` packs the reciprocal of the diagonal (`blas3/trsm/kernel.zig:46-72`, OpenBLAS's
 `compinv` for complex).
@@ -645,7 +645,7 @@ real types and multiplies by a reciprocal for complex (`blas2/triangular_driver.
    registers, DDI 0601 2026-03, AArch32 `FPSCR`, FZ and DN: "Advanced SIMD arithmetic always uses
    the Flush-to-zero setting"; the ARMv7-A manual itself not read). Zig emits NEON for `@Vector(4, f32)` there: compiling
    a two-line test for `arm-linux-gnueabihf -mcpu cortex_a15 -OReleaseFast` gives `vmul.f32 q8, q9,
-   q8` and `vfma.f32 q8, q10, q9`. `vectorBits` in `blas3/gemm/kernel.zig` returns 128 for `f32`
+   q8` and `vfma.f32 q8, q10, q9`. `vectorBits` in `blas3/gemm/kernel/__root__.zig` returns 128 for `f32`
    with NEON on arm, so `sgemm`/`cgemm` and every level-3 routine on ARMv7 flush denormal inputs and
    outputs, unlike the scalar VFP level-1/2 kernels. The level-3 `denormal` pattern should fail
    there under the tolerance in `_test/blas1/check.zig:317` (now `_test/pattern.zig`); I did not run the arm rig, and whether QEMU

@@ -4,7 +4,7 @@
 const std = @import("std");
 const sysinfo = @import("builtin");
 const blas = @import("../../__root__.zig");
-const threading = @import("../../threading.zig");
+const threading = @import("../../threading/__root__.zig");
 const test_io = @import("../io.zig");
 const types = @import("../../types.zig");
 const util = @import("../../util.zig");
@@ -12,7 +12,7 @@ const portable = @import("../../portable.zig");
 const Vtable = @import("../../Vtable.zig");
 const check = @import("../check.zig");
 const bitwise = @import("../bitwise.zig");
-const interface = @import("../../blas1/interface.zig");
+const interface = @import("../../blas1/interface/__root__.zig");
 const rot_reals = @import("../../blas1/rot_reals.zig");
 
 const Io = std.Io;

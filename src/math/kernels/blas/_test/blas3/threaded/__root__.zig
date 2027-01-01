@@ -2,20 +2,20 @@
 //! bit, at 1 to 9 workers, on every `Io`.
 
 const std = @import("std");
-const zigstd = @import("../../../../../zigstd.zig");
-const blas = @import("../../__root__.zig");
-const Vtable = @import("../../Vtable.zig");
-const driver = @import("../../blas3/driver.zig");
-const threading = @import("../../threading.zig");
-const test_io = @import("../io.zig");
-const types = @import("../../types.zig");
-const portable = @import("../../portable.zig");
-const level3_kernels = @import("../../blas3/kernels.zig");
-const check = @import("../check.zig");
-const bitwise = @import("../bitwise.zig");
-const guard = @import("../guard.zig");
-const check3 = @import("check.zig");
-const FpState = @import("../../FpState.zig");
+const zigstd = @import("../../../../../../zigstd.zig");
+const blas = @import("../../../__root__.zig");
+const Vtable = @import("../../../Vtable.zig");
+const driver = @import("../../../blas3/driver/__root__.zig");
+const threading = @import("../../../threading/__root__.zig");
+const test_io = @import("../../io.zig");
+const types = @import("../../../types.zig");
+const portable = @import("../../../portable.zig");
+const level3_kernels = @import("../../../blas3/kernels.zig");
+const check = @import("../../check.zig");
+const bitwise = @import("../../bitwise.zig");
+const guard = @import("../../guard.zig");
+const check3 = @import("../check/__root__.zig");
+const FpState = @import("../../../FpState.zig");
 
 const Io = std.Io;
 const Blocking = driver.Blocking;
@@ -23,7 +23,7 @@ const fill = check.fillMixed;
 const scalar = check.val;
 const sameBits = bitwise.sameBits;
 
-/// The portable kernels, blocking shrunk as `check.zig` shrinks it, so every
+/// The portable kernels, blocking shrunk as `../check/__root__.zig` shrinks it, so every
 /// block and panel edge comes at small sizes; `r` leaves column tails inside.
 pub fn shrunk(comptime T: type) Vtable {
     var vt: Vtable = .{};
@@ -273,9 +273,9 @@ test "threaded gemm matches the serial driver on the selected core's own blockin
 }
 
 test {
-    _ = @import("threaded/cancel.zig");
-    _ = @import("threaded/public.zig");
-    _ = @import("threaded/routines.zig");
-    _ = @import("threaded/shared.zig");
-    _ = @import("threaded/stress.zig");
+    _ = @import("cancel.zig");
+    _ = @import("public.zig");
+    _ = @import("routines.zig");
+    _ = @import("shared.zig");
+    _ = @import("stress.zig");
 }

@@ -6,7 +6,7 @@ const std = @import("std");
 const bitwise = @import("../../blas/_test/bitwise.zig");
 const fft = @import("../__root__.zig");
 const scalar = @import("../../../scalar.zig");
-const array = @import("../../../linalg/array.zig");
+const array = @import("../../../linalg/array/__root__.zig");
 
 const testing = std.testing;
 const Complex = std.math.Complex;

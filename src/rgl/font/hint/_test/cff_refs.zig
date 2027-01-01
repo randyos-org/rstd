@@ -1,8 +1,8 @@
 //! Tests: CFF glyphs loaded and hinted as FreeType 2.14.3 loads them,
-//! against its own outlines (`refs.zig`), under `-Dtest-fonts`.
+//! against its own outlines (`refs/__root__.zig`), under `-Dtest-fonts`.
 
 const std = @import("std");
-const refs = @import("refs.zig");
+const refs = @import("refs/__root__.zig");
 const Sfnt = @import("../../sfnt/Sfnt.zig");
 const cff = @import("../cff/__root__.zig");
 const vary = @import("../vary/__root__.zig");

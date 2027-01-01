@@ -71,7 +71,7 @@ comptime {
         \\  movq $__stack_top, %rsp
         \\  call qemutest_cpu_init
         \\  jmp 8f
-        \\// what every core sets up (`smp.zig`); keeps %rdi
+        \\// what every core sets up (`smp/__root__.zig`); keeps %rdi
         \\.globl qemutest_cpu_init
         \\qemutest_cpu_init:
         \\  movl $1, %eax

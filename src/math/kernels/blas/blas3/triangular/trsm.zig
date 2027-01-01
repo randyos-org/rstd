@@ -1,8 +1,8 @@
 //! `trsm`'s drivers: `driver/level3/trsm_L.c` and `trsm_R.c` on the shared blocking and packing.
 
 const Vtable = @import("../../Vtable.zig");
-const driver = @import("../driver.zig");
-const troot = @import("../triangular.zig");
+const driver = @import("../driver/__root__.zig");
+const troot = @import("__root__.zig");
 const shared = @import("shared.zig");
 const rows = @import("rows.zig");
 

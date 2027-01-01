@@ -6,7 +6,7 @@
 
 const std = @import("std");
 const types = @import("../types.zig");
-const threading = @import("../threading.zig");
+const threading = @import("../threading/__root__.zig");
 const binding = @import("binding.zig");
 const routines = @import("routines.zig");
 
@@ -23,7 +23,7 @@ const Side = binding.Side;
 const x86_64 = binding.x86_64;
 
 /// Level 1's parts start on multiples of this many elements, as rstd's own
-/// do (`blas1/interface.zig`).
+/// do (`blas1/interface/__root__.zig`).
 pub const vector_quantum = 1024;
 /// Level 2's and 3's on multiples of this many rows or columns, as rstd's
 /// level 2 (`blas2/interface.zig`): parts stay off each other's cache lines.
@@ -73,7 +73,7 @@ pub fn fold(io: Io, comptime family: threading.Family, comptime T: type, comptim
 }
 
 /// What a reduction over `T` sums its parts in: `f64` for `f32`, so the
-/// result rounds once, as rstd's own fold (`blas1/interface.zig`).
+/// result rounds once, as rstd's own fold (`blas1/interface/__root__.zig`).
 pub fn Sum(comptime T: type) type {
     const W = if (Float(T) == f32) f64 else Float(T);
     return if (isComplex(T)) std.math.Complex(W) else W;

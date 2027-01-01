@@ -5,7 +5,7 @@
 
 const rstd = @import("rstd");
 const bb = @import("../blas_bench.zig");
-const libs = @import("../libs.zig");
+const libs = @import("../libs/__root__.zig");
 const aw = @import("work.zig");
 
 const blas = rstd.math.kernels.blas;

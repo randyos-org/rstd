@@ -256,7 +256,7 @@ pub fn rotmg(comptime T: type, d1: *T, d2: *T, x1: *T, y1: T, param: *[5]T) void
 
 const check = @import("../../_test/check.zig");
 const reference = @import("../../_test/reference.zig");
-const interface = @import("../interface.zig");
+const interface = @import("../interface/__root__.zig");
 const Complex32 = types.Complex32;
 const Complex64 = types.Complex64;
 const reals = .{ f32, f64 } ++ check.x_real;

@@ -6,7 +6,7 @@
 //! the core.
 
 const std = @import("std");
-const threading = @import("../blas/threading.zig");
+const threading = @import("../blas/threading/__root__.zig");
 const strided = @import("../blas/strided.zig");
 
 const Io = std.Io;

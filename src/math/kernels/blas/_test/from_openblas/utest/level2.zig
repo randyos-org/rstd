@@ -3,7 +3,7 @@
 const std = @import("std");
 const ob = @import("../__root__.zig");
 const l2 = @import("../../../blas2/core.zig");
-const ut = @import("../utest.zig");
+const ut = @import("__root__.zig");
 
 const C32 = std.math.Complex(f32);
 const C64 = std.math.Complex(f64);

@@ -8,7 +8,7 @@ const bitwise = @import("../../bitwise.zig");
 const pattern = @import("../../pattern.zig");
 const reference = @import("../../reference.zig");
 const extremum = @import("../../../blas1/extremum.zig");
-const ed = @import("../edge.zig");
+const ed = @import("__root__.zig");
 
 const BlasLong = types.BlasLong;
 const Float = check.FloatOf;

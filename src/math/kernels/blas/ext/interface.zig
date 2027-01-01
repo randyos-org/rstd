@@ -13,7 +13,7 @@
 
 const std = @import("std");
 const blas = @import("../__root__.zig");
-const threading = @import("../threading.zig");
+const threading = @import("../threading/__root__.zig");
 const types = @import("../types.zig");
 const util = @import("../util.zig");
 const portable = @import("../portable.zig");

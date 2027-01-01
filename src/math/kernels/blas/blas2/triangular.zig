@@ -11,8 +11,8 @@ const types = @import("../types.zig");
 const util = @import("../util.zig");
 const Vtable = @import("../Vtable.zig");
 const portable = @import("../portable.zig");
-const accel = @import("../apple_accel.zig");
-const threading = @import("../threading.zig");
+const accel = @import("../apple_accel/__root__.zig");
+const threading = @import("../threading/__root__.zig");
 const interface = @import("interface.zig");
 const drivers = @import("triangular_driver.zig");
 

@@ -7,11 +7,11 @@
 //! change here is a change of behavior: look at microsoft/terminal
 //! (`upstream.txt`) before recording it again.
 const std = @import("std");
-const Hosted = @import("Hosted.zig");
-const input = @import("probe/input.zig");
-const line = @import("probe/line.zig");
-const recall = @import("probe/recall.zig");
-const window = @import("probe/window.zig");
+const Hosted = @import("../Hosted.zig");
+const input = @import("../probe/input.zig");
+const line = @import("../probe/line.zig");
+const recall = @import("../probe/recall.zig");
+const window = @import("../probe/window.zig");
 
 const testing = std.testing;
 const divider = "== screen\n";

@@ -692,7 +692,7 @@ test {
 const std = @import("std");
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
-const relapack_tests = @import("_test/relapack.zig");
+const relapack_tests = @import("_test/relapack/__root__.zig");
 const evd_tests = @import("_test/evd.zig");
 const norm_tests = @import("_test/norm.zig");
 const trexc_tests = @import("_test/trexc.zig");
@@ -701,7 +701,7 @@ const lu_tests = @import("_test/lu.zig");
 const lu_solve_tests = @import("_test/lu_solve.zig");
 const svd_tests = @import("_test/svd.zig");
 const balance_tests = @import("_test/balance.zig");
-const cholesky_tests = @import("_test/cholesky.zig");
+const cholesky_tests = @import("_test/cholesky/__root__.zig");
 const trevc_tests = @import("_test/trevc.zig");
 const triangular_tests = @import("_test/triangular.zig");
 const tgsyl_tests = @import("_test/tgsyl.zig");

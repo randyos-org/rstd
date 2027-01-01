@@ -4,7 +4,7 @@
 //! fused as MMA's `xvf32gerpp` and `xvf64gerpp` and `vec_madd` take them,
 //! and upstream's two stores. Complex keeps the generic ones, as upstream.
 
-const gk = @import("kernel.zig");
+const gk = @import("kernel/__root__.zig");
 const small_kernel = @import("small_kernel.zig");
 
 const At = small_kernel.At;

@@ -3,11 +3,11 @@
 //! or `ku` is `InvalidK`, and an error on a valid call fails at once.
 
 const std = @import("std");
-const ob = @import("__root__.zig");
-const blas = @import("../../__root__.zig");
-const l2 = @import("../../blas2/core.zig");
-const check = @import("../check.zig");
-const guard = @import("../guard.zig");
+const ob = @import("../__root__.zig");
+const blas = @import("../../../__root__.zig");
+const l2 = @import("../../../blas2/core.zig");
+const check = @import("../../check.zig");
+const guard = @import("../../guard.zig");
 
 const Float = ob.Float;
 const isComplex = ob.isComplex;
@@ -92,8 +92,8 @@ pub fn letter(comptime T: type) u8 {
     };
 }
 
-const mk = @import("blat2/make.zig");
-const schk = @import("blat2/schk.zig");
+const mk = @import("make.zig");
+const schk = @import("schk.zig");
 
 const mvch = mk.mvch;
 const chk1 = schk.chk1;

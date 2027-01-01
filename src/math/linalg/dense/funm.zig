@@ -11,7 +11,7 @@
 
 const std = @import("std");
 const lapack = @import("../../kernels/lapack/__root__.zig");
-const matrix = @import("../matrix.zig");
+const matrix = @import("../matrix/__root__.zig");
 const vector = @import("../vector.zig");
 const util = @import("util.zig");
 const schur_form = @import("schur_form.zig");

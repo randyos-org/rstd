@@ -4,7 +4,7 @@
 const std = @import("std");
 const sysinfo = @import("builtin");
 const heap = @import("heap.zig");
-const smp_mod = @import("smp.zig");
+const smp_mod = @import("smp/__root__.zig");
 
 const is_uefi = sysinfo.target.os.tag == .uefi;
 
@@ -148,7 +148,7 @@ comptime {
     _ = arch;
 }
 
-/// A multithreaded kernel's other cores and their `Io` (`smp.zig`), which
+/// A multithreaded kernel's other cores and their `Io` (`smp/__root__.zig`), which
 /// the threaded tests use.
 pub const qemutest_smp: ?type = if (sysinfo.single_threaded) null else smp_mod;
 

@@ -3,7 +3,7 @@
 const std = @import("std");
 const types = @import("../types.zig");
 const util = @import("../util.zig");
-const threading = @import("../threading.zig");
+const threading = @import("__root__.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

@@ -1,7 +1,7 @@
 //! Tests: `ordschur`.
 
 const std = @import("std");
-const matrix = @import("../../matrix.zig");
+const matrix = @import("../../matrix/__root__.zig");
 const schur_form = @import("../schur_form.zig");
 const ordschur_ = @import("../ordschur.zig");
 const similarity = @import("similarity.zig");

@@ -45,7 +45,7 @@ Rules and lessons for agents. The RandyOS repo's `CLAUDE.md` applies too when rs
 - Files ideally under 500 lines and never over 1000 (user, 2026-11-20), one per logical unit (a table, a routine, a concern), a folder for a unit too complex for one file; never merge distinct units to cut the file count, only fold thin glue into its home; code moved out of a big file gets its own file (user, 2026-11-07). One module list and `inline for` over it, never a handwritten chain; string identifiers parse into an enum and an exhaustive `switch`; code shared by routines goes in `util.zig`, never copied.
 - Allocator first; `try`, never `catch @panic("OOM")`; a fn-pointer type's error set names the real set (`std.mem.Allocator.Error`).
 - `src/_os/` keeps its underscore: platform-specific code that the public wrappers (`io.zig` and the like) point to, not an API of its own (user, 2026-11-07).
-- Test-only files go in `_test/` folders; moving one renames its tests, so update the rig filters in `build/qemu/machines.zig`.
+- Test-only files go in `_test/` folders; moving one renames its tests, so update the rig filters in `build/qemu/machines/__root__.zig`.
 - Keep `buildutils.OptimizeMode`. Comments are sparse and terse, no em dashes (semicolons instead), American English. Don't remove comments or commented-out lines you didn't write.
 - Data derived from an outside source says where from (file, commit); data a tool still regenerates says so, and is fixed in that tool. No Python in the repo: helper scripts stay in scratch and are rewritten when needed.
 - Markdown: one line per paragraph or bullet (the editor wraps); lint clean with `npx --no-install markdownlint-cli2 <files>`. Don't add dictionary words; list new ones in your report.

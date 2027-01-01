@@ -5,8 +5,8 @@
 const std = @import("std");
 const blas = @import("../__root__.zig");
 const Vtable = @import("../Vtable.zig");
-const driver = @import("driver.zig");
-const threading = @import("../threading.zig");
+const driver = @import("driver/__root__.zig");
+const threading = @import("../threading/__root__.zig");
 const types = @import("../types.zig");
 
 const Allocator = std.mem.Allocator;

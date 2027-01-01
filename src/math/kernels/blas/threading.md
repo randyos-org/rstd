@@ -2,7 +2,7 @@
 
 This document specifies how rstd's BLAS routines use multiple threads: the public API, how
 work is divided, how results stay reproducible, and how the design degrades on targets
-without threads. The plan is implemented (`threading.zig`, `blas3/threaded.zig`, the level 1
+without threads. The plan is implemented (`threading/__root__.zig`, `blas3/threaded.zig`, the level 1
 and 2 interfaces): every level 3 routine threads, and levels 1 and 2 thread where
 the split keeps the bits ([Levels 1 and 2](#levels-1-and-2-fixed-chunks-dynamic-claiming-ordered-combine)).
 Upstream references are to the OpenBLAS checkout the kernels were converted from
@@ -346,9 +346,9 @@ serial. Rstd's `dot` row holds for every precision and core. The generic thresho
 with `GEMM_MULTITHREAD_THRESHOLD = 4` as a comptime constant,
 together with OpenBLAS's per-core overrides (`neoversev1`/`v2` in `interface/gemm.c` and
 `gemv.c`, `a64fx` and `neoversev1` in `arm64/dot.c`). Complex routines have their own
-constants; `threading.zig`'s `rule` holds them all. These are defaults; per-core tables derived from rstd's own benchmarks will
+constants; `threading/__root__.zig`'s `rule` holds them all. These are defaults; per-core tables derived from rstd's own benchmarks will
 replace them, and the chunk sizes, later. `switch_ratio` already lives in each core's blocking table
-(`blas3/gemm/params.zig`), unread so far ([#696](https://github.com/randyos-org/rstd/issues/696)). M ranges round to `unroll_m` and a cache line to avoid false
+(`blas3/gemm/params/__root__.zig`), unread so far ([#696](https://github.com/randyos-org/rstd/issues/696)). M ranges round to `unroll_m` and a cache line to avoid false
 sharing in `C`. The rank-update cut-offs only pick the thread count; their serial small-`n`
 paths are already ported ([`design.md`](../../linalg/design.md), Level 2).
 
@@ -541,7 +541,7 @@ What the tests check today, and where they run:
     also on `Io.Dispatch` with its own pool (`_test/io.zig`'s `evented_workers`). The public
     routines thread above their thresholds and keep those bits; on macOS with Accelerate
     routing off, so rstd's threading runs.
-  - Levels 1 and 2 (`blas1/interface.zig`, `_test/blas2/threaded.zig`): every threaded
+  - Levels 1 and 2 (`blas1/interface/__root__.zig`, `_test/blas2/threaded.zig`): every threaded
     routine at 3 and 8 CPUs, on a threaded `Io` and on an inline one, against one worker,
     on every linked core. `test_serial_max` makes small problems take many chunks. The
     products that fold partial vectors also stay within rounding of one chunk's order.
@@ -571,9 +571,9 @@ What the tests check today, and where they run:
   report no race (2026-10-30); the fiber-`Io` test is killed by signal 9 under TSan, so it
   is left out. Under it `qemu-test-linux-aarch64` runs in four parts (`-Dqemu-test-part=` `blas1-2`, `blas3`, `lapack` or `rest`, every test the others leave out), one per CI leg ([#412](https://github.com/randyos-org/rstd/issues/412)).
 - **Freestanding:** the kernel rigs build `single_threaded` but for `x86_64-smp` and
-  `aarch64-smp` (`cpus` in `build/qemu/machines.zig`), which run the threaded tests above
+  `aarch64-smp` (`cpus` in `build/qemu/machines/__root__.zig`), which run the threaded tests above
   (`smp_filters`) on four cores; `rstd-check-uefi` keeps UEFI compiling. In those kernels
-  (`test/qemu/smp.zig`):
+  (`test/qemu/smp/__root__.zig`):
   - the boot core starts the others by INIT-SIPI-SIPI (x86_64, the count from QEMU's
     fw_cfg) or PSCI `CPU_ON` (aarch64), each on a stack of its own;
   - each core gets a copy of the TLS image the linker script bounds, since std's
@@ -653,7 +653,7 @@ wash to 4% ahead (geometric mean of the 32 cells per run).
 ## Implementation plan
 
 1. **Signatures and plumbing** (done): `io: Io` on every public routine but the scalar
-   `rotg`, `zrotg` and `rotmg`, with `error.Canceled` in their error sets; in `threading.zig`,
+   `rotg`, `zrotg` and `rotmg`, with `error.Canceled` in their error sets; in `threading/__root__.zig`,
    the cached CPU count (`blas.config.cpu_count`) and ceiling (`Config.threadCeiling`),
    thresholds (`rule`), chunking (`Chunks`, `plan`), the claim loop (`forEach`) and ordered
    combine (`reduce`), with their unit tests.

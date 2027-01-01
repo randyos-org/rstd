@@ -1,7 +1,7 @@
-//! The N-d arrays' copies and element-wise operations (`../array.zig`).
+//! The N-d arrays' copies and element-wise operations (`__root__.zig`).
 
 const std = @import("std");
-const array = @import("../array.zig");
+const array = @import("__root__.zig");
 const iterator = @import("iterator.zig");
 
 const Allocator = std.mem.Allocator;

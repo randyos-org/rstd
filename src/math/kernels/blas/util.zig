@@ -240,7 +240,7 @@ pub fn vectorIeee(comptime F: type) bool {
 }
 
 /// Registers that hold one vector of `bits` (or one scalar where `bits` is 0):
-/// what a kernel's accumulators may fill (`gemm/kernel.zig`, `vector.zig`).
+/// what a kernel's accumulators may fill (`gemm/kernel/__root__.zig`, `vector/__root__.zig`).
 pub fn registers(comptime bits: u16, comptime cpu: std.Target.Cpu) u16 {
     return switch (cpu.arch) {
         .x86_64 => if (bits == 512) 32 else 16,

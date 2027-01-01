@@ -3,14 +3,14 @@
 //! vtable's packed kernels, for every routine of two packed operands (`gemm/notes.md`).
 
 const std = @import("std");
-const types = @import("../types.zig");
-const Vtable = @import("../Vtable.zig");
-const portable = @import("../portable.zig");
-const util = @import("../util.zig");
-const gemm_kernels = @import("gemm/kernel.zig");
-const threaded = @import("threaded.zig");
-const loops = @import("loops.zig");
-const drout = @import("driver/routines.zig");
+const types = @import("../../types.zig");
+const Vtable = @import("../../Vtable.zig");
+const portable = @import("../../portable.zig");
+const util = @import("../../util.zig");
+const gemm_kernels = @import("../gemm/kernel/__root__.zig");
+const threaded = @import("../threaded.zig");
+const loops = @import("../loops.zig");
+const drout = @import("routines.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -228,7 +228,7 @@ pub fn rowsCopyOf(comptime T: type, vt: *const Vtable, uses: Uses, trans: bool, 
 }
 
 /// `kernelOf` and `rowsCopyOf` on `uses`'s slots, for a driver of its own
-/// (`triangular/trmm.zig`).
+/// (`../triangular/trmm.zig`).
 pub fn Using(comptime uses: Uses) type {
     return struct {
         pub fn kernel(comptime T: type, vt: *const Vtable, conj: Conj, m: usize, n: usize, k: usize, alpha: T, sa: [*]T, sb: [*]T, c: [*]T, ldc: usize) void {
@@ -486,9 +486,9 @@ pub fn run(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable, d:
     if (twice) |alpha2| drive(T, vt, d, blk, m, n, k, alpha2, y, x, null, c, ldc, work);
 }
 
-// ---- trmm and trsm: `triangular.zig` -------------------------------------------
+// ---- trmm and trsm: `../triangular/__root__.zig` -------------------------------------------
 
-const tri = @import("triangular.zig");
+const tri = @import("../triangular/__root__.zig");
 
 pub const Tri = tri.Tri;
 pub const trmm = tri.trmm;

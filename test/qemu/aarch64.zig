@@ -8,7 +8,7 @@ comptime {
         \\_start:
         \\  bl qemutest_cpu_init
         \\  b 8f
-        \\// what every core sets up (`smp.zig`); uses x0 to x2 only
+        \\// what every core sets up (`smp/__root__.zig`); uses x0 to x2 only
         \\.globl qemutest_cpu_init
         \\qemutest_cpu_init:
         \\  adr x0, qemutest_vectors

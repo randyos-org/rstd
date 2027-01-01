@@ -7,8 +7,8 @@ const std = @import("std");
 const blas = @import("../__root__.zig");
 const types = @import("../types.zig");
 const util = @import("../util.zig");
-const accel = @import("../apple_accel.zig");
-const threading = @import("../threading.zig");
+const accel = @import("../apple_accel/__root__.zig");
+const threading = @import("../threading/__root__.zig");
 const banded = @import("banded.zig");
 const ops = @import("ops.zig");
 

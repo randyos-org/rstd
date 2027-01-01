@@ -7,7 +7,7 @@ const check = @import("../../check.zig");
 const bitwise = @import("../../bitwise.zig");
 const pattern = @import("../../pattern.zig");
 const reference = @import("../../reference.zig");
-const ed = @import("../edge.zig");
+const ed = @import("__root__.zig");
 const mx = @import("matrix.zig");
 const cs = @import("case.zig");
 

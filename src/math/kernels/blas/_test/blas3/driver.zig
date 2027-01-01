@@ -1,11 +1,11 @@
-//! Tests of `../../blas3/driver.zig`.
+//! Tests of `../../blas3/driver/__root__.zig`.
 
 const std = @import("std");
 const types = @import("../../types.zig");
 const Vtable = @import("../../Vtable.zig");
 const portable = @import("../../portable.zig");
 const util = @import("../../util.zig");
-const droot = @import("../../blas3/driver.zig");
+const droot = @import("../../blas3/driver/__root__.zig");
 const drout = @import("../../blas3/driver/routines.zig");
 
 const Float = types.Float;
@@ -18,7 +18,7 @@ const scaleBlock = drout.scaleBlock;
 // ---- tests ---------------------------------------------------------------------
 
 const check = @import("../check.zig");
-const check3 = @import("check.zig");
+const check3 = @import("check/__root__.zig");
 
 const fromReal = util.fromReal;
 

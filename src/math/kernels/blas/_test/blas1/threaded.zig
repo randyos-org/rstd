@@ -1,9 +1,9 @@
-//! Threaded level 1 (`blas1/interface.zig`) against one worker, bit for bit,
+//! Threaded level 1 (`blas1/interface/__root__.zig`) against one worker, bit for bit,
 //! at any worker count, `Io` and core.
 
 const std = @import("std");
 const blas = @import("../../__root__.zig");
-const threading = @import("../../threading.zig");
+const threading = @import("../../threading/__root__.zig");
 const test_io = @import("../io.zig");
 const types = @import("../../types.zig");
 const util = @import("../../util.zig");
@@ -11,7 +11,7 @@ const portable = @import("../../portable.zig");
 const Vtable = @import("../../Vtable.zig");
 const check = @import("../check.zig");
 const bitwise = @import("../bitwise.zig");
-const interface = @import("../../blas1/interface.zig");
+const interface = @import("../../blas1/interface/__root__.zig");
 
 const Io = std.Io;
 const Complex32 = types.Complex32;

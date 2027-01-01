@@ -1,9 +1,9 @@
 //! The `symm` and `hemm` copies (`kernel/generic/symm_{u,l}copy_*.c`,
 //! `zsymm_*copy_*.c`, `zhemm_{ut,lt}copy_*.c`): a block of the whole matrix
-//! from its stored triangle, in the gemm layout (`gemm/kernel.zig`).
+//! from its stored triangle, in the gemm layout (`gemm/kernel/__root__.zig`).
 
 const types = @import("../../types.zig");
-const gk = @import("../gemm/kernel.zig");
+const gk = @import("../gemm/kernel/__root__.zig");
 
 const BlasLong = types.BlasLong;
 

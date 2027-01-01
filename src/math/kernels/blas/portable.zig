@@ -8,7 +8,7 @@ const Vtable = @import("Vtable.zig");
 const types = @import("types.zig");
 const util = @import("util.zig");
 const slots = @import("slots.zig");
-const gemm_params = @import("blas3/gemm/params.zig");
+const gemm_params = @import("blas3/gemm/params/__root__.zig");
 const blas1 = @import("blas1/__root__.zig");
 const extremum = @import("blas1/extremum.zig");
 const blas2 = @import("blas2/__root__.zig");
@@ -30,7 +30,7 @@ pub fn install(vt: *Vtable) void {
 /// What follows from the kernels `vt` ends with; again after a core's:
 /// the bfloat16-named slots with no kernel of their own point at the `f32`
 /// kernels (`ext/bf16/kernel.zig`), and the gemm unrolls are those of the
-/// portable kernels wherever those stayed (`blas3/gemm/kernel.zig`, and the
+/// portable kernels wherever those stayed (`blas3/gemm/kernel/__root__.zig`, and the
 /// half-precision ones).
 pub fn finish(vt: *Vtable) void {
     bf16_kernel.alias(vt);

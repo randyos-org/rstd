@@ -1,11 +1,11 @@
-//! The level-1 interface's extremes (`interface.zig`): `index` and `extreme`.
+//! The level-1 interface's extremes (`interface/__root__.zig`): `index` and `extreme`.
 
 const std = @import("std");
 const blas = @import("../__root__.zig");
 const types = @import("../types.zig");
 const util = @import("../util.zig");
 const portable = @import("../portable.zig");
-const interface = @import("interface.zig");
+const interface = @import("interface/__root__.zig");
 
 const Io = std.Io;
 const BlasLong = types.BlasLong;

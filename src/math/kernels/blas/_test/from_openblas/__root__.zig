@@ -9,9 +9,9 @@ const blas = @import("../../__root__.zig");
 const Vtable = @import("../../Vtable.zig");
 const util = @import("../../util.zig");
 const blat1 = @import("blat1/__root__.zig");
-const blat2 = @import("blat2.zig");
-const blat3 = @import("blat3.zig");
-const utest = @import("utest.zig");
+const blat2 = @import("blat2/__root__.zig");
+const blat3 = @import("blat3/__root__.zig");
+const utest = @import("utest/__root__.zig");
 const utest_ext = @import("utest_ext/__root__.zig");
 const compare = @import("compare.zig");
 
@@ -157,7 +157,7 @@ pub fn expectError(want: anyerror, got: anytype, what: []const u8) !void {
 }
 
 /// `suite` on `vt`'s kernels, the sweeps on the rigs' table. The suites go
-/// in pieces, so each test fits a rig image (`build/qemu/machines.zig`'s
+/// in pieces, so each test fits a rig image (`build/qemu/machines/__root__.zig`'s
 /// `sparc64-debug`).
 fn OnCore(comptime suite: anytype) fn (*const Vtable) anyerror!void {
     return struct {

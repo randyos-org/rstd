@@ -73,7 +73,7 @@ pub const HF16 = f16;
 /// bytes on x86_64, 12 on x86, where the reference builds with
 /// `-m128bit-long-double` (`SIZE` 16). Not an ABI drop-in, so nothing depends
 /// on 16; buffer formulas count bytes and round up to whole elements. The gemm
-/// blocking (`blas3/gemm/params.zig`) keeps the reference's 16 and 32, which
+/// blocking (`blas3/gemm/params/__root__.zig`) keeps the reference's 16 and 32, which
 /// only make its blocks a little smaller than they could be at 12 bytes.
 pub const XDouble = if (quad_precision) f128 else if (exprecision) c_longdouble else f64;
 

@@ -21,7 +21,7 @@ pub const swap = @import("swap/__root__.zig");
 
 /// The reference-shaped core of the BLAS calls (`copy`, `dot`, `nrm2`, ...),
 /// over the kernels.
-pub const interface = @import("interface.zig");
+pub const interface = @import("interface/__root__.zig");
 /// The public routines, on strided views, over `interface`.
 pub const api = @import("api.zig");
 

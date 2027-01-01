@@ -9,7 +9,7 @@ const fma = @import("../../fma.zig");
 const registry = @import("../../registry.zig");
 const util = @import("../../util.zig");
 const bf16_kernel = @import("../../ext/bf16/kernel.zig");
-const gk = @import("kernel.zig");
+const gk = @import("kernel/__root__.zig");
 const small_kernel = @import("small_kernel.zig");
 
 const BlasLong = types.BlasLong;

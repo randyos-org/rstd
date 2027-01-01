@@ -1,14 +1,14 @@
-//! The qemu rigs (`__root__.zig`): each machine, how its tests boot, and the test filters they run.
+//! The qemu rigs (`../__root__.zig`): each machine, how its tests boot, and the test filters they run.
 
 pub const std = @import("std");
-const rstdbuild = @import("../../src/buildutils/__root__.zig");
-const arm_rigs = @import("machines/arm.zig");
-const riscv_mips_rigs = @import("machines/riscv_mips.zig");
-const x86_rigs = @import("machines/x86.zig");
-const sparc_rigs = @import("machines/sparc.zig");
-const power_rigs = @import("machines/power.zig");
-const uefi_rigs = @import("machines/uefi.zig");
-const linux_rigs = @import("machines/linux.zig");
+const rstdbuild = @import("../../../src/buildutils/__root__.zig");
+const arm_rigs = @import("arm.zig");
+const riscv_mips_rigs = @import("riscv_mips.zig");
+const x86_rigs = @import("x86.zig");
+const sparc_rigs = @import("sparc.zig");
+const power_rigs = @import("power.zig");
+const uefi_rigs = @import("uefi.zig");
+const linux_rigs = @import("linux.zig");
 const Optimize = rstdbuild.Optimize;
 const Build = rstdbuild.Build;
 
@@ -63,7 +63,7 @@ pub const Machine = struct {
     /// image as usual.
     parts: []const Part = &.{},
     /// CPUs: past 1 the kernel builds multithreaded, starts them all
-    /// (`test/qemu/smp.zig`) and runs `smp_filters` unless filtered.
+    /// (`test/qemu/smp/__root__.zig`) and runs `smp_filters` unless filtered.
     cpus: u8 = 1,
 
     /// Whether QEMU's semihosting carries a kernel's exit status, else its printed
@@ -102,7 +102,7 @@ pub const Boot = union(enum) {
         /// `tools/nix/run.sh` finds that directory.
         firmware: ?[]const u8 = null,
         /// The GNU binutils prefix whose ld links the image, where lld cannot
-        /// (`gnu_ld.zig`); the image is then a flat binary.
+        /// (`../gnu_ld.zig`); the image is then a flat binary.
         gnu_ld: ?[]const u8 = null,
     };
 

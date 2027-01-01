@@ -3,7 +3,7 @@
 const std = @import("std");
 const blas = @import("../../__root__.zig");
 const types = @import("../../types.zig");
-const accel = @import("../../apple_accel.zig");
+const accel = @import("../../apple_accel/__root__.zig");
 const interface = @import("../../blas3/interface.zig");
 
 const isComplex = types.isComplex;
@@ -22,7 +22,7 @@ const trmm = interface.trmm;
 const trsm = interface.trsm;
 
 const testing = std.testing;
-const check3 = @import("check.zig");
+const check3 = @import("check/__root__.zig");
 const check = @import("../check.zig");
 
 test "interface: gemm reports the first bad argument and does nothing for empty problems" {

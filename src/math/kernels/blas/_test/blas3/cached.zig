@@ -4,15 +4,15 @@
 
 const std = @import("std");
 const blas = @import("../../__root__.zig");
-const driver = @import("../../blas3/driver.zig");
-const triangular = @import("../../blas3/triangular.zig");
+const driver = @import("../../blas3/driver/__root__.zig");
+const triangular = @import("../../blas3/triangular/__root__.zig");
 const ScratchCache = @import("../../ScratchCache.zig");
-const apple_accel = @import("../../apple_accel.zig");
+const apple_accel = @import("../../apple_accel/__root__.zig");
 const test_io = @import("../io.zig");
 const check = @import("../check.zig");
 const bitwise = @import("../bitwise.zig");
 const guard = @import("../guard.zig");
-const threaded = @import("threaded.zig");
+const threaded = @import("threaded/__root__.zig");
 
 const Io = std.Io;
 const testing = std.testing;

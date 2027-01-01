@@ -63,7 +63,7 @@ pub fn use(r: []align(max_align) u8) void {
     region = r[0..@min(r.len, max_len)];
 }
 
-/// Held through each call where cores share the heap (`smp.zig`).
+/// Held through each call where cores share the heap (`smp/__root__.zig`).
 var lock: std.atomic.Mutex = .unlocked;
 
 fn acquire() void {

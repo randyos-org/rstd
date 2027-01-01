@@ -3,7 +3,7 @@
 //! replace `CxMat.orth`, whose unpivoted QR did not reveal rank (issue #323).
 
 const std = @import("std");
-const matrix = @import("../matrix.zig");
+const matrix = @import("../matrix/__root__.zig");
 const vector = @import("../vector.zig");
 const singular = @import("singular.zig");
 const util = @import("util.zig");

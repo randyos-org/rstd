@@ -28,7 +28,7 @@ const pffft = @import("pffft/__root__.zig");
 const vdsp = @import("vdsp.zig");
 const batch = @import("batch.zig");
 const half_ = @import("half.zig");
-const threading = @import("../blas/threading.zig");
+const threading = @import("../blas/threading/__root__.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

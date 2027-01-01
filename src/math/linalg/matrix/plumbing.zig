@@ -3,7 +3,7 @@
 const std = @import("std");
 const rstd_matrix = @import("rstd_matrix");
 const vector = @import("../vector.zig");
-const mroot = @import("../matrix.zig");
+const mroot = @import("__root__.zig");
 
 const Vec = vector.Vec;
 const count = vector.count;

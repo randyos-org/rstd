@@ -3,8 +3,8 @@
 const std = @import("std");
 const blas = @import("../../../blas/__root__.zig");
 const types = @import("../../../blas/types.zig");
-const driver = @import("../../../blas/blas3/driver.zig");
-const accel = @import("../../../blas/apple_accel.zig");
+const driver = @import("../../../blas/blas3/driver/__root__.zig");
+const accel = @import("../../../blas/apple_accel/__root__.zig");
 const Vtable = @import("../../../blas/Vtable.zig");
 const interface = @import("../../interface.zig");
 const cholesky = @import("../../cholesky.zig");
@@ -12,7 +12,7 @@ const check = @import("../../../blas/_test/check.zig");
 const guard = @import("../../../blas/_test/guard.zig");
 const lcheck = @import("../check.zig");
 const fixtures = @import("../fixtures.zig");
-const ch = @import("../cholesky.zig");
+const ch = @import("__root__.zig");
 
 const Io = std.Io;
 const factorParallel = cholesky.factorParallel;

@@ -1,4 +1,4 @@
-//! What the `@Vector` kernels share (`real.zig`, `complex.zig`, `half.zig`):
+//! What the `@Vector` kernels share (`real/__root__.zig`, `complex/__root__.zig`, `half.zig`):
 //! the lane count, the fused multiply-add, `axpby`'s operands, whether
 //! `@max` is an instruction and `nrm2`'s root.
 

@@ -7,8 +7,8 @@ const types = @import("../../types.zig");
 const fma = @import("../../fma.zig");
 const Vtable = @import("../../Vtable.zig");
 const portable = @import("../../portable.zig");
-const gk = @import("../../blas3/gemm/kernel.zig");
-const params = @import("../../blas3/gemm/params.zig");
+const gk = @import("../../blas3/gemm/kernel/__root__.zig");
+const params = @import("../../blas3/gemm/params/__root__.zig");
 const small_kernel = @import("../../blas3/gemm/small_kernel.zig");
 const small_arm64 = @import("../../blas3/gemm/small_arm64.zig");
 const power10 = @import("../../blas3/gemm/small_power10.zig");
@@ -25,7 +25,7 @@ const permitFor = sroot.permitFor;
 
 // ---- tests -----------------------------------------------------------------
 
-const check3 = @import("check.zig");
+const check3 = @import("check/__root__.zig");
 const check = @import("../check.zig");
 
 const fillSeq = check.fillSeq;

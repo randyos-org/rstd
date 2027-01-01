@@ -4,7 +4,7 @@
 
 const std = @import("std");
 const fft = @import("../__root__.zig");
-const array = @import("../../../linalg/array.zig");
+const array = @import("../../../linalg/array/__root__.zig");
 
 const testing = std.testing;
 const Complex = std.math.Complex;

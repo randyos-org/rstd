@@ -5,8 +5,8 @@ const rstd = @import("rstd");
 const bench = @import("../bench.zig");
 const merge = @import("../merge.zig");
 const bb = @import("../blas_bench.zig");
-const ext = @import("../ext.zig");
-const lb = @import("../libs.zig");
+const ext = @import("../ext/__root__.zig");
+const lb = @import("__root__.zig");
 const alone = @import("../alone.zig");
 
 const Io = std.Io;

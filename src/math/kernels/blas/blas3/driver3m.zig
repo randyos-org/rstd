@@ -1,5 +1,5 @@
 //! The 3M drivers: `driver/level3/gemm3m_level3.c`, and through it
-//! `symm3m_k.c` and `hemm3m_k.c`, on `driver.zig`'s loops: three real
+//! `symm3m_k.c` and `hemm3m_k.c`, on `driver/__root__.zig`'s loops: three real
 //! products a slice where `gemm` takes four, normwise stable only (`gemm/notes.md`).
 
 const std = @import("std");
@@ -8,9 +8,9 @@ const types = @import("../types.zig");
 const Vtable = @import("../Vtable.zig");
 const portable = @import("../portable.zig");
 const util = @import("../util.zig");
-const threading = @import("../threading.zig");
+const threading = @import("../threading/__root__.zig");
 const test_io = @import("../_test/io.zig");
-const driver = @import("driver.zig");
+const driver = @import("driver/__root__.zig");
 const loops = @import("loops.zig");
 const driver3m = @This();
 const Part = @import("gemm3m/kernel.zig").Part;
@@ -324,11 +324,11 @@ pub fn symm3m(allocator: Allocator, io: Io, comptime T: type, vt: *const Vtable,
 
 // ---- tests -----------------------------------------------------------------
 
-const gemm_kernels = @import("gemm/kernel.zig");
+const gemm_kernels = @import("gemm/kernel/__root__.zig");
 const check = @import("../_test/check.zig");
 const bitwise = @import("../_test/bitwise.zig");
 const guard = @import("../_test/guard.zig");
-const check3 = @import("../_test/blas3/check.zig");
+const check3 = @import("../_test/blas3/check/__root__.zig");
 
 test "3m passes: every conjugation adds op(A) times alpha op(B) once" {
     // per pass, the coefficient of each of ArBr, ArBi, AiBr, AiBi in each

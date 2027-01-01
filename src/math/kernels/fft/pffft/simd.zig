@@ -10,7 +10,7 @@
 const std = @import("std");
 const sysinfo = @import("builtin");
 const vector = @import("../../../linalg/vector.zig");
-const matrix = @import("../../../linalg/matrix.zig");
+const matrix = @import("../../../linalg/matrix/__root__.zig");
 
 const cpu = sysinfo.cpu;
 const file = @This();

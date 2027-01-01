@@ -1,7 +1,7 @@
 //! The i386 and x86_64 rigs.
 
 const std = @import("std");
-const machines = @import("../machines.zig");
+const machines = @import("__root__.zig");
 
 const Machine = machines.Machine;
 

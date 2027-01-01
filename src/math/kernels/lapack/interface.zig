@@ -9,7 +9,7 @@ const blas = @import("../blas/__root__.zig");
 const types = @import("../blas/types.zig");
 const util = @import("../blas/util.zig");
 const strided = @import("../blas/strided.zig");
-const threading = @import("../blas/threading.zig");
+const threading = @import("../blas/threading/__root__.zig");
 const Vtable = @import("../blas/Vtable.zig");
 
 const Float = types.Float;

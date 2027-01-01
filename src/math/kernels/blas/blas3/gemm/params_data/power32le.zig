@@ -1,7 +1,7 @@
 //! `power32le`'s gemm blocking parameters, from OpenBLAS `v0.3.34-794-gdbf2c24c9`'s `param.h`; converted by `tools/blas_asm` (retired: issue #618) and maintained by hand. How to read it: `__root__.zig`.
 
 const coretypes = @import("../../../cpu/coretypes.zig");
-const params = @import("../params.zig");
+const params = @import("../params/__root__.zig");
 const Table = params.Table;
 const power32 = @import("power32.zig").power32;
 const power32_dtb = @import("power32.zig").power32_dtb;

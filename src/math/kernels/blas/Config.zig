@@ -55,7 +55,7 @@ ld_hwcap_mask: ?u64 = null,
 
 /// `RSTD_BLAS_ACCELERATE` (rstd's own); 0 keeps the routines off Apple
 /// Accelerate on macOS, which is then never loaded; anything else, or unset,
-/// uses it (`apple_accel.zig`).
+/// uses it (`apple_accel/__root__.zig`).
 accelerate: bool = true,
 
 /// The longest value read; longer ones read as unparseable (a NUL), so they

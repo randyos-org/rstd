@@ -1,5 +1,5 @@
 //! `fft.transformAxes` and `realForwardAxes`: transforms along several axes
-//! of an N-d view (`../../linalg/array.zig`), PocketFFT's `c2c` and `r2c`
+//! of an N-d view (`../../linalg/array/__root__.zig`), PocketFFT's `c2c` and `r2c`
 //! over `general_nd` and `general_r2c` (`pocketfft_hdronly.h`, cpp branch,
 //! commit 4d865cba, BSD-3, LICENSE): a plan per axis, each line along it
 //! gathered, transformed and written back, the lines through `io`
@@ -12,8 +12,8 @@ const fft = @import("__root__.zig");
 const complex_plan = @import("plan.zig");
 const real_plan = @import("real_plan.zig");
 const batch = @import("batch.zig");
-const threading = @import("../blas/threading.zig");
-const array = @import("../../linalg/array.zig");
+const threading = @import("../blas/threading/__root__.zig");
+const array = @import("../../linalg/array/__root__.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

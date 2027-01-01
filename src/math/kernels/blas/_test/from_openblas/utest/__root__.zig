@@ -3,11 +3,11 @@
 //! with the sources' inputs and expected values; an expected infinity must be exact.
 
 const std = @import("std");
-const ob = @import("__root__.zig");
-const blas = @import("../../__root__.zig");
-const l1 = @import("../../blas1/interface.zig");
-const ut2 = @import("utest/level2.zig");
-const ul = @import("utest/lapack.zig");
+const ob = @import("../__root__.zig");
+const blas = @import("../../../__root__.zig");
+const l1 = @import("../../../blas1/interface/__root__.zig");
+const ut2 = @import("level2.zig");
+const ul = @import("lapack.zig");
 
 const C32 = std.math.Complex(f32);
 const C64 = std.math.Complex(f64);

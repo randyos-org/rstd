@@ -5,8 +5,8 @@
 const std = @import("std");
 const rstd = @import("rstd");
 const bb = @import("../blas_bench.zig");
-const kernels = @import("../kernels.zig");
-const lb = @import("../libs.zig");
+const kernels = @import("../kernels/__root__.zig");
+const lb = @import("__root__.zig");
 const tb = @import("table.zig");
 
 const Io = std.Io;

@@ -9,9 +9,9 @@ const std = @import("std");
 const sysinfo = @import("builtin");
 const types = @import("../types.zig");
 const util = @import("../util.zig");
-const threading = @import("../threading.zig");
+const threading = @import("../threading/__root__.zig");
 const shared = @import("../vector/util.zig");
-const core = @import("interface.zig");
+const core = @import("interface/__root__.zig");
 
 const Io = std.Io;
 const Float = types.Float;
@@ -158,7 +158,7 @@ fn merge(a: f64, b: f64) f64 {
 }
 
 /// The real `dot` of `f32` in `f32` lanes. Complex `.fast` and `asum`
-/// and `sum` take the core's own kernels (`interface.zig`, issue #584).
+/// and `sum` take the core's own kernels (`interface/__root__.zig`, issue #584).
 pub fn dot(io: Io, n: usize, x: [*]const F, incx: isize, y: [*]const F, incy: isize) Io.Cancelable!F {
     comptime std.debug.assert(serves(F));
     if (n == 0) return 0;

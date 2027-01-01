@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const ob = @import("../__root__.zig");
-const b2 = @import("../blat2.zig");
+const b2 = @import("__root__.zig");
 const mk = @import("make.zig");
 const cl = @import("calls.zig");
 

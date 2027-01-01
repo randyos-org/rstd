@@ -4,10 +4,10 @@ const std = @import("std");
 const types = @import("../../types.zig");
 const Vtable = @import("../../Vtable.zig");
 const portable = @import("../../portable.zig");
-const gemm_kernels = @import("../gemm/kernel.zig");
+const gemm_kernels = @import("../gemm/kernel/__root__.zig");
 const small = @import("../gemm/small.zig");
 const sme2 = @import("../gemm/sme2/driver.zig");
-const droot = @import("../driver.zig");
+const droot = @import("__root__.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

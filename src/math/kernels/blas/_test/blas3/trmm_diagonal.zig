@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const bitwise = @import("../bitwise.zig");
-const gk = @import("../../blas3/gemm/kernel.zig");
+const gk = @import("../../blas3/gemm/kernel/__root__.zig");
 const tk = @import("../../blas3/trmm/kernel.zig");
 
 /// Mixed magnitudes with infinities, NaNs and signed zeros sprinkled in.

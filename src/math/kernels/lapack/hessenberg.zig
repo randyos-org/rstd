@@ -16,7 +16,7 @@ const interface = @import("interface.zig");
 const blocked_form = @import("hessenberg_blocked.zig");
 const unblocked = @import("gehd2.zig");
 const blas = @import("../blas/__root__.zig");
-const threading = @import("../blas/threading.zig");
+const threading = @import("../blas/threading/__root__.zig");
 const coretypes = @import("../blas/cpu/coretypes.zig");
 
 const Allocator = std.mem.Allocator;

@@ -2,8 +2,8 @@
 
 const std = @import("std");
 const zigstd = @import("../../../../../../zigstd.zig");
-const driver = @import("../../../blas3/driver.zig");
-const threading = @import("../../../threading.zig");
+const driver = @import("../../../blas3/driver/__root__.zig");
+const threading = @import("../../../threading/__root__.zig");
 const test_io = @import("../../io.zig");
 const types = @import("../../../types.zig");
 const check = @import("../../check.zig");

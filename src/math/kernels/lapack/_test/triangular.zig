@@ -26,7 +26,7 @@ const trtrs = lapack_tri.trtrs;
 
 const testing = std.testing;
 const blas = @import("../../blas/__root__.zig");
-const accel = @import("../../blas/apple_accel.zig");
+const accel = @import("../../blas/apple_accel/__root__.zig");
 const check = @import("../../blas/_test/check.zig");
 const guard = @import("../../blas/_test/guard.zig");
 const reference = @import("../../blas/_test/reference.zig");

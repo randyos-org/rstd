@@ -1,6 +1,6 @@
 //! Tests of the `syr2k` and `her2k` kernels.
 
-const check3 = @import("../../_test/blas3/check.zig");
+const check3 = @import("../../_test/blas3/check/__root__.zig");
 const Vtable = @import("../../Vtable.zig");
 const check = @import("../../_test/check.zig");
 const portable = @import("../../portable.zig");

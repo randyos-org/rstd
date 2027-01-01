@@ -10,7 +10,7 @@ const types = @import("../../types.zig");
 const portable = @import("../../portable.zig");
 const util = @import("../../util.zig");
 const Vtable = @import("../../Vtable.zig");
-const gemm_params = @import("../../blas3/gemm/params.zig");
+const gemm_params = @import("../../blas3/gemm/params/__root__.zig");
 
 const BlasLong = types.BlasLong;
 const XDouble = types.XDouble;

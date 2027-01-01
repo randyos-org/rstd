@@ -10,7 +10,7 @@
 //! does not fit. Complex keeps the generic kernels, as upstream.
 
 const types = @import("../../../types.zig");
-const gk = @import("../kernel.zig");
+const gk = @import("../kernel/__root__.zig");
 const small_kernel = @import("../small_kernel.zig");
 const tile = @import("tile.zig");
 

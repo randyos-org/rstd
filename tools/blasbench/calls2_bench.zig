@@ -10,11 +10,11 @@ const Io = std.Io;
 const rstd = @import("rstd");
 const bench = @import("bench.zig");
 const bb = @import("blas_bench.zig");
-const kernels = @import("kernels.zig");
-const libs = @import("libs.zig");
+const kernels = @import("kernels/__root__.zig");
+const libs = @import("libs/__root__.zig");
 const xl2 = @import("ext/level2.zig");
 const pr = @import("ext/pair.zig");
-const xr = @import("ext.zig");
+const xr = @import("ext/__root__.zig");
 
 const blas = rstd.math.kernels.blas;
 const fail = libs.fail;

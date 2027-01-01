@@ -1,8 +1,8 @@
 //! `driver/level3/level3.c`'s js / ls / is loops, once, for the level-3
-//! drivers (`driver.zig`, `driver3m.zig`, `half.zig`); each passes a
+//! drivers (`driver/__root__.zig`, `driver3m.zig`, `half.zig`); each passes a
 //! context with its own packing, chunks and kernel calls.
 
-const Blocking = @import("driver.zig").Blocking;
+const Blocking = @import("driver/__root__.zig").Blocking;
 
 /// The js and ls loops over columns `[n0, n1)` and depth `k`:
 /// `ctx.depth(rest)` sizes each depth slice, `ctx.slice(js, min_j, ls,

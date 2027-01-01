@@ -5,7 +5,7 @@ const types = @import("../../../types.zig");
 const Vtable = @import("../../../Vtable.zig");
 const portable = @import("../../../portable.zig");
 const check = @import("../../check.zig");
-const ed = @import("../edge.zig");
+const ed = @import("__root__.zig");
 
 const BlasLong = types.BlasLong;
 const C = std.math.Complex;

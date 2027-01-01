@@ -6,7 +6,7 @@ const Vtable = @import("../../../Vtable.zig");
 const data = @import("../params_data/__root__.zig");
 const coretypes = @import("../../../cpu/coretypes.zig");
 const small = @import("../small.zig");
-const proot = @import("../params.zig");
+const proot = @import("__root__.zig");
 
 const Env = proot.Env;
 const Table = proot.Table;

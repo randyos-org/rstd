@@ -1,10 +1,10 @@
-//! Tests of `../matrix.zig`.
+//! Tests of `../matrix/__root__.zig`.
 
 const std = @import("std");
 const rstd_matrix = @import("rstd_matrix");
 const vector = @import("../vector.zig");
 const ops = @import("../../kernels/lapack/ops.zig");
-const mroot = @import("../matrix.zig");
+const mroot = @import("../matrix/__root__.zig");
 const mops = @import("../matrix/ops.zig");
 const msol = @import("../matrix/solve.zig");
 

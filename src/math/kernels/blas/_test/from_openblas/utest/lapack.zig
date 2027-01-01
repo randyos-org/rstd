@@ -4,9 +4,9 @@ const std = @import("std");
 const ob = @import("../__root__.zig");
 const blas = @import("../../../__root__.zig");
 const l3 = @import("../../../blas3/core.zig");
-const l1 = @import("../../../blas1/interface.zig");
+const l1 = @import("../../../blas1/interface/__root__.zig");
 const lapack = @import("../../../../lapack/__root__.zig");
-const ut = @import("../utest.zig");
+const ut = @import("__root__.zig");
 
 const C32 = std.math.Complex(f32);
 const C64 = std.math.Complex(f64);

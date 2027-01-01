@@ -1,9 +1,9 @@
 //! BLAS Level 3 (matrix-matrix) routines.
 //!
 //! One directory per routine, holding its kernels and tests; `interface.zig`
-//! checks the arguments in front of the blocked drivers (`driver.zig`,
-//! `driver3m.zig`, `triangular.zig`; OpenBLAS's `interface/` and
-//! `driver/level3/`), and `_test/blas3/check.zig` is the tests' reference.
+//! checks the arguments in front of the blocked drivers (`driver/__root__.zig`,
+//! `driver3m.zig`, `triangular/__root__.zig`; OpenBLAS's `interface/` and
+//! `driver/level3/`), and `_test/blas3/check/__root__.zig` is the tests' reference.
 
 pub const gemm = @import("gemm/__root__.zig");
 pub const gemm3m = @import("gemm3m/__root__.zig");
@@ -23,13 +23,13 @@ pub const interface = @import("interface.zig");
 pub const api = @import("api.zig");
 /// The public routines' `*With` forms, their scratch from a `ScratchCache`.
 pub const cached = @import("cached.zig");
-pub const driver = @import("driver.zig");
+pub const driver = @import("driver/__root__.zig");
 /// The 3M drivers (`gemm3m`, `symm3m`, `hemm3m`).
 pub const driver3m = @import("driver3m.zig");
-/// The level-3 kernel registry (`gemm/kernel.zig`'s tile and the sets over it).
+/// The level-3 kernel registry (`gemm/kernel/__root__.zig`'s tile and the sets over it).
 pub const kernels = @import("kernels.zig");
 /// The `trmm` and `trsm` drivers.
-pub const triangular = @import("triangular.zig");
+pub const triangular = @import("triangular/__root__.zig");
 /// The threaded level-3 driver (`threading.md`).
 pub const threaded = @import("threaded.zig");
 

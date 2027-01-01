@@ -5,7 +5,7 @@
 const std = @import("std");
 const types = @import("../../types.zig");
 const slots = @import("../../slots.zig");
-const gk = @import("../gemm/kernel.zig");
+const gk = @import("../gemm/kernel/__root__.zig");
 const symm = @import("../symm/kernel.zig");
 const loops = @import("../gemm/loops.zig");
 

@@ -8,10 +8,10 @@ const blas = @import("../../../kernels/blas/__root__.zig");
 const ext = @import("../../../kernels/blas/ext/interface.zig");
 const l3 = @import("../../../kernels/blas/blas3/core.zig");
 const l2 = @import("../../../kernels/blas/blas2/core.zig");
-const l1 = @import("../../../kernels/blas/blas1/interface.zig");
+const l1 = @import("../../../kernels/blas/blas1/interface/__root__.zig");
 const lapack = @import("../../../kernels/lapack/__root__.zig");
 const vector = @import("../../vector.zig");
-const matrix = @import("../../matrix.zig");
+const matrix = @import("../../matrix/__root__.zig");
 const ops = @import("../../../kernels/lapack/ops.zig");
 
 const View = matrix.View;

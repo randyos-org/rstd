@@ -6,10 +6,10 @@
 //! dimension.
 
 const std = @import("std");
-const matrix = @import("matrix.zig");
-const iterator = @import("array/iterator.zig");
-const aops = @import("array/ops.zig");
-const reduce = @import("array/reduce.zig");
+const matrix = @import("../matrix/__root__.zig");
+const iterator = @import("iterator.zig");
+const aops = @import("ops.zig");
+const reduce = @import("reduce.zig");
 
 const Allocator = std.mem.Allocator;
 
@@ -280,6 +280,6 @@ pub const maxDim = reduce.maxDim;
 pub const minDim = reduce.minDim;
 
 test {
-    _ = @import("_test/array.zig");
-    _ = @import("_test/array_ops.zig");
+    _ = @import("../_test/array.zig");
+    _ = @import("../_test/array_ops.zig");
 }

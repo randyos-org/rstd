@@ -1,17 +1,17 @@
 //! `trmm` and `trsm`: OpenBLAS's `driver/level3/trmm_L.c`, `trmm_R.c`,
-//! `trsm_L.c` and `trsm_R.c` on `driver.zig`'s blocking, packing space and
+//! `trsm_L.c` and `trsm_R.c` on `../driver/__root__.zig`'s blocking, packing space and
 //! kernel calls; more than one worker splits `B` into serial parts.
 
 const std = @import("std");
-const types = @import("../types.zig");
-const Vtable = @import("../Vtable.zig");
-const portable = @import("../portable.zig");
-const util = @import("../util.zig");
-const threading = @import("../threading.zig");
-const driver = @import("driver.zig");
-const tmm = @import("triangular/trmm.zig");
-const tsm = @import("triangular/trsm.zig");
-const shared = @import("triangular/shared.zig");
+const types = @import("../../types.zig");
+const Vtable = @import("../../Vtable.zig");
+const portable = @import("../../portable.zig");
+const util = @import("../../util.zig");
+const threading = @import("../../threading/__root__.zig");
+const driver = @import("../driver/__root__.zig");
+const tmm = @import("trmm.zig");
+const tsm = @import("trsm.zig");
+const shared = @import("shared.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

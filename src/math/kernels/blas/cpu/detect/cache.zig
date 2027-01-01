@@ -1,4 +1,4 @@
-//! The cache sizes the gemm blocking rules read (`blas3/gemm/params.zig`),
+//! The cache sizes the gemm blocking rules read (`blas3/gemm/params/__root__.zig`),
 //! where an instruction gives them: cpuid on x86 (`get_l2_size` /
 //! `get_l3_size`) and cpucfg on LoongArch. Elsewhere, and where the answer
 //! is zero, the defaults stand (OpenBLAS assumes 256 KB on x86 and 512 KB on

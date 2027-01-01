@@ -2,11 +2,11 @@
 //! at any worker count.
 
 const std = @import("std");
-const matrix = @import("../../../linalg/matrix.zig");
+const matrix = @import("../../../linalg/matrix/__root__.zig");
 const types = @import("../../blas/types.zig");
 const ops = @import("../../lapack/ops.zig");
 const blas = @import("../../blas/__root__.zig");
-const threading = @import("../../blas/threading.zig");
+const threading = @import("../../blas/threading/__root__.zig");
 const check = @import("../../blas/_test/check.zig");
 const test_io = @import("../../blas/_test/io.zig");
 const sparse = @import("../__root__.zig");

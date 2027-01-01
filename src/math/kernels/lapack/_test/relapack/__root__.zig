@@ -1,20 +1,20 @@
-//! Tests of `relapack.zig`'s routines: `potrf`, `getrf`, `trtri` and
+//! Tests of `__root__.zig`'s routines: `potrf`, `getrf`, `trtri` and
 //! `lauum` (`-Drelapack`), `sygst`, `hegst` and `pbtrf`.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
-const check = @import("../../blas/_test/check.zig");
-const guard = @import("../../blas/_test/guard.zig");
-const reference = @import("../../blas/_test/reference.zig");
-const Vtable = @import("../../blas/Vtable.zig");
+const types = @import("../../../blas/types.zig");
+const check = @import("../../../blas/_test/check.zig");
+const guard = @import("../../../blas/_test/guard.zig");
+const reference = @import("../../../blas/_test/reference.zig");
+const Vtable = @import("../../../blas/Vtable.zig");
 const options = @import("lapack_options");
-const lcheck = @import("check.zig");
-const fixtures = @import("fixtures.zig");
-const ops = @import("../ops.zig");
-const chol = @import("../cholesky.zig");
-const lu = @import("../lu.zig");
-const tri = @import("../triangular.zig");
-const relapack = @import("../relapack.zig");
+const lcheck = @import("../check.zig");
+const fixtures = @import("../fixtures.zig");
+const ops = @import("../../ops.zig");
+const chol = @import("../../cholesky.zig");
+const lu = @import("../../lu.zig");
+const tri = @import("../../triangular.zig");
+const relapack = @import("../../relapack.zig");
 
 const testing = std.testing;
 const Io = std.Io;
@@ -153,7 +153,7 @@ test "relapack potrf, getrf, trtri, lauum: the first bad argument, nothing read 
 
 test "with -Drelapack, ReLAPACK's potrf, getrf, trtri and lauum agree with OpenBLAS's" {
     if (!options.relapack) return error.SkipZigTest;
-    const root = @import("../__root__.zig");
+    const root = @import("../../__root__.zig");
     const al = testing.allocator;
     const io = check.io;
     inline for (.{ f32, f64, types.Complex32, types.Complex64 }) |T| for ([_]bool{ true, false }) |upper| {
@@ -217,6 +217,6 @@ test "relapack potrf and getrf: the same bits inline and threaded" {
 }
 
 test {
-    _ = @import("relapack/pbtrf.zig");
-    _ = @import("relapack/sygst.zig");
+    _ = @import("pbtrf.zig");
+    _ = @import("sygst.zig");
 }

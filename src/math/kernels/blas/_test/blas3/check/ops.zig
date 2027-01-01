@@ -3,7 +3,7 @@
 const std = @import("std");
 const types = @import("../../../types.zig");
 const reference = @import("../../reference.zig");
-const c3 = @import("../check.zig");
+const c3 = @import("__root__.zig");
 const c3one = @import("one.zig");
 
 const isComplex = types.isComplex;

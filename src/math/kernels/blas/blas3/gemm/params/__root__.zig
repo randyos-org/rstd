@@ -3,11 +3,11 @@
 //! constants (`params_data/`) and the rules it computes (`notes.md`).
 
 const std = @import("std");
-const Vtable = @import("../../Vtable.zig");
-const Config = @import("../../Config.zig");
-const cache = @import("../../cpu/detect/cache.zig");
-const slots = @import("../../slots.zig");
-const plook = @import("params/lookup.zig");
+const Vtable = @import("../../../Vtable.zig");
+const Config = @import("../../../Config.zig");
+const cache = @import("../../../cpu/detect/cache.zig");
+const slots = @import("../../../slots.zig");
+const plook = @import("lookup.zig");
 
 const Gemm = slots.Gemm;
 pub const CoreOf = plook.CoreOf;

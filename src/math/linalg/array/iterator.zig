@@ -1,7 +1,7 @@
-//! Walks views of one shape in column-major order (`../array.zig`).
+//! Walks views of one shape in column-major order (`__root__.zig`).
 
 const std = @import("std");
-const array = @import("../array.zig");
+const array = @import("__root__.zig");
 
 const max_rank = array.max_rank;
 const Shape = array.Shape;

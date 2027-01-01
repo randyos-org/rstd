@@ -3,7 +3,7 @@
 const std = @import("std");
 const mem = @import("../../../../mem.zig");
 const types = @import("../../blas/types.zig");
-const driver = @import("../../blas/blas3/driver.zig");
+const driver = @import("../../blas/blas3/driver/__root__.zig");
 const Vtable = @import("../../blas/Vtable.zig");
 const ops = @import("../ops.zig");
 const interface = @import("../interface.zig");
@@ -15,7 +15,7 @@ const lcheck = @import("check.zig");
 const fixtures = @import("fixtures.zig");
 const lu = @import("../lu.zig");
 const lu_tests = @import("lu.zig");
-const accel = @import("../../blas/apple_accel.zig");
+const accel = @import("../../blas/apple_accel/__root__.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

@@ -14,7 +14,7 @@
 //! `gemm_oncopy` in its place.
 
 const types = @import("../../types.zig");
-const gk = @import("../../blas3/gemm/kernel.zig");
+const gk = @import("../../blas3/gemm/kernel/__root__.zig");
 
 const BlasLong = types.BlasLong;
 

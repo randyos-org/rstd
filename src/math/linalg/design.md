@@ -104,7 +104,7 @@ Vtable         one slot per gotoblas_t kernel, filled when a core is selected
 ```
 
 Level 1 has no driver: the interface calls the kernel. Every level-3 routine reaches its kernels
-through `blas3/driver.zig`.
+through `blas3/driver/__root__.zig`.
 
 ### Public interface
 
@@ -112,7 +112,7 @@ The routines are Zig functions over column-major data, in the Fortran argument o
 
 | Level | File | Routines |
 | --- | --- | --- |
-| 1 | `blas1/interface.zig` | `copy`, `swap`, `scal`, `scalReal`, `dot`, `dotc`, `dsdot`, `sdsdot`, `nrm2`, `asum`, `sum`, `index`, `extreme`, `rot`, `rotm`, `axpy`, `axpyc`, `axpby`, `rotg`, `zrotg`, `rotmg`, `cabs1`, `sbdot`, `bscal`, `sbtobf16`, `bf16to` |
+| 1 | `blas1/interface/__root__.zig` | `copy`, `swap`, `scal`, `scalReal`, `dot`, `dotc`, `dsdot`, `sdsdot`, `nrm2`, `asum`, `sum`, `index`, `extreme`, `rot`, `rotm`, `axpy`, `axpyc`, `axpby`, `rotg`, `zrotg`, `rotmg`, `cabs1`, `sbdot`, `bscal`, `sbtobf16`, `bf16to` |
 | 2 | `blas2/interface.zig` | `gemv`, `gemvHalf`, `ger`, `gerc`, `symv`, `hemv` |
 | 2 | `blas2/triangular.zig` | `trmv`, `trsv`, `tbmv`, `tbsv`, `tpmv`, `tpsv` |
 | 2 | `blas2/banded.zig` | `gbmv`, `sbmv`, `hbmv`, `spmv`, `hpmv`, `spr`, `syr`, `hpr`, `her`, `spr2`, `syr2`, `hpr2`, `her2` |
@@ -381,7 +381,7 @@ Denormals are honored everywhere: where a vector unit flushes `f32` denormals
 `arch/powerpc/kernel/process.c`, `start_thread`), `util.vectorIeee` is false, and no kernel puts `f32` in its lanes.
 
 - The portable `saxpy` takes its scalar loop there; `vector.zig` has no `s` or `c` roles there.
-- The level-3 `f32` tiles are scalar there (`blas3/gemm/kernel.zig`'s `vectorBits`).
+- The level-3 `f32` tiles are scalar there (`blas3/gemm/kernel/__root__.zig`'s `vectorBits`).
 - LLVM's loop and SLP vectorizers would still put scalar `f32` code in AltiVec lanes, so the
   AltiVec cores' objects are built without AltiVec (`cpu/corespec.zig`'s `without`), and the
   portable loops pass each `f32` result they store or accumulate through `util.scalar`, an empty
@@ -471,12 +471,12 @@ A slot holds one of six kinds of kernel:
 
 | Kind | Where | Built into |
 | --- | --- | --- |
-| Portable | each routine's `__root__.zig` (`Portable(T)`), `blas1/extremum.zig`, `blas2/symmetric.zig`, `ext/bf16/kernel.zig`, `blas3/gemm/kernel.zig` | main library |
+| Portable | each routine's `__root__.zig` (`Portable(T)`), `blas1/extremum.zig`, `blas2/symmetric.zig`, `ext/bf16/kernel.zig`, `blas3/gemm/kernel/__root__.zig` | main library |
 | Converted assembly | `<routine>/<arch>/asm/*.zig`, generated | per-core object |
 | Ported C driver around a converted microkernel | `<routine>/kernel.zig` (driver), `<routine>/<arch>/uk/*.zig` (generated blocks), `uk_block.zig` | per-core object |
 | Ported intrinsics or vector C | `<routine>/<arch>/kernel.zig` and siblings (`axpy/arm64/sve.zig`, `axpy/riscv64/rvv.zig`, `axpy/mips/msa.zig`), shared drivers (`blas2/symv/driver.zig`), `vector.ported` | per-core object |
 | `@Vector` level 1 and 2 | `vector.zig` | per-core object |
-| `@Vector` level-3 tile | `blas3/gemm/kernel.zig`, `blas3/symm/kernel.zig`, `blas3/trmm/kernel.zig`, `blas3/trsm/kernel.zig` | main library and every per-core object |
+| `@Vector` level-3 tile | `blas3/gemm/kernel/__root__.zig`, `blas3/symm/kernel.zig`, `blas3/trmm/kernel.zig`, `blas3/trsm/kernel.zig` | main library and every per-core object |
 
 A converted source may call another routine's kernel (upstream, `loongarch64`'s `cnrm2`/`snrm2`
 in `lsx` and `lasx` call `camax_k`/`samax_k`; those are skipped now). The generator preprocesses
@@ -617,7 +617,7 @@ complex, for every float type, through the same code.
 
 - **Interface.** `blas3/interface.zig` checks the arguments in `xerbla` order, returns for empty
   problems, and calls the drivers with the table for `T` (a type without slots never reads it).
-- **Drivers.** `blas3/driver.zig` is `driver/level3/level3.c`: `C` in `R`-wide column blocks,
+- **Drivers.** `blas3/driver/__root__.zig` is `driver/level3/level3.c`: `C` in `R`-wide column blocks,
   the depth in `Q`-deep slices, the rows in `P`-tall blocks; each slice of `op(B)` is packed
   once (`sb`), each block of `op(A)` once per slice (`sa`). One set of loops serves every
   product of two packed operands (`Desc`): `gemm`; `symm` and `hemm`, which pack the symmetric
@@ -645,7 +645,7 @@ complex, for every float type, through the same code.
 - **Packing space.** `Work(T)` sizes `sa`, `sb` and the scratch tile for the problem, each on a
   64-byte line; up to `driver.stack_bytes` (2048, ours, as `interface.stack_bytes`) it is on the stack, else from the caller's
   allocator.
-- **Kernels.** `blas3/gemm/kernel.zig` holds the packing copies, `beta` and the register-tile
+- **Kernels.** `blas3/gemm/kernel/__root__.zig` holds the packing copies, `beta` and the register-tile
   kernel for real `T` and its `Complex` (`incopy`, `itcopy`, `oncopy`, `otcopy`, `beta`,
   `kernel`, complex `kernel_n`, `_l`, `_r`, `_b`). `symm/kernel.zig`, `trmm/kernel.zig` and
   `trsm/kernel.zig` hold the other routines' copies and kernels over the same tile (`sets`),
@@ -677,7 +677,7 @@ complex, for every float type, through the same code.
   before its kernels install, and `portable.finish` restores the portable unrolls where the
   portable kernels stayed, so the vtable's unrolls are always the installed kernels'. The `q`
   and `x` slots keep the portable kernels (`core_precisions`).
-- **Parameters.** `blas3/gemm/params.zig` fills the blocking as `kernel/setparam-ref.c` does,
+- **Parameters.** `blas3/gemm/params/__root__.zig` fills the blocking as `kernel/setparam-ref.c` does,
   from `params_data/` (generated from `param.h`): `p` of the older x86 cores follows the L2
   size, x86's `r` derives from the packing buffer and its `p` rounds up to the unroll (elsewhere
   `Blocking.of` takes whole panels: loongson3r4's `dgemm` `p` of 44 runs as 40), x86's 3M variants
@@ -1155,7 +1155,7 @@ fixed-size vector is `[N]Complex(T)`. The pair follows std's `StaticBitSet`/`Dyn
 
 #### Names
 
-`src/math/linalg/vector.zig` holds the vector forms and `src/math/linalg/matrix.zig` the matrix ones
+`src/math/linalg/vector.zig` holds the vector forms and `src/math/linalg/matrix/__root__.zig` the matrix ones
 (`outer` too), free functions over `anytype` inferring `N`, `R`, `C` and `T`; MATLAB names where
 natural, re-exported by shaderlib under GLSL names.
 
@@ -1283,7 +1283,7 @@ No BLAS and no limit; each operation is its native instruction, used as is.
 
 ##### Functions
 
-Re-exported flat at `rstd.math.linalg` from `src/math/linalg/dense/` (`matrix.zig` holds the types; one file per family: reductions, products, inverse, factor, singular, eigen). Each takes
+Re-exported flat at `rstd.math.linalg` from `src/math/linalg/dense/` (`matrix/__root__.zig` holds the types; one file per family: reductions, products, inverse, factor, singular, eigen). Each takes
 views (any mix of `StaticMat`, `Mat` and borrowed storage); errors listed are beyond
 `OutOfMemory` and `Canceled`.
 
@@ -1366,7 +1366,7 @@ checks of the tier-2 rigs, `zig build shader-probes -Dvulkan` for SPIR-V).
    adds it, and shaderlib's `normalize` keeps 0 for 0 until step 5.
 2. **`StaticMat`, inline up to `L`:** real and complex, `mul`, `transpose`, `outer`, `det`,
    `inv`, `solve` and their `...Into` forms; shaderlib's `Mat2` to `Mat4`. Done 2026-11-02 in
-   `matrix.zig`, with `identity`, `fromCols`, `fromRows`, `row`, `col`, `ctranspose`, `scale`,
+   `matrix/__root__.zig`, with `identity`, `fromCols`, `fromRows`, `row`, `col`, `ctranspose`, `scale`,
    `add`, `sub` and `trace`. Real `det` and `inv` up to 3 by 3 take cofactors (`inv` the
    adjugate over `det`, `error.Singular` when it is 0); complex `T`, larger sizes and every
    `solve` take LU with partial pivoting (`getf2`'s, dividing by the pivot; `error.Singular` at a
@@ -1374,7 +1374,7 @@ checks of the tier-2 rigs, `zig build shader-probes -Dvulkan` for SPIR-V).
    products already lower to SPIR-V's matrix instructions through `@Matrix` (step 5's, for them).
 3. **Views and `Mat`:** `View`, `ConstView`, `Mat`; the dynamic functions over views, with
    the run-time switch into the inline kernels up to `L`. In three parts (user,
-   2026-11-02): M10 the types (in `matrix.zig`) and the BLAS-backed basics (`dense.zig`, flat at
+   2026-11-02): M10 the types (in `matrix/__root__.zig`) and the BLAS-backed basics (`dense.zig`, flat at
    `rstd.math.linalg`; done 2026-11-02, `L` a constant 8 until M11), M17 the solves and
    factorizations (done 2026-11-07), M18 the SVD and eigen family (done 2026-11-07). An operand
    is a view, a `Mat`, a pointer to a `StaticMat` or a slice; up to `L`, `dot`, `norm`, `sum`,
@@ -1651,7 +1651,7 @@ routine and matches the reference; `apple_accel.zig` binds it and routes to it.
   `v` and `m`; `i?amax`, which does not take the first NaN.
 - **Quirks.** Where Accelerate's results differ from the reference's (macOS 27, M6), the call
   runs rstd's kernels. The Accelerate special-value tests (`_test/apple_accel/special.zig`,
-  `_test/blas2/edge.zig`, `_test/blas3/interface.zig`) found each, against rstd's kernels or the wide
+  `_test/blas2/edge/__root__.zig`, `_test/blas3/interface.zig`) found each, against rstd's kernels or the wide
   reference. Rechecked 2026-11-15 natively on both Macs (the Intel Mac on macOS 15.8.3, the M6
   on 27.2) by `tools/probe/accel_quirks.zig`, through all three symbol sets ([#355](https://github.com/randyos-org/rstd/issues/355)); each item
   says where it showed, and the call runs rstd's there only; elsewhere it goes to Accelerate ([#388](https://github.com/randyos-org/rstd/issues/388), rechecked 2026-11-16 by the special-value tests on the Intel Mac, the M6 and Rosetta 2).
@@ -2072,9 +2072,9 @@ which OpenBLAS source each core uses, and what rstd serves in its place.
 | `_test/check.zig` | `eachCore`, `rig`, random operands, tolerant comparison |
 | `_test/reference.zig`, `_test/pattern.zig`, `_test/bitwise.zig` | the wide reference `Wide`, `sqrtW`, `rootUlps` and the ulp bounds; the special-value `Pattern`s; bit-for-bit comparison |
 | `_test/guard.zig` | `use` and `restore` of the global vtable; level 2's buffer guards, static operands and NaN-filling allocator |
-| `_test/blas1/edge.zig` | level-1 special values and denormals on every core |
-| `_test/blas2/edge.zig` | level-2 special values |
-| `_test/blas3/check.zig` | the level-3 harness each routine's tests call |
+| `_test/blas1/edge/__root__.zig` | level-1 special values and denormals on every core |
+| `_test/blas2/edge/__root__.zig` | level-2 special values |
+| `_test/blas3/check/__root__.zig` | the level-3 harness each routine's tests call |
 | `_test/from_openblas/` | OpenBLAS's own suites, ported |
 
 Outside `src/math/kernels/blas/`:
@@ -2083,7 +2083,7 @@ Outside `src/math/kernels/blas/`:
 | --- | --- |
 | `build/blaskern.zig` | the per-core objects |
 | `build/qemutest.zig` | the qemu rigs' steps |
-| `build/qemu/machines.zig` | the qemu rigs and their test filters |
+| `build/qemu/machines/__root__.zig` | the qemu rigs and their test filters |
 | `build/sshtest.zig` | the SSH test steps on a Mac |
 | `build/bench.zig` | the benchmark steps: on the Mac, here and in a Linux VM |
 | `build/wasmtest.zig` | the WASI test step |
@@ -2145,7 +2145,7 @@ Questions decided once, with the reason, so they are not reopened without new ev
   reaches only from CBLAS's row-major path survives: the Hermitian `Uplo` letters `v`/`m` go
   from `hpmv`, `her`, `hpr`, `her2` and `hpr2`.
 - **`arm-softfp` is softfp** (2026-10-29). The soft-float ABI over the A15's VFPv4 and NEON,
-  with the features pinned in `build/qemu/machines.zig`, so Zig 0.17 (whose model had them) and 0.18
+  with the features pinned in `build/qemu/machines/__root__.zig`, so Zig 0.17 (whose model had them) and 0.18
   (whose model has none) build the same rig.
 - **Timing on a host macOS keeps busy** (2026-10-29). Quiet the host first: the M6 auto-logs
   in, so `audiomxd` and `configd` rest, and with SIP off its indexing and model daemons are
@@ -2310,13 +2310,13 @@ Questions decided once, with the reason, so they are not reopened without new ev
 | Layer | Files | What it checks |
 | --- | --- | --- |
 | Per-core kernels | each routine's `__root__.zig` | every linked core's kernels (`check.eachCore`) against a plain loop or a wide reference, over sizes and strides past every unroll, and zero strides, one beside a nonzero one too |
-| Edge cases | `_test/blas1/edge.zig`, `_test/blas2/edge.zig` | special values against an `f128` reference, NaN in gaps and past the end, negative and page-sized strides; the reductions give the same bits with their operands shifted by any number of floats (`gemv`'s in `blas2/gemv/__root__.zig`) |
-| Denormals | `_test/blas1/edge.zig` | denormal operands and results through every level-1 kernel, unflushed; `f32` lanes flush where `util.vectorIeee` says they do |
-| Level 3 | `_test/blas3/check.zig` (used by each routine's tests) | every side, triangle, transpose and diagonal, shapes around block edges, special values |
+| Edge cases | `_test/blas1/edge/__root__.zig`, `_test/blas2/edge/__root__.zig` | special values against an `f128` reference, NaN in gaps and past the end, negative and page-sized strides; the reductions give the same bits with their operands shifted by any number of floats (`gemv`'s in `blas2/gemv/__root__.zig`) |
+| Denormals | `_test/blas1/edge/__root__.zig` | denormal operands and results through every level-1 kernel, unflushed; `f32` lanes flush where `util.vectorIeee` says they do |
+| Level 3 | `_test/blas3/check/__root__.zig` (used by each routine's tests) | every side, triangle, transpose and diagonal, shapes around block edges, special values |
 | Bit-exact models | `blas1/dot/__root__.zig`, `blas1/asum/__root__.zig`, `blas1/nrm2/__root__.zig`, `blas2/gemv/__root__.zig` | the Zig kernels that replace converted or C code give its bits (the x87 sums, `skylakexModel`, the half-precision `gemv`) |
 | Buffers | `_test/guard.zig` | each level-2 kernel gets exactly the buffer its contract promises, with canaries |
 | Interfaces | `_test/blas1/interface.zig`, `_test/blas2/interface.zig`, `_test/blas3/interface.zig` | argument errors and their order, quick returns |
-| LAPACK | `../lapack/_test/cholesky.zig`, `_test/lu.zig`, `_test/lu_solve.zig`, `_test/triangular.zig` and the others in each routine file | on every core, shrunk and own blocking: `potrf` of `A = L Lᴴ` from a known `L` (backward within `2 (n + 2)` ulps, forward loosely), the exact failing pivot for a negative, NaN or infinite element, nothing outside the triangle read or written; `potrs`'s residual within `8 (n + 2)` ulps of `L`, `Lᴴ` and `X` multiplied in magnitude, a NaN in `B` filling its column alone; `getrf` on square, tall and wide shapes (`P A` within `2 (min(m, n) + 2)` ulps of `L` and `U` multiplied in magnitude, `L` at most 1 in magnitude, `sqrt 2` complex), the first zero pivot with the factorization completed, NaN never singular, pivoting ties, NaN and infinite pivots, denormal pivots divided by; `getrs` for every `op`, its residual within `8 (n + 2)` ulps of `L`, `U` and `X` multiplied in magnitude, a NaN in `B` filling its column alone; `gesv` bit for bit `getrf` then `getrs`, singular before `B` is touched; `potri`'s `A X = I` within `32 (n + 2)` ulps of `A` and `X` multiplied in magnitude; `trtri`'s `A X = I` within `8 (n + 2)` ulps, both triangles and diagonals, a unit diagonal never read; `lauum`'s products within `2 (n + 2)` ulps, the complex diagonal exactly real; `trtrs` for every `op`, within `8 (n + 2)` ulps; each blocked routine's single and parallel algorithms, and the threaded ones (`potrf`, `potri`, `trtri`, `lauum`, `trtrs`, `getrf`'s lookahead, `getrs`, `gesv`) bit for bit one worker's at 2, 3 and 8, inline and on `Io.Threaded`; `potrf` through Accelerate on macOS, the upper `lauum`, `trtri` and the upper `potri` on arm64 macOS; ReLAPACK's routines (`_test/relapack.zig`, `sytrf.zig`, `trsyl.zig`, `tgsyl.zig`, `gbtrf.zig`): `sytrf`, `hetrf` and the `_rook` forms, random and zero-diagonal, rebuilt as `L D Lᵀ` from LAPACK's format within `32 (n + 2)` ulps of `A` and the factors multiplied in magnitude, singular at a zero `D` block; `sygst`, `hegst` for every problem against `M X Mᴴ` within `32 (n + 2)` ulps; `pbtrf` within `2 (n + 2)` ulps of the factor and its transpose multiplied in magnitude, stopping at a negative or NaN pivot; `gbtrf`'s `P L U` within `2 (min(m, n) + 2)` ulps; `trsyl`'s residual within `32 (m + n + 2)` ulps for every `op` and sign on quasi-triangular input; ReLAPACK's `potrf`, `getrf`, `trtri`, `lauum` by `cholesky.zig`'s and the rest's checks, `getrf`'s checks on both algorithms, and with `-Drelapack` against OpenBLAS's within `64 n` ulps; the bits inline and on `Io.Threaded` |
+| LAPACK | `../lapack/_test/cholesky/__root__.zig`, `_test/lu.zig`, `_test/lu_solve.zig`, `_test/triangular.zig` and the others in each routine file | on every core, shrunk and own blocking: `potrf` of `A = L Lᴴ` from a known `L` (backward within `2 (n + 2)` ulps, forward loosely), the exact failing pivot for a negative, NaN or infinite element, nothing outside the triangle read or written; `potrs`'s residual within `8 (n + 2)` ulps of `L`, `Lᴴ` and `X` multiplied in magnitude, a NaN in `B` filling its column alone; `getrf` on square, tall and wide shapes (`P A` within `2 (min(m, n) + 2)` ulps of `L` and `U` multiplied in magnitude, `L` at most 1 in magnitude, `sqrt 2` complex), the first zero pivot with the factorization completed, NaN never singular, pivoting ties, NaN and infinite pivots, denormal pivots divided by; `getrs` for every `op`, its residual within `8 (n + 2)` ulps of `L`, `U` and `X` multiplied in magnitude, a NaN in `B` filling its column alone; `gesv` bit for bit `getrf` then `getrs`, singular before `B` is touched; `potri`'s `A X = I` within `32 (n + 2)` ulps of `A` and `X` multiplied in magnitude; `trtri`'s `A X = I` within `8 (n + 2)` ulps, both triangles and diagonals, a unit diagonal never read; `lauum`'s products within `2 (n + 2)` ulps, the complex diagonal exactly real; `trtrs` for every `op`, within `8 (n + 2)` ulps; each blocked routine's single and parallel algorithms, and the threaded ones (`potrf`, `potri`, `trtri`, `lauum`, `trtrs`, `getrf`'s lookahead, `getrs`, `gesv`) bit for bit one worker's at 2, 3 and 8, inline and on `Io.Threaded`; `potrf` through Accelerate on macOS, the upper `lauum`, `trtri` and the upper `potri` on arm64 macOS; ReLAPACK's routines (`_test/relapack/__root__.zig`, `sytrf.zig`, `trsyl.zig`, `tgsyl.zig`, `gbtrf.zig`): `sytrf`, `hetrf` and the `_rook` forms, random and zero-diagonal, rebuilt as `L D Lᵀ` from LAPACK's format within `32 (n + 2)` ulps of `A` and the factors multiplied in magnitude, singular at a zero `D` block; `sygst`, `hegst` for every problem against `M X Mᴴ` within `32 (n + 2)` ulps; `pbtrf` within `2 (n + 2)` ulps of the factor and its transpose multiplied in magnitude, stopping at a negative or NaN pivot; `gbtrf`'s `P L U` within `2 (min(m, n) + 2)` ulps; `trsyl`'s residual within `32 (m + n + 2)` ulps for every `op` and sign on quasi-triangular input; ReLAPACK's `potrf`, `getrf`, `trtri`, `lauum` by `cholesky.zig`'s and the rest's checks, `getrf`'s checks on both algorithms, and with `-Drelapack` against OpenBLAS's within `64 n` ulps; the bits inline and on `Io.Threaded` |
 | LAPACK, faer | `../lapack/*.zig`, `../lapack/_test/*.zig` | on the selected core: `gesvd` and `gesdd` in the four precisions, every job, square, tall and wide (past `11 / 6`, and past 128 for divide and conquer), `A - U Σ Vᴴ`, `Uᴴ U - I` and `V Vᴴ - I` within faer's `test_svd` tolerance (`128 eps sqrt(8 max(m, n))`), `Σ` nonincreasing and the same for every job; faer's `test_special` (zero, ones, identity), rank deficient, scaled past `SMLNUM` and `BIGNUM`, a lone denormal; NaN and infinity; the argument errors; one worker's bits at 3 and 8; and the parts: `Q R = A`, `Uᴴ A V = B`, block reflections against single ones, Givens, faer's bidiagonal tests (`test_qr_algorithm`, `test_divide_and_conquer` at thresholds 4 and 8, `test_zink`, the deflation cases). QR: `Q R = A` and `Qᴴ Q - I` within `4 (m + n) eps` of `‖A‖`, square, tall, wide, rank deficient and a zero column; `ormqr` for both sides and `op`s and `orgqr` against one reflection at a time, with geqrf's `tau` and the reference's complex form; `gels` against a known least-squares or minimum-norm answer for `A` and `Aᴴ`, tall and wide, the residual in `B`'s trailing rows, an inconsistent system's `Aᴴ r` (`dqrt17.f`, Reference-LAPACK's threshold 30), rank deficient, zero, scaled, NaN. Eigen: `syevd` and `syev` for both triangles at faer's sizes and past 128, `A V - V Λ` and `Vᴴ V - I` within faer's `128 eps sqrt(8 n)`, values alone the same; faer's `test_special`, clustered, graded and Wilkinson matrices; OpenBLAS's `test_laed3_nan.c`; faer's tridiagonal tests (`test_evd_2_0` to `test_gh_82_mini`) through QR iteration and divide and conquer, and random, clustered, graded and zero tridiagonals; `Qᴴ A Q` tridiagonal and Hessenberg; `lahqr`'s `Z T Zᴴ = H` with standardized blocks; `geev`'s right and left residuals, unit vectors with a real largest entry, pairs positive first, on random, zero, identity, Jordan, rotation, companion and triangular matrices; balancing (`D⁻¹ Pᵀ A P D`, and `D M D⁻¹`'s eigenvalues to `M`'s scale); NaN, infinity, scaling and the argument errors; and one worker's bits at 3 and 8 for `geqrf` with `ormqr`, `syevd` and `geev` |
 | LAPACK, reference | `../lapack/_test/norm.zig`, `_test/rq.zig`, `_test/gqr.zig`, `_test/gls.zig`, `_test/equilibrate.zig`, `_test/balance.zig`, `_test/trexc.zig`, `lq.zig`, `lsq.zig`, `qr_pivot.zig` | on the selected core, the reference's own test ratios and thresholds (`TESTING/dtest.in`'s 30, `dec.in`'s 20): `gecon` within `dget06.f`'s ratio of `1 / (‖A‖ ‖A⁻¹‖)`, `latrs`'s scaled residual near overflow, `lange`'s norms at the range's ends; `gebal` on `dbal.in`'s cases (case 5's swap order, which 3.12.0's `dgebal.f` does not give, and case 13 past `f64`'s range checked only by `gebak` back) and `gebak` back; `trexc` every move with `dget36.f`'s residuals, `trsen`'s `s` and `sep` against the Kronecker operator; `gelqf`, `orglq`, `ormlq` by `dlqt01.f`, `dlqt03.f`, and `gerqf`, `orgrq`, `ormrq` by `drqt01.f`, `drqt03.f`; `ggqrf`, `ggrqf` by `dgqrts.f`, `dgrqts.f`; `gglse`, `ggglm` by `dlsets.f`'s and `dglmts.f`'s residuals and scalings and the optimality conditions; `geequ` by `dchkeq.f`'s powers of ten and its zero row and column, `laqge`'s four outcomes exactly; `geqp3` by `dqpt01.f`, `dqrt11.f`; `gelsy`'s rank and the SVD's minimum-norm solution; `gelqf` and `gelsy` give the same bits at 1, 3 and 8 workers |
 | Ported suites | `_test/from_openblas/` | OpenBLAS's `blat1`, `blat2`, `blat3`, `utest`, `utest/test_extensions` |
@@ -2324,7 +2324,7 @@ Questions decided once, with the reason, so they are not reopened without new ev
 | Initialization | `__root__.zig` | the handshake, `shutdown`, environment copies, racing threads |
 | Small files | `_test/types.zig`, `fma.zig`, `portable.zig`, `ext/`, `Config.zig`, `abi.zig`, `_test/apple_accel/` | types, contraction, dispatch, bfloat16, parsing, variants, the Accelerate binding, routing and address independence |
 
-Not propagation, on purpose, as the reference has it (`_test/blas1/edge.zig`, `_test/blas2/edge.zig`): `axpby` with a zero `beta` never reads `y`, with a zero `alpha` never reads `x`, both zero store zeros; `rotm` with flag -2 changes nothing; the extremes' first NaN wins, ties keep the first; `nrm2` is Inf for an infinity and NaN for a NaN, the plain sum of squares past `f64`; a zero `alpha` in `scal` follows its flag. In level 2 a zero `beta` overwrites `y`, a zero `alpha` returns once `y` is scaled, a Hermitian update stores a real diagonal, entries outside a band or triangle and a unit diagonal are never multiplied, and the rank updates pass over a column whose factors are zero; complex infinities may meet in another order, giving NaN (`pattern.expectWideAnyOrder`). A solve's special values go off the diagonal and in the right-hand side, the diagonal dominating. Where a core's converted kernels did otherwise, they are not used (`vector.routed`, [#226](https://github.com/randyos-org/rstd/issues/226)).
+Not propagation, on purpose, as the reference has it (`_test/blas1/edge/__root__.zig`, `_test/blas2/edge/__root__.zig`): `axpby` with a zero `beta` never reads `y`, with a zero `alpha` never reads `x`, both zero store zeros; `rotm` with flag -2 changes nothing; the extremes' first NaN wins, ties keep the first; `nrm2` is Inf for an infinity and NaN for a NaN, the plain sum of squares past `f64`; a zero `alpha` in `scal` follows its flag. In level 2 a zero `beta` overwrites `y`, a zero `alpha` returns once `y` is scaled, a Hermitian update stores a real diagonal, entries outside a band or triangle and a unit diagonal are never multiplied, and the rank updates pass over a column whose factors are zero; complex infinities may meet in another order, giving NaN (`pattern.expectWideAnyOrder`). A solve's special values go off the diagonal and in the right-hand side, the diagonal dominating. Where a core's converted kernels did otherwise, they are not used (`vector.routed`, [#226](https://github.com/randyos-org/rstd/issues/226)).
 
 The ported suites (`_test/from_openblas/`) leave out what does not translate: `xerbla` and the bad-letter exits (rstd takes enums; only the letters a routine rejects stand in), checks that scalars come back unchanged, the snapshot and summary options, CBLAS's row-major layout and shifted argument numbers, `utest/test_fork.c` and `test_post_fork*.c`, and the `ARMV8` dot cases that preload a register. The heavy sweeps run their `.dat` tables natively and the smaller tables on the rigs (`reduced`); one more test runs every suite on each linked core.
 
@@ -2370,7 +2370,7 @@ they run natively too.
   interfaces' stack buffers hold NaN in tests, so a kernel that reads scratch it did not write
   fails.
 - **Blocking is shrunk.** Level 3 runs on a vtable whose `P`, `Q` and `R` are shrunk to `2 *
-  unroll_m`, 5 and `6 * unroll_n + 1` (ours, `_test/blas3/check.zig`'s `shrinkBlocking`), so every block and panel edge comes at small sizes, then
+  unroll_m`, 5 and `6 * unroll_n + 1` (ours, `_test/blas3/check/__root__.zig`'s `shrinkBlocking`), so every block and panel edge comes at small sizes, then
   once at the core's own blocking, past `R` (natively also past twice `P` and `Q`).
 - **Foreign tiles.** `blas3/gemm/__root__.zig` installs tiles other targets choose
   (`installTile`: NEON's, 8 x 3 complex) to run every routine over them on any host.
@@ -2422,13 +2422,13 @@ here can.
 | `rstd-check-zig017` | build and link only, with Zig 0.17.1, zfls's six targets, every core | zfls's toolchain builds rstd (Requirements) |
 | `rstd-test-x87` | the native suite as `pentium3` code (`x86-windows-gnu` or `x86-linux-musl`), Debug and ReleaseSafe; x86 hosts | x87 widths with threads and an OS; run in each full sweep, with the `-safe` rigs |
 
-The freestanding and UEFI machines (`build/qemu/machines.zig`):
+The freestanding and UEFI machines (`build/qemu/machines/__root__.zig`):
 
 | Machine | CPU | Notes |
 | --- | --- | --- |
 | `aarch64` | `cortex-a72` | |
 | `aarch64-sve` | `max` | SVE2, SME2, BF16: every arm64 core but Apple's; tier 3 (#619) |
-| `aarch64-smp`, `x86_64-smp` | as `aarch64`, `x86_64`; four cores | multithreaded kernels: the threaded tests on their cores (`test/qemu/smp.zig`, [`threading.md`](../kernels/blas/threading.md) Verification) |
+| `aarch64-smp`, `x86_64-smp` | as `aarch64`, `x86_64`; four cores | multithreaded kernels: the threaded tests on their cores (`test/qemu/smp/__root__.zig`, [`threading.md`](../kernels/blas/threading.md) Verification) |
 | `arm`, `arm-softfp` | `cortex-a15` | `eabihf`, and `eabi` for the kernels' `sf` variant on the VFP the CPU has |
 | `riscv64` | `rv64,v=true,vlen=512` | the VLEN of the widest linked core (x280; `zvl512b` in `Makefile.riscv64:6`) |
 | `riscv64-vlen128`, `riscv64-vlen256` | `rv64,v=true,vlen=128`, `256` | `zvl128b`'s and `zvl256b`'s objects on the VLEN they are named for, the VLEN-agnostic `axpy` at both |
@@ -2455,7 +2455,7 @@ The freestanding and UEFI machines (`build/qemu/machines.zig`):
 | `x86_64-uefi` | `max` on `q35`, OVMF | baseline `x86_64-uefi` build; the app turns on the AVX and AVX-512 state |
 | `aarch64-uefi` | `cortex-a72` on `virt`, AAVMF | baseline `aarch64-uefi` build; HVF on an arm64 Mac, SME there |
 
-The Linux machines (`build/qemu/machines.zig`; `qemu-check-<machine>` builds one's initramfs, outside
+The Linux machines (`build/qemu/machines/__root__.zig`; `qemu-check-<machine>` builds one's initramfs, outside
 `qemu-check`):
 
 | Machine | CPU | Notes |
@@ -2481,7 +2481,7 @@ Rig mechanics:
   with the number of failed tests; elsewhere the step checks the printed summary for
   "0 failed". Consoles log live to `.zig-cache/qemu-test-<name>.log`. `-Dfail-fast` ends a rig
   at its first failing test (`tools/rig/qemu_watch.zig`, the SSH steps too).
-- **Images.** OpenBIOS on `sun4u` maps the image writable only from 0x400000 to 0x800000, and nothing past it is readable until mapped (seen on the rig; OpenBIOS's source not checked). So the sparc64 boot (`test/qemu/sparc64.zig`) maps the rest through the client interface's `call-method map` before its first access past the window, and its linker script puts `.rodata` before `.text`, so the strings that mapping reads lie inside the window ([#131](https://github.com/randyos-org/rstd/issues/131)). The sparc64 rigs still split their tests into images by filter (`parts` in `build/qemu/machines.zig`), which keeps each run short. A rig whose firmware maps too little can make the build fail an image whose loaded span is past a window (`load_window`, `tools/rig/load_window.zig`; no rig sets it now). `-Dqemu-test-part=<part>` builds and runs only that image.
+- **Images.** OpenBIOS on `sun4u` maps the image writable only from 0x400000 to 0x800000, and nothing past it is readable until mapped (seen on the rig; OpenBIOS's source not checked). So the sparc64 boot (`test/qemu/sparc64.zig`) maps the rest through the client interface's `call-method map` before its first access past the window, and its linker script puts `.rodata` before `.text`, so the strings that mapping reads lie inside the window ([#131](https://github.com/randyos-org/rstd/issues/131)). The sparc64 rigs still split their tests into images by filter (`parts` in `build/qemu/machines/__root__.zig`), which keeps each run short. A rig whose firmware maps too little can make the build fail an image whose loaded span is past a window (`load_window`, `tools/rig/load_window.zig`; no rig sets it now). `-Dqemu-test-part=<part>` builds and runs only that image.
   The SVE rigs, 3.3 to 4.6 hours under TCG in one run, run in seven parts (`split`: `blas1`, `blas2-edge`, `blas2`, `blas3-tri`, `blas3`, `lapack-lu` and `rest`, every test the others leave out), one CI leg each ([#569](https://github.com/randyos-org/rstd/issues/569)); CI runs only `linux-aarch64-sve`'s, as the bare-metal and UEFI ones are tier 3 ([#619](https://github.com/randyos-org/rstd/issues/619)).
 - **UEFI.** The app boots from a read-only FAT drive (QEMU's vvfat) with the edk2 firmware
   Nix's QEMU ships, as read-only pflash (`tools/nix/run.sh` finds it, so only on the test

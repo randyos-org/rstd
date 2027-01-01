@@ -6,7 +6,7 @@ const std = @import("std");
 const sysinfo = @import("builtin");
 const types = @import("../../types.zig");
 const coretypes = @import("../../cpu/coretypes.zig");
-const gk = @import("kernel.zig");
+const gk = @import("kernel/__root__.zig");
 
 const BlasLong = types.BlasLong;
 const isComplex = types.isComplex;

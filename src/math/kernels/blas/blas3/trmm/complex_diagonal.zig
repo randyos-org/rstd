@@ -5,7 +5,7 @@
 //! kernel's: the halves past the triangle are skipped, the one it cuts masked.
 
 const std = @import("std");
-const gk = @import("../gemm/kernel.zig");
+const gk = @import("../gemm/kernel/__root__.zig");
 
 pub fn ComplexDiagonal(comptime F: type, comptime geo: gk.Geometry) type {
     const vl = geo.vl;

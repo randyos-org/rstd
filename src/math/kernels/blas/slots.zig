@@ -1,6 +1,6 @@
 //! Vtable slot names by enum: the ops by precision, the gemms, their
 //! blocking parameters and kernel slots, and the half-precision gemvs. A leaf,
-//! as the kernel objects compile it (`ext/bf16/kernel.zig`, `vector.zig`);
+//! as the kernel objects compile it (`ext/bf16/kernel.zig`, `vector/__root__.zig`);
 //! `portable.zig` re-exports it.
 
 const types = @import("types.zig");
@@ -257,7 +257,7 @@ pub inline fn slotPtr(vt: anytype, comptime prec: Prec, comptime op: Op) @TypeOf
     return &@field(vt, slotName(prec, op));
 }
 
-/// A gemm with blocking parameters, by `blas3/gemm/params.zig`'s `Table`
+/// A gemm with blocking parameters, by `blas3/gemm/params/__root__.zig`'s `Table`
 /// field: a precision, a half-precision gemm or a 3M one.
 pub const Gemm = enum {
     s,

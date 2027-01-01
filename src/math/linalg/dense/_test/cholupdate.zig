@@ -1,7 +1,7 @@
 //! Tests: `cholupdate`.
 
 const std = @import("std");
-const matrix = @import("../../matrix.zig");
+const matrix = @import("../../matrix/__root__.zig");
 const vector = @import("../../vector.zig");
 const products = @import("../products.zig");
 const factor = @import("../factor.zig");

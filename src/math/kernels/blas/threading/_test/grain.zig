@@ -3,7 +3,7 @@
 const std = @import("std");
 const sysinfo = @import("builtin");
 const types = @import("../../types.zig");
-const threading = @import("../../threading.zig");
+const threading = @import("../__root__.zig");
 
 const crew = threading.crew;
 const product = threading.product;

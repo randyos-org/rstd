@@ -1,7 +1,7 @@
 //! The tests of `gemmt` through the driver (`driver.gemmt`), which runs the
 //! gemm kernels over one triangle of `C`; it has no kernels of its own.
 
-const check3 = @import("check.zig");
+const check3 = @import("check/__root__.zig");
 const check = @import("../check.zig");
 const portable = @import("../../portable.zig");
 const Vtable = @import("../../Vtable.zig");

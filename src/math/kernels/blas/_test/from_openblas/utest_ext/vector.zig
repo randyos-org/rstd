@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const ob = @import("../__root__.zig");
-const l1 = @import("../../../blas1/interface.zig");
+const l1 = @import("../../../blas1/interface/__root__.zig");
 const util = @import("util.zig");
 
 const Float = util.Float;

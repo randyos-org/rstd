@@ -93,7 +93,7 @@ pub const Blocking = struct {
     }
 };
 
-/// `C += A*B`, square `n`, through `level3.c`'s loops as `blas3/driver.zig`
+/// `C += A*B`, square `n`, through `level3.c`'s loops as `blas3/driver/__root__.zig`
 /// has them, with `im`'s kernel and copies.
 pub fn GemmCall(comptime p: Prec) type {
     const F = p.F;

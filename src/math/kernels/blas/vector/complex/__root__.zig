@@ -1,14 +1,14 @@
 //! The complex `@Vector` kernels (`vector.zig`).
 
 const std = @import("std");
-const types = @import("../types.zig");
-const util = @import("../util.zig");
-const extremum = @import("../blas1/extremum.zig");
-const shared = @import("util.zig");
-const Real = @import("real.zig").Real;
-const complex_reductions = @import("complex/reductions.zig");
-const complex_extremes = @import("complex/extremes.zig");
-const complex_level2 = @import("complex/level2.zig");
+const types = @import("../../types.zig");
+const util = @import("../../util.zig");
+const extremum = @import("../../blas1/extremum.zig");
+const shared = @import("../util.zig");
+const Real = @import("../real/__root__.zig").Real;
+const complex_reductions = @import("reductions.zig");
+const complex_extremes = @import("extremes.zig");
+const complex_level2 = @import("level2.zig");
 
 const BlasLong = types.BlasLong;
 const Find = extremum.Find;

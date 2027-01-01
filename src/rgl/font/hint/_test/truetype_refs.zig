@@ -1,8 +1,8 @@
 //! Tests: TrueType glyphs loaded and hinted as FreeType 2.14.3 loads them,
-//! against its own outlines (`refs.zig`), under `-Dtest-fonts`.
+//! against its own outlines (`refs/__root__.zig`), under `-Dtest-fonts`.
 
 const std = @import("std");
-const refs = @import("refs.zig");
+const refs = @import("refs/__root__.zig");
 const Sfnt = @import("../../sfnt/Sfnt.zig");
 const truetype = @import("../truetype/__root__.zig");
 const vary = @import("../vary/__root__.zig");
@@ -12,7 +12,7 @@ const testing = std.testing;
 const Instance = truetype.Instance;
 const Loader = truetype.Loader;
 
-/// How `refs.zig`'s mode loads: hinted or not, and the instance's options.
+/// How `refs/__root__.zig`'s mode loads: hinted or not, and the instance's options.
 const Setup = struct { mode: refs.Mode, hinted: bool, version: truetype.Engine.Version = .v40, target: truetype.Engine.Target = .normal };
 
 const setups = [_]Setup{

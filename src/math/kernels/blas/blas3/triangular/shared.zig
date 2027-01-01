@@ -5,8 +5,8 @@
 //! follow its steps.
 
 const std = @import("std");
-const threading = @import("../../threading.zig");
-const driver = @import("../driver.zig");
+const threading = @import("../../threading/__root__.zig");
+const driver = @import("../driver/__root__.zig");
 
 const Progress = threading.Progress;
 

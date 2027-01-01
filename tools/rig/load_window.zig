@@ -33,9 +33,9 @@ pub fn main(init: std.process.Init) !void {
     if (try symbol(header, data, "__stack_top")) |top| hi = @max(hi, top);
     if (lo < base or hi > base + size) {
         if (memory) {
-            std.debug.print("{s}: the image and its stack end at 0x{x} ({d} MiB), past the rig's memory, 0x{x} at 0x{x}; raise `memory` in build/qemu/machines.zig\n", .{ name, hi, (hi - base) >> 20, size, base });
+            std.debug.print("{s}: the image and its stack end at 0x{x} ({d} MiB), past the rig's memory, 0x{x} at 0x{x}; raise `memory` in build/qemu/machines/__root__.zig\n", .{ name, hi, (hi - base) >> 20, size, base });
         } else {
-            std.debug.print("{s}: loaded span 0x{x} (0x{x}..0x{x}) is past the firmware's window, 0x{x} at 0x{x}; split its part in build/qemu/machines.zig\n", .{ name, hi - lo, lo, hi, size, base });
+            std.debug.print("{s}: loaded span 0x{x} (0x{x}..0x{x}) is past the firmware's window, 0x{x} at 0x{x}; split its part in build/qemu/machines/__root__.zig\n", .{ name, hi - lo, lo, hi, size, base });
         }
         std.process.exit(1);
     }

@@ -3,13 +3,13 @@
 //! keeps the largest ratio over all columns and gauges 3M at three times the bound.
 
 const std = @import("std");
-const ob = @import("__root__.zig");
-const blas = @import("../../__root__.zig");
-const l3 = @import("../../blas3/core.zig");
-const check = @import("../check.zig");
-const mk = @import("blat3/make.zig");
-const cl = @import("blat3/calls.zig");
-const sc = @import("blat3/schk.zig");
+const ob = @import("../__root__.zig");
+const blas = @import("../../../__root__.zig");
+const l3 = @import("../../../blas3/core.zig");
+const check = @import("../../check.zig");
+const mk = @import("make.zig");
+const cl = @import("calls.zig");
+const sc = @import("schk.zig");
 
 const Float = ob.Float;
 const isComplex = ob.isComplex;

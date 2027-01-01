@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const sysinfo = @import("builtin");
-const smp = @import("../smp.zig");
+const smp = @import("__root__.zig");
 
 const Atomic = std.atomic.Value;
 const stack_size = smp.stack_size;

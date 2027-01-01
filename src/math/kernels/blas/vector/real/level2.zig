@@ -2,7 +2,7 @@
 
 const types = @import("../../types.zig");
 const shared = @import("../util.zig");
-const real = @import("../real.zig");
+const real = @import("__root__.zig");
 
 const BlasLong = types.BlasLong;
 const at = shared.at;

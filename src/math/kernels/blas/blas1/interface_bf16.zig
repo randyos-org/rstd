@@ -1,11 +1,11 @@
-//! The level-1 interface's bfloat16 routines (`interface.zig`).
+//! The level-1 interface's bfloat16 routines (`interface/__root__.zig`).
 
 const std = @import("std");
 const blas = @import("../__root__.zig");
 const types = @import("../types.zig");
 const util = @import("../util.zig");
 const bf = @import("../ext/bf16/__root__.zig");
-const interface = @import("interface.zig");
+const interface = @import("interface/__root__.zig");
 
 const Io = std.Io;
 const BFloat16 = types.BFloat16;

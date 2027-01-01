@@ -496,6 +496,6 @@ test {
         _ = @import("Aliases.zig");
         _ = @import("Layout.zig");
         _ = @import("units.zig");
-        _ = @import("_test/recorded.zig");
+        _ = @import("_test/recorded/__root__.zig");
     }
 }

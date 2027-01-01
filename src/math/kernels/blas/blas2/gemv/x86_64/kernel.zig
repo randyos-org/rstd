@@ -17,7 +17,7 @@ const kernel = @import("../driver.zig");
 const uk = @import("../../../uk_block.zig");
 const ukidx = @import("uk/__root__.zig");
 const registry = @import("../../../registry.zig");
-const vector = @import("../../../vector.zig");
+const vector = @import("../../../vector/__root__.zig");
 
 const BlasLong = types.BlasLong;
 const Slot = util.Slot;

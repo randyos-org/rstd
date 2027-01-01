@@ -6,7 +6,7 @@ const rstdbuild = @import("../src/buildutils/__root__.zig");
 const Build = rstdbuild.Build;
 const Optimize = rstdbuild.Optimize;
 const blaskern = @import("blaskern.zig");
-const machines = @import("qemu/machines.zig");
+const machines = @import("qemu/machines/__root__.zig");
 
 /// The rigs' selection, plus the files WASI can also run.
 const default_filters: []const []const u8 = machines.default_filters ++ &[_][]const u8{

@@ -4,8 +4,8 @@
 const std = @import("std");
 const rstd = @import("rstd");
 const bb = @import("../blas_bench.zig");
-const kernels = @import("../kernels.zig");
-const libs = @import("../libs.zig");
+const kernels = @import("../kernels/__root__.zig");
+const libs = @import("../libs/__root__.zig");
 
 const blas = rstd.math.kernels.blas;
 const Prec = bb.Prec;

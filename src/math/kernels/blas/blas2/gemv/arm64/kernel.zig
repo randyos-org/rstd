@@ -9,7 +9,7 @@
 
 const coretypes = @import("../../../cpu/coretypes.zig");
 const registry = @import("../../../registry.zig");
-const vector = @import("../../../vector.zig");
+const vector = @import("../../../vector/__root__.zig");
 const sme2 = @import("../sme2/kernel.zig");
 
 pub const Core = coretypes.Arm64CoreType;

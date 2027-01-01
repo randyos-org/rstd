@@ -10,7 +10,7 @@
 
 const std = @import("std");
 const mem = @import("../../../mem.zig");
-const matrix = @import("../matrix.zig");
+const matrix = @import("../matrix/__root__.zig");
 const vector = @import("../vector.zig");
 const util = @import("util.zig");
 const ops = @import("../../kernels/lapack/ops.zig");

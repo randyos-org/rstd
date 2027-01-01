@@ -6,7 +6,7 @@ const blas = @import("../../../__root__.zig");
 const ext = @import("../../../ext/interface.zig");
 const l3 = @import("../../../blas3/core.zig");
 const check = @import("../../check.zig");
-const apple_accel = @import("../../../apple_accel.zig");
+const apple_accel = @import("../../../apple_accel/__root__.zig");
 const util = @import("util.zig");
 
 const testing = std.testing;

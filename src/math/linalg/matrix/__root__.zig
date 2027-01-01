@@ -4,12 +4,12 @@
 //! are `linalg.vector`'s. Shaderlib re-exports them under GLSL names.
 
 const std = @import("std");
-const ops = @import("../kernels/lapack/ops.zig");
+const ops = @import("../../kernels/lapack/ops.zig");
 const root = @import("root");
-const zigstd = @import("../../zigstd.zig");
-const mops = @import("matrix/ops.zig");
-const msol = @import("matrix/solve.zig");
-const mplumb = @import("matrix/plumbing.zig");
+const zigstd = @import("../../../zigstd.zig");
+const mops = @import("ops.zig");
+const msol = @import("solve.zig");
+const mplumb = @import("plumbing.zig");
 
 pub const add = mops.add;
 pub const col = mops.col;
@@ -237,5 +237,5 @@ pub fn solveInto(out: anytype, a: anytype, b: anytype) error{Singular}!void {
 
 test {
     zigstd.testRefAllDecls(@This());
-    _ = @import("_test/matrix.zig");
+    _ = @import("../_test/matrix.zig");
 }

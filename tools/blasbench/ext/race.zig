@@ -2,8 +2,8 @@
 
 const std = @import("std");
 const bb = @import("../blas_bench.zig");
-const libs = @import("../libs.zig");
-const xr = @import("../ext.zig");
+const libs = @import("../libs/__root__.zig");
+const xr = @import("__root__.zig");
 const pr = @import("pair.zig");
 const wk = @import("work.zig");
 

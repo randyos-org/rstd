@@ -10,7 +10,7 @@ const Io = std.Io;
 const rstd = @import("rstd");
 const bench = @import("bench.zig");
 const bb = @import("blas_bench.zig");
-const libs = @import("libs.zig");
+const libs = @import("libs/__root__.zig");
 const sg = @import("sparse_gather.zig");
 
 const blas = rstd.math.kernels.blas;

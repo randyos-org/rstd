@@ -6,8 +6,8 @@
 const std = @import("std");
 const types = @import("../types.zig");
 const util = @import("../util.zig");
-const threading = @import("../threading.zig");
-const core = @import("interface.zig");
+const threading = @import("../threading/__root__.zig");
+const core = @import("interface/__root__.zig");
 
 const Io = std.Io;
 const Float = types.Float;

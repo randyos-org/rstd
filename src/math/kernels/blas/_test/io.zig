@@ -4,7 +4,7 @@ const std = @import("std");
 const sysinfo = @import("builtin");
 const zigstd = @import("../../../../zigstd.zig");
 const blas = @import("../__root__.zig");
-const threading = @import("../threading.zig");
+const threading = @import("../threading/__root__.zig");
 const root = @import("root");
 
 const Evented = threading.Evented;
@@ -16,7 +16,7 @@ pub const hosted = !sysinfo.single_threaded and switch (sysinfo.target.os.tag) {
     else => true,
 };
 
-/// A multicore test kernel's cores (`test/qemu/smp.zig`); null elsewhere.
+/// A multicore test kernel's cores (`test/qemu/smp/__root__.zig`); null elsewhere.
 const kernel_smp: ?type = if (sysinfo.is_test and @hasDecl(root, "qemutest_smp")) root.qemutest_smp else null;
 
 /// Whether the threaded tests run here: hosted, or on a multicore test kernel.

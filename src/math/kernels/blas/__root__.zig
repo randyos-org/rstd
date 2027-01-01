@@ -1,4 +1,4 @@
-const threading = @import("threading.zig");
+const threading = @import("threading/__root__.zig");
 const test_io = @import("_test/io.zig");
 const select = @import("select.zig");
 
@@ -13,7 +13,7 @@ pub const Config = @import("Config.zig");
 /// A caller-owned scratch cache for level 3's `*With` forms (issue #1481).
 pub const ScratchCache = @import("ScratchCache.zig");
 /// The `@Vector` kernels some cores install; `tools/blasbench` races them.
-pub const vector = @import("vector.zig");
+pub const vector = @import("vector/__root__.zig");
 const blas1 = @import("blas1/__root__.zig");
 const blas2 = @import("blas2/__root__.zig");
 const blas3 = @import("blas3/__root__.zig");
@@ -198,10 +198,10 @@ const zigstd = @import("../../../zigstd.zig");
 test {
     _ = @import("abi.zig");
     _ = @import("FpState.zig");
-    _ = @import("apple_accel.zig");
+    _ = @import("apple_accel/__root__.zig");
     // hosted only: the rigs' `math.kernels.blas._test.` filter would take it
     if (comptime test_io.hosted) _ = @import("_test/apple_accel/__root__.zig");
-    _ = @import("threading.zig");
+    _ = @import("threading/__root__.zig");
     _ = @import("threading/_test/grain.zig");
     _ = @import("threading/_test/plan.zig");
     _ = @import("threading/_test/region.zig");

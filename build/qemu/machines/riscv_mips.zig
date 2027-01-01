@@ -1,7 +1,7 @@
 //! The riscv64, loongarch64 and MIPS rigs.
 
 const std = @import("std");
-const machines = @import("../machines.zig");
+const machines = @import("__root__.zig");
 
 const Machine = machines.Machine;
 

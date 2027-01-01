@@ -3,7 +3,7 @@
 //! block land `r` panels' rows into it, as the whole copy places them.
 
 const Vtable = @import("../../Vtable.zig");
-const troot = @import("../triangular.zig");
+const troot = @import("__root__.zig");
 
 const TriCopy = troot.TriCopy;
 const opAt = troot.opAt;

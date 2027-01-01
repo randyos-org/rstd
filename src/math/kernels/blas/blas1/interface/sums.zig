@@ -2,12 +2,12 @@
 
 const std = @import("std");
 const blas = @import("../../__root__.zig");
-const threading = @import("../../threading.zig");
+const threading = @import("../../threading/__root__.zig");
 const types = @import("../../types.zig");
 const util = @import("../../util.zig");
 const portable = @import("../../portable.zig");
-const accel = @import("../../apple_accel.zig");
-const iroot = @import("../interface.zig");
+const accel = @import("../../apple_accel/__root__.zig");
+const iroot = @import("__root__.zig");
 const idot = @import("dot.zig");
 
 const Io = std.Io;

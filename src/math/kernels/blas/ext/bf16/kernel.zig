@@ -9,8 +9,8 @@ const fma = @import("../../fma.zig");
 const util = @import("../../util.zig");
 const slots = @import("../../slots.zig");
 const Vtable = @import("../../Vtable.zig");
-const gemm_kernels = @import("../../blas3/gemm/kernel.zig");
-const vector = @import("../../vector.zig");
+const gemm_kernels = @import("../../blas3/gemm/kernel/__root__.zig");
+const vector = @import("../../vector/__root__.zig");
 
 const BlasLong = types.BlasLong;
 const HF16 = types.HF16;
@@ -206,7 +206,7 @@ const Gemm = slots.Gemm;
 /// `kernel/generic/gemmkernel_2x2.c`, `gemm_beta.c`, `gemm_ncopy_2.c` and
 /// `gemm_tcopy_2.c` as `Makefile.L3:193-246` builds them for `SHGEMM`,
 /// `SBGEMM` and `BGEMM` (bfloat16 through `conversion_macros.h`), over the
-/// `f32` gemm tile (`blas3/gemm/kernel.zig`'s layout and `pack`). `I` is the
+/// `f32` gemm tile (`blas3/gemm/kernel/__root__.zig`'s layout and `pack`). `I` is the
 /// type of `A` and `B`, `O` that of `C` and the scalars. Each element sums
 /// `a*b` in `f32` in depth order, unfused, then `C := C + alpha*sum`
 /// rounded once into `O`: the same operations in every lane and tile shape,

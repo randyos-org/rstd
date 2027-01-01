@@ -9,19 +9,19 @@
 
 const std = @import("std");
 const sysinfo = @import("builtin");
-const types = @import("types.zig");
-const util = @import("util.zig");
-const slots = @import("slots.zig");
-const Vtable = @import("Vtable.zig");
-const shared = @import("vector/util.zig");
+const types = @import("../types.zig");
+const util = @import("../util.zig");
+const slots = @import("../slots.zig");
+const Vtable = @import("../Vtable.zig");
+const shared = @import("util.zig");
 
 const Slot = util.Slot;
 
 pub const lanes = shared.lanes;
 pub const splatTo = shared.splatTo;
-pub const Real = @import("vector/real.zig").Real;
-pub const Complex = @import("vector/complex.zig").Complex;
-pub const Half = @import("vector/half.zig").Half;
+pub const Real = @import("real/__root__.zig").Real;
+pub const Complex = @import("complex/__root__.zig").Complex;
+pub const Half = @import("half.zig").Half;
 
 /// Whether `slot`'s converted kernels give way to the portable or these on
 /// every core, for one contract (`readme.md`, "One contract"): `nrm2`, the

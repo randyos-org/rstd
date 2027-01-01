@@ -12,7 +12,7 @@ const Vtable = @import("Vtable.zig");
 const abi = @import("abi.zig");
 const select = @import("cpu/select.zig");
 const coretypes = @import("cpu/coretypes.zig");
-const vector = @import("vector.zig");
+const vector = @import("vector/__root__.zig");
 const corespec = @import("cpu/corespec.zig");
 // this file, for names `Arch` shares
 const registry = @This();
@@ -414,7 +414,7 @@ pub fn fills(comptime slot: Slot) bool {
     return false;
 }
 
-/// Where a registry puts the `@Vector` kernels (`vector.zig`), its `vector_rule`.
+/// Where a registry puts the `@Vector` kernels (`vector/__root__.zig`), its `vector_rule`.
 pub fn Rule(comptime Core: type) type {
     return union(enum) {
         /// The `routed` slots, on `cores` or every core when null; a `peels`

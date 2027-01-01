@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const ob = @import("../__root__.zig");
-const l1 = @import("../../../blas1/interface.zig");
+const l1 = @import("../../../blas1/interface/__root__.zig");
 const cplx = @import("complex_data.zig");
 const b1 = @import("__root__.zig");
 

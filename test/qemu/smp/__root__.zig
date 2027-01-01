@@ -23,8 +23,8 @@ const result_max = 256;
 const slot_align = 64;
 
 const arch = switch (sysinfo.target.cpu.arch) {
-    .x86_64 => @import("smp/x86_64.zig"),
-    .aarch64 => @import("smp/aarch64.zig"),
+    .x86_64 => @import("x86_64.zig"),
+    .aarch64 => @import("aarch64.zig"),
     else => @compileError("qemutest: no SMP boot for " ++ @tagName(sysinfo.target.cpu.arch)),
 };
 

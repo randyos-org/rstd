@@ -6,10 +6,10 @@
 
 const std = @import("std");
 const types = @import("../blas/types.zig");
-const threading = @import("../blas/threading.zig");
+const threading = @import("../blas/threading/__root__.zig");
 const strided = @import("../blas/strided.zig");
 const shared = @import("../blas/vector/util.zig");
-const core = @import("../blas/blas1/interface.zig");
+const core = @import("../blas/blas1/interface/__root__.zig");
 const scalar = @import("../../scalar.zig");
 
 const Io = std.Io;

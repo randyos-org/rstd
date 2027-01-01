@@ -8,7 +8,7 @@
 
 const std = @import("std");
 const types = @import("../blas/types.zig");
-const threading = @import("../blas/threading.zig");
+const threading = @import("../blas/threading/__root__.zig");
 const ops = @import("../lapack/ops.zig");
 const util = @import("util.zig");
 const csc = @import("csc.zig");

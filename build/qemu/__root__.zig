@@ -1,4 +1,4 @@
-//! `qemu-test` steps: rstd's tests on `qemu-system-*` machines (`machines.zig`): a freestanding kernel (`test/qemu/`, root
+//! `qemu-test` steps: rstd's tests on `qemu-system-*` machines (`machines/__root__.zig`): a freestanding kernel (`test/qemu/`, root
 //! `src/_test_qemu.zig`; on UEFI an application), or Linux with an initramfs (`test/linux/init.zig`).
 //! Consoles log live to `.zig-cache/qemu-test-<name>.log`; without semihosting the summary carries the result.
 
@@ -10,7 +10,7 @@ const blaskern = @import("../blaskern.zig");
 const gnu_ld = @import("gnu_ld.zig");
 const buildroot = @import("../__root__.zig");
 const tools = @import("../tools.zig");
-const machines = @import("machines.zig");
+const machines = @import("machines/__root__.zig");
 
 const Machine = machines.Machine;
 const Boot = machines.Boot;

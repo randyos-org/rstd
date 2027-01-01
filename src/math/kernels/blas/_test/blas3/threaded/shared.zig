@@ -5,12 +5,12 @@
 const std = @import("std");
 const Vtable = @import("../../../Vtable.zig");
 const types = @import("../../../types.zig");
-const driver = @import("../../../blas3/driver.zig");
-const triangular = @import("../../../blas3/triangular.zig");
+const driver = @import("../../../blas3/driver/__root__.zig");
+const triangular = @import("../../../blas3/triangular/__root__.zig");
 const test_io = @import("../../io.zig");
 const check = @import("../../check.zig");
 const bitwise = @import("../../bitwise.zig");
-const th = @import("../threaded.zig");
+const th = @import("__root__.zig");
 const routines = @import("routines.zig");
 
 const Io = std.Io;

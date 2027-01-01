@@ -4,7 +4,7 @@
 //! keeping its sum; then `alpha` times them into `C`, which is not read.
 
 const types = @import("../../types.zig");
-const gk = @import("../gemm/kernel.zig");
+const gk = @import("../gemm/kernel/__root__.zig");
 const complex_diagonal = @import("complex_diagonal.zig");
 
 pub fn ComplexFused(comptime T: type, comptime geo: gk.Geometry) type {

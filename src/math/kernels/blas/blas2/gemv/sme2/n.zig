@@ -12,7 +12,7 @@
 
 const types = @import("../../../types.zig");
 const util = @import("../../../util.zig");
-const vector = @import("../../../vector.zig");
+const vector = @import("../../../vector/__root__.zig");
 const gemv_chunk = @import("../chunk.zig");
 const detect = @import("../../../blas3/gemm/sme2/detect.zig");
 const job = @import("../../../blas3/gemm/sme2/job.zig");

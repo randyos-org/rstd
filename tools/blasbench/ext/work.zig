@@ -3,7 +3,7 @@
 const std = @import("std");
 const rstd = @import("rstd");
 const bb = @import("../blas_bench.zig");
-const xr = @import("../ext.zig");
+const xr = @import("__root__.zig");
 const pr = @import("pair.zig");
 
 const lapack = rstd.math.kernels.lapack;

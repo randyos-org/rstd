@@ -5,16 +5,16 @@
 //! pre-VSX AltiVec flush `f32` lanes (`util.vectorIeee`).
 
 const std = @import("std");
-const types = @import("../../types.zig");
-const Vtable = @import("../../Vtable.zig");
-const portable = @import("../../portable.zig");
-const util = @import("../../util.zig");
-const check = @import("../check.zig");
-const pattern = @import("../pattern.zig");
-const reference = @import("../reference.zig");
-const er = @import("edge/runs.zig");
-const es = @import("edge/shifted.zig");
-const ec = @import("edge/contract.zig");
+const types = @import("../../../types.zig");
+const Vtable = @import("../../../Vtable.zig");
+const portable = @import("../../../portable.zig");
+const util = @import("../../../util.zig");
+const check = @import("../../check.zig");
+const pattern = @import("../../pattern.zig");
+const reference = @import("../../reference.zig");
+const er = @import("runs.zig");
+const es = @import("shifted.zig");
+const ec = @import("contract.zig");
 
 const Allocator = std.mem.Allocator;
 const BlasLong = types.BlasLong;

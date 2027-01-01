@@ -1,8 +1,8 @@
-//! Tests: the FreeType references (`refs.zig`) parse and agree with
+//! Tests: the FreeType references (`refs/__root__.zig`) parse and agree with
 //! themselves, and with `Sfnt` on the fonts under `-Dtest-fonts`.
 
 const std = @import("std");
-const refs = @import("refs.zig");
+const refs = @import("refs/__root__.zig");
 const Sfnt = @import("../../sfnt/Sfnt.zig");
 const test_fonts = @import("rstd_test_fonts");
 

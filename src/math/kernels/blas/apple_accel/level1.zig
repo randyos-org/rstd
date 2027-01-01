@@ -2,9 +2,9 @@
 
 const std = @import("std");
 const types = @import("../types.zig");
-const threading = @import("../threading.zig");
+const threading = @import("../threading/__root__.zig");
 const util = @import("../util.zig");
-const accel = @import("../apple_accel.zig");
+const accel = @import("__root__.zig");
 const binding = @import("binding.zig");
 const routines = @import("routines.zig");
 const parts = @import("split.zig");

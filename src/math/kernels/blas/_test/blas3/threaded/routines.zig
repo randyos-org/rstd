@@ -3,14 +3,14 @@
 const std = @import("std");
 const blas = @import("../../../__root__.zig");
 const Vtable = @import("../../../Vtable.zig");
-const driver = @import("../../../blas3/driver.zig");
+const driver = @import("../../../blas3/driver/__root__.zig");
 const test_io = @import("../../io.zig");
 const types = @import("../../../types.zig");
 const check = @import("../../check.zig");
 const bitwise = @import("../../bitwise.zig");
 const guard = @import("../../guard.zig");
-const check3 = @import("../check.zig");
-const th = @import("../threaded.zig");
+const check3 = @import("../check/__root__.zig");
+const th = @import("__root__.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

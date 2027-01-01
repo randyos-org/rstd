@@ -1,5 +1,5 @@
 //! The level-2 interface: `interface/{gemv,zgemv,ger,zger,symv,zsymv,zhemv}.c`'s
-//! checks, `beta` scaling and pointer set-up, as `blas1/interface.zig` takes
+//! checks, `beta` scaling and pointer set-up, as `blas1/interface/__root__.zig` takes
 //! its arguments. Scratch is on the stack up to `stack_bytes` (`STACK_ALLOC`),
 //! else allocated. Above OpenBLAS's thresholds the routines thread on `io`,
 //! `symv` and `hemv` through partial vectors folded in chunk order.
@@ -13,8 +13,8 @@ const util = @import("../util.zig");
 const sym = @import("symmetric.zig");
 const portable = @import("../portable.zig");
 const bf = @import("../ext/bf16/__root__.zig");
-const accel = @import("../apple_accel.zig");
-const threading = @import("../threading.zig");
+const accel = @import("../apple_accel/__root__.zig");
+const threading = @import("../threading/__root__.zig");
 const ops = @import("ops.zig");
 const Ops = ops.Ops;
 const gemv_chunk = @import("gemv/chunk.zig");

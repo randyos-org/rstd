@@ -10,19 +10,19 @@
 
 const std = @import("std");
 const sysinfo = @import("builtin");
-const blas = @import("__root__.zig");
-const Config = @import("Config.zig");
-const coretypes = @import("cpu/coretypes.zig");
-const osinfo = @import("cpu/osinfo.zig");
-const l3 = @import("cpu/detect/l3.zig");
-const rules = @import("threading/rules.zig");
-const chunking = @import("threading/chunks.zig");
-const region = @import("threading/region.zig");
-const tasks = @import("threading/tasks.zig");
-const partials = @import("threading/partials.zig");
-const teams = @import("threading/team.zig");
-const grain = @import("threading/grain.zig");
-const pool = @import("threading/pool.zig");
+const blas = @import("../__root__.zig");
+const Config = @import("../Config.zig");
+const coretypes = @import("../cpu/coretypes.zig");
+const osinfo = @import("../cpu/osinfo.zig");
+const l3 = @import("../cpu/detect/l3.zig");
+const rules = @import("rules.zig");
+const chunking = @import("chunks.zig");
+const region = @import("region.zig");
+const tasks = @import("tasks.zig");
+const partials = @import("partials.zig");
+const teams = @import("team.zig");
+const grain = @import("grain.zig");
+const pool = @import("pool.zig");
 
 pub const chunks_max = chunking.chunks_max;
 pub const Shape = chunking.Shape;
@@ -57,7 +57,7 @@ pub const Lent = teams.Lent;
 pub const spin_limit = teams.spin_limit;
 pub const Signal = teams.Signal;
 pub const Barrier = teams.Barrier;
-pub const Progress = @import("threading/progress.zig").Progress;
+pub const Progress = @import("progress.zig").Progress;
 
 /// Whether `std.Thread.getCpuCount` exists here: std's own threads, or the
 /// root's override where std has none (Zig 0.17 has no overrides).
@@ -75,7 +75,7 @@ pub fn cpuCount() u32 {
     return std.math.cast(u32, n) orelse std.math.maxInt(u32);
 }
 
-/// The L3s the `blas.init` CPUs may span, at least 1 (`cpu/detect/l3.zig`).
+/// The L3s the `blas.init` CPUs may span, at least 1 (`../cpu/detect/l3.zig`).
 pub fn l3Count() u32 {
     const s = blas.config.l3_shift orelse return 1;
     return @max(1, @as(u32, @intCast((@as(u64, blas.config.cpu_count) + (@as(u64, 1) << s) - 1) >> s)));

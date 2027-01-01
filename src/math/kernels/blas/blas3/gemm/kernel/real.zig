@@ -3,7 +3,7 @@
 const types = @import("../../../types.zig");
 const util = @import("../../../util.zig");
 const loops = @import("../loops.zig");
-const kroot = @import("../kernel.zig");
+const kroot = @import("__root__.zig");
 const kpack = @import("pack.zig");
 
 const BlasLong = types.BlasLong;

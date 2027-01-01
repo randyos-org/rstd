@@ -1,9 +1,9 @@
 //! Tests: glyphs autohinted as FreeType 2.14.3 autohints them
 //! (`FT_LOAD_FORCE_AUTOHINT`, normal and light), against its own outlines
-//! (`refs.zig`), under `-Dtest-fonts`.
+//! (`refs/__root__.zig`), under `-Dtest-fonts`.
 
 const std = @import("std");
-const refs = @import("refs.zig");
+const refs = @import("refs/__root__.zig");
 const Sfnt = @import("../../sfnt/Sfnt.zig");
 const Hinter = @import("../auto/Hinter.zig");
 const Glyph = @import("../Glyph.zig");

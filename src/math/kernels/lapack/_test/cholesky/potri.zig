@@ -4,7 +4,7 @@ const std = @import("std");
 const sysinfo = @import("builtin");
 const blas = @import("../../../blas/__root__.zig");
 const types = @import("../../../blas/types.zig");
-const accel = @import("../../../blas/apple_accel.zig");
+const accel = @import("../../../blas/apple_accel/__root__.zig");
 const Vtable = @import("../../../blas/Vtable.zig");
 const ops = @import("../../ops.zig");
 const cholesky = @import("../../cholesky.zig");
@@ -13,7 +13,7 @@ const guard = @import("../../../blas/_test/guard.zig");
 const reference = @import("../../../blas/_test/reference.zig");
 const lcheck = @import("../check.zig");
 const fixtures = @import("../fixtures.zig");
-const ch = @import("../cholesky.zig");
+const ch = @import("__root__.zig");
 
 const Allocator = std.mem.Allocator;
 const Uplo = types.Uplo;

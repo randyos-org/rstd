@@ -26,7 +26,7 @@ const pffft = @import("pffft/__root__.zig");
 const vdsp = @import("vdsp.zig");
 const batch_ = @import("batch.zig");
 const split_ = @import("split.zig");
-const threading = @import("../blas/threading.zig");
+const threading = @import("../blas/threading/__root__.zig");
 const blas = @import("../blas/__root__.zig");
 const coretypes = @import("../blas/cpu/coretypes.zig");
 

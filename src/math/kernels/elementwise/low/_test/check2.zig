@@ -6,7 +6,7 @@ const std = @import("std");
 const strided = @import("../../../blas/strided.zig");
 const check = @import("../../../blas/_test/check.zig");
 const test_io = @import("../../../blas/_test/io.zig");
-const threading = @import("../../../blas/threading.zig");
+const threading = @import("../../../blas/threading/__root__.zig");
 const low = @import("../util.zig");
 const lc = @import("check.zig");
 

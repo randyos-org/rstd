@@ -3,15 +3,15 @@
 //! a time, NaN where a routine must not read; what may not propagate, `design.md`'s Verification.
 
 const std = @import("std");
-const blas = @import("../../__root__.zig");
-const Vtable = @import("../../Vtable.zig");
-const check = @import("../check.zig");
-const pattern = @import("../pattern.zig");
-const portable = @import("../../portable.zig");
-const accel = @import("../../apple_accel.zig");
-const test_io = @import("../io.zig");
-const cs = @import("edge/case.zig");
-const rn = @import("edge/runs.zig");
+const blas = @import("../../../__root__.zig");
+const Vtable = @import("../../../Vtable.zig");
+const check = @import("../../check.zig");
+const pattern = @import("../../pattern.zig");
+const portable = @import("../../../portable.zig");
+const accel = @import("../../../apple_accel/__root__.zig");
+const test_io = @import("../../io.zig");
+const cs = @import("case.zig");
+const rn = @import("runs.zig");
 
 const C = std.math.Complex;
 const Float = check.FloatOf;

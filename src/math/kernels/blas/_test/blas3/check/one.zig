@@ -6,7 +6,7 @@ const check = @import("../../check.zig");
 const bitwise = @import("../../bitwise.zig");
 const pattern = @import("../../pattern.zig");
 const reference = @import("../../reference.zig");
-const c3 = @import("../check.zig");
+const c3 = @import("__root__.zig");
 const c3ops = @import("ops.zig");
 
 const Float = types.Float;

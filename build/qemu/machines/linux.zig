@@ -1,7 +1,7 @@
 //! The Linux user-mode rigs.
 
 const std = @import("std");
-const machines = @import("../machines.zig");
+const machines = @import("__root__.zig");
 
 const Machine = machines.Machine;
 const sve_parts = machines.sve_parts;

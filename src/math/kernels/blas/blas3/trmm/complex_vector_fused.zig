@@ -5,7 +5,7 @@
 //! them into `C`, which is not read, as upstream's `ztrmm_kernel_4x4.S` stores.
 
 const types = @import("../../types.zig");
-const gk = @import("../gemm/kernel.zig");
+const gk = @import("../gemm/kernel/__root__.zig");
 const complex_diagonal = @import("complex_diagonal.zig");
 
 pub fn ComplexVectorFused(comptime T: type, comptime geo: gk.Geometry) type {

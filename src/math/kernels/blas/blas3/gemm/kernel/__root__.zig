@@ -1,15 +1,15 @@
 //! The Zig gemm kernels for real `T` and its `Complex`: the packing copies,
 //! `beta` and the register tile, in the main library and every per-core
-//! object (`../kernels.zig`) alike; layout and tile in `notes.md`. Imports stay in `linalg/blas/`.
+//! object (`../../kernels.zig`) alike; layout and tile in `notes.md`. Imports stay in `linalg/blas/`.
 
 const std = @import("std");
 const sysinfo = @import("builtin");
-const types = @import("../../types.zig");
-const fma = @import("../../fma.zig");
-const util = @import("../../util.zig");
-const kpack = @import("kernel/pack.zig");
-const kreal = @import("kernel/real.zig");
-const kcplx = @import("kernel/complex.zig");
+const types = @import("../../../types.zig");
+const fma = @import("../../../fma.zig");
+const util = @import("../../../util.zig");
+const kpack = @import("pack.zig");
+const kreal = @import("real.zig");
+const kcplx = @import("complex.zig");
 
 const BlasLong = types.BlasLong;
 const isComplex = types.isComplex;
