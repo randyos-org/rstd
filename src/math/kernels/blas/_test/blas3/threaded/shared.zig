@@ -1,6 +1,6 @@
-//! Threaded `trmm` and `trsm` whose parts share the packed `A` (#1435),
-//! forced at sizes where the size rule would not share, against the serial
-//! loops bit for bit.
+//! Threaded `trmm` and `trsm` whose parts share the packed `A` (#1435), on one
+//! copy or two as on two L3s (#1775), forced at sizes where the size rule
+//! would not share, against the serial loops bit for bit.
 
 const std = @import("std");
 const Vtable = @import("../../../Vtable.zig");
@@ -21,7 +21,7 @@ const sameBits = bitwise.sameBits;
 
 /// Every option of `trmm` and `trsm` around every block and panel edge of
 /// `vt`'s blocking, every second shape as `routines.routineShapes` takes them,
-/// shared at 2 to 9 workers against one.
+/// shared at 2 to 9 workers against one: on two copies at odd counts.
 fn sharedShapes(comptime T: type, vt: *const Vtable, io: Io) !void {
     const al = std.testing.allocator;
     const blk = Blocking.of(T, vt);
@@ -54,7 +54,7 @@ fn sharedShapes(comptime T: type, vt: *const Vtable, io: Io) !void {
             try triangular.triangularWith(al, Io.failing, T, vt, solve, left, upper, trans, conj, unit, m, n, alpha, a.ptr, ld, want.ptr, ld, 1, .always);
             for ([_]u32{ 2, 3, 5, 9 }) |w| {
                 @memcpy(got, b0);
-                try triangular.triangularWith(al, io, T, vt, solve, left, upper, trans, conj, unit, m, n, alpha, a.ptr, ld, got.ptr, ld, w, .always);
+                try triangular.triangularWith(al, io, T, vt, solve, left, upper, trans, conj, unit, m, n, alpha, a.ptr, ld, got.ptr, ld, w, if (w % 2 == 1) .split else .always);
                 if (!sameBits(T, want, got)) {
                     std.debug.print("{s} solve={} bits={d} w={d} m={d} n={d}\n", .{ @typeName(T), solve, bits, w, m, n });
                     return error.TestUnexpectedResult;

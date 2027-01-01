@@ -1,5 +1,6 @@
 //! The real `@Vector` reductions: the dot products, the sums of squares and `nrm2`, and the plain, absolute and `.fast` sums.
 
+const std = @import("std");
 const types = @import("../../types.zig");
 const shared = @import("../util.zig");
 const real = @import("../real.zig");
@@ -38,19 +39,34 @@ pub fn Reductions(comptime F: type, comptime U: comptime_int) type {
             return dotSum(n, x, incx, y, incy);
         }
 
+        /// `dotSum`'s tail width: a native vector of `D`.
+        const TL = shared.lanes(D);
+        const TV = @Vector(TL, D);
+        comptime {
+            std.debug.assert(AW % TL == 0);
+        }
+
+        /// The blocks' sums halved to `TL` lanes, the tail's vectors fused
+        /// into those, then halved to one (#1661): `log2` adds deep, not
+        /// `@reduce`'s one a lane.
         fn dotSum(n: BlasLong, x: [*]F, incx: BlasLong, y: [*]F, incy: BlasLong) D {
             if (incx == 1 and incy == 1) {
                 const len: usize = @intCast(n);
-                var acc: [2]AV = @splat(@splat(0));
                 var i: usize = 0;
-                while (i + 2 * AW <= len) : (i += 2 * AW) {
-                    inline for (0..2) |q| acc[q] = mulAdd(AV, ldA(x + i + q * AW), ldA(y + i + q * AW), acc[q]);
+                var t: TV = @splat(0);
+                if (len >= AW) {
+                    var acc: [2]AV = @splat(@splat(0));
+                    while (i + 2 * AW <= len) : (i += 2 * AW) {
+                        inline for (0..2) |q| acc[q] = mulAdd(AV, ldA(x + i + q * AW), ldA(y + i + q * AW), acc[q]);
+                    }
+                    if (i + AW <= len) {
+                        acc[0] = mulAdd(AV, ldA(x + i), ldA(y + i), acc[0]);
+                        i += AW;
+                    }
+                    t = halved(TL, acc[0] + acc[1]);
                 }
-                if (i + AW <= len) {
-                    acc[0] = mulAdd(AV, ldA(x + i), ldA(y + i), acc[0]);
-                    i += AW;
-                }
-                var s = @reduce(.Add, acc[0] + acc[1]);
+                while (i + TL <= len) : (i += TL) t = mulAdd(TV, @as(@Vector(TL, F), x[i..][0..TL].*), @as(@Vector(TL, F), y[i..][0..TL].*), t);
+                var s = halved(1, t)[0];
                 while (i < len) : (i += 1) s = mulAdd(D, x[i], y[i], s);
                 return s;
             }

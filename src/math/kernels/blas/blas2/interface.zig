@@ -182,7 +182,7 @@ fn gemvRun(allocator: Allocator, io: Io, comptime T: type, comptime t: Trans, co
             return threading.forEachPart(allocator, io, &p, F, heap_align, &g, G.len, G.one);
         }
     }
-    var stack: [stack_bytes]u8 align(stack_align) = undefined;
+    var stack: [mv_stack_bytes]u8 align(stack_align) = undefined;
     const sc = try Scratch(F).init(allocator, &stack, sym.gemvLen(F, cs, mu, nu));
     defer sc.deinit(allocator);
     // the reference clears its stack buffer for every `trans` but `n` on
@@ -462,8 +462,9 @@ const MvBuf = enum {
     }
 };
 
-/// The `symv` and `hemv` buffer is on the stack up to these bytes, else the
-/// heap: a heap buffer per call was most of a small product's time (#1285).
+/// The `gemv`, `symv` and `hemv` buffer is on the stack up to these bytes,
+/// else the heap: a heap buffer per call was most of a small product's time
+/// (#1285, #1717).
 const mv_stack_bytes = 8192;
 /// The composed form's regions are 64-byte aligned (`symmetric.composeBytes`).
 const mv_stack_align = 64;

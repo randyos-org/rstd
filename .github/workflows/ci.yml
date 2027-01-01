@@ -355,7 +355,22 @@ jobs:
     name: Test (${{ matrix.platform.name }}, ${{ matrix.zig }})
     needs: version
     if: ${{ needs.version.outputs.ci == 'true' }}
-    runs-on: ${{ matrix.platform.runner }}
+    # The macos-15 legs run on the M6 instead when MACOS_ARM64_RUNNER names
+    # its label (`macos-arm64`), the macos-15-intel ones on the Intel Mac when
+    # MACOS_X64_RUNNER does (`macos-x64`); `false` or unset is off. Never for
+    # a pull request from a fork (issue #1622).
+    runs-on: >-
+      ${{ (matrix.platform.runner == 'macos-15' && vars.MACOS_ARM64_RUNNER != ''
+      && vars.MACOS_ARM64_RUNNER != 'false'
+      && (github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name == github.repository))
+      && vars.MACOS_ARM64_RUNNER
+      || (matrix.platform.runner == 'macos-15-intel' && vars.MACOS_X64_RUNNER != ''
+      && vars.MACOS_X64_RUNNER != 'false'
+      && (github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name == github.repository))
+      && vars.MACOS_X64_RUNNER
+      || matrix.platform.runner }}
     strategy:
       fail-fast: false
       matrix:
@@ -376,6 +391,13 @@ jobs:
           - { name: aarch64-macos, tier: 2, runner: macos-15 }
           - { name: x86_64-macos, tier: 2, runner: macos-15-intel }
     steps: &test-steps
+      # a self-hosted runner empties its temporary directory after each job
+      - name: Caches in the job's temporary directory (self-hosted)
+        if: ${{ runner.environment == 'self-hosted' }}
+        run: |
+          echo "ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zig-global-cache" >> "$GITHUB_ENV"
+          echo "ZIG_LOCAL_CACHE_DIR=$RUNNER_TEMP/zig-local-cache" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.sha }}
@@ -470,6 +492,11 @@ jobs:
           ARGS: ${{ matrix.platform.args }}
         # ARGS splits into words on purpose
         run: zig build "$STEP" $ARGS -Dtest-host-off --summary line
+
+      # a self-hosted runner keeps its working directory between jobs
+      - name: Clean the working directory (self-hosted)
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        run: git clean -ffdxq && git submodule foreach --recursive git clean -ffdxq
 
   # The SVE and SME cores under qemu-user's `max` CPU, on an x86_64 runner so
   # that it emulates, not in the linux-aarch64-sve rig's VMs (issue #653); every

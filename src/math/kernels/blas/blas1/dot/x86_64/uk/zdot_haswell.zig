@@ -1,4 +1,4 @@
-//! `zdot` block kernel, the assembly as written, from OpenBLAS `kernel/x86_64/zdot_microk_haswell-2.c` (`v0.3.34-794-gdbf2c24c9`); converted by `tools/blas_asm` (retired: issue #618) and maintained by hand.
+//! `zdot` block kernel, the assembly as written, from OpenBLAS `kernel/x86_64/zdot_microk_haswell-2.c` (`v0.3.34-794-gdbf2c24c9`); converted by `tools/blas_asm` (retired: issue #618) and maintained by hand. One 32-byte result store, not two of 16, so the driver's load of it forwards (#1662).
 
 pub noinline fn zdot_kernel_8(n_in: isize, x: [*]f64, y: [*]f64, dot: [*]f64) void {
     var n = n_in;
@@ -49,8 +49,8 @@ pub noinline fn zdot_kernel_8(n_in: isize, x: [*]f64, y: [*]f64, dot: [*]f64) vo
             \\        vextractf128 $1 , %%ymm4 , %%xmm5
             \\        vaddpd        %%xmm0, %%xmm1, %%xmm0
             \\        vaddpd        %%xmm4, %%xmm5, %%xmm4
-            \\        vmovups       %%xmm0,    (%[dot])
-            \\        vmovups       %%xmm4,  16(%[dot])
+            \\        vinsertf128  $1 , %%xmm4 , %%ymm0 , %%ymm0
+            \\        vmovups       %%ymm0,    (%[dot])
             \\        vzeroupper
             : [i] "+r" (i),
               [n] "+r" (n),
@@ -108,8 +108,8 @@ pub noinline fn zdot_kernel_8(n_in: isize, x: [*]f64, y: [*]f64, dot: [*]f64) vo
             \\        vextractf128 $1 , %%ymm4 , %%xmm5
             \\        vaddpd        %%xmm0, %%xmm1, %%xmm0
             \\        vaddpd        %%xmm4, %%xmm5, %%xmm4
-            \\        vmovups       %%xmm0,    (%[dot])
-            \\        vmovups       %%xmm4,  16(%[dot])
+            \\        vinsertf128  $1 , %%xmm4 , %%ymm0 , %%ymm0
+            \\        vmovups       %%ymm0,    (%[dot])
             \\        vzeroupper
             : [i] "+r" (i),
               [n] "+r" (n),
