@@ -5,8 +5,8 @@
 
 const std = @import("std");
 const bytes = @import("../bytes.zig");
-const format = @import("format.zig");
-const hash = @import("hash.zig");
+const format = @import("../debug/pdb/format.zig");
+const hash = @import("../debug/pdb/hash.zig");
 
 const Allocator = std.mem.Allocator;
 

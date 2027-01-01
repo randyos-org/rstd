@@ -4,7 +4,7 @@
 //! hash table readers) at d33d0a49 (MIT; Epic Games Tools).
 
 const std = @import("std");
-const bytes = @import("../bytes.zig");
+const bytes = @import("../../bytes.zig");
 
 const Allocator = std.mem.Allocator;
 

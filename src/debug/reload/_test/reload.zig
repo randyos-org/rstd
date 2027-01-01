@@ -4,8 +4,8 @@
 const std = @import("std");
 const sysinfo = @import("builtin");
 const reload = @import("../__root__.zig");
-const dll = @import("../../dll.zig");
-const zigstd = @import("../../zigstd.zig");
+const dll = @import("../../../dll.zig");
+const zigstd = @import("../../../zigstd.zig");
 const bins = @import("rstd_test_bins");
 
 const gpa = std.testing.allocator;

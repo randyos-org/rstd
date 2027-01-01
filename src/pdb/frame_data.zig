@@ -12,7 +12,7 @@
 const std = @import("std");
 const bytes = @import("../bytes.zig");
 const frames = @import("../unwind/x86_frames.zig");
-const info = @import("info.zig");
+const info = @import("../debug/pdb/info.zig");
 
 const Reg = frames.Reg;
 

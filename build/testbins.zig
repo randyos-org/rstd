@@ -1,6 +1,6 @@
 //! The programs of the debug-format tests (`rstd.pe`, `rstd.pdb` and the
 //! formats after them): `test/bins`, compiled for x86_64-windows, some also for x86
-//! or as ELF images, and not run, so any host can build them; only `rstd.reload`'s test
+//! or as ELF images, and not run, so any host can build them; only `rstd.debug.reload`'s test
 //! loads the DLL. LLD writes a PDB beside each.
 
 const std = @import("std");

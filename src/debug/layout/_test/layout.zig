@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const layout = @import("../__root__.zig");
-const zigstd = @import("../../zigstd.zig");
+const zigstd = @import("../../../zigstd.zig");
 
 const gpa = std.testing.allocator;
 

@@ -5,11 +5,11 @@
 //! `pdb_strtbl_*`) at d33d0a49 (MIT; Epic Games Tools).
 
 const std = @import("std");
-const bytes = @import("../bytes.zig");
+const bytes = @import("../../bytes.zig");
 const format = @import("format.zig");
 const hash = @import("hash.zig");
 const msf = @import("msf.zig");
-const Guid = @import("../pe/format.zig").Guid;
+const Guid = @import("../../pe/format.zig").Guid;
 
 const Allocator = std.mem.Allocator;
 

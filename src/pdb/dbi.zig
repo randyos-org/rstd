@@ -9,8 +9,8 @@
 
 const std = @import("std");
 const bytes = @import("../bytes.zig");
-const format = @import("format.zig");
-const msf = @import("msf.zig");
+const format = @import("../debug/pdb/format.zig");
+const msf = @import("../debug/pdb/msf.zig");
 
 const Allocator = std.mem.Allocator;
 const SectionHeader = std.coff.SectionHeader;
