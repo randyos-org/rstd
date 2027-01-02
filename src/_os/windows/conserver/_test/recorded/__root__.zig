@@ -18,7 +18,7 @@ const divider = "== screen\n";
 
 fn expectRecorded(comptime name: []const u8, steps: []const input.Step) !void {
     if (!Hosted.available) return error.SkipZigTest;
-    const recorded = @embedFile("recorded/" ++ name ++ ".txt");
+    const recorded = @embedFile(name ++ ".txt");
     const at = std.mem.find(u8, recorded, divider) orelse return error.TestUnexpectedResult;
     var ours = try Hosted.run(name, .@"64", steps);
     defer ours.deinit();

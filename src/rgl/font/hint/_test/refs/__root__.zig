@@ -25,7 +25,7 @@ pub const File = struct {
 };
 
 fn file(comptime font: []const u8, comptime name: []const u8) File {
-    return .{ .font = font, .name = name, .gz = @embedFile("refs/" ++ name ++ ".bin.gz") };
+    return .{ .font = font, .name = name, .gz = @embedFile(name ++ ".bin.gz") };
 }
 
 fn synthetic(comptime name: []const u8) File {
