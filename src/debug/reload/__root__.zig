@@ -10,9 +10,10 @@
 //! for most programs is to their end: nothing here closes one.
 
 const std = @import("std");
-const zigstd = @import("../../zigstd.zig");
-const pe = @import("../../pe/__root__.zig");
-const pdb = @import("../pdb/__root__.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
+const pe = rstd.pe;
+const pdb = rstd.debug.pdb;
 
 const Allocator = zigstd.Allocator;
 const Io = std.Io;

@@ -3,9 +3,10 @@
 //! (`matlab/generators.zig`, issue #329).
 
 const std = @import("std");
-const mem = @import("../../mem.zig");
-const matrix = @import("matrix/__root__.zig");
-const vector = @import("vector.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const matrix = rstd.math.linalg.matrix;
+const vector = rstd.math.linalg.vector;
 
 const Allocator = std.mem.Allocator;
 const Mat = matrix.Mat;

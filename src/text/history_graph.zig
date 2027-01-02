@@ -4,7 +4,8 @@
 //! their lanes join.
 
 const std = @import("std");
-const History = @import("History.zig");
+const rstd = @import("rstd");
+const History = rstd.text.History;
 
 const Allocator = std.mem.Allocator;
 

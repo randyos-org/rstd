@@ -2,7 +2,8 @@
 //! cells of many sizes.
 
 const std = @import("std");
-const cells = @import("../__root__.zig");
+const rstd = @import("rstd");
+const cells = rstd.rgl.font.cells;
 const lines = @import("../lines.zig");
 const Coverage = @import("../../../image.zig").Image(u8);
 

@@ -7,8 +7,9 @@
 //! `rank.zig`), which the LAPACK routines and the ported tests call.
 
 const std = @import("std");
-const types = @import("../types.zig");
-const strided = @import("../strided.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const strided = rstd.math.kernels.blas.strided;
 const iface = @import("interface.zig");
 const tri = @import("triangular.zig");
 const band = @import("banded.zig");

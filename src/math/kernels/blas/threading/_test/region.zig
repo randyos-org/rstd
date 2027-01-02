@@ -1,13 +1,14 @@
 //! `threading.zig`'s tests of the regions, their tasks and level 3's signal.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const FpState = @import("../../FpState.zig");
 const util = @import("../../util.zig");
 const test_io = @import("../../_test/io.zig");
 const threading = @import("../__root__.zig");
 const region = @import("../region.zig");
 const pool = @import("../pool.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 const Io = std.Io;
 const chunks_max = threading.chunks_max;

@@ -1,7 +1,8 @@
 //! UTF-16 text by the characters a person sees, as the screen has them, and
 //! by the words that Ctrl with an arrow key goes over.
 const std = @import("std");
-const width = @import("../../../vt/width.zig");
+const rstd = @import("rstd");
+const width = rstd.vt.width;
 
 pub const Glyph = struct {
     /// Its units, 1 at least.

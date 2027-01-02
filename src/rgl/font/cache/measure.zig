@@ -12,11 +12,12 @@
 //! MIT, Copyright (c) Epic Games Tools.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const types = @import("types.zig");
-const Cache = @import("Cache.zig");
+const Cache = rstd.rgl.font.cache.Cache;
 
 const Allocator = std.mem.Allocator;
-const PointF32 = @import("../../geometry.zig").PointF32;
+const PointF32 = rstd.rgl.geometry.PointF32;
 const Tag = types.Tag;
 
 /// The flags text drawn with `flags` is measured with.

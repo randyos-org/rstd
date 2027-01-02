@@ -4,7 +4,8 @@
 //! file's bytes; what lies outside of them reads as empty. RSTD's own.
 
 const std = @import("std");
-const bytes = @import("../bytes.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
 
 const elf = std.elf;
 const Ehdr = elf.Elf64.Ehdr;

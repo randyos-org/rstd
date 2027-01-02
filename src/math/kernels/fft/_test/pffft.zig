@@ -2,7 +2,8 @@
 //! against PocketFFT's results, the routing, and the unordered forms' errors.
 
 const std = @import("std");
-const fft = @import("../__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
 const cfftp = @import("../cfftp/__root__.zig");
 const rfftp = @import("../rfftp/__root__.zig");
 const pffft = @import("../pffft/__root__.zig");

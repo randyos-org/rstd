@@ -2,7 +2,8 @@
 
 const EdgeSegment = @import("EdgeSegment.zig");
 const math = @import("math.zig");
-const aux_types = @import("../sfnt/aux_types.zig");
+const rstd = @import("rstd");
+const aux_types = rstd.rgl.font.sfnt.aux_types;
 const dot = math.dot;
 const cross = math.cross;
 const normal = math.normal;

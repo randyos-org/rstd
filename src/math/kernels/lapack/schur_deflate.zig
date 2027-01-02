@@ -12,7 +12,8 @@
 //! `ztrexc.f`, here `trexc.moveReal` and `moveComplex`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const hh = @import("householder.zig");
 const hessenberg = @import("hessenberg.zig");

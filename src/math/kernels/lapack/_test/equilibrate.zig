@@ -2,7 +2,8 @@
 //! cases) and `laqge`.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const lcheck = @import("check.zig");
 const equilibrate = @import("../equilibrate.zig");
 

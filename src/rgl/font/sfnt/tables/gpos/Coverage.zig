@@ -1,8 +1,9 @@
-const bytes = @import("../../../../../bytes.zig");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const types = rstd.rgl.font.sfnt.types;
 
 const GlyphIndex = types.GlyphIndex;
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// A Coverage table (either format): a sorted glyph list (format 1) or sorted
 /// glyph ranges (format 2); `index` maps a glyph to its coverage index.

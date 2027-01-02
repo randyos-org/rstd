@@ -3,10 +3,11 @@
 //! coordinates against an analytic checkerboard.
 
 const std = @import("std");
-const three = @import("../__root__.zig");
+const rstd = @import("rstd");
+const three = rstd.rgl.three;
 const RgbaImage = @import("../../image.zig").RgbaImage;
-const RGBA = @import("../../color/__root__.zig").RGBA;
-const vector = @import("../../../math/linalg/__root__.zig").vector;
+const RGBA = rstd.rgl.color.RGBA;
+const vector = rstd.math.linalg.vector;
 
 const testing = std.testing;
 const V3f32 = vector.V3f32;

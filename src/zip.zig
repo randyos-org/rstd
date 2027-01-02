@@ -3,8 +3,9 @@
 //! writing side lives here; record signatures and the method enum still come
 //! from `std.zip`. Timestamps are fixed so output is reproducible.
 const std = @import("std");
-const zigstd = @import("zigstd.zig");
-const bytes = @import("bytes.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
+const bytes = rstd.bytes;
 
 const Allocator = zigstd.Allocator;
 const ByteArrayList = bytes.ByteArrayList;

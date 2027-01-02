@@ -6,11 +6,12 @@
 //! client and says its text; `wait` asks and waits until canceled.
 
 const std = @import("std");
-const jsonrpc = @import("../../jsonrpc/__root__.zig");
-const Lines = @import("../../mcp/Lines.zig");
-const Client = @import("../Client.zig");
-const Session = @import("../Session.zig");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const jsonrpc = rstd.jsonrpc;
+const Lines = rstd.acp.Lines;
+const Client = rstd.acp.Client;
+const Session = rstd.acp.Session;
+const types = rstd.acp.types;
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;

@@ -4,9 +4,10 @@
 //! `pe_foff_from_voff`) at d33d0a49 (MIT; Epic Games Tools).
 
 const std = @import("std");
-const bytes = @import("../bytes.zig");
-const format = @import("format.zig");
-const coff = @import("coff.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const format = rstd.pe.format;
+const coff = rstd.pe.coff;
 
 const Allocator = std.mem.Allocator;
 const Range = bytes.Range;

@@ -1,5 +1,6 @@
-const zigstd = @import("../../../zigstd.zig");
-const aux_types = @import("../sfnt/aux_types.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
+const aux_types = rstd.rgl.font.sfnt.aux_types;
 
 /// Computes the pixel-space bounding box an outline's own bounding box
 /// (in outline-space units) covers at the given scale/subpixel shift,

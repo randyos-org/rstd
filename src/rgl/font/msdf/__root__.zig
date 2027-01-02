@@ -3,7 +3,8 @@
 
 pub const Generator = @import("Generator.zig");
 pub const error_correction = @import("error_correction.zig");
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 pub const FontMetrics = Generator.FontMetrics;
 pub const GlyphMetricsEm = Generator.GlyphMetricsEm;

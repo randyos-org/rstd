@@ -3,8 +3,9 @@
 //! constants (`params_data/`) and the rules it computes (`notes.md`).
 
 const std = @import("std");
-const Vtable = @import("../../../Vtable.zig");
-const Config = @import("../../../Config.zig");
+const rstd = @import("rstd");
+const Vtable = rstd.math.kernels.blas.Vtable;
+const Config = rstd.math.kernels.blas.Config;
 const cache = @import("../../../cpu/detect/cache.zig");
 const slots = @import("../../../slots.zig");
 const plook = @import("lookup.zig");

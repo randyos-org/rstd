@@ -3,7 +3,8 @@
 //! (`GET_UTF8_CHAR`). FreeType loads HarfBuzz at run time when it can; the
 //! references here were made without it.
 
-const Sfnt = @import("../../sfnt/Sfnt.zig");
+const rstd = @import("rstd");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 
 /// `GET_UTF8_CHAR`: no validation, as FreeType's.
 fn utf8(s: []const u8, at: *usize) u32 {

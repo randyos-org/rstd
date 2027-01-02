@@ -9,12 +9,13 @@
 //! EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
 
 const std = @import("std");
-const Bucket = @import("Bucket.zig");
+const rstd = @import("rstd");
+const Bucket = rstd.rgl.drawlist.Bucket;
 const batch = @import("batch.zig");
-const three = @import("../three/__root__.zig");
+const three = rstd.rgl.three;
 
 const Allocator = std.mem.Allocator;
-const Bounds = @import("../rect.zig").Bounds;
+const Bounds = rstd.rgl.rect.Bounds;
 const Mat4 = three.Mat4;
 const RgbaImage = @import("../image.zig").RgbaImage;
 

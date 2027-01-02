@@ -1,5 +1,6 @@
 const std = @import("std");
-const Lines = @import("../Lines.zig");
+const rstd = @import("rstd");
+const Lines = rstd.acp.Lines;
 
 const testing = std.testing;
 const gpa = testing.allocator;

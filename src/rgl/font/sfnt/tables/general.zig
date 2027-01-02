@@ -1,8 +1,9 @@
 const std = @import("std");
+const rstd = @import("rstd");
 
-const types = @import("../types.zig");
-const bytes = @import("../../../../bytes.zig");
-const zigstd = @import("../../../../zigstd.zig");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
 
 const readIntBE = bytes.readIntBE;
 const writeIntBE = bytes.writeIntBE;

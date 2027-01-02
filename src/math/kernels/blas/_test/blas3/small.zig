@@ -1,11 +1,12 @@
 //! Tests of `../../blas3/gemm/small.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const bitwise = @import("../bitwise.zig");
 const sysinfo = @import("builtin");
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const fma = @import("../../fma.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../portable.zig");
 const gk = @import("../../blas3/gemm/kernel/__root__.zig");
 const params = @import("../../blas3/gemm/params/__root__.zig");

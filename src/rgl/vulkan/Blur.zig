@@ -11,14 +11,15 @@
 //! Analyzed only with `-Dvulkan`, as `gpu.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const vk = @import("vulkan");
-const gpu = @import("gpu.zig");
-const Canvas = @import("Canvas.zig");
-const Texture = @import("Texture.zig");
-const rglvk = @import("__root__.zig");
-const blur = @import("../blur.zig");
-const rect = @import("../rect.zig");
-const shaders = @import("../shaders/__root__.zig");
+const gpu = rstd.rgl.vulkan.gpu;
+const Canvas = rstd.rgl.vulkan.gpu.Canvas;
+const Texture = rstd.rgl.vulkan.gpu.Texture;
+const rglvk = rstd.rgl.vulkan;
+const blur = rstd.rgl.blur;
+const rect = rstd.rgl.rect;
+const shaders = rstd.rgl.shaders;
 
 const Allocator = std.mem.Allocator;
 const PixelBox = rect.PixelBox;

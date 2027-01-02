@@ -2,8 +2,9 @@
 //! or waiting for a line until it is ended, on Windows' own console host. On
 //! Windows only so far; the POSIX back end is compile-checked.
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const pty = @import("../__root__.zig");
+const pty = rstd.pty;
 
 const testing = std.testing;
 const gpa = testing.allocator;

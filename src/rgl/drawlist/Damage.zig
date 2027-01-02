@@ -12,13 +12,14 @@
 //! GPU's canvas).
 
 const std = @import("std");
-const Bucket = @import("Bucket.zig");
-const Surface = @import("../Surface.zig");
-const blur_mod = @import("../blur.zig");
+const rstd = @import("rstd");
+const Bucket = rstd.rgl.drawlist.Bucket;
+const Surface = rstd.rgl.Surface;
+const blur_mod = rstd.rgl.blur;
 const hash = @import("damage_hash.zig");
-const rect = @import("../rect.zig");
-const render = @import("../render.zig");
-const RGBA = @import("../color/__root__.zig").RGBA;
+const rect = rstd.rgl.rect;
+const render = rstd.rgl.render;
+const RGBA = rstd.rgl.color.RGBA;
 
 const Allocator = std.mem.Allocator;
 const Bounds = rect.Bounds;

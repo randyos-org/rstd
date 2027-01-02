@@ -1,8 +1,9 @@
 //! Tests: ligatures of a small font made here, and tables cut short.
 
 const std = @import("std");
-const GsubTable = @import("../GsubTable.zig");
-const Sfnt = @import("../../../Sfnt.zig");
+const rstd = @import("rstd");
+const GsubTable = rstd.rgl.font.sfnt.tables.GsubTable;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 const emoji_font = @import("../../../../_test/emoji_font.zig");
 
 const testing = std.testing;

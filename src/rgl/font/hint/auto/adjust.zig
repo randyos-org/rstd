@@ -4,7 +4,8 @@
 //! `afadjust.h`.
 
 const std = @import("std");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
+const rstd = @import("rstd");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 const entries = @import("data/adjust.zig").entries;
 
 const Allocator = std.mem.Allocator;

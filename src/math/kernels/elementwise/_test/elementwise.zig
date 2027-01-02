@@ -2,13 +2,14 @@
 //! `@Vector` blocks and strided views, in place, and at any worker count.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
-const strided = @import("../../blas/strided.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const strided = rstd.math.kernels.blas.strided;
 const threading = @import("../../blas/threading/__root__.zig");
 const check = @import("../../blas/_test/check.zig");
 const test_io = @import("../../blas/_test/io.zig");
 const scalar = @import("../../../scalar.zig");
-const ew = @import("../__root__.zig");
+const ew = rstd.math.kernels.elementwise;
 
 const testing = std.testing;
 const Io = std.Io;

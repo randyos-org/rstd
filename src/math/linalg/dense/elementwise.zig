@@ -6,8 +6,9 @@
 //! dispatch (issue #326).
 
 const std = @import("std");
-const matrix = @import("../matrix/__root__.zig");
-const vector = @import("../vector.zig");
+const rstd = @import("rstd");
+const matrix = rstd.math.linalg.matrix;
+const vector = rstd.math.linalg.vector;
 const util = @import("util.zig");
 
 const Allocator = std.mem.Allocator;

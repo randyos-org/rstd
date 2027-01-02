@@ -3,13 +3,14 @@
 //! `ggev_complex.zig`'s `reduce`, the real QZ, then `ggev_real_vectors.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
 const ggev_complex = @import("ggev_complex.zig");
 const qz_real = @import("qz_real.zig");
 const qz_real_blocked = @import("qz_real_blocked.zig");
 const vectors = @import("ggev_real_vectors.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

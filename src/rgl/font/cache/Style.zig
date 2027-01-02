@@ -7,10 +7,11 @@
 //! EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const types = @import("types.zig");
 const sequence = @import("sequence.zig");
-const GlyphCache = @import("../render/GlyphCache.zig");
-const GlyphIndex = @import("../sfnt/types.zig").GlyphIndex;
+const GlyphCache = rstd.rgl.font.render.GlyphCache;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 
 const Allocator = std.mem.Allocator;
 

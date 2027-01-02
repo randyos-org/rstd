@@ -1,6 +1,7 @@
 const std = @import("std");
-const linalg = @import("../../../math/linalg/__root__.zig");
-const shader_math = @import("../../shaders/lib/math.zig");
+const rstd = @import("rstd");
+const linalg = rstd.math.linalg;
+const shader_math = rstd.rgl.shaders.lib.math;
 
 const vec = linalg.vector;
 const V2f64 = vec.V2f64;

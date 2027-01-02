@@ -4,8 +4,9 @@
 //! `read-fonts/src/ps/hinting.rs` (commit 4f115482, MIT). Values are 16.16.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const dict = @import("dict.zig");
-const VarStore = @import("VarStore.zig");
+const VarStore = rstd.rgl.font.hint.cff.VarStore;
 
 pub const Error = dict.Error;
 

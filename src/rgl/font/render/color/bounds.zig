@@ -2,9 +2,10 @@
 //! one, else the box around the outlines its paints fill.
 
 const std = @import("std");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const GlyphIndex = @import("../../sfnt/types.zig").GlyphIndex;
-const aux_types = @import("../../sfnt/aux_types.zig");
+const rstd = @import("rstd");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
+const aux_types = rstd.rgl.font.sfnt.aux_types;
 const ColrTable = @import("../../sfnt/tables/colr/ColrTable.zig");
 const Affine = @import("../../outline/transform.zig").Affine;
 

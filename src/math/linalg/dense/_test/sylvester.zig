@@ -1,7 +1,8 @@
 //! Tests: `sylvester` and `lyap`.
 
 const std = @import("std");
-const matrix = @import("../../matrix/__root__.zig");
+const rstd = @import("rstd");
+const matrix = rstd.math.linalg.matrix;
 const ops = @import("../../../kernels/lapack/ops.zig");
 const products = @import("../products.zig");
 const elementwise = @import("../elementwise.zig");

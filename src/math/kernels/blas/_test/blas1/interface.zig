@@ -1,7 +1,8 @@
 //! `blas1/interface/__root__.zig`'s tests: the checks, strides and quick returns.
 
 const std = @import("std");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../util.zig");
 const bf = @import("../../ext/bf16/__root__.zig");
 const interface = @import("../../blas1/interface/__root__.zig");

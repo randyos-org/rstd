@@ -4,9 +4,10 @@
 //! and `T`. All inline; shaderlib re-exports them under GLSL names.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 const fma = @import("../kernels/blas/fma.zig");
-const types = @import("../kernels/blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../kernels/blas/util.zig");
 
 /// SPIR-V (rgl's shaders) has no f64, which `length`'s `hypot` fallback
@@ -453,7 +454,7 @@ inline fn extreme(comptime largest: bool, v: anytype) Elem(@TypeOf(v)) {
     return best;
 }
 
-const zigstd = @import("../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 test {
     zigstd.testRefAllDecls(@This());

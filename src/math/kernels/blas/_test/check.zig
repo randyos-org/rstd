@@ -2,15 +2,16 @@
 //! tolerant comparison, and running a check against every core's kernels.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const zigstd = @import("../../../../zigstd.zig");
-const cpu = @import("../cpu/__root__.zig");
+const zigstd = rstd.zigstd;
+const cpu = rstd.math.kernels.blas.cpu;
 const registry = @import("../registry.zig");
-const Vtable = @import("../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../portable.zig");
-const types = @import("../types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
-const vector = @import("../vector/__root__.zig");
+const vector = rstd.math.kernels.blas.vector;
 const extremum = @import("../blas1/extremum.zig");
 const root = @import("root");
 const bitwise = @import("bitwise.zig");

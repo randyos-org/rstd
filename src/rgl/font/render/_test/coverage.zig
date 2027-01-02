@@ -2,11 +2,12 @@
 //! defaults leave every bitmap as it was.
 
 const std = @import("std");
-const rasterize = @import("../rasterize.zig");
-const coverage = @import("../coverage.zig");
-const hint = @import("../../hint/__root__.zig");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const Vertex = @import("../../sfnt/aux_types.zig").Vertex;
+const rstd = @import("rstd");
+const rasterize = rstd.rgl.font.render.rasterize;
+const coverage = rstd.rgl.font.render.coverage;
+const hint = rstd.rgl.font.hint;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const Vertex = rstd.rgl.font.sfnt.aux_types.Vertex;
 const Coverage = @import("../../../image.zig").Image(u8);
 
 const testing = std.testing;

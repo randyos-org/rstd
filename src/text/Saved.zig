@@ -7,12 +7,13 @@
 //! error, not a panic later.
 
 const std = @import("std");
-const format = @import("format.zig");
+const rstd = @import("rstd");
+const format = rstd.text.format;
 const tree = @import("tree.zig");
-const Buffer = @import("Buffer.zig");
-const History = @import("History.zig");
-const Selection = @import("Selection.zig");
-const Snapshot = @import("Snapshot.zig");
+const Buffer = rstd.text.Buffer;
+const History = rstd.text.History;
+const Selection = rstd.text.Selection;
+const Snapshot = rstd.text.Snapshot;
 
 const Allocator = std.mem.Allocator;
 const Node = tree.Node;

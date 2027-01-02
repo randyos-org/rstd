@@ -1,7 +1,8 @@
 //! Generic SpreadsheetML helpers: cell references, XML escaping, the shared
 //! string table, and a worksheet `sheetData` writer.
 const std = @import("std");
-const zigstd = @import("../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 const Allocator = zigstd.Allocator;
 const Io = zigstd.StdIo;

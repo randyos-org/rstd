@@ -4,8 +4,9 @@
 const Self = @This();
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const zigstd = @import("../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// `OPENBLAS_VERBOSE`; 0 quiet, 2 prints the selected core name.
 verbose: i32 = 0,

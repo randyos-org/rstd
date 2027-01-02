@@ -1,10 +1,11 @@
 const std = @import("std");
+const rstd = @import("rstd");
 
 const RgbaImage = @import("../image.zig").RgbaImage;
-const png = @import("png/__root__.zig");
-const bytes = @import("../../bytes.zig");
+const png = rstd.rgl.codecs.png;
+const bytes = rstd.bytes;
 
-const zigstd = @import("../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 const StdIo = zigstd.StdIo;
 

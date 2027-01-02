@@ -15,7 +15,8 @@
 //! this hash.
 
 const std = @import("std");
-const Allocator = @import("../../zigstd.zig").Allocator;
+const rstd = @import("rstd");
+const Allocator = rstd.zigstd.Allocator;
 
 /// One type: what it is by itself, and the types it holds or points to.
 pub const Node = struct {

@@ -3,9 +3,10 @@
 //! problem runs; the problems run in order, each as `gemm` would.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const interface = @import("interface.zig");
 const half = @import("half.zig");
-const types = @import("../types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
 
 const Allocator = std.mem.Allocator;

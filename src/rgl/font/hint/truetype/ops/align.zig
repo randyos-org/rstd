@@ -2,9 +2,10 @@
 //! `ttinterp.c` `Ins_MSIRP`, `Ins_MDAP`, `Ins_MIAP`, `Ins_MDRP`,
 //! `Ins_MIRP`, `Ins_ALIGNRP`, `Ins_ALIGNPTS`, `Ins_ISECT`, `Ins_SCFS`.
 
-const fixed = @import("../../fixed.zig");
-const zone = @import("../zone.zig");
-const Engine = @import("../Engine.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const zone = rstd.rgl.font.hint.truetype.zone;
+const Engine = rstd.rgl.font.hint.truetype.Engine;
 const mv = @import("move.zig");
 
 const Error = Engine.Error;

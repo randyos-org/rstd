@@ -4,9 +4,10 @@
 //! at d33d0a49 (MIT; Epic Games Tools).
 
 const std = @import("std");
-const bytes = @import("../bytes.zig");
-const format = @import("format.zig");
-const BinInfo = @import("BinInfo.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const format = rstd.pe.format;
+const BinInfo = rstd.pe.BinInfo;
 
 /// The `.pdata` entry `i` of `raw_pdata`.
 pub fn entry(raw_pdata: []const u8, i: u64) ?format.IntelPdata {

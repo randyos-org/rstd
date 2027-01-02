@@ -1,7 +1,8 @@
 //! Tests: JSON-RPC messages written from Zig values and read back.
 
 const std = @import("std");
-const jsonrpc = @import("../__root__.zig");
+const rstd = @import("rstd");
+const jsonrpc = rstd.jsonrpc;
 
 const testing = std.testing;
 

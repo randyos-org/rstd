@@ -4,10 +4,11 @@
 //! `af_latin_align_linked_edge`, `af_latin_align_serif_edge`,
 //! `af_latin_hint_edges`).
 
-const fixed = @import("../../fixed.zig");
-const GlyphHints = @import("../GlyphHints.zig");
-const Metrics = @import("Metrics.zig");
-const Width = @import("../widths.zig").Width;
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const GlyphHints = rstd.rgl.font.hint.auto.GlyphHints;
+const Metrics = rstd.rgl.font.hint.auto.LatinMetrics;
+const Width = rstd.rgl.font.hint.auto.widths.Width;
 
 const Edge = GlyphHints.Edge;
 const none = GlyphHints.none;

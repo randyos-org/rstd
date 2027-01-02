@@ -5,7 +5,8 @@
 //! reflections (`householder.zig`, MIT) run on `Aᴴ`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
@@ -203,8 +204,8 @@ const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
 const lcheck = @import("_test/check.zig");
 const test_io = @import("../blas/_test/io.zig");
-const blas = @import("../blas/__root__.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const blas = rstd.math.kernels.blas;
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const test_types = lcheck.test_types;
 

@@ -1,8 +1,9 @@
 //! The color conversions against reference tables, and their round trips.
 
 const std = @import("std");
-const zigstd = @import("../../../zigstd.zig");
-const rgl_color = @import("../__root__.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
+const rgl_color = rstd.rgl.color;
 const GammaLawConsts = rgl_color.GammaLawConsts;
 const YCbCrConsts = rgl_color.YCbCrConsts;
 const YCbCrRange = rgl_color.YCbCrRange;

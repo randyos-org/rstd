@@ -5,11 +5,12 @@
 //! where the allocator put it.
 
 const std = @import("std");
-const types = @import("../../types.zig");
-const blas = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const blas = rstd.math.kernels.blas;
 const l1 = @import("../../blas1/interface/__root__.zig");
 const accel = @import("../../apple_accel/__root__.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const check = @import("../check.zig");
 const routing_test = @import("routing.zig");
 

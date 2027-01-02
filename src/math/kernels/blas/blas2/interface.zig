@@ -5,9 +5,10 @@
 //! `symv` and `hemv` through partial vectors folded in chunk order.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const blas = @import("../__root__.zig");
-const types = @import("../types.zig");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const half_precision = @import("../half_precision.zig");
 const util = @import("../util.zig");
 const sym = @import("symmetric.zig");

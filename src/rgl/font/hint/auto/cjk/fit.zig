@@ -4,10 +4,11 @@
 //! `af_cjk_align_linked_edge`, `af_hint_normal_stem`, `af_cjk_hint_edges`,
 //! `af_cjk_align_edge_points`).
 
-const fixed = @import("../../fixed.zig");
-const GlyphHints = @import("../GlyphHints.zig");
-const Metrics = @import("Metrics.zig");
-const Width = @import("../widths.zig").Width;
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const GlyphHints = rstd.rgl.font.hint.auto.GlyphHints;
+const Metrics = rstd.rgl.font.hint.auto.CjkMetrics;
+const Width = rstd.rgl.font.hint.auto.widths.Width;
 const latin_fit = @import("../latin/fit.zig");
 
 const Edge = GlyphHints.Edge;

@@ -1,5 +1,6 @@
 const std = @import("std");
-const Screen = @import("../../../../vt/Screen.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
 const Buffer = @import("../Buffer.zig");
 const Buffers = @import("../Buffers.zig");
 

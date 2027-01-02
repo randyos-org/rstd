@@ -2,7 +2,8 @@
 //! to the cell it reaches, in reading order, across the history and the
 //! screen (`Screen.line`).
 const std = @import("std");
-const Screen = @import("Screen.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
 const Cell = @import("cell.zig").Cell;
 
 const Selection = @This();

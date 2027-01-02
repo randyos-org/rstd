@@ -1,5 +1,6 @@
 const std = @import("std");
-const commctrl = @import("../commctrl.zig");
+const rstd = @import("rstd");
+const commctrl = rstd.windows.commctrl;
 
 test "commctrl codes: commctrl.h's values, as NMHDR.code holds them" {
     try std.testing.expectEqual(@as(u32, 0xFFFF_FFFD), commctrl.NM_DBLCLK);

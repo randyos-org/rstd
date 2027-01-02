@@ -3,8 +3,9 @@
 //! importable, and `zigstd` is outside that.
 
 const std = @import("std");
-const zigstd = @import("../../../../zigstd.zig");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
+const types = rstd.math.kernels.blas.types;
 const BFloat16 = types.BFloat16;
 const isBlasType = types.isBlasType;
 const HF16 = types.HF16;

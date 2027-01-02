@@ -2,7 +2,8 @@
 //! of 20 by 5, recorded on Windows 11 (2026-12-22) through
 //! `rstd.windows.conpty`, and the screen it makes.
 const std = @import("std");
-const Screen = @import("../Screen.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
 const util = @import("util.zig");
 
 const testing = std.testing;

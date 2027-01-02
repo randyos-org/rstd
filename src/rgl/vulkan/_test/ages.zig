@@ -1,8 +1,9 @@
 //! `ImageAges`: what each image of a swap chain takes from the canvas (#506).
 
-const ImageAges = @import("../ImageAges.zig");
-const PixelBox = @import("../../rect.zig").PixelBox;
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const ImageAges = rstd.rgl.vulkan.ImageAges;
+const PixelBox = rstd.rgl.rect.PixelBox;
+const zigstd = rstd.zigstd;
 
 const whole: PixelBox = .{ .x0 = 0, .y0 = 0, .x1 = 100, .y1 = 80 };
 

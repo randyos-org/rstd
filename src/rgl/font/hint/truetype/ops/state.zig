@@ -3,10 +3,11 @@
 //! modes and `SetSuperRound`, `Ins_SMD` to `Ins_SDS`, `Ins_INSTCTRL`,
 //! `Ins_SCANCTRL`, `Ins_SCANTYPE`.
 
-const fixed = @import("../../fixed.zig");
-const zone = @import("../zone.zig");
-const round = @import("../round.zig");
-const Engine = @import("../Engine.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const zone = rstd.rgl.font.hint.truetype.zone;
+const round = rstd.rgl.font.hint.truetype.round;
+const Engine = rstd.rgl.font.hint.truetype.Engine;
 
 const Error = Engine.Error;
 

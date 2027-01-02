@@ -2,9 +2,10 @@
 //! kernels' sets install (`gemm/kernel/__root__.zig`).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const util = @import("../../util.zig");
-const types = @import("../../types.zig");
-const Vtable = @import("../../Vtable.zig");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../portable.zig");
 const check = @import("../../_test/check.zig");
 const bitwise = @import("../../_test/bitwise.zig");

@@ -4,10 +4,11 @@
 //! glyph with its cluster.
 
 const std = @import("std");
-const Plan = @import("../Plan.zig");
-const Sfnt = @import("../../../Sfnt.zig");
+const rstd = @import("rstd");
+const Plan = rstd.rgl.font.sfnt.tables.GsubTable.Plan;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 const calt_font = @import("../../../../_test/calt_font.zig");
-const GlyphIndex = @import("../../../types.zig").GlyphIndex;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 
 const testing = std.testing;
 const G = calt_font.G;

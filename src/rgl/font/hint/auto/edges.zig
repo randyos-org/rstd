@@ -5,9 +5,10 @@
 //! `skrifa/src/outline/autohint/topo/edges.rs` (commit 4f115482, MIT).
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
-const GlyphHints = @import("GlyphHints.zig");
-const segments = @import("segments.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const GlyphHints = rstd.rgl.font.hint.auto.GlyphHints;
+const segments = rstd.rgl.font.hint.auto.segments;
 
 const Allocator = std.mem.Allocator;
 const Edge = GlyphHints.Edge;

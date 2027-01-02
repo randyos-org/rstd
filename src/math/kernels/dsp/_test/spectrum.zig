@@ -1,9 +1,10 @@
 //! The spectra against their formulas, bit for bit, at any stride.
 
 const std = @import("std");
-const strided = @import("../../blas/strided.zig");
+const rstd = @import("rstd");
+const strided = rstd.math.kernels.blas.strided;
 const check = @import("../../blas/_test/check.zig");
-const dsp = @import("../__root__.zig");
+const dsp = rstd.math.kernels.dsp;
 
 const testing = std.testing;
 const Complex = std.math.Complex;

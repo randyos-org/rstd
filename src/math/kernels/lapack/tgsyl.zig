@@ -2,14 +2,15 @@
 //! OpenBLAS v0.3.34-317, MIT) over `sylvester.zig`'s `tgsy2`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const driver = @import("../blas/blas3/driver/__root__.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const relapack = @import("relapack.zig");
 const sylvester = @import("sylvester.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

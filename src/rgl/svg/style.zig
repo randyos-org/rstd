@@ -3,8 +3,9 @@
 //! ones taken from its parent.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const types = @import("types.zig");
-const xml = @import("../../xml.zig");
+const xml = rstd.xml;
 const path = @import("path.zig");
 
 pub const Style = struct {

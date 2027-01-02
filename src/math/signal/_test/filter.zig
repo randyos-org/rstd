@@ -1,7 +1,8 @@
 //! `filter` and `filterWith`: a difference equation, a stream in pieces.
 
 const std = @import("std");
-const signal = @import("../__root__.zig");
+const rstd = @import("rstd");
+const signal = rstd.math.signal;
 
 const testing = std.testing;
 

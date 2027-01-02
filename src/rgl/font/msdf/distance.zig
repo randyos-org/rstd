@@ -1,11 +1,12 @@
 //! Distance field pixels of a shape: the distances, their sign correction and the output bytes.
 
 const std = @import("std");
-const zigstd = @import("../../../zigstd.zig");
-const aux_types = @import("../sfnt/aux_types.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
+const aux_types = rstd.rgl.font.sfnt.aux_types;
 const coloring = @import("coloring.zig");
 const EdgeSegment = @import("EdgeSegment.zig");
-const error_correction = @import("error_correction.zig");
+const error_correction = rstd.rgl.font.msdf.error_correction;
 const math = @import("math.zig");
 const Scanline = @import("Scanline.zig");
 const Shape = @import("Shape.zig");

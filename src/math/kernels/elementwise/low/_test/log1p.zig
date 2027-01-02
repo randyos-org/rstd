@@ -3,7 +3,8 @@
 //! the types `.low` leaves alone are `log1p` bit for bit.
 
 const std = @import("std");
-const ew = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const ew = rstd.math.kernels.elementwise;
 const low = @import("../util.zig");
 const low_log1p = @import("../log1p.zig");
 const lc = @import("check.zig");

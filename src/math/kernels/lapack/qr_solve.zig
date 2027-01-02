@@ -5,6 +5,7 @@
 //! `xGELQF`'s layout.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const auxiliary = @import("auxiliary.zig");
@@ -13,7 +14,7 @@ const qr = @import("qr.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const tri = @import("triangular.zig");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -133,7 +134,7 @@ fn trtrs(al: Allocator, io: Io, comptime T: type, trans: Trans, r: Mat(T), b: Ma
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
 const lcheck = @import("_test/check.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const test_types = .{ f32, f64, types.Complex32, types.Complex64 };
 

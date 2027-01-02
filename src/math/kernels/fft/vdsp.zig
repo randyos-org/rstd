@@ -8,8 +8,9 @@
 //! so a batch's bits depend on neither the worker count nor the order.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const dll = @import("../../../dll.zig");
+const dll = rstd.dll;
 const cmplx = @import("cmplx.zig");
 const pffft = @import("pffft/__root__.zig");
 

@@ -3,12 +3,13 @@
 //! with any of its operands at any of `address.zig`'s offsets (issue #1070).
 
 const std = @import("std");
-const types = @import("../../types.zig");
-const blas = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const blas = rstd.math.kernels.blas;
 const l2 = @import("../../blas2/core.zig");
 const l3 = @import("../../blas3/core.zig");
 const accel = @import("../../apple_accel/__root__.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const check = @import("../check.zig");
 const routing_test = @import("routing.zig");
 const address_test = @import("address.zig");

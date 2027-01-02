@@ -8,6 +8,16 @@
 
 const sysinfo = @import("builtin");
 
+// The names of `src/__root__.zig` that this module reaches, so that its files,
+// which import it as `rstd`, find them at the same paths.
+pub const bytes = @import("bytes.zig");
+pub const dll = @import("dll.zig");
+pub const log = @import("log.zig");
+pub const math = @import("math/__root__.zig");
+pub const mem = @import("mem.zig");
+pub const sort = @import("sort.zig");
+pub const zigstd = @import("zigstd.zig");
+
 /// The UEFI rigs' `std.Io` (`test/qemu/uefi.zig`), which this module imports
 /// as `qemutest_root`; the runner's files cannot reach `src/`.
 pub const uefi_io = if (sysinfo.target.os.tag == .uefi) @import("_os/uefi/io/__root__.zig") else struct {};

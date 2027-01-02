@@ -9,7 +9,8 @@
 //! caller, who answers them with `toolResult`.
 
 const std = @import("std");
-const jsonrpc = @import("../jsonrpc/__root__.zig");
+const rstd = @import("rstd");
+const jsonrpc = rstd.jsonrpc;
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;

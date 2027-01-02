@@ -1,12 +1,13 @@
 //! A canceled threaded `gemm` returns `error.Canceled` with no worker left running.
 
 const std = @import("std");
-const zigstd = @import("../../../../../../zigstd.zig");
-const Vtable = @import("../../../Vtable.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const driver = @import("../../../blas3/driver/__root__.zig");
 const threading = @import("../../../threading/__root__.zig");
 const test_io = @import("../../io.zig");
-const types = @import("../../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../check.zig");
 const th = @import("__root__.zig");
 

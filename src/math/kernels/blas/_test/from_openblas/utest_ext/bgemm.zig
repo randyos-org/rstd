@@ -1,8 +1,9 @@
 //! `test_bgemm.c`: `bgemm` against `sbgemm`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ob = @import("../__root__.zig");
-const blas = @import("../../../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const l3 = @import("../../../blas3/core.zig");
 const util = @import("util.zig");
 

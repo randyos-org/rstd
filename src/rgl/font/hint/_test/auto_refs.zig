@@ -3,10 +3,11 @@
 //! (`refs/__root__.zig`), under `-Dtest-fonts`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const refs = @import("refs/__root__.zig");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const Hinter = @import("../auto/Hinter.zig");
-const Glyph = @import("../Glyph.zig");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const Hinter = rstd.rgl.font.hint.auto.Hinter;
+const Glyph = rstd.rgl.font.hint.Glyph;
 const test_fonts = @import("rstd_test_fonts");
 
 const testing = std.testing;

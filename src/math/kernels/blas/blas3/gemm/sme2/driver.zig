@@ -11,8 +11,9 @@
 //! whatever the blocking and parts: any worker count gives the same bits.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const Vtable = @import("../../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const threading = @import("../../../threading/__root__.zig");
 const osinfo = @import("../../../cpu/osinfo.zig");
 const job = @import("job.zig");

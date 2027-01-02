@@ -3,9 +3,10 @@
 //! per element, but zeros for a zero `alpha` with flag 0.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const check = @import("../../../../_test/check.zig");
 const bitwise = @import("../../../../_test/bitwise.zig");
-const types = @import("../../../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../../../util.zig");
 const msa = @import("../msa.zig");
 

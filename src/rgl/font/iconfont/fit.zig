@@ -1,9 +1,10 @@
 //! A source glyph placed in the output em: the transform and the advance.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const types = @import("types.zig");
 const sources = @import("sources.zig");
-const outline = @import("../outline/__root__.zig");
+const outline = rstd.rgl.font.outline;
 
 pub const Placed = struct { m: outline.Affine, advance: f64 };
 

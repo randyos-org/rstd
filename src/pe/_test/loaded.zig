@@ -1,8 +1,9 @@
 //! Tests: a test program's image read as it would be in memory.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const bins = @import("rstd_test_bins");
-const pe = @import("../__root__.zig");
+const pe = rstd.pe;
 
 const testing = std.testing;
 const gpa = testing.allocator;

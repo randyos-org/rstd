@@ -2,11 +2,12 @@
 //! `lauum` (`-Drelapack`), `sygst`, `hegst` and `pbtrf`.
 
 const std = @import("std");
-const types = @import("../../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../../blas/_test/check.zig");
 const guard = @import("../../../blas/_test/guard.zig");
 const reference = @import("../../../blas/_test/reference.zig");
-const Vtable = @import("../../../blas/Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const options = @import("lapack_options");
 const lcheck = @import("../check.zig");
 const fixtures = @import("../fixtures.zig");

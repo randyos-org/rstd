@@ -7,7 +7,8 @@
 //! to 4 at vDSP's lengths go to vDSP where it ran faster (`vdsp.Dct`, #894).
 
 const std = @import("std");
-const fft = @import("__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
 const cmplx = @import("cmplx.zig");
 const complex_plan = @import("plan.zig");
 const real_plan = @import("real_plan.zig");

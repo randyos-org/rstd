@@ -2,9 +2,10 @@
 //! triangle (`V`, `M`: its transpose). The portable kernels and tests of every
 //! core's kernels against plain arithmetic.
 
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const std = @import("std");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const sym = @import("../symmetric.zig");
 const portable = @import("../../portable.zig");
 

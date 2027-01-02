@@ -5,7 +5,8 @@
 //! (`lapack-netlib/SRC/`, modified BSD).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
@@ -15,11 +16,11 @@ const real_schur = @import("real_schur.zig");
 const complex_schur = @import("complex_schur.zig");
 const schur_multishift = @import("schur_multishift.zig");
 const balance = @import("balance.zig");
-const strided = @import("../blas/strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 const laexc_swap = @import("laexc.zig");
 const trexc_move = @import("trexc.zig");
 const trsen_reorder = @import("trsen.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

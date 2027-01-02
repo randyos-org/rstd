@@ -3,7 +3,8 @@
 //! `kernels.elementwise`' drivers.
 
 const std = @import("std");
-const strided = @import("../blas/strided.zig");
+const rstd = @import("rstd");
+const strided = rstd.math.kernels.blas.strided;
 const map = @import("../elementwise/map.zig");
 
 const Io = std.Io;

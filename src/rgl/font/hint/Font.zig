@@ -9,14 +9,15 @@
 //! `FT_Set_Var_Design_Coordinates`), else at its default.
 
 const std = @import("std");
-const fixed = @import("fixed.zig");
-const Sfnt = @import("../sfnt/Sfnt.zig");
-const Glyph = @import("Glyph.zig");
-const truetype = @import("truetype/__root__.zig");
-const cff = @import("cff/__root__.zig");
-const auto = @import("auto/__root__.zig");
-const tricky_fonts = @import("tricky.zig");
-const vary = @import("vary/__root__.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const Glyph = rstd.rgl.font.hint.Glyph;
+const truetype = rstd.rgl.font.hint.truetype;
+const cff = rstd.rgl.font.hint.cff;
+const auto = rstd.rgl.font.hint.auto;
+const tricky_fonts = rstd.rgl.font.hint.tricky;
+const vary = rstd.rgl.font.hint.vary;
 
 const Allocator = std.mem.Allocator;
 const Font = @This();

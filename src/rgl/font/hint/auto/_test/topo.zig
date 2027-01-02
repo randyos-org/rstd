@@ -2,8 +2,9 @@
 //! hand-made outlines.
 
 const std = @import("std");
-const GlyphHints = @import("../GlyphHints.zig");
-const edges = @import("../edges.zig");
+const rstd = @import("rstd");
+const GlyphHints = rstd.rgl.font.hint.auto.GlyphHints;
+const edges = rstd.rgl.font.hint.auto.edges;
 
 const testing = std.testing;
 const flag = GlyphHints.flag;

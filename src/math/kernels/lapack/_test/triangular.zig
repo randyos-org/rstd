@@ -1,9 +1,10 @@
 //! Tests of `../triangular.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const types = @import("../../blas/types.zig");
-const Vtable = @import("../../blas/Vtable.zig");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const ops = @import("../ops.zig");
 const lapack_tri = @import("../triangular.zig");
 
@@ -25,7 +26,7 @@ const trtri = lapack_tri.trtri;
 const trtrs = lapack_tri.trtrs;
 
 const testing = std.testing;
-const blas = @import("../../blas/__root__.zig");
+const blas = rstd.math.kernels.blas;
 const accel = @import("../../blas/apple_accel/__root__.zig");
 const check = @import("../../blas/_test/check.zig");
 const guard = @import("../../blas/_test/guard.zig");

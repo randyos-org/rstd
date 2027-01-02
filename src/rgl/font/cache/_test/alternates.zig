@@ -2,7 +2,8 @@
 //! and in a list of fancy strings, and the lines kept between frames.
 
 const std = @import("std");
-const font = @import("../__root__.zig");
+const rstd = @import("rstd");
+const font = rstd.rgl.font.cache;
 const calt_font = @import("../../_test/calt_font.zig");
 const fancy = @import("../../../drawlist/fancy.zig");
 

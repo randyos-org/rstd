@@ -2,8 +2,9 @@
 //! at `f128`'s precision, its arithmetic, and the checks' error bounds in ulps.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const types = @import("../types.zig");
+const types = rstd.math.kernels.blas.types;
 const check = @import("check.zig");
 
 const isComplex = types.isComplex;

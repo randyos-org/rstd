@@ -1,6 +1,7 @@
 //! Tests of `../svd.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("../ops.zig");
 const blas_calls = @import("../blas_calls.zig");
 const svd_drivers = @import("../svd.zig");
@@ -16,8 +17,8 @@ const gesvd = svd_drivers.gesvd;
 const testing = std.testing;
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
-const types = @import("../../blas/types.zig");
-const blas = @import("../../blas/__root__.zig");
+const types = rstd.math.kernels.blas.types;
+const blas = rstd.math.kernels.blas;
 const apple_accel = @import("../../blas/apple_accel/__root__.zig");
 const test_io = @import("../../blas/_test/io.zig");
 

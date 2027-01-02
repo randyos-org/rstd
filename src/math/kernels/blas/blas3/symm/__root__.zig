@@ -3,11 +3,12 @@
 
 pub const kernel = @import("kernel.zig");
 const check3 = @import("../../_test/blas3/check/__root__.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const check = @import("../../_test/check.zig");
 const portable = @import("../../portable.zig");
 const gk = @import("../gemm/kernel/__root__.zig");
 const std = @import("std");
+const rstd = @import("rstd");
 
 fn cases(vt: *const Vtable) !void {
     try check3.routineAll(vt, .symm);

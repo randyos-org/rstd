@@ -3,9 +3,10 @@
 //! `vortexm4` object is linked; skipped elsewhere.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const blas = @import("../../../../__root__.zig");
-const Vtable = @import("../../../../Vtable.zig");
+const blas = rstd.math.kernels.blas;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const check = @import("../../../../_test/check.zig");
 const bitwise = @import("../../../../_test/bitwise.zig");
 const driver = @import("../driver.zig");

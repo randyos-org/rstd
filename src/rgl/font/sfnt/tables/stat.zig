@@ -1,7 +1,8 @@
-const types = @import("../types.zig");
-const bytes = @import("../../../../bytes.zig");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
 const std = @import("std");
-const zigstd = @import("../../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 /// The STAT header. v1.0 (deprecated) omits elided_fallback_name_id; v1.1 adds
 /// it; v1.2 only adds a new axis-value-table format.

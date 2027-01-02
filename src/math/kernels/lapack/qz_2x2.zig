@@ -2,7 +2,8 @@
 //! MIT): `svd_triu_2x2` (Reference-LAPACK's `xLASV2`) and `generalized_eigval_2x2` (`xLAG2`).
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 
 /// faer's `copy_sign`: `a` or `-a` by `b`'s sign; every caller's `a` is
 /// nonnegative, so it is Fortran's `SIGN(a, b)`.

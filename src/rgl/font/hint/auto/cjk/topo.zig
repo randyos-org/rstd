@@ -5,10 +5,11 @@
 //! on the Latin segments.
 
 const std = @import("std");
-const fixed = @import("../../fixed.zig");
-const GlyphHints = @import("../GlyphHints.zig");
-const segments = @import("../segments.zig");
-const Metrics = @import("Metrics.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const GlyphHints = rstd.rgl.font.hint.auto.GlyphHints;
+const segments = rstd.rgl.font.hint.auto.segments;
+const Metrics = rstd.rgl.font.hint.auto.CjkMetrics;
 
 const Allocator = std.mem.Allocator;
 const Segment = GlyphHints.Segment;

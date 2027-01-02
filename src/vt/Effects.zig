@@ -7,11 +7,12 @@
 //! are found, while the `Screen` that holds it may move.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ghostty = @import("ghostty.zig");
-const keys_mod = @import("keys.zig");
-const mouse_mod = @import("mouse.zig");
+const keys_mod = rstd.vt.keys;
+const mouse_mod = rstd.vt.mouse;
 const Lines = @import("Lines.zig");
-const Follower = @import("replay.zig").Follower;
+const Follower = rstd.vt.replay.Follower;
 
 const c = ghostty.c;
 const Effects = @This();

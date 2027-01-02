@@ -1,15 +1,16 @@
 //! rstd's workers around Accelerate: size-determined splits, and what does not fit `c_int`.
 
 const std = @import("std");
-const types = @import("../../types.zig");
-const blas = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const blas = rstd.math.kernels.blas;
 const l3 = @import("../../blas3/core.zig");
 const l2 = @import("../../blas2/core.zig");
 const l1 = @import("../../blas1/interface/__root__.zig");
 const threading = @import("../../threading/__root__.zig");
 const test_io = @import("../io.zig");
 const accel = @import("../../apple_accel/__root__.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const check = @import("../check.zig");
 const rt = @import("routing.zig");
 

@@ -6,7 +6,8 @@
 //! as `src/sfnt/sfobjs.c` (`sfnt_load_face`, `tt_face_get_name`) picks it.
 
 const std = @import("std");
-const Sfnt = @import("../sfnt/Sfnt.zig");
+const rstd = @import("rstd");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 
 /// `trick_names`; a `?` stands for a non-ASCII character.
 const names = [_][]const u8{

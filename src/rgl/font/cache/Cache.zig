@@ -11,23 +11,24 @@
 //! EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 const types = @import("types.zig");
 const run = @import("run.zig");
 const measure = @import("measure.zig");
-const GlyphCache = @import("../render/GlyphCache.zig");
-const cells = @import("../cells/__root__.zig");
-const coverage = @import("../render/coverage.zig");
-const color = @import("../render/color/__root__.zig");
-const emoji = @import("../shape/emoji.zig");
-const Face = @import("Face.zig");
+const GlyphCache = rstd.rgl.font.render.GlyphCache;
+const cells = rstd.rgl.font.cells;
+const coverage = rstd.rgl.font.render.coverage;
+const color = rstd.rgl.font.render.color;
+const emoji = rstd.rgl.font.shape.emoji;
+const Face = rstd.rgl.font.cache.Face;
 const Style = @import("Style.zig");
 const FontFallback = if (sysinfo.target.os.tag == .windows) @import("../../../_os/windows/FontFallback.zig") else struct {};
 const system_fonts = if (sysinfo.target.os.tag == .windows) @import("../../../_os/windows/fonts.zig") else struct {};
 
 const Allocator = std.mem.Allocator;
 const Coverage = @import("../../image.zig").Image(u8);
-const GlyphIndex = @import("../sfnt/types.zig").GlyphIndex;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 const Tag = types.Tag;
 
 const Cache = @This();

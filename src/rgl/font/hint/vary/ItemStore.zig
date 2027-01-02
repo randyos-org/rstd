@@ -5,8 +5,9 @@
 //! item's deltas summed in 64 bits and rounded once.
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
-const Cursor = @import("packed.zig").Cursor;
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const Cursor = rstd.rgl.font.hint.vary.packed_data.Cursor;
 
 const Allocator = std.mem.Allocator;
 const ItemStore = @This();

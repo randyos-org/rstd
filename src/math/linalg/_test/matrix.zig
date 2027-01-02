@@ -1,10 +1,11 @@
 //! Tests of `../matrix/__root__.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const rstd_matrix = @import("rstd_matrix");
-const vector = @import("../vector.zig");
+const vector = rstd.math.linalg.vector;
 const ops = @import("../../kernels/lapack/ops.zig");
-const mroot = @import("../matrix/__root__.zig");
+const mroot = rstd.math.linalg.matrix;
 const mops = @import("../matrix/ops.zig");
 const msol = @import("../matrix/solve.zig");
 
@@ -45,14 +46,14 @@ const solve = msol.solve;
 
 // ---- tests ------------------------------------------------------------------
 
-const zigstd = @import("../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const V2f32 = vector.V2f32;
 const V3f32 = vector.V3f32;
 const V4f64 = vector.V4f64;
 
 const bitwise = @import("../../kernels/blas/_test/bitwise.zig");
 const expectSameBits = bitwise.expectSameBits;
-const math = @import("../../__root__.zig");
+const math = rstd.math;
 
 test "transposeVecs is pffft's VTRANSPOSE4 (_MM_TRANSPOSE4_PS)" {
     const V = vector.V4f32;

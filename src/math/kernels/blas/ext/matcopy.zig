@@ -16,9 +16,10 @@
 //! `imatcopy` and `omatcopy` bit for bit the same.
 
 const std = @import("std");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
-const Vtable = @import("../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../portable.zig");
 const transpose = @import("transpose.zig");
 const check = @import("../_test/check.zig");

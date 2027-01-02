@@ -2,7 +2,8 @@
 //! the call (design.md, Apple Accelerate, lists them).
 
 const std = @import("std");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const portable = @import("../portable.zig");
 const util = @import("../util.zig");
 const binding = @import("binding.zig");

@@ -2,9 +2,10 @@
 //! kernels of `bscal` and `sbdot` (all in `kernel.zig`), with their tests.
 
 const std = @import("std");
-const blas = @import("../../__root__.zig");
-const types = @import("../../types.zig");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../portable.zig");
 const kernel = @import("kernel.zig");
 const check = @import("../../_test/check.zig");

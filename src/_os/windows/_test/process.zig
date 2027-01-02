@@ -1,6 +1,7 @@
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const process = @import("../process.zig");
+const process = rstd.windows.process;
 
 const testing = std.testing;
 const win32 = @import("win32");

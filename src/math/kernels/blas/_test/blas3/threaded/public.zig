@@ -1,11 +1,12 @@
 //! The public level-3 routines thread above their thresholds and keep the serial bits.
 
 const std = @import("std");
-const zigstd = @import("../../../../../../zigstd.zig");
-const blas = @import("../../../__root__.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
+const blas = rstd.math.kernels.blas;
 const driver = @import("../../../blas3/driver/__root__.zig");
 const test_io = @import("../../io.zig");
-const types = @import("../../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const apple_accel = @import("../../../apple_accel/__root__.zig");
 const check = @import("../../check.zig");
 const bitwise = @import("../../bitwise.zig");

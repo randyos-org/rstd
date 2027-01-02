@@ -4,10 +4,11 @@
 //! buffer's history.
 
 const std = @import("std");
-const Buffer = @import("Buffer.zig");
+const rstd = @import("rstd");
+const Buffer = rstd.text.Buffer;
 const edit_mod = @import("edit.zig");
-const format = @import("format.zig");
-const Range = @import("Range.zig");
+const format = rstd.text.format;
+const Range = rstd.text.Range;
 
 const Allocator = std.mem.Allocator;
 const EditError = edit_mod.EditError;

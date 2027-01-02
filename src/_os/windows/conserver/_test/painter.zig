@@ -1,7 +1,8 @@
 const std = @import("std");
+const rstd = @import("rstd");
 const cell = @import("../../../../vt/cell.zig");
 const Painter = @import("../Painter.zig");
-const Screen = @import("../../../../vt/Screen.zig");
+const Screen = rstd.vt.Screen;
 
 const Cell = cell.Cell;
 

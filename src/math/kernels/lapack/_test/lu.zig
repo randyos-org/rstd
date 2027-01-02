@@ -1,9 +1,10 @@
 //! Tests of `../lu.zig`'s `getrf`.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const portable = @import("../../blas/portable.zig");
-const Vtable = @import("../../blas/Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const ops = @import("../ops.zig");
 const lu = @import("../lu.zig");
 const algorithms = @import("../algorithms.zig");

@@ -2,8 +2,9 @@
 //! preconditioned or not, and the errors.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const check = @import("../../blas/_test/check.zig");
-const sparse = @import("../__root__.zig");
+const sparse = rstd.math.kernels.sparse;
 const operators = @import("operators.zig");
 
 const testing = std.testing;

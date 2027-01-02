@@ -3,9 +3,10 @@
 //! Modes"; schema 1.39.1), set, and kept by a session.
 
 const std = @import("std");
-const Client = @import("../Client.zig");
-const Session = @import("../Session.zig");
-const options = @import("../options.zig");
+const rstd = @import("rstd");
+const Client = rstd.acp.Client;
+const Session = rstd.acp.Session;
+const options = rstd.acp.options;
 
 const testing = std.testing;
 

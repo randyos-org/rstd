@@ -3,10 +3,11 @@
 //! count, `RealPlan` along one axis, and the errors.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const bitwise = @import("../../blas/_test/bitwise.zig");
-const fft = @import("../__root__.zig");
+const fft = rstd.math.kernels.fft;
 const scalar = @import("../../../scalar.zig");
-const array = @import("../../../linalg/array/__root__.zig");
+const array = rstd.math.linalg.array;
 
 const testing = std.testing;
 const Complex = std.math.Complex;

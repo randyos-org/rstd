@@ -1,6 +1,7 @@
 //! The triangular drivers (`triangular.zig`): `driver/level2/{,z}{trmv,trsv,tbmv,tbsv,tpmv,tpsv}_{U,L}.c`.
 
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
 const Num = @import("ops.zig").Num;
 const Ops = @import("ops.zig").Ops;

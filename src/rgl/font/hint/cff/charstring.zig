@@ -7,9 +7,10 @@
 //! components for the caller to draw (`cf2_cmdENDCHAR`).
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
 const Index = @import("../../sfnt/tables/cff/Index.zig");
-const VarStore = @import("VarStore.zig");
+const VarStore = rstd.rgl.font.hint.cff.VarStore;
 
 pub const Error = error{ InvalidCharstring, StackOverflow, StackUnderflow, LimitExceeded } || VarStore.Error;
 

@@ -1,7 +1,8 @@
 //! Tests: gradients' colors at points.
 
 const std = @import("std");
-const Gradient = @import("../Gradient.zig");
+const rstd = @import("rstd");
+const Gradient = rstd.rgl.font.render.color.Gradient;
 
 const testing = std.testing;
 const V2 = @Vector(2, f64);

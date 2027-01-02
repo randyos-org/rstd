@@ -1,8 +1,9 @@
 //! Which parameter table and rules a core takes: its architecture family, its cores, the generic branch and the buffer sizes.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const Vtable = @import("../../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const data = @import("../params_data/__root__.zig");
 const coretypes = @import("../../../cpu/coretypes.zig");
 const small = @import("../small.zig");

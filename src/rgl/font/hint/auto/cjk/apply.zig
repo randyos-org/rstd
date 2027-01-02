@@ -4,14 +4,15 @@
 //! advance is never fitted to the edges (`AF_SCALER_FLAG_NO_ADVANCE`).
 
 const std = @import("std");
-const GlyphHints = @import("../GlyphHints.zig");
-const Metrics = @import("Metrics.zig");
+const rstd = @import("rstd");
+const GlyphHints = rstd.rgl.font.hint.auto.GlyphHints;
+const Metrics = rstd.rgl.font.hint.auto.CjkMetrics;
 const topo = @import("topo.zig");
 const fit = @import("fit.zig");
 const align_ = @import("../align.zig");
 const latin_fit = @import("../latin/fit.zig");
 const RenderMode = @import("../latin/apply.zig").RenderMode;
-const Width = @import("../widths.zig").Width;
+const Width = rstd.rgl.font.hint.auto.widths.Width;
 
 const Allocator = std.mem.Allocator;
 

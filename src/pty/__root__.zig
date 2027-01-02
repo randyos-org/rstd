@@ -30,13 +30,14 @@
 //! is taken by the host. `write` is as for the others.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 
 /// A terminal's size in cells.
 pub const Size = struct { columns: u16, rows: u16 };
 
 /// A variable to add to the program's environment, or to replace.
-pub const Var = @import("../_os/windows/environment.zig").Var;
+pub const Var = rstd.windows.environment.Var;
 
 /// The program's environment: `base` with `changes` added or replaced.
 pub const Env = struct {

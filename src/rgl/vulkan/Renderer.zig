@@ -7,15 +7,16 @@
 //! before destroying it. Analyzed only with `-Dvulkan`, as `gpu.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const vk = @import("vulkan");
-const Blur = @import("Blur.zig");
-const Canvas = @import("Canvas.zig");
-const Rects = @import("Rects.zig");
-const Texture = @import("Texture.zig");
-const Textures = @import("Textures.zig");
-const rglvk = @import("__root__.zig");
-const blur_mod = @import("../blur.zig");
-const PixelBox = @import("../rect.zig").PixelBox;
+const Blur = rstd.rgl.vulkan.gpu.Blur;
+const Canvas = rstd.rgl.vulkan.gpu.Canvas;
+const Rects = rstd.rgl.vulkan.gpu.Rects;
+const Texture = rstd.rgl.vulkan.gpu.Texture;
+const Textures = rstd.rgl.vulkan.gpu.Textures;
+const rglvk = rstd.rgl.vulkan;
+const blur_mod = rstd.rgl.blur;
+const PixelBox = rstd.rgl.rect.PixelBox;
 
 const Allocator = std.mem.Allocator;
 const Renderer = @This();

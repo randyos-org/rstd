@@ -1,7 +1,8 @@
 //! Tests: column selections and aligned cursors.
 
 const std = @import("std");
-const text = @import("../__root__.zig");
+const rstd = @import("rstd");
+const text = rstd.text;
 
 const testing = std.testing;
 const Buffer = text.Buffer;

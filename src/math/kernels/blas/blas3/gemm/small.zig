@@ -2,8 +2,9 @@
 //! core's `gemm_small_matrix_permit` allows (`permitFor`; the generic one
 //! allows nothing), `gemm` multiplies straight from the caller's matrices.
 
-const types = @import("../../types.zig");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../portable.zig");
 const params = @import("params/__root__.zig");
 const sme2 = @import("sme2/driver.zig");

@@ -13,9 +13,10 @@
 //! bin's granularity (`2^-1069` for `f64`): smaller subnormals drop.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const util = @import("../util.zig");
 const compensated = @import("compensated.zig");
-const types = @import("../types.zig");
+const types = rstd.math.kernels.blas.types;
 const reduced = @import("reduced.zig");
 const scalar = @import("../../../scalar.zig");
 

@@ -6,15 +6,16 @@
 //! are never scaled: their `cur` stays 0.
 
 const std = @import("std");
-const fixed = @import("../../fixed.zig");
-const Width = @import("../widths.zig").Width;
-const sortPos = @import("../widths.zig").sortPos;
-const Source = @import("../Source.zig");
-const shaper = @import("../shaper.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const Width = rstd.rgl.font.hint.auto.widths.Width;
+const sortPos = rstd.rgl.font.hint.auto.widths.sortPos;
+const Source = rstd.rgl.font.hint.auto.Source;
+const shaper = rstd.rgl.font.hint.auto.shaper;
 const stdwidths = @import("../stdwidths.zig");
 const digits = @import("../digits.zig");
-const blue_strings = @import("../data/blues.zig").blue_strings;
-const styles = @import("../data/styles.zig").styles;
+const blue_strings = rstd.rgl.font.hint.auto.blues.blue_strings;
+const styles = rstd.rgl.font.hint.auto.styles.styles;
 
 const Allocator = std.mem.Allocator;
 const Metrics = @This();

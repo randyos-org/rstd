@@ -1,12 +1,13 @@
 const std = @import("std");
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 
-const Sfnt = @import("../sfnt/Sfnt.zig");
-const aux_types = @import("../sfnt/aux_types.zig");
-const sfnt_coords = @import("../sfnt/coords.zig");
-const F2Dot14 = @import("../sfnt/types.zig").F2Dot14;
-const pack = @import("../../pack.zig");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const aux_types = rstd.rgl.font.sfnt.aux_types;
+const sfnt_coords = rstd.rgl.font.sfnt.coords;
+const F2Dot14 = rstd.rgl.font.sfnt.types.F2Dot14;
+const pack = rstd.rgl.pack;
 
 const coloring = @import("coloring.zig");
 const distance = @import("distance.zig");
@@ -17,7 +18,7 @@ const Shape = @import("Shape.zig");
 const types = @import("types.zig");
 const Image = @import("../../image.zig").Image;
 
-pub const error_correction = @import("error_correction.zig");
+pub const error_correction = rstd.rgl.font.msdf.error_correction;
 
 const Vertex = aux_types.Vertex;
 const V2f64 = aux_types.V2f64;

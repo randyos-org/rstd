@@ -1,9 +1,10 @@
 //! The level-1 interface's norms and sums: `nrm2`, `asum`, `sum` and their `.fast` forms.
 
 const std = @import("std");
-const blas = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
 const threading = @import("../../threading/__root__.zig");
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../util.zig");
 const portable = @import("../../portable.zig");
 const accel = @import("../../apple_accel/__root__.zig");

@@ -1,11 +1,12 @@
 //! Tests of `../qr.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("../ops.zig");
 const blas_calls = @import("../blas_calls.zig");
 const auxiliary = @import("../auxiliary.zig");
 const hh = @import("../householder.zig");
-const types = @import("../../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const qroot = @import("../qr.zig");
 
 const Allocator = std.mem.Allocator;
@@ -24,7 +25,7 @@ const ormqr = qroot.ormqr;
 const testing = std.testing;
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
-const blas = @import("../../blas/__root__.zig");
+const blas = rstd.math.kernels.blas;
 const test_io = @import("../../blas/_test/io.zig");
 
 /// `Q R` against `A`, within `n eps ‖A‖` per element (faer's `test_qr` takes

@@ -2,7 +2,8 @@
 //! (`lapack-netlib/SRC/dlanv2.f`, `dlaexc.f`, `dlarfx.f`, OpenBLAS v0.3.34-317; modified BSD).
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const auxiliary = @import("auxiliary.zig");

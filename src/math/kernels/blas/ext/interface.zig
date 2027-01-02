@@ -12,9 +12,10 @@
 //! for large real copies; the rest are serial.
 
 const std = @import("std");
-const blas = @import("../__root__.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
 const threading = @import("../threading/__root__.zig");
-const types = @import("../types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
 const portable = @import("../portable.zig");
 const matcopy = @import("matcopy.zig");

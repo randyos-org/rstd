@@ -5,7 +5,8 @@
 //! but level 3 on arm64, one call, and level 2 there to 8 MB.
 
 const std = @import("std");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const threading = @import("../threading/__root__.zig");
 const binding = @import("binding.zig");
 const routines = @import("routines.zig");

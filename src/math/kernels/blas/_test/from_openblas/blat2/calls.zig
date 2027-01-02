@@ -1,8 +1,9 @@
 //! `blat2`'s calls: each routine's arguments, the call, and the sweep's bookkeeping.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ob = @import("../__root__.zig");
-const blas = @import("../../../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const l2 = @import("../../../blas2/core.zig");
 const guard = @import("../../guard.zig");
 const b2 = @import("__root__.zig");

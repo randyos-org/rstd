@@ -2,8 +2,9 @@
 //! themselves, and with `Sfnt` on the fonts under `-Dtest-fonts`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const refs = @import("refs/__root__.zig");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 const test_fonts = @import("rstd_test_fonts");
 
 const testing = std.testing;

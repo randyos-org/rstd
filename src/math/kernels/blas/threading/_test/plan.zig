@@ -2,11 +2,12 @@
 //! the plan.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const blas = @import("../../__root__.zig");
-const Config = @import("../../Config.zig");
+const blas = rstd.math.kernels.blas;
+const Config = rstd.math.kernels.blas.Config;
 const threading = @import("../__root__.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const coretypes = @import("../../cpu/coretypes.zig");
 
 const chunks_max = threading.chunks_max;

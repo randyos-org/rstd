@@ -4,7 +4,8 @@
 //! ReLAPACK's `gemmt` (`relapack/src/dgemmt.c`, MIT).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const driver = @import("../blas/blas3/driver/__root__.zig");
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");
@@ -191,7 +192,7 @@ const check = @import("../blas/_test/check.zig");
 const reference = @import("../blas/_test/reference.zig");
 const lcheck = @import("_test/check.zig");
 const symmetric = @import("_test/symmetric.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 /// `sytrf`, `hetrf` (`herm`) or a `_rook` form, by its flags.
 pub fn indefiniteRoutine(comptime T: type, comptime herm: bool, comptime rook: bool) fn (Allocator, Io, comptime type, Uplo, usize, []T, usize, []Pivot) SytrfError!?usize {

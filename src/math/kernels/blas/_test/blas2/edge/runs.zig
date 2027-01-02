@@ -1,7 +1,8 @@
 //! One case of a level-2 routine against the `f128` reference: products, solves and rank updates.
 
 const std = @import("std");
-const blas = @import("../../../__root__.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
 const l2 = @import("../../../blas2/core.zig");
 const check = @import("../../check.zig");
 const bitwise = @import("../../bitwise.zig");

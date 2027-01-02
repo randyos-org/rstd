@@ -5,11 +5,12 @@
 //! (`matlab/matrixfun.zig`, issue #328).
 
 const std = @import("std");
-const matrix = @import("matrix/__root__.zig");
-const vector = @import("vector.zig");
-const linalg = @import("__root__.zig");
+const rstd = @import("rstd");
+const matrix = rstd.math.linalg.matrix;
+const vector = rstd.math.linalg.vector;
+const linalg = rstd.math.linalg;
 const dense = @import("dense/__root__.zig");
-const dsp = @import("../kernels/dsp/__root__.zig");
+const dsp = rstd.math.kernels.dsp;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

@@ -1,6 +1,7 @@
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const menu = @import("../menu.zig");
+const menu = rstd.windows.menu;
 
 const L = std.unicode.utf8ToUtf16LeStringLiteral;
 

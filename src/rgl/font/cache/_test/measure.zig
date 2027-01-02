@@ -2,7 +2,8 @@
 //! monospace font from the Windows fonts folder.
 
 const std = @import("std");
-const font = @import("../__root__.zig");
+const rstd = @import("rstd");
+const font = rstd.rgl.font.cache;
 const fonts = @import("fonts.zig");
 
 const testing = std.testing;

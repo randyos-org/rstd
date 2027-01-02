@@ -3,9 +3,10 @@
 //! without HarfBuzz, where only the default coverages count.
 
 const std = @import("std");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const scripts = @import("data/scripts.zig").scripts;
-const styles = @import("data/styles.zig").styles;
+const rstd = @import("rstd");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const scripts = rstd.rgl.font.hint.auto.scripts.scripts;
+const styles = rstd.rgl.font.hint.auto.styles.styles;
 const Cmap = @import("../../sfnt/tables/cmap/__root__.zig").CmapSubtable;
 
 const Allocator = std.mem.Allocator;

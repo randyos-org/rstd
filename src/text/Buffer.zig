@@ -10,13 +10,14 @@
 //! `\n`, and a `\r` before it belongs to the ending. Offsets are bytes.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const edit_mod = @import("edit.zig");
 const file_mod = @import("file.zig");
-const format_mod = @import("format.zig");
+const format_mod = rstd.text.format;
 const tree = @import("tree.zig");
-const History = @import("History.zig");
-const Range = @import("Range.zig");
-const Selection = @import("Selection.zig");
+const History = rstd.text.History;
+const Range = rstd.text.Range;
+const Selection = rstd.text.Selection;
 
 const Allocator = std.mem.Allocator;
 const Node = tree.Node;

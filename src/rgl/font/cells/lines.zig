@@ -5,8 +5,9 @@
 //! corners and diagonals.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const Coverage = @import("../../image.zig").Image(u8);
-const cells = @import("__root__.zig");
+const cells = rstd.rgl.font.cells;
 const shape = @import("shape.zig");
 
 const Weight = enum { none, light, heavy, double };

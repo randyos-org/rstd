@@ -1,6 +1,7 @@
-const types = @import("../../types.zig");
-const bytes = @import("../../../../../bytes.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
 
 const GlyphIndex = types.GlyphIndex;
 const setU16BE = bytes.setU16BE;

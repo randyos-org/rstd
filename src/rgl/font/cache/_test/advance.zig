@@ -2,7 +2,8 @@
 //! pixel phases, and measuring by the same advances (issue N515).
 
 const std = @import("std");
-const font = @import("../__root__.zig");
+const rstd = @import("rstd");
+const font = rstd.rgl.font.cache;
 const Style = @import("../Style.zig");
 const fonts = @import("fonts.zig");
 const calt_font = @import("../../_test/calt_font.zig");

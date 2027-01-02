@@ -2,7 +2,8 @@
 //! too, and what counts columns and breaks lines keeping them whole.
 
 const std = @import("std");
-const text = @import("../__root__.zig");
+const rstd = @import("rstd");
+const text = rstd.text;
 
 const testing = std.testing;
 const Buffer = text.Buffer;

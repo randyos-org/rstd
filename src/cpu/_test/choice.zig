@@ -1,7 +1,8 @@
 //! The level chosen: detected, capped, never below the floor.
 
 const std = @import("std");
-const cpu = @import("../__root__.zig");
+const rstd = @import("rstd");
+const cpu = rstd.cpu;
 
 fn atMost(a: cpu.Level, b: cpu.Level) bool {
     return @backingInt(a) <= @backingInt(b);

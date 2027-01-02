@@ -3,13 +3,14 @@
 //! and tolerances (`small` stops at 24); seeded operands, not `rand()`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ob = @import("__root__.zig");
-const blas = @import("../../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const l3 = @import("../../blas3/core.zig");
 const l2 = @import("../../blas2/core.zig");
 const l1 = @import("../../blas1/interface/__root__.zig");
 const check = @import("../check.zig");
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 
 const BFloat16 = types.BFloat16;
 const HF16 = types.HF16;

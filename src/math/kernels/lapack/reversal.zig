@@ -2,8 +2,9 @@
 //! their factorizations on: `J A J` turns an RQ into an LQ, a QL into a QR.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 
 const Mat = ops.Mat;

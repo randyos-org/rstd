@@ -2,7 +2,8 @@
 //! (`lapack-netlib/SRC/dlaln2.f`, OpenBLAS v0.3.34-317; modified BSD).
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const util = @import("../blas/util.zig");
 
 /// A small solve's result: `x` (column-major), its scale, and whether a

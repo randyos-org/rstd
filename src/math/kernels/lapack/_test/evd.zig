@@ -1,8 +1,9 @@
 //! Tests of `evd.zig`: `syevd`, `syev`, `geev`, `hseqr` and `gees`.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
-const blas = @import("../../blas/__root__.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const blas = rstd.math.kernels.blas;
 const test_io = @import("../../blas/_test/io.zig");
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");

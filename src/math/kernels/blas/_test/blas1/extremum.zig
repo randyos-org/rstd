@@ -2,8 +2,9 @@
 //! portable ones and every linked core's.
 
 const std = @import("std");
-const types = @import("../../types.zig");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const check = @import("../check.zig");
 const extremum = @import("../../blas1/extremum.zig");
 

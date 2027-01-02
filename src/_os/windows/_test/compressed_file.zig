@@ -1,5 +1,6 @@
 const std = @import("std");
-const compressed_file = @import("../compressed_file.zig");
+const rstd = @import("rstd");
+const compressed_file = rstd.windows.compressed_file;
 
 const testing = std.testing;
 const gpa = testing.allocator;

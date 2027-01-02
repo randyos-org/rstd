@@ -3,7 +3,8 @@
 //! `.low` leaves alone are `tanh` bit for bit.
 
 const std = @import("std");
-const ew = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const ew = rstd.math.kernels.elementwise;
 const low = @import("../util.zig");
 const low_tanh = @import("../tanh.zig");
 const lc = @import("check.zig");

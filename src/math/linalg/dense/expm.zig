@@ -8,8 +8,9 @@
 //! A real `A` stays real. Replaces `matrixfun.expm` (issue #332).
 
 const std = @import("std");
-const matrix = @import("../matrix/__root__.zig");
-const vector = @import("../vector.zig");
+const rstd = @import("rstd");
+const matrix = rstd.math.linalg.matrix;
+const vector = rstd.math.linalg.vector;
 const ops = @import("../../kernels/lapack/ops.zig");
 const util = @import("util.zig");
 const products = @import("products.zig");

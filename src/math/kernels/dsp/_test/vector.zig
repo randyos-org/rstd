@@ -2,10 +2,11 @@
 //! bit, over `@Vector` blocks and strided views, in place.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
-const strided = @import("../../blas/strided.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const strided = rstd.math.kernels.blas.strided;
 const check = @import("../../blas/_test/check.zig");
-const dsp = @import("../__root__.zig");
+const dsp = rstd.math.kernels.dsp;
 
 const testing = std.testing;
 const ConstStrided = strided.ConstStrided;

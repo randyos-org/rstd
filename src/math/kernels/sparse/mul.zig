@@ -7,7 +7,8 @@
 //! do too, at any worker count.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const threading = @import("../blas/threading/__root__.zig");
 const ops = @import("../lapack/ops.zig");
 const util = @import("util.zig");

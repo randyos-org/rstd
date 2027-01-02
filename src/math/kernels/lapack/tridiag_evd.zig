@@ -4,7 +4,8 @@
 //! method) and Gu and Eisenstat's divide and conquer (`xSTEDC`'s).
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");

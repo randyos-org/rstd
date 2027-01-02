@@ -4,9 +4,10 @@
 //! All have the terminal's size. Used with the screen's lock held. Learned
 //! from microsoft/terminal's `src/host/screenInfo.cpp` and `directio.cpp`.
 const std = @import("std");
-const Screen = @import("../../../vt/Screen.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
 const attributes = @import("attributes.zig");
-const host = @import("../../../vt/host.zig");
+const host = rstd.vt.host;
 const cell = @import("../../../vt/cell.zig");
 const Painter = @import("Painter.zig");
 const Buffer = @import("Buffer.zig");

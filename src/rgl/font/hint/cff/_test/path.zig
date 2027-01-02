@@ -2,11 +2,12 @@
 //! on small hand-made charstrings.
 
 const std = @import("std");
-const charstring = @import("../charstring.zig");
-const private = @import("../private.zig");
+const rstd = @import("rstd");
+const charstring = rstd.rgl.font.hint.cff.charstring;
+const private = rstd.rgl.font.hint.cff.private;
 const Blues = @import("../blues.zig").Blues;
-const Builder = @import("../Builder.zig");
-const GlyphPath = @import("../GlyphPath.zig");
+const Builder = rstd.rgl.font.hint.cff.Builder;
+const GlyphPath = rstd.rgl.font.hint.cff.GlyphPath;
 const Index = @import("../../../sfnt/tables/cff/Index.zig");
 
 const testing = std.testing;

@@ -1,15 +1,16 @@
 const std = @import("std");
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 
-const Sfnt = @import("../sfnt/Sfnt.zig");
-const types = @import("../sfnt/types.zig");
-const pack = @import("../../pack.zig");
-const layout = @import("layout.zig");
-const GlyphCache = @import("GlyphCache.zig");
-const rasterize = @import("rasterize.zig");
-const msdf = @import("../msdf/Generator.zig");
-const hint = @import("../hint/__root__.zig");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const types = rstd.rgl.font.sfnt.types;
+const pack = rstd.rgl.pack;
+const layout = rstd.rgl.font.render.layout;
+const GlyphCache = rstd.rgl.font.render.GlyphCache;
+const rasterize = rstd.rgl.font.render.rasterize;
+const msdf = rstd.rgl.font.msdf.Generator;
+const hint = rstd.rgl.font.hint;
 const Image = @import("../../image.zig").Image;
 
 const GlyphIndex = types.GlyphIndex;

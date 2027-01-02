@@ -7,10 +7,11 @@
 //! Indices are 0-based; the loops keep the reference's 1-based ones.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
-const strided = @import("../blas/strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const blas = @import("blas_calls.zig");
@@ -22,7 +23,7 @@ const condition = @import("condition_estimates.zig");
 const jacobi = @import("gesvj.zig");
 const vectors = @import("gejsv_vectors.zig");
 const jacobi_pair = @import("jacobi_pair.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

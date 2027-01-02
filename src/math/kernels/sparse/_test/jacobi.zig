@@ -2,10 +2,11 @@
 //! every type, CG with it on a badly scaled system, and the errors.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const check = @import("../../blas/_test/check.zig");
 const ops = @import("../../lapack/ops.zig");
-const types = @import("../../blas/types.zig");
-const sparse = @import("../__root__.zig");
+const types = rstd.math.kernels.blas.types;
+const sparse = rstd.math.kernels.sparse;
 const operators = @import("operators.zig");
 const util = @import("util.zig");
 

@@ -1,5 +1,6 @@
 const std = @import("std");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.shaders.types;
 const Vec2 = types.Vec2;
 const Vec3 = types.Vec3;
 const Vec4 = types.Vec4;

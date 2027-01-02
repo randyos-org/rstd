@@ -1,6 +1,7 @@
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const FontFallback = @import("../FontFallback.zig");
+const FontFallback = rstd.windows.FontFallback;
 
 const testing = std.testing;
 

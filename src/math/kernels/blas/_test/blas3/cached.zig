@@ -3,10 +3,11 @@
 //! call's data, and the public `*With` forms against the plain ones.
 
 const std = @import("std");
-const blas = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
 const driver = @import("../../blas3/driver/__root__.zig");
 const triangular = @import("../../blas3/triangular/__root__.zig");
-const ScratchCache = @import("../../ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 const apple_accel = @import("../../apple_accel/__root__.zig");
 const test_io = @import("../io.zig");
 const check = @import("../check.zig");

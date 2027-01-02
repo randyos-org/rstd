@@ -3,11 +3,12 @@
 //! font has one, else how far `gvar` moves the second phantom point
 //! against the first.
 
-const bytes = @import("../../../bytes.zig");
-const zigstd = @import("../../../zigstd.zig");
-const types = @import("types.zig");
-const tables = @import("tables/__root__.zig");
-const Sfnt = @import("Sfnt.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
+const types = rstd.rgl.font.sfnt.types;
+const tables = rstd.rgl.font.sfnt.tables;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 const gvar_example = @import("tables/_test/gvar_example.zig");
 const CompositeGlyph = @import("tables/glyf/CompositeGlyph.zig");
 

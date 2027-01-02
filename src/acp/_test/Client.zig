@@ -1,7 +1,8 @@
 //! Tests: the client's requests and what the agent's messages mean.
 
 const std = @import("std");
-const Client = @import("../Client.zig");
+const rstd = @import("rstd");
+const Client = rstd.acp.Client;
 
 const testing = std.testing;
 

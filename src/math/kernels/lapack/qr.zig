@@ -6,14 +6,15 @@
 //! faer's`; departures: design.md's LAPACK section.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const hh = @import("householder.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const scratch_block = @import("scratch.zig");
-const types = @import("../blas/types.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const types = rstd.math.kernels.blas.types;
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

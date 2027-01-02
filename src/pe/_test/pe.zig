@@ -1,8 +1,9 @@
 //! The PE readers on the test programs (`build/testbins.zig`).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const bins = @import("rstd_test_bins");
-const pe = @import("../__root__.zig");
+const pe = rstd.pe;
 
 const testing = std.testing;
 const gpa = testing.allocator;

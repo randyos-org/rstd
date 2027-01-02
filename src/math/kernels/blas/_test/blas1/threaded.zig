@@ -2,13 +2,14 @@
 //! at any worker count, `Io` and core.
 
 const std = @import("std");
-const blas = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
 const threading = @import("../../threading/__root__.zig");
 const test_io = @import("../io.zig");
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../util.zig");
 const portable = @import("../../portable.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const check = @import("../check.zig");
 const bitwise = @import("../bitwise.zig");
 const interface = @import("../../blas1/interface/__root__.zig");

@@ -6,6 +6,7 @@
 //! LAPACK section.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const auxiliary = @import("auxiliary.zig");
@@ -24,9 +25,9 @@ const balance = @import("balance.zig");
 const schur = @import("schur.zig");
 const trevc = @import("trevc.zig");
 const util = @import("../blas/util.zig");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const interface = @import("interface.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

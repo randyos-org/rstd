@@ -11,18 +11,19 @@
 //! (`VarStore.zig`) and its advance by `HVAR`.
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
-const charstring = @import("charstring.zig");
-const private = @import("private.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const charstring = rstd.rgl.font.hint.cff.charstring;
+const private = rstd.rgl.font.hint.cff.private;
 const Blues = @import("blues.zig").Blues;
-const Builder = @import("Builder.zig");
-const GlyphPath = @import("GlyphPath.zig");
-const Instance = @import("Instance.zig");
-const Glyph = @import("../Glyph.zig");
-const GlyphIndex = @import("../../sfnt/types.zig").GlyphIndex;
+const Builder = rstd.rgl.font.hint.cff.Builder;
+const GlyphPath = rstd.rgl.font.hint.cff.GlyphPath;
+const Instance = rstd.rgl.font.hint.cff.Instance;
+const Glyph = rstd.rgl.font.hint.Glyph;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 const charset = @import("../../sfnt/tables/cff/charset.zig");
 const FontMatrix = @import("FontMatrix.zig");
-const VarStore = @import("VarStore.zig");
+const VarStore = rstd.rgl.font.hint.cff.VarStore;
 
 const Allocator = std.mem.Allocator;
 

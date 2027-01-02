@@ -7,15 +7,16 @@
 //! reads again only where libghostty-vt says rows changed (`Lines.zig`).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ghostty = @import("ghostty.zig");
 const cell = @import("cell.zig");
-const keys = @import("keys.zig");
-const mouse = @import("mouse.zig");
+const keys = rstd.vt.keys;
+const mouse = rstd.vt.mouse;
 const read = @import("read.zig");
-const replay = @import("replay.zig");
+const replay = rstd.vt.replay;
 const Effects = @import("Effects.zig");
-const History = @import("History.zig");
-const Selection = @import("Selection.zig");
+const History = rstd.vt.History;
+const Selection = rstd.vt.Selection;
 
 const c = ghostty.c;
 const Screen = @This();

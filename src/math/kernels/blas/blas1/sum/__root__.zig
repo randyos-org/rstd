@@ -2,10 +2,10 @@
 //! (`*_generic`) and tests of every core's kernels against a plain loop.
 
 const sysinfo = @import("builtin");
-const blas = @import("../../__root__.zig");
-const types = @import("../../types.zig");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../util.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 
 const BlasLong = types.BlasLong;
 const XDouble = types.XDouble;
@@ -65,6 +65,7 @@ pub fn installGeneric(vt: *Vtable) void {
 // ---- tests -----------------------------------------------------------------
 
 const std = @import("std");
+const rstd = @import("rstd");
 const check = @import("../../_test/check.zig");
 const bitwise = @import("../../_test/bitwise.zig");
 const reference = @import("../../_test/reference.zig");

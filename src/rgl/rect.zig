@@ -9,11 +9,12 @@
 //! EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const RgbaImage = @import("image.zig").RgbaImage;
-const color = @import("color/__root__.zig");
-const geometry = @import("geometry.zig");
+const color = rstd.rgl.color;
+const geometry = rstd.rgl.geometry;
 const sample = @import("three/sample.zig");
-const vector = @import("../math/linalg/__root__.zig").vector;
+const vector = rstd.math.linalg.vector;
 
 const PointF32 = geometry.PointF32;
 const RGBAf32 = color.RGBAf32;

@@ -47,6 +47,8 @@ pub fn addRstdModule(
         b.addModule(n, .{ .root_source_file = root })
     else
         b.createModule(.{ .root_source_file = root, .target = target, .optimize = optimize });
+    // rstd files reach each other as `rstd.<path>`
+    mod.addImport("rstd", mod);
     const has_renderdoc = opts.renderdoc and switch (target.result.os.tag) {
         .windows, .linux, .macos => true,
         else => false,

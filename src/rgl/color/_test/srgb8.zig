@@ -1,8 +1,9 @@
 //! Tests: the sRGB byte tables against the conversions they stand for.
 
 const std = @import("std");
-const color = @import("../__root__.zig");
-const srgb8 = @import("../srgb8.zig");
+const rstd = @import("rstd");
+const color = rstd.rgl.color;
+const srgb8 = rstd.rgl.color.srgb8;
 
 const law = color.SrgbStd.gamma_law;
 

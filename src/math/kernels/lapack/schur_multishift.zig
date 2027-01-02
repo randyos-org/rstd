@@ -8,8 +8,9 @@
 //! shifts (`schur_sweep.zig`); `lahqr` below `blocking_threshold`.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const scratch_arena = @import("scratch_arena.zig");
 const real_schur = @import("real_schur.zig");

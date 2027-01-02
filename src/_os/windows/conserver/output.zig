@@ -4,8 +4,9 @@
 //! Windows' consoles, or shown as glyphs, and nothing is a sequence.
 //! Learned from microsoft/terminal's `src/host/_stream.cpp`.
 const std = @import("std");
-const Screen = @import("../../../vt/Screen.zig");
-const host = @import("../../../vt/host.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
+const host = rstd.vt.host;
 const codepage = @import("codepage.zig");
 
 pub const Modes = struct {

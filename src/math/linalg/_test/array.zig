@@ -2,7 +2,8 @@
 //! should reach.
 
 const std = @import("std");
-const array = @import("../array/__root__.zig");
+const rstd = @import("rstd");
+const array = rstd.math.linalg.array;
 
 const testing = std.testing;
 const Array = array.Array;

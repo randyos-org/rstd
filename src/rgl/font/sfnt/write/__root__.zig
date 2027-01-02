@@ -7,7 +7,8 @@
 //! the same bytes.
 
 const std = @import("std");
-const bytes = @import("../../../../bytes.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
 const types = @import("types.zig");
 const glyf = @import("glyf.zig");
 const cmap = @import("cmap.zig");

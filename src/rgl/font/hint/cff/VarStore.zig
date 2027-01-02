@@ -4,8 +4,9 @@
 //! (`src/cff/cffload.c` `cff_vstore_load`, `cff_blend_build_vector`).
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
-const Cursor = @import("../vary/packed.zig").Cursor;
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const Cursor = rstd.rgl.font.hint.vary.packed_data.Cursor;
 
 const Allocator = std.mem.Allocator;
 const VarStore = @This();

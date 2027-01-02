@@ -1,7 +1,8 @@
 //! The whole-signal `convolve` and `correlate` against NumPy's values.
 
 const std = @import("std");
-const signal = @import("../__root__.zig");
+const rstd = @import("rstd");
+const signal = rstd.math.signal;
 
 const convolve = signal.convolve;
 const convolveWith = signal.convolveWith;

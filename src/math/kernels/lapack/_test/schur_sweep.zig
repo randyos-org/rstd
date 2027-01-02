@@ -2,7 +2,8 @@
 //! similarity it is, the Hessenberg form it keeps, and the block's outside.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("../ops.zig");
 const auxiliary = @import("../auxiliary.zig");
 const real_schur = @import("../real_schur.zig");

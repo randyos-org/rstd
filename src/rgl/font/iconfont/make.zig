@@ -2,12 +2,13 @@
 //! placed by its fit, made TrueType contours, and the fonts' license lists.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const types = @import("types.zig");
 const sources_ = @import("sources.zig");
 const fit_ = @import("fit.zig");
 const license = @import("license.zig");
-const write = @import("../sfnt/write/__root__.zig");
-const outline = @import("../outline/__root__.zig");
+const write = rstd.rgl.font.sfnt.write;
+const outline = rstd.rgl.font.outline;
 
 const Allocator = std.mem.Allocator;
 

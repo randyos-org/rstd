@@ -1,9 +1,10 @@
 const std = @import("std");
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 
-const Sfnt = @import("../sfnt/Sfnt.zig");
-const types = @import("../sfnt/types.zig");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const types = rstd.rgl.font.sfnt.types;
 const GlyphIndex = types.GlyphIndex;
 const test_font = @import("_test/font.zig");
 

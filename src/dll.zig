@@ -6,13 +6,14 @@
 //! closing it could unload code those pointers still reach.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 const os_tag = sysinfo.target.os.tag;
 const is_windows = os_tag == .windows;
 const is_darwin = os_tag.isDarwin();
 const DynLib = std.DynLib;
 const win32 = @import("win32");
-const Allocator = @import("zigstd.zig").Allocator;
+const Allocator = rstd.zigstd.Allocator;
 
 /// Whether this target can load libraries at run time; elsewhere (freestanding,
 /// UEFI, wasm) `Dll` opens nothing and finds nothing.
@@ -201,7 +202,7 @@ pub fn bind(comptime T: type, lib: anytype, comptime names: Names) Bound(T) {
 
 // ---- tests -------------------------------------------------------------------
 
-const zigstd = @import("zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// A library every process here has loaded, and two of its functions.
 const test_lib = switch (os_tag) {

@@ -1,12 +1,13 @@
 //! Tests: `getrfComplete` and `getrsComplete`.
 
 const std = @import("std");
-const mem = @import("../../../../mem.zig");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../blas/_test/check.zig");
 const test_io = @import("../../blas/_test/io.zig");
 const threading = @import("../../blas/threading/__root__.zig");
-const blas = @import("../../blas/__root__.zig");
+const blas = rstd.math.kernels.blas;
 const ops = @import("../ops.zig");
 const complete = @import("../getrf_complete.zig");
 

@@ -6,7 +6,8 @@
 //! applied by `ormtr` where the reference forms it by `DORGTR`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
@@ -17,7 +18,7 @@ const bisect = @import("stebz.zig");
 const inverse_iteration = @import("stein.zig");
 const tridiagonal_q = @import("ormtr.zig");
 const stevx_mod = @import("stevx.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

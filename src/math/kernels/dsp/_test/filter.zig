@@ -1,10 +1,11 @@
 //! `biquad` and `decimate` against hand values and direct sums.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const bitwise = @import("../../blas/_test/bitwise.zig");
-const strided = @import("../../blas/strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 const check = @import("../../blas/_test/check.zig");
-const dsp = @import("../__root__.zig");
+const dsp = rstd.math.kernels.dsp;
 
 const testing = std.testing;
 const ConstStrided = strided.ConstStrided;

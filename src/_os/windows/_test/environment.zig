@@ -1,5 +1,6 @@
 const std = @import("std");
-const env = @import("../environment.zig");
+const rstd = @import("rstd");
+const env = rstd.windows.environment;
 
 const testing = std.testing;
 const gpa = testing.allocator;

@@ -11,20 +11,21 @@
 //! d33d0a49 of EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const types = @import("types.zig");
-const Cache = @import("Cache.zig");
+const Cache = rstd.rgl.font.cache.Cache;
 const sequence = @import("sequence.zig");
-const emoji = @import("../shape/emoji.zig");
-const utf8 = @import("../shape/utf8.zig");
-const GlyphCache = @import("../render/GlyphCache.zig");
-const Face = @import("Face.zig");
+const emoji = rstd.rgl.font.shape.emoji;
+const utf8 = rstd.rgl.font.shape.utf8;
+const GlyphCache = rstd.rgl.font.render.GlyphCache;
+const Face = rstd.rgl.font.cache.Face;
 const Alternates = @import("Alternates.zig");
 const Style = @import("Style.zig");
 const marks = @import("marks.zig");
-const GlyphIndex = @import("../sfnt/types.zig").GlyphIndex;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 
-const Bounds = @import("../../rect.zig").Bounds;
-const PointF32 = @import("../../geometry.zig").PointF32;
+const Bounds = rstd.rgl.rect.Bounds;
+const PointF32 = rstd.rgl.geometry.PointF32;
 
 /// The run of `string` in `tag`'s font at `size` points; a tab advances to
 /// the next multiple of `tab_size_px` counted from `base_align_px`. Without

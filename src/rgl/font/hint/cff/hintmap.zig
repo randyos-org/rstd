@@ -6,7 +6,8 @@
 //! MIT). Values are 16.16.
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
 const Blues = @import("blues.zig").Blues;
 
 /// Stem hints a glyph may have, h and v together (`CF2_MAX_HINTS`).

@@ -4,10 +4,11 @@
 //! complex as `zgsvj0.f` (#1027). Indices are 0-based; the loops keep the reference's 1-based ones.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("ops.zig");
 const blas = @import("blas_calls.zig");
 const jacobi = @import("jacobi_pair.zig");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 
 const Io = std.Io;
 const Float = types.Float;

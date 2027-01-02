@@ -1,5 +1,6 @@
 const std = @import("std");
-const Server = @import("../Server.zig");
+const rstd = @import("rstd");
+const Server = rstd.mcp.Server;
 
 const testing = std.testing;
 

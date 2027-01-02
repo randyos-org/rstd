@@ -3,8 +3,9 @@
 //! or `ku` is `InvalidK`, and an error on a valid call fails at once.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ob = @import("../__root__.zig");
-const blas = @import("../../../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const l2 = @import("../../../blas2/core.zig");
 const check = @import("../../check.zig");
 const guard = @import("../../guard.zig");

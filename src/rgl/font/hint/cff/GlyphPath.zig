@@ -6,10 +6,11 @@
 //! start. The evaluator's sink (`charstring.zig`).
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
-const hintmap = @import("hintmap.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const hintmap = rstd.rgl.font.hint.cff.hintmap;
 const Blues = @import("blues.zig").Blues;
-const Builder = @import("Builder.zig");
+const Builder = rstd.rgl.font.hint.cff.Builder;
 
 const Allocator = std.mem.Allocator;
 const HintMap = hintmap.HintMap;

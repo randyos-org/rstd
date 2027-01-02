@@ -1,12 +1,13 @@
 //! Pixel primitives on an `RgbaImage`, used by the software backend.
 
 const RgbaImage = @import("image.zig").RgbaImage;
-const color = @import("color/__root__.zig");
+const rstd = @import("rstd");
+const color = rstd.rgl.color;
 const RGBA = color.RGBA;
-const geometry = @import("geometry.zig");
+const geometry = rstd.rgl.geometry;
 const Point = geometry.Point;
 const PointF32 = geometry.PointF32;
-const zigstd = @import("../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// Fills an axis-aligned rounded rectangle with hard edges
 /// (the downsample step provides antialiasing). Alpha of col is blended

@@ -2,11 +2,12 @@
 //! console server (`conserver`), and a job (`job.zig`) that ends what its
 //! program starts.
 const std = @import("std");
+const rstd = @import("rstd");
 const win32 = @import("win32");
-const pty = @import("../../pty/__root__.zig");
-const pc = @import("conpty.zig");
-const environment = @import("environment.zig");
-const Job = @import("job.zig").Job;
+const pty = rstd.pty;
+const pc = rstd.windows.conpty;
+const environment = rstd.windows.environment;
+const Job = rstd.windows.job.Job;
 const ghostty = @import("../../vt/ghostty.zig");
 /// Its screen is libghostty-vt's, so it is missing where that is.
 const Server = if (ghostty.available) @import("conserver/Server.zig") else @import("conserver/Missing.zig");

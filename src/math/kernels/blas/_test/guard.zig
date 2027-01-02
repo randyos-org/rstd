@@ -3,8 +3,9 @@
 //! canaries; static operands; and an allocator handing out NaN-filled memory.
 
 const std = @import("std");
-const blas = @import("../__root__.zig");
-const Vtable = @import("../Vtable.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const check = @import("check.zig");
 
 const page = 4096;

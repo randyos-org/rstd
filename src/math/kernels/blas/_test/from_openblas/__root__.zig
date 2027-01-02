@@ -3,10 +3,11 @@
 //! tables and data transcribed mechanically: re-derive them, don't edit (`design.md`'s Verification).
 
 const std = @import("std");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../check.zig");
-const blas = @import("../../__root__.zig");
-const Vtable = @import("../../Vtable.zig");
+const blas = rstd.math.kernels.blas;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const util = @import("../../util.zig");
 const blat1 = @import("blat1/__root__.zig");
 const blat2 = @import("blat2/__root__.zig");

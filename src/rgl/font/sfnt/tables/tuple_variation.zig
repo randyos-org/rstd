@@ -1,6 +1,7 @@
-const types = @import("../types.zig");
-const bytes = @import("../../../../bytes.zig");
-const zigstd = @import("../../../../zigstd.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
 
 // Tuple Variation Store: the shared format used by 'gvar' (per-glyph) and
 // 'cvar' (whole-table), grouping deltas by *region*; distinct from the

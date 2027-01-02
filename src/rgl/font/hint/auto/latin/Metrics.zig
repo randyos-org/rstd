@@ -6,11 +6,12 @@
 //! `skrifa/src/outline/autohint/metrics/` (commit 4f115482, MIT).
 
 const std = @import("std");
-const fixed = @import("../../fixed.zig");
-const Width = @import("../widths.zig").Width;
-const Source = @import("../Source.zig");
-const shaper = @import("../shaper.zig");
-const coverage = @import("../coverage.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const Width = rstd.rgl.font.hint.auto.widths.Width;
+const Source = rstd.rgl.font.hint.auto.Source;
+const shaper = rstd.rgl.font.hint.auto.shaper;
+const coverage = rstd.rgl.font.hint.auto.coverage;
 const stdwidths = @import("../stdwidths.zig");
 const digits = @import("../digits.zig");
 const blues = @import("blues.zig");

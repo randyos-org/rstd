@@ -2,8 +2,9 @@
 //! added, moved, renamed or changed anywhere the type reaches.
 
 const std = @import("std");
-const layout = @import("../__root__.zig");
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const layout = rstd.debug.layout;
+const zigstd = rstd.zigstd;
 
 const gpa = std.testing.allocator;
 

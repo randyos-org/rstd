@@ -4,8 +4,9 @@
 //! alone are `sincos` bit for bit.
 
 const std = @import("std");
-const ew = @import("../../__root__.zig");
-const strided = @import("../../../blas/strided.zig");
+const rstd = @import("rstd");
+const ew = rstd.math.kernels.elementwise;
+const strided = rstd.math.kernels.blas.strided;
 const check = @import("../../../blas/_test/check.zig");
 const low = @import("../util.zig");
 const low_sincos = @import("../sincos.zig");

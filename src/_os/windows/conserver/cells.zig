@@ -3,20 +3,21 @@
 //! microsoft/terminal's `src/host/directio.cpp`, `_output.cpp`, `output.cpp`
 //! and `getset.cpp`.
 const std = @import("std");
+const rstd = @import("rstd");
 const win32 = @import("win32");
 const attributes = @import("attributes.zig");
 const bodies = @import("bodies.zig");
 const cell = @import("../../../vt/cell.zig");
 const codepage = @import("codepage.zig");
-const host = @import("../../../vt/host.zig");
+const host = rstd.vt.host;
 const messages = @import("messages.zig");
-const width = @import("../../../vt/width.zig");
+const width = rstd.vt.width;
 const Console = @import("Console.zig");
 const Driver = @import("Driver.zig");
 const Painter = @import("Painter.zig");
 const Rect = @import("Rect.zig");
 const Request = @import("Request.zig");
-const Screen = @import("../../../vt/Screen.zig");
+const Screen = rstd.vt.Screen;
 const Wanted = @import("object.zig").Wanted;
 
 const Allocator = std.mem.Allocator;

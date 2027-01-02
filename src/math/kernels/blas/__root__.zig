@@ -193,7 +193,8 @@ pub const testUse = select.testUse;
 pub const testTable = select.testTable;
 pub const testRestore = select.testRestore;
 
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 test {
     _ = @import("abi.zig");

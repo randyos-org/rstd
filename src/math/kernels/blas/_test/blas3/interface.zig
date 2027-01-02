@@ -1,8 +1,9 @@
 //! `blas3/interface.zig`'s tests.
 
 const std = @import("std");
-const blas = @import("../../__root__.zig");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const accel = @import("../../apple_accel/__root__.zig");
 const interface = @import("../../blas3/interface.zig");
 

@@ -4,7 +4,8 @@
 //! of many files and buffers finds them.
 
 const std = @import("std");
-const pattern = @import("pattern.zig");
+const rstd = @import("rstd");
+const pattern = rstd.text.pattern;
 
 const Allocator = std.mem.Allocator;
 

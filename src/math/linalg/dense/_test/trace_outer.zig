@@ -1,7 +1,8 @@
 //! Tests: `trace`, `logDet`, `cross` and `outer`.
 
 const std = @import("std");
-const matrix = @import("../../matrix/__root__.zig");
+const rstd = @import("rstd");
+const matrix = rstd.math.linalg.matrix;
 const dense = @import("../__root__.zig");
 
 const testing = std.testing;

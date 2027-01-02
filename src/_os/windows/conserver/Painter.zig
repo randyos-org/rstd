@@ -2,11 +2,12 @@
 //! and leaves the cursor and the look of what the program writes next as
 //! they were. A program's saved cursor (DECSC) is not touched.
 const std = @import("std");
+const rstd = @import("rstd");
 const cell = @import("../../../vt/cell.zig");
-const host = @import("../../../vt/host.zig");
-const sgr = @import("../../../vt/sgr.zig");
-const width = @import("../../../vt/width.zig");
-const Screen = @import("../../../vt/Screen.zig");
+const host = rstd.vt.host;
+const sgr = rstd.vt.sgr;
+const width = rstd.vt.width;
+const Screen = rstd.vt.Screen;
 
 const Painter = @This();
 const Cell = cell.Cell;

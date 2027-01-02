@@ -4,9 +4,10 @@
 //! leaves the values as they are.
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
-const packed_data = @import("packed.zig");
-const tuples = @import("tuples.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const packed_data = rstd.rgl.font.hint.vary.packed_data;
+const tuples = rstd.rgl.font.hint.vary.tuples;
 const Cursor = packed_data.Cursor;
 
 const Allocator = std.mem.Allocator;

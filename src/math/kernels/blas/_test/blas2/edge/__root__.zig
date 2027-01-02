@@ -3,8 +3,9 @@
 //! a time, NaN where a routine must not read; what may not propagate, `design.md`'s Verification.
 
 const std = @import("std");
-const blas = @import("../../../__root__.zig");
-const Vtable = @import("../../../Vtable.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const check = @import("../../check.zig");
 const pattern = @import("../../pattern.zig");
 const portable = @import("../../../portable.zig");

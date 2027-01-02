@@ -1,8 +1,9 @@
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 const win32 = @import("win32");
-const job_mod = @import("../job.zig");
-const process_mod = @import("../process.zig");
+const job_mod = rstd.windows.job;
+const process_mod = rstd.windows.process;
 
 const testing = std.testing;
 const kernel32 = win32.kernel32;

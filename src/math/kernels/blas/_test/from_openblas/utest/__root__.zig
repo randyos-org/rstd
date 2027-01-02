@@ -3,8 +3,9 @@
 //! with the sources' inputs and expected values; an expected infinity must be exact.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ob = @import("../__root__.zig");
-const blas = @import("../../../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const l1 = @import("../../../blas1/interface/__root__.zig");
 const ut2 = @import("level2.zig");
 const ul = @import("lapack.zig");

@@ -1,8 +1,9 @@
 //! The level-1 extensions: `axpby`, `axpyc`, complex `rot`, `scal` and `rotg`, and `rotmg`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ob = @import("../__root__.zig");
-const blas = @import("../../../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const l1 = @import("../../../blas1/interface/__root__.zig");
 const util = @import("util.zig");
 

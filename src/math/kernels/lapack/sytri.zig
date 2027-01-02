@@ -4,13 +4,14 @@
 //! serves all three.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const indefinite = @import("indefinite.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

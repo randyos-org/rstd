@@ -2,7 +2,8 @@
 //! "gvar", "Inferred deltas for un-referenced point numbers"), contour by
 //! contour, each axis on its own, as FreeType's `tt_interpolate_deltas`.
 
-const zigstd = @import("../../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 /// Fills `dx` and `dy` for the points `touched` leaves false, from the
 /// touched points around them on their contour. `xs` and `ys` are the

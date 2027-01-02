@@ -4,8 +4,9 @@
 //! the strided `scal` and `axpy` loops against a call an element.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const check = @import("../check.zig");
 
 /// Each length around the four- and two-element steps and their tails.

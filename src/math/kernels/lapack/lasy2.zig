@@ -2,7 +2,8 @@
 //! (`lapack-netlib/SRC/dlasy2.f`, OpenBLAS v0.3.34-317; modified BSD).
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const laln2_solve = @import("laln2.zig");
 
 const Small = laln2_solve.Small;

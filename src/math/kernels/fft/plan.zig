@@ -16,8 +16,9 @@
 //! (`pffft/runner.zig`, #918; `cfftp.execThrough`, #1057).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const fft = @import("__root__.zig");
+const fft = rstd.math.kernels.fft;
 const cmplx = @import("cmplx.zig");
 const util = @import("util.zig");
 const cfftp = @import("cfftp/__root__.zig");
@@ -27,7 +28,7 @@ const vdsp = @import("vdsp.zig");
 const batch_ = @import("batch.zig");
 const split_ = @import("split.zig");
 const threading = @import("../blas/threading/__root__.zig");
-const blas = @import("../blas/__root__.zig");
+const blas = rstd.math.kernels.blas;
 const coretypes = @import("../blas/cpu/coretypes.zig");
 
 const Allocator = std.mem.Allocator;

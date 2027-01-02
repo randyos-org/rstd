@@ -4,8 +4,9 @@
 //! second row block and the last rows.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const fma = @import("../../../../fma.zig");
-const types = @import("../../../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../../../_test/check.zig");
 const bitwise = @import("../../../../_test/bitwise.zig");
 const real = @import("../real.zig");

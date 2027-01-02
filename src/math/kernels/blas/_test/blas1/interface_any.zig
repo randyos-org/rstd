@@ -1,7 +1,8 @@
 //! `blas1/interface/__root__.zig`'s tests at the float types without vtable slots.
 
 const std = @import("std");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../util.zig");
 const check = @import("../check.zig");
 const reference = @import("../reference.zig");

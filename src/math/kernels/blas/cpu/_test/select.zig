@@ -1,10 +1,11 @@
 //! `select.zig`'s tests.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const coretypes = @import("../coretypes.zig");
 const corespec = @import("../corespec.zig");
 const x86d = @import("../detect/x86.zig");
-const select = @import("../select.zig");
+const select = rstd.math.kernels.blas.cpu.select;
 
 const Sets = select.Sets;
 const subsetOf = select.subsetOf;

@@ -1,12 +1,13 @@
 const std = @import("std");
+const rstd = @import("rstd");
 
 const EdgeSegment = @import("EdgeSegment.zig");
 const f64i = @import("math.zig").f64i;
 const math = @import("math.zig");
 const Shape = @import("Shape.zig");
 
-const aux_types = @import("../sfnt/aux_types.zig");
-const zigstd = @import("../../../zigstd.zig");
+const aux_types = rstd.rgl.font.sfnt.aux_types;
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 const V2f64 = aux_types.V2f64;
 const coloring_distance = @import("coloring_distance.zig");

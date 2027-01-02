@@ -1,8 +1,9 @@
 //! Tests: SVG documents read into shapes and outlines, and what is refused.
 
 const std = @import("std");
-const svg = @import("../__root__.zig");
-const outline = @import("../../font/outline/__root__.zig");
+const rstd = @import("rstd");
+const svg = rstd.rgl.svg;
+const outline = rstd.rgl.font.outline;
 
 const testing = std.testing;
 const gpa = testing.allocator;

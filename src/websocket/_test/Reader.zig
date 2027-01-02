@@ -1,6 +1,7 @@
 const std = @import("std");
-const frame = @import("../frame.zig");
-const Reader = @import("../Reader.zig");
+const rstd = @import("rstd");
+const frame = rstd.websocket.frame;
+const Reader = rstd.websocket.Reader;
 
 const testing = std.testing;
 const gpa = testing.allocator;

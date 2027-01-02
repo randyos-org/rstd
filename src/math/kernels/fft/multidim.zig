@@ -5,7 +5,8 @@
 //! scale in the first axis's pass. It allocates nothing past `init`.
 
 const std = @import("std");
-const fft = @import("__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
 const complex_plan = @import("plan.zig");
 const batch = @import("batch.zig");
 

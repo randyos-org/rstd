@@ -1,5 +1,6 @@
 const std = @import("std");
-const linalg = @import("../../../math/linalg/__root__.zig");
+const rstd = @import("rstd");
+const linalg = rstd.math.linalg;
 const vec = linalg.vector;
 const V3f32 = vec.V3f32;
 

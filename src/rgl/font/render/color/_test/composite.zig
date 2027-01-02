@@ -1,7 +1,8 @@
 //! Tests: the compositing and blending modes.
 
 const std = @import("std");
-const composite = @import("../composite.zig");
+const rstd = @import("rstd");
+const composite = rstd.rgl.font.render.color.composite;
 const Mode = @import("../../../sfnt/tables/colr/paint.zig").Mode;
 
 const testing = std.testing;

@@ -5,11 +5,12 @@
 //! however many subtables share it.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const features = @import("features.zig");
 const Coverage = @import("../gpos/Coverage.zig");
-const GsubTable = @import("GsubTable.zig");
+const GsubTable = rstd.rgl.font.sfnt.tables.GsubTable;
 const Glyphs = @import("Glyphs.zig");
-const Plan = @import("Plan.zig");
+const Plan = rstd.rgl.font.sfnt.tables.GsubTable.Plan;
 const Reader = @import("../Reader.zig");
 const substitute = @import("substitute.zig");
 

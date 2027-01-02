@@ -2,7 +2,8 @@
 //! (`faer/src/linalg/svd/bidiag_svd.rs`, MIT).
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const ops = @import("ops.zig");
 const hh = @import("householder.zig");
 

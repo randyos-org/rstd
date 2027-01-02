@@ -4,9 +4,10 @@
 //! are `linalg.vector`'s. Shaderlib re-exports them under GLSL names.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("../../kernels/lapack/ops.zig");
 const root = @import("root");
-const zigstd = @import("../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const mops = @import("ops.zig");
 const msol = @import("solve.zig");
 const mplumb = @import("plumbing.zig");

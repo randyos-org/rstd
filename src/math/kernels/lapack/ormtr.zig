@@ -4,13 +4,14 @@
 //! upper triangle and `qr.zig`'s `ormqr` for the lower, as the reference.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const qr = @import("qr.zig");
 const ql = @import("ql.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

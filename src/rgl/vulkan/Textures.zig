@@ -7,10 +7,11 @@
 //! with `-Dvulkan`, as `gpu.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const vk = @import("vulkan");
-const gpu = @import("gpu.zig");
-const Texture = @import("Texture.zig");
-const rglvk = @import("__root__.zig");
+const gpu = rstd.rgl.vulkan.gpu;
+const Texture = rstd.rgl.vulkan.gpu.Texture;
+const rglvk = rstd.rgl.vulkan;
 const RgbaImage = @import("../image.zig").RgbaImage;
 const sample = @import("../three/sample.zig");
 

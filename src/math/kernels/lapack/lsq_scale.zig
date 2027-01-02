@@ -3,7 +3,8 @@
 //! 3.12.0 as OpenBLAS v0.3.34-317 ships it; modified BSD).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const norm = @import("norm.zig");

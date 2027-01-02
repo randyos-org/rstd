@@ -6,8 +6,9 @@
 //! threads; elsewhere teams start through the `Io` (`tasks.zig`).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const blas = @import("../__root__.zig");
+const blas = rstd.math.kernels.blas;
 
 const Io = std.Io;
 const chunks_max = @import("chunks.zig").chunks_max;

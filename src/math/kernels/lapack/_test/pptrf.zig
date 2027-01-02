@@ -1,7 +1,8 @@
 //! Tests: `pptrf` and `pptrs`.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../blas/_test/check.zig");
 const ops = @import("../ops.zig");
 const cholesky = @import("../cholesky.zig");

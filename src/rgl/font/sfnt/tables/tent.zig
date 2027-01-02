@@ -3,8 +3,9 @@
 //! instance values"), shared by `gvar` tuples and Item Variation Stores.
 //! Values are raw F2Dot14 units (`units`).
 
-const types = @import("../types.zig");
-const zigstd = @import("../../../../zigstd.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
+const zigstd = rstd.zigstd;
 
 /// 1 at `peak`, falling linearly to 0 at `start` and `end`, 0 outside. A
 /// region whose start, peak and end are out of order, or that crosses 0,

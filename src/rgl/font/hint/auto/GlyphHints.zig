@@ -6,7 +6,8 @@
 //! segments and edges refer to each other by index.
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
 
 const Allocator = std.mem.Allocator;
 const GlyphHints = @This();

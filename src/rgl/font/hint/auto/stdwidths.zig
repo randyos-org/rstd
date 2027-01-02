@@ -5,13 +5,14 @@
 //! metrics.
 
 const std = @import("std");
-const Source = @import("Source.zig");
-const GlyphHints = @import("GlyphHints.zig");
-const segments = @import("segments.zig");
-const shaper = @import("shaper.zig");
-const sortAndQuantize = @import("widths.zig").sortAndQuantize;
-const scripts = @import("data/scripts.zig").scripts;
-const styles = @import("data/styles.zig").styles;
+const rstd = @import("rstd");
+const Source = rstd.rgl.font.hint.auto.Source;
+const GlyphHints = rstd.rgl.font.hint.auto.GlyphHints;
+const segments = rstd.rgl.font.hint.auto.segments;
+const shaper = rstd.rgl.font.hint.auto.shaper;
+const sortAndQuantize = rstd.rgl.font.hint.auto.widths.sortAndQuantize;
+const scripts = rstd.rgl.font.hint.auto.scripts.scripts;
+const styles = rstd.rgl.font.hint.auto.styles.styles;
 
 const Allocator = std.mem.Allocator;
 

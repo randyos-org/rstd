@@ -1,8 +1,9 @@
 //! One process of a job let go: no process can leave a job, so the others
 //! go into new jobs nested in it, and it loses its limit.
 const std = @import("std");
+const rstd = @import("rstd");
 const win32 = @import("win32");
-const job_mod = @import("job.zig");
+const job_mod = rstd.windows.job;
 
 const Allocator = std.mem.Allocator;
 const Job = job_mod.Job;

@@ -4,7 +4,8 @@
 //! result allocated.
 
 const std = @import("std");
-const kernels_fft = @import("kernels/fft/__root__.zig");
+const rstd = @import("rstd");
+const kernels_fft = rstd.math.kernels.fft;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

@@ -6,11 +6,12 @@
 //! copied into the session's own memory.
 
 const std = @import("std");
-const jsonrpc = @import("../jsonrpc/__root__.zig");
-const Client = @import("Client.zig");
-const types = @import("types.zig");
-const updates = @import("updates.zig");
-const config = @import("options.zig");
+const rstd = @import("rstd");
+const jsonrpc = rstd.jsonrpc;
+const Client = rstd.acp.Client;
+const types = rstd.acp.types;
+const updates = rstd.acp.updates;
+const config = rstd.acp.options;
 
 const Allocator = std.mem.Allocator;
 const Session = @This();

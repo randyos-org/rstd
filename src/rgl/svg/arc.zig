@@ -3,7 +3,8 @@
 //! Puzrin), after the SVG 1.1 implementation notes (F.6.5).
 
 const std = @import("std");
-const outline = @import("../font/outline/__root__.zig");
+const rstd = @import("rstd");
+const outline = rstd.rgl.font.outline;
 
 const V2 = outline.V2;
 const tau: f64 = 2 * std.math.pi;

@@ -2,9 +2,10 @@
 //! (`build/testbins.zig`), checked against their images.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const bins = @import("rstd_test_bins");
-const pdb = @import("../__root__.zig");
-const pe = @import("../../../pe/__root__.zig");
+const pdb = rstd.debug.pdb;
+const pe = rstd.pe;
 
 const testing = std.testing;
 const gpa = testing.allocator;

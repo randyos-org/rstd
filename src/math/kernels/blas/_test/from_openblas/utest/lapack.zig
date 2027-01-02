@@ -1,11 +1,12 @@
 //! `test_potrs.c` and `test_kernel_regress.c`, through `rstd.math.kernels.lapack`, with `test_potrs.c`'s data.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ob = @import("../__root__.zig");
-const blas = @import("../../../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const l3 = @import("../../../blas3/core.zig");
 const l1 = @import("../../../blas1/interface/__root__.zig");
-const lapack = @import("../../../../lapack/__root__.zig");
+const lapack = rstd.math.kernels.lapack;
 const ut = @import("__root__.zig");
 
 const C32 = std.math.Complex(f32);

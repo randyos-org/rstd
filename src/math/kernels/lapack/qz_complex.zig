@@ -10,7 +10,8 @@
 //! `J - 1` entries of `T` and `J` of `H` (lines 455, 456), one more each.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");

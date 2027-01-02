@@ -6,11 +6,12 @@
 //! vector work (issue #1467).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const blas = @import("../../../../__root__.zig");
-const Vtable = @import("../../../../Vtable.zig");
+const blas = rstd.math.kernels.blas;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const registry = @import("../../../../registry.zig");
-const types = @import("../../../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../../../_test/check.zig");
 const bitwise = @import("../../../../_test/bitwise.zig");
 const job = @import("../../../../blas3/gemm/sme2/job.zig");

@@ -1,7 +1,8 @@
 //! `detect/arm64.zig`'s tests: the decisions and the probes' decoding.
 
 const std = @import("std");
-const select = @import("../../select.zig");
+const rstd = @import("rstd");
+const select = rstd.math.kernels.blas.cpu.select;
 const arm64 = @import("../arm64.zig");
 
 const PF = std.os.windows.PF;

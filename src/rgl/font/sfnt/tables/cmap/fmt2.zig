@@ -1,8 +1,9 @@
-const types = @import("../../types.zig");
-const bytes = @import("../../../../../bytes.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
 
 const GlyphIndex = types.GlyphIndex;
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// The format-2 header.
 const StreamLayout = extern struct {

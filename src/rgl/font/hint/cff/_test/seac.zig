@@ -4,10 +4,11 @@
 //! charset lookup of a real font.
 
 const std = @import("std");
-const fixed = @import("../../fixed.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
 const load = @import("../load.zig").load;
-const Instance = @import("../Instance.zig");
-const Sfnt = @import("../../../sfnt/Sfnt.zig");
+const Instance = rstd.rgl.font.hint.cff.Instance;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 const CffTable = @import("../../../sfnt/tables/cff/CffTable.zig");
 const Index = @import("../../../sfnt/tables/cff/Index.zig");
 const charset = @import("../../../sfnt/tables/cff/charset.zig");

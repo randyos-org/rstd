@@ -1,6 +1,7 @@
 // const std = @import("std");
 const win32 = @import("win32");
-const zigstd = @import("../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 const wmconst = win32.ui.windows_and_messaging;
 const ctlconst = win32.ui.controls;

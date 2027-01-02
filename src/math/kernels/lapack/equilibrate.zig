@@ -3,7 +3,8 @@
 //! `dlaqge.f`, `zlaqge.f`, OpenBLAS v0.3.34-317; modified BSD).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");

@@ -1,8 +1,9 @@
 //! The level-2 cases: `gbmv`, `gemv`'s extra letters, complex `sbmv` and `spmv`, `trmv` and `trsv` with `R`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ob = @import("../__root__.zig");
-const blas = @import("../../../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const l2 = @import("../../../blas2/core.zig");
 const util = @import("util.zig");
 

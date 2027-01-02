@@ -3,11 +3,12 @@
 //! (`threading.test_serial_max`); folding routines against one chunk too.
 
 const std = @import("std");
-const blas = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
 const threading = @import("../../threading/__root__.zig");
 const test_io = @import("../io.zig");
-const types = @import("../../types.zig");
-const Vtable = @import("../../Vtable.zig");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const check = @import("../check.zig");
 const bitwise = @import("../bitwise.zig");
 const interface = @import("../../blas2/interface.zig");

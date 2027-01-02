@@ -6,7 +6,8 @@
 //! reference's 1-based ones.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 
 const Float = types.Float;
 const isComplex = types.isComplex;

@@ -8,12 +8,13 @@
 //! PocketFFT's, the scale for every axis goes in the first pass.
 
 const std = @import("std");
-const fft = @import("__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
 const complex_plan = @import("plan.zig");
 const real_plan = @import("real_plan.zig");
 const batch = @import("batch.zig");
 const threading = @import("../blas/threading/__root__.zig");
-const array = @import("../../linalg/array/__root__.zig");
+const array = rstd.math.linalg.array;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

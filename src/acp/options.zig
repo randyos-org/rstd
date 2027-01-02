@@ -4,7 +4,8 @@
 //! options SHOULD use `configOptions` exclusively and ignore `modes`".
 
 const std = @import("std");
-const values = @import("../jsonrpc/__root__.zig").values;
+const rstd = @import("rstd");
+const values = rstd.jsonrpc.values;
 
 const Allocator = std.mem.Allocator;
 const Json = std.json.Value;

@@ -10,8 +10,9 @@
 //! within the bound each states (#1255).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
-const strided = @import("../blas/strided.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const strided = rstd.math.kernels.blas.strided;
 const map = @import("map.zig");
 const accuracy = @import("accuracy.zig");
 const low = @import("low/util.zig");

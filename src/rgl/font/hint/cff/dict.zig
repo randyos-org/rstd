@@ -6,8 +6,9 @@
 //! (`FontMatrix.zig`) read through it.
 
 const std = @import("std");
-const fixed_point = @import("../fixed.zig");
-const VarStore = @import("VarStore.zig");
+const rstd = @import("rstd");
+const fixed_point = rstd.rgl.font.hint.fixed;
+const VarStore = rstd.rgl.font.hint.cff.VarStore;
 
 pub const Error = error{InvalidDict} || VarStore.Error;
 

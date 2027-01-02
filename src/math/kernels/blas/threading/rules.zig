@@ -1,7 +1,8 @@
 //! The thresholds (`threading.zig`): each routine family's rule, OpenBLAS's.
 
 const std = @import("std");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const coretypes = @import("../cpu/coretypes.zig");
 const osinfo = @import("../cpu/osinfo.zig");
 

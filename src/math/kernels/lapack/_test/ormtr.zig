@@ -4,7 +4,8 @@
 //! by `ormtr` from the identity, and every side and `trans` against it.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
 const ops = @import("../ops.zig");

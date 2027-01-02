@@ -2,13 +2,14 @@
 //! coverage and Latin metrics of the reference fonts.
 
 const std = @import("std");
-const widths = @import("../widths.zig");
-const coverage = @import("../coverage.zig");
-const Source = @import("../Source.zig");
-const LatinMetrics = @import("../latin/Metrics.zig");
-const styles = @import("../data/styles.zig").styles;
-const scripts = @import("../data/scripts.zig").scripts;
-const Sfnt = @import("../../../sfnt/Sfnt.zig");
+const rstd = @import("rstd");
+const widths = rstd.rgl.font.hint.auto.widths;
+const coverage = rstd.rgl.font.hint.auto.coverage;
+const Source = rstd.rgl.font.hint.auto.Source;
+const LatinMetrics = rstd.rgl.font.hint.auto.LatinMetrics;
+const styles = rstd.rgl.font.hint.auto.styles.styles;
+const scripts = rstd.rgl.font.hint.auto.scripts.scripts;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 const test_fonts = @import("rstd_test_fonts");
 
 const testing = std.testing;

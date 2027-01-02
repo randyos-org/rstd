@@ -2,12 +2,13 @@
 //! streams at any worker count, strides, and the samples' statistics.
 
 const std = @import("std");
-const strided = @import("../../blas/strided.zig");
+const rstd = @import("rstd");
+const strided = rstd.math.kernels.blas.strided;
 const threading = @import("../../blas/threading/__root__.zig");
 const check = @import("../../blas/_test/check.zig");
 const test_io = @import("../../blas/_test/io.zig");
 const random = @import("../random.zig");
-const stats = @import("../__root__.zig");
+const stats = rstd.math.kernels.stats;
 
 const testing = std.testing;
 const Strided = strided.Strided;

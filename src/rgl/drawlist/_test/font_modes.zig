@@ -3,8 +3,9 @@
 //! raster flags (issue N260), light text on the reference's background.
 
 const std = @import("std");
-const draw = @import("../__root__.zig");
-const rgl = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const draw = rstd.rgl.drawlist;
+const rgl = rstd.rgl;
 const font = rgl.font.cache;
 const fonts = @import("../../font/cache/_test/fonts.zig");
 

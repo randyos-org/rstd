@@ -9,11 +9,12 @@
 //! so the sums fold by addition, with no pairwise update of the moments.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const threading = @import("../blas/threading/__root__.zig");
-const strided = @import("../blas/strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 const shared = @import("../blas/vector/util.zig");
 const api = @import("../blas/blas1/api.zig");
 const core = @import("../blas/blas1/interface/__root__.zig");

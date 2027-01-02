@@ -1,7 +1,8 @@
 //! `polyfit` and `polyval`: NumPy's fit, exact recovery, and the errors.
 
 const std = @import("std");
-const poly = @import("../poly.zig");
+const rstd = @import("rstd");
+const poly = rstd.math.linalg.poly;
 
 const testing = std.testing;
 

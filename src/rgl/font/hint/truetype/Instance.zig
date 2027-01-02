@@ -5,14 +5,15 @@
 //! then what every glyph program starts from.
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const Engine = @import("Engine.zig");
-const GraphicsState = @import("GraphicsState.zig");
-const definitions = @import("definitions.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const Engine = rstd.rgl.font.hint.truetype.Engine;
+const GraphicsState = rstd.rgl.font.hint.truetype.GraphicsState;
+const definitions = rstd.rgl.font.hint.truetype.definitions;
 const Kept = @import("errors.zig").Kept;
-const zone = @import("zone.zig");
-const vary = @import("../vary/__root__.zig");
+const zone = rstd.rgl.font.hint.truetype.zone;
+const vary = rstd.rgl.font.hint.vary;
 
 const Allocator = std.mem.Allocator;
 const Instance = @This();

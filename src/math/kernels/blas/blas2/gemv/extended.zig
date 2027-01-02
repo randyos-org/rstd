@@ -5,11 +5,12 @@
 //! accumulators, filled and folded in its order, with nothing fused.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const portable = @import("../../portable.zig");
 const util = @import("../../util.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const gemm_params = @import("../../blas3/gemm/params/__root__.zig");
 
 const BlasLong = types.BlasLong;
@@ -142,8 +143,8 @@ pub fn installExtendedCore(vt: *Vtable, core: X86CoreType) void {
 // ---- tests -----------------------------------------------------------------
 
 const check = @import("../../_test/check.zig");
-const zigstd = @import("../../../../../zigstd.zig");
-const x86cpu = @import("../../cpu/__root__.zig").x86;
+const zigstd = rstd.zigstd;
+const x86cpu = rstd.math.kernels.blas.cpu.x86;
 
 /// The same sums written out plainly: by element of `y`, then by block.
 const PlainExtended = struct {

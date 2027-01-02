@@ -1,8 +1,9 @@
 //! Arithmetic, logic and rounding: FreeType 2.14.3 `ttinterp.c` `Ins_ADD`
 //! to `Ins_MIN`, `Ins_LT` to `Ins_NOT`, `Ins_ODD`, `Ins_EVEN`, `Ins_ROUND`.
 
-const fixed = @import("../../fixed.zig");
-const Engine = @import("../Engine.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const Engine = rstd.rgl.font.hint.truetype.Engine;
 
 const Error = Engine.Error;
 

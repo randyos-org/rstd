@@ -1,5 +1,6 @@
-const bytes = @import("../../../../../bytes.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
 const GlyfTable = @import("GlyfTable.zig");
 
 const Allocator = zigstd.Allocator;

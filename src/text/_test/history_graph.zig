@@ -1,7 +1,8 @@
 //! Tests: a history's tree laid out in lanes, the newest state first.
 
 const std = @import("std");
-const text = @import("../__root__.zig");
+const rstd = @import("rstd");
+const text = rstd.text;
 
 const testing = std.testing;
 const Buffer = text.Buffer;

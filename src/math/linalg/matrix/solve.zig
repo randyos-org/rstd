@@ -1,7 +1,8 @@
 //! `det`, `inv` and `solve`: cofactors up to 3 by 3 for real types, LU past them and for complex.
 
-const mem = @import("../../../mem.zig");
-const vector = @import("../vector.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const vector = rstd.math.linalg.vector;
 const ops = @import("../../kernels/lapack/ops.zig");
 const mops = @import("ops.zig");
 const mplumb = @import("plumbing.zig");

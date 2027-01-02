@@ -1,7 +1,8 @@
 //! The work a team needs per worker (`threading.md`).
 
 const sysinfo = @import("builtin");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 
 /// Real multiply-adds (a complex one counts four) a level-3 call needs per
 /// worker, public (#591) or inside a threaded routine (#546). Measured, not

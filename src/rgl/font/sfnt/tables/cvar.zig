@@ -1,7 +1,8 @@
-const bytes = @import("../../../../bytes.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
 const tv = @import("tuple_variation.zig");
-const types = @import("../types.zig");
-const zigstd = @import("../../../../zigstd.zig");
+const types = rstd.rgl.font.sfnt.types;
+const zigstd = rstd.zigstd;
 
 /// cvar's fixed header, majorVersion and minorVersion only; what
 /// follows is the shared GlyphVariationData format (tuple_variation.zig).

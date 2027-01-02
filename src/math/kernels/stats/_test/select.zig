@@ -2,10 +2,11 @@
 //! reversed data, NaNs, integers, and adversarial orders.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const check = @import("../../blas/_test/check.zig");
-const sort = @import("../../../../sort.zig");
+const sort = rstd.sort;
 const select = @import("../select.zig");
-const stats = @import("../__root__.zig");
+const stats = rstd.math.kernels.stats;
 
 const testing = std.testing;
 

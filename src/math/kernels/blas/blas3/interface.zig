@@ -3,11 +3,12 @@
 //! leading dimensions against `max(1, rows)`, as the reference BLAS does.
 
 const std = @import("std");
-const blas = @import("../__root__.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
 const driver = @import("driver/__root__.zig");
 const driver3m = @import("driver3m.zig");
 const threaded = @import("threaded.zig");
-const types = @import("../types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
 const accel = @import("../apple_accel/__root__.zig");
 

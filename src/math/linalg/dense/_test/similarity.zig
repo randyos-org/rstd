@@ -1,6 +1,7 @@
 //! Test helper: the residual of a similarity transform.
 
-const matrix = @import("../../matrix/__root__.zig");
+const rstd = @import("rstd");
+const matrix = rstd.math.linalg.matrix;
 
 const Mat = matrix.Mat;
 

@@ -6,7 +6,8 @@
 //! EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
 
 const std = @import("std");
-const Bucket = @import("Bucket.zig");
+const rstd = @import("rstd");
+const Bucket = rstd.rgl.drawlist.Bucket;
 
 const Allocator = std.mem.Allocator;
 

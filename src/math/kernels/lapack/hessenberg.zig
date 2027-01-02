@@ -6,6 +6,7 @@
 //! from `coreThreshold` the blocked form (`hessenberg_blocked.zig`).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const auxiliary = @import("auxiliary.zig");
@@ -15,7 +16,7 @@ const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const blocked_form = @import("hessenberg_blocked.zig");
 const unblocked = @import("gehd2.zig");
-const blas = @import("../blas/__root__.zig");
+const blas = rstd.math.kernels.blas;
 const threading = @import("../blas/threading/__root__.zig");
 const coretypes = @import("../blas/cpu/coretypes.zig");
 
@@ -296,8 +297,8 @@ pub fn orghrWith(cache: *ScratchCache, io: Io, comptime T: type, n: usize, lo: u
 
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
-const types = @import("../blas/types.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const types = rstd.math.kernels.blas.types;
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 test "faer hessenberg: Qᴴ A Q = H, real and complex, unblocked, blocked, and in chunks" {
     const al = testing.allocator;

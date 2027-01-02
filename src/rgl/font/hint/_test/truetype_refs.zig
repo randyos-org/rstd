@@ -2,10 +2,11 @@
 //! against its own outlines (`refs/__root__.zig`), under `-Dtest-fonts`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const refs = @import("refs/__root__.zig");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const truetype = @import("../truetype/__root__.zig");
-const vary = @import("../vary/__root__.zig");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const truetype = rstd.rgl.font.hint.truetype;
+const vary = rstd.rgl.font.hint.vary;
 const test_fonts = @import("rstd_test_fonts");
 
 const testing = std.testing;

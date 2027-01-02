@@ -1,7 +1,8 @@
 //! Tests: the adjustment database's lookup, as FreeType's.
 
 const std = @import("std");
-const adjust = @import("../adjust.zig");
+const rstd = @import("rstd");
+const adjust = rstd.rgl.font.hint.auto.adjust;
 
 const testing = std.testing;
 

@@ -10,8 +10,9 @@
 //! What HarfBuzz 14.5.1 makes of it is in `sfnt/tables/gsub/_test`.
 
 const std = @import("std");
-const bytes = @import("../../../bytes.zig");
-const write = @import("../sfnt/write/__root__.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const write = rstd.rgl.font.sfnt.write;
 const emoji_font = @import("emoji_font.zig");
 
 const Allocator = std.mem.Allocator;

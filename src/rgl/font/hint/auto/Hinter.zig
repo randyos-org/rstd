@@ -6,19 +6,20 @@
 //! leaves it. The Latin, CJK and Indic writing systems.
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const Glyph = @import("../Glyph.zig");
-const GlyphHints = @import("GlyphHints.zig");
-const Source = @import("Source.zig");
-const coverage = @import("coverage.zig");
-const adjust = @import("adjust.zig");
-const LatinMetrics = @import("latin/Metrics.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const Glyph = rstd.rgl.font.hint.Glyph;
+const GlyphHints = rstd.rgl.font.hint.auto.GlyphHints;
+const Source = rstd.rgl.font.hint.auto.Source;
+const coverage = rstd.rgl.font.hint.auto.coverage;
+const adjust = rstd.rgl.font.hint.auto.adjust;
+const LatinMetrics = rstd.rgl.font.hint.auto.LatinMetrics;
 const latin = @import("latin/apply.zig");
-const CjkMetrics = @import("cjk/Metrics.zig");
+const CjkMetrics = rstd.rgl.font.hint.auto.CjkMetrics;
 const cjk = @import("cjk/apply.zig");
-const styles = @import("data/styles.zig").styles;
-const vary = @import("../vary/__root__.zig");
+const styles = rstd.rgl.font.hint.auto.styles.styles;
+const vary = rstd.rgl.font.hint.vary;
 
 const Allocator = std.mem.Allocator;
 const Hinter = @This();

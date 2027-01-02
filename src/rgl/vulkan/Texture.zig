@@ -3,7 +3,8 @@
 //! Analyzed only with `-Dvulkan`, as `gpu.zig`.
 
 const vk = @import("vulkan");
-const gpu = @import("gpu.zig");
+const rstd = @import("rstd");
+const gpu = rstd.rgl.vulkan.gpu;
 
 const Texture = @This();
 

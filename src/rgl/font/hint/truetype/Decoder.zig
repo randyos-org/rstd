@@ -3,7 +3,8 @@
 //! Ported from fontations `read-fonts/src/tables/glyf/bytecode/decode.rs`
 //! and `instruction.rs` (commit 4f115482, MIT).
 
-const opcode = @import("opcode.zig");
+const rstd = @import("rstd");
+const opcode = rstd.rgl.font.hint.truetype.opcode;
 
 const Decoder = @This();
 

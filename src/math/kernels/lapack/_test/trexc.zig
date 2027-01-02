@@ -1,7 +1,8 @@
 //! Tests of `../trexc.zig` and `../trsen.zig`.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("../ops.zig");
 const schur = @import("../schur.zig");
 const trexc_move = @import("../trexc.zig");

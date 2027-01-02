@@ -3,9 +3,10 @@
 //! geometry that gives a point's place on the color line.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const paint = @import("../../sfnt/tables/colr/paint.zig");
-const color = @import("../../../color/__root__.zig");
-const V4 = @import("composite.zig").V4;
+const color = rstd.rgl.color;
+const V4 = rstd.rgl.font.render.color.composite.V4;
 
 const V2 = @Vector(2, f64);
 

@@ -1,6 +1,7 @@
-const bytes = @import("../../../../../bytes.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
 const std = @import("std");
+const rstd = @import("rstd");
 
 /// A CFF INDEX: count + offSize header, an offset array, and concatenated
 /// entry data; used for the Name/Top DICT/String/Global Subr/CharStrings/

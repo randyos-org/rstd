@@ -5,10 +5,11 @@
 //! it (`cffgload.c` `cff_slot_load`).
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
 const dict = @import("dict.zig");
 const CffTable = @import("../../sfnt/tables/cff/CffTable.zig");
-const GlyphIndex = @import("../../sfnt/types.zig").GlyphIndex;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 
 const FontMatrix = @This();
 

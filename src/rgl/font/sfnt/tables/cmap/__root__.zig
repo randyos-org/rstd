@@ -1,5 +1,6 @@
-const types = @import("../../types.zig");
-const bytes = @import("../../../../../bytes.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
 
 const GlyphIndex = types.GlyphIndex;
 const Offset32 = types.Offset32;
@@ -15,7 +16,7 @@ const Format12 = groups.Format(12);
 const Format13 = groups.Format(13);
 const Format14 = @import("fmt14.zig").Format14;
 const next = @import("next.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 pub const PlatformId = enum(u16) {
     unicode = 0,

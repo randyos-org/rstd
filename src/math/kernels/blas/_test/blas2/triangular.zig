@@ -1,8 +1,9 @@
 //! `blas2/triangular.zig`'s tests.
 
 const std = @import("std");
-const types = @import("../../types.zig");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../portable.zig");
 const Num = @import("../../blas2/ops.zig").Num;
 const triangular = @import("../../blas2/triangular.zig");

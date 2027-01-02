@@ -3,8 +3,9 @@
 //! detectors hold instructions (`cpuid`, `mrs midr_el1`) others cannot assemble.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const Vtable = @import("../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const coretypes = @import("coretypes.zig");
 const corespec = @import("corespec.zig");
 const registry = @import("../registry.zig");
@@ -12,7 +13,7 @@ const kernels = @import("../kernels/__root__.zig");
 const portable = @import("../portable.zig");
 const gemm_params = @import("../blas3/gemm/params/__root__.zig");
 const gemv = @import("../blas2/gemv/__root__.zig");
-const blas = @import("../__root__.zig");
+const blas = rstd.math.kernels.blas;
 pub const select = @import("select.zig");
 
 pub const arm = Arch(.arm);

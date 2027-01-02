@@ -6,9 +6,10 @@
 //! values). Indices are 0-based. Serial.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const auxiliary = @import("auxiliary.zig");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const counts = @import("larrc.zig");

@@ -1,7 +1,8 @@
-const types = @import("../types.zig");
-const bytes = @import("../../../../bytes.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
 const tv = @import("tuple_variation.zig");
-const zigstd = @import("../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// The gvar header. All fields land naturally aligned (the two Offset32 fields
 /// each fall on a 4-byte boundary already), unlike HVAR/ivs.

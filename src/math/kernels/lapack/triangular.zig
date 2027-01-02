@@ -5,7 +5,8 @@
 //! Departures and threading: design.md's LAPACK section.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const driver = @import("../blas/blas3/driver/__root__.zig");
 const threaded = @import("../blas/blas3/threaded.zig");
@@ -15,10 +16,10 @@ const level2 = @import("../blas/blas2/ops.zig");
 const sym = @import("../blas/blas2/symmetric.zig");
 const portable = @import("../blas/portable.zig");
 const accel = @import("../blas/apple_accel/__root__.zig");
-const Vtable = @import("../blas/Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

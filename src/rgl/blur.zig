@@ -8,8 +8,9 @@
 //! reference reads what its scratch texture held before.
 
 const std = @import("std");
-const color = @import("color/__root__.zig");
-const rect = @import("rect.zig");
+const rstd = @import("rstd");
+const color = rstd.rgl.color;
+const rect = rstd.rgl.rect;
 const RgbaImage = @import("image.zig").RgbaImage;
 
 const Allocator = std.mem.Allocator;

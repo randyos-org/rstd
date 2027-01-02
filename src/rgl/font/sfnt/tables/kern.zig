@@ -1,9 +1,10 @@
 const std = @import("std");
-const types = @import("../types.zig");
-const bytes = @import("../../../../bytes.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
 
 const GlyphIndex = types.GlyphIndex;
-const zigstd = @import("../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// The 'kern' table header. This is the OpenType/Windows header (16-bit
 /// version); Apple's own extended kern format (a 32-bit version field, plus

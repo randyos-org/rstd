@@ -1,11 +1,12 @@
 const std = @import("std");
+const rstd = @import("rstd");
 const flate = std.compress.flate;
 
-const color = @import("../../color/__root__.zig");
+const color = rstd.rgl.color;
 const RGBA = color.RGBA;
 const RgbaImage = @import("../../image.zig").RgbaImage;
-const bytes = @import("../../../bytes.zig");
-const zigstd = @import("../../../zigstd.zig");
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 const StdIo = zigstd.StdIo;
 const equal = zigstd.equal;

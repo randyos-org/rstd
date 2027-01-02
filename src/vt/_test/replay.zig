@@ -1,8 +1,9 @@
 const std = @import("std");
+const rstd = @import("rstd");
 const cell = @import("../cell.zig");
-const host = @import("../host.zig");
-const replay = @import("../replay.zig");
-const Screen = @import("../Screen.zig");
+const host = rstd.vt.host;
+const replay = rstd.vt.replay;
+const Screen = rstd.vt.Screen;
 
 const testing = std.testing;
 const gpa = testing.allocator;

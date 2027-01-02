@@ -1,8 +1,9 @@
 //! Tests: walking a hinted outline into vertices as `FT_Outline_Decompose`.
 
 const std = @import("std");
-const hinted = @import("../hinted.zig");
-const Glyph = @import("../../hint/Glyph.zig");
+const rstd = @import("rstd");
+const hinted = rstd.rgl.font.render.hinted;
+const Glyph = rstd.rgl.font.hint.Glyph;
 
 const testing = std.testing;
 

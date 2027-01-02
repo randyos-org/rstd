@@ -7,6 +7,7 @@
 //! the blocks is `householder_apply.zig`'s.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const apply = @import("householder_apply.zig");
@@ -267,7 +268,7 @@ pub fn ComplexRotation(comptime T: type) type {
 
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 
 test "faer householder: H x = beta e0, and blocks of reflections match one at a time" {
     const al = testing.allocator;

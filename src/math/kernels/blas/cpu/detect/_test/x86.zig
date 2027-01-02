@@ -1,8 +1,9 @@
 //! `detect/x86.zig`'s tests.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const corespec = @import("../../corespec.zig");
-const select = @import("../../select.zig");
+const select = rstd.math.kernels.blas.cpu.select;
 const sysinfo = @import("builtin");
 const x86 = @import("../x86.zig");
 

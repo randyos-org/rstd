@@ -1,6 +1,7 @@
-const types = @import("../types.zig");
-const bytes = @import("../../../../bytes.zig");
-const zigstd = @import("../../../../zigstd.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
 
 /// Schema for the OS/2 table across every version (0-5); each version only
 /// appends fields, so one cumulative layout gives the right offset for any

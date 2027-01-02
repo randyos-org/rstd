@@ -1,13 +1,14 @@
 //! Tests of `../../blas3/half.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const l2 = @import("../../blas2/core.zig");
 const driver = @import("../../blas3/driver/__root__.zig");
 const test_io = @import("../io.zig");
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const portable = @import("../../portable.zig");
 const util = @import("../../util.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const bf = @import("../../ext/bf16/__root__.zig");
 const bf16_kernel = @import("../../ext/bf16/kernel.zig");
 const hroot = @import("../../blas3/half.zig");
@@ -29,7 +30,7 @@ const gemmtHalf = hroot.gemmtHalf;
 const testing = std.testing;
 const check = @import("../check.zig");
 const params = @import("../../blas3/gemm/params/__root__.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 const kinds = std.enums.values(HalfPrecision);
 

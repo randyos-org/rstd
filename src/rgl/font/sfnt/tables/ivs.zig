@@ -1,6 +1,7 @@
-const types = @import("../types.zig");
-const bytes = @import("../../../../bytes.zig");
-const zigstd = @import("../../../../zigstd.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
 
 // Item Variation Store: the shared variation-data format used by MVAR,
 // HVAR, VVAR, BASE, GDEF and COLR. Distinct from the Tuple Variation Store

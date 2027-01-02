@@ -5,9 +5,10 @@
 //! `FT_Outline_Decompose` (`src/base/ftoutln.c`) walks it.
 
 const std = @import("std");
-const aux_types = @import("../sfnt/aux_types.zig");
-const hint = @import("../hint/__root__.zig");
-const rasterize = @import("rasterize.zig");
+const rstd = @import("rstd");
+const aux_types = rstd.rgl.font.sfnt.aux_types;
+const hint = rstd.rgl.font.hint;
+const rasterize = rstd.rgl.font.render.rasterize;
 
 const Allocator = std.mem.Allocator;
 const Vertex = aux_types.Vertex;

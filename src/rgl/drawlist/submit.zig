@@ -5,9 +5,10 @@
 //! d33d0a49 of EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
 
 const std = @import("std");
-const Bucket = @import("Bucket.zig");
-const Surface = @import("../Surface.zig");
-const render = @import("../render.zig");
+const rstd = @import("rstd");
+const Bucket = rstd.rgl.drawlist.Bucket;
+const Surface = rstd.rgl.Surface;
+const render = rstd.rgl.render;
 
 /// Each pass in order: a UI pass's groups, each group's instances in
 /// order, and a blur pass's blur of what is drawn before it, its scratch

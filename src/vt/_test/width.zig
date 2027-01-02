@@ -1,5 +1,6 @@
 const std = @import("std");
-const width = @import("../width.zig");
+const rstd = @import("rstd");
+const width = rstd.vt.width;
 
 const testing = std.testing;
 

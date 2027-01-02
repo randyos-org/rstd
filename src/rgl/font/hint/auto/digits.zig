@@ -3,8 +3,9 @@
 //! (`af_cjk_metrics_check_digits`, the same code).
 
 const std = @import("std");
-const Source = @import("Source.zig");
-const shaper = @import("shaper.zig");
+const rstd = @import("rstd");
+const Source = rstd.rgl.font.hint.auto.Source;
+const shaper = rstd.rgl.font.hint.auto.shaper;
 
 /// True if every digit the font has has the first one's advance.
 pub fn sameWidth(src: *Source, allocator: std.mem.Allocator) bool {

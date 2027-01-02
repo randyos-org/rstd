@@ -4,10 +4,11 @@
 //! QR (`qr_pivot.zig`). Complex division is Smith's (`ops.div`).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const l2 = @import("../blas/blas2/core.zig");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
-const strided = @import("../blas/strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
@@ -16,7 +17,7 @@ const qr_pivot = @import("qr_pivot.zig");
 const norm = @import("norm.zig");
 const qr = @import("qr.zig");
 const lsq_scale = @import("lsq_scale.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

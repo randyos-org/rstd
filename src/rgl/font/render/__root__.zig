@@ -10,7 +10,8 @@ pub const coverage = @import("coverage.zig");
 pub const color = @import("color/__root__.zig");
 pub const sample = @import("sample.zig");
 
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 test {
     zigstd.testRefAllDecls(@This());

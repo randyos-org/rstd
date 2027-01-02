@@ -2,7 +2,8 @@
 //! why, and the copy each module of copies runs (`riptide cpu`, for one).
 
 const std = @import("std");
-const cpu = @import("__root__.zig");
+const rstd = @import("rstd");
+const cpu = rstd.cpu;
 
 const Writer = std.Io.Writer;
 

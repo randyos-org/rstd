@@ -1,11 +1,12 @@
 //! Threaded `symm`, `hemm`, the rank updates, `trmm` and `trsm` against the serial loops, bit for bit.
 
 const std = @import("std");
-const blas = @import("../../../__root__.zig");
-const Vtable = @import("../../../Vtable.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const driver = @import("../../../blas3/driver/__root__.zig");
 const test_io = @import("../../io.zig");
-const types = @import("../../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../check.zig");
 const bitwise = @import("../../bitwise.zig");
 const guard = @import("../../guard.zig");

@@ -5,10 +5,11 @@
 //! count.
 
 const std = @import("std");
-const blas = @import("../blas/__root__.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
 const l2 = @import("../blas/blas2/core.zig");
 const l1 = @import("../blas/blas1/interface/__root__.zig");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const driver = @import("../blas/blas3/driver/__root__.zig");
 const threaded = @import("../blas/blas3/threaded.zig");
 const ops = @import("ops.zig");

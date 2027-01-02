@@ -1,8 +1,9 @@
-const types = @import("../types.zig");
-const bytes = @import("../../../../bytes.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
 
 const GlyphIndex = types.GlyphIndex;
-const zigstd = @import("../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 // Horizontal metrics. Not self-describing: its record counts come from
 // hhea.num_of_long_hor_metrics and maxp.num_glyphs, so init() takes both

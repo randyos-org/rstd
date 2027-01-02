@@ -1,10 +1,11 @@
 //! `ROT`: the plane rotation `x := c*x + s*y`, `y := c*y - s*x`. The portable
 //! kernels (`*_generic`) and tests of every core's kernels against a plain loop.
 
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../util.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const std = @import("std");
+const rstd = @import("rstd");
 const setup = @import("rotg.zig");
 
 const BlasLong = types.BlasLong;

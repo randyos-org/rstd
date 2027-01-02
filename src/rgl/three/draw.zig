@@ -4,10 +4,11 @@
 
 const raster = @import("raster.zig");
 const sample = @import("sample.zig");
-const draw = @import("../draw.zig");
+const rstd = @import("rstd");
+const draw = rstd.rgl.draw;
 const RgbaImage = @import("../image.zig").RgbaImage;
-const RGBA = @import("../color/__root__.zig").RGBA;
-const vector = @import("../../math/linalg/__root__.zig").vector;
+const RGBA = rstd.rgl.color.RGBA;
+const vector = rstd.math.linalg.vector;
 
 const V4f32 = vector.V4f32;
 const Vertex = raster.Vertex;

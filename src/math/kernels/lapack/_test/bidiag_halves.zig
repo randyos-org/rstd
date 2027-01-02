@@ -2,7 +2,8 @@
 //! halves at once give one worker's bits, and fail cleanly.
 
 const std = @import("std");
-const blas = @import("../../blas/__root__.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
 const guard = @import("../../blas/_test/guard.zig");
 const test_io = @import("../../blas/_test/io.zig");
 const check = @import("../../blas/_test/check.zig");

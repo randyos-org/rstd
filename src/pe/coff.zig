@@ -3,7 +3,8 @@
 //! Games Tools).
 
 const std = @import("std");
-const bytes = @import("../bytes.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
 
 pub const SectionHeader = std.coff.SectionHeader;
 

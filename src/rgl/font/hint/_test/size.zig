@@ -2,9 +2,10 @@
 //! UI from the Windows fonts folder; skipped where it is missing.
 
 const std = @import("std");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const Font = @import("../Font.zig");
-const hinted = @import("../../render/hinted.zig");
+const rstd = @import("rstd");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const Font = rstd.rgl.font.hint.Font;
+const hinted = rstd.rgl.font.render.hinted;
 
 const testing = std.testing;
 

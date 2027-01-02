@@ -18,7 +18,8 @@
 //! their passes through `io` (`pffft/runner.zig`, #1056).
 
 const std = @import("std");
-const fft = @import("__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
 const cmplx = @import("cmplx.zig");
 const util = @import("util.zig");
 const complex_plan = @import("plan.zig");

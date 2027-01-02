@@ -3,17 +3,18 @@
 //! `__root__.zig` API re-exports it; the state is `pub` for `_test/select.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const blas = @import("__root__.zig");
+const blas = rstd.math.kernels.blas;
 const portable = @import("portable.zig");
 const threading = @import("threading/__root__.zig");
 const apple_accel = @import("apple_accel/__root__.zig");
-const cpu = @import("cpu/__root__.zig");
+const cpu = rstd.math.kernels.blas.cpu;
 const util = @import("util.zig");
-const Config = @import("Config.zig");
+const Config = rstd.math.kernels.blas.Config;
 const cache = @import("cpu/detect/cache.zig");
 const l3 = @import("cpu/detect/l3.zig");
-const Vtable = @import("Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 
 const InitPhase = enum(u8) { uninit, running, ready };
 

@@ -3,11 +3,12 @@
 //! `post` name), or from an SVG file whose view box is the em.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const types = @import("types.zig");
-const Sfnt = @import("../sfnt/Sfnt.zig");
-const outline = @import("../outline/__root__.zig");
-const svg = @import("../../svg/__root__.zig");
-const sfnt_types = @import("../sfnt/types.zig");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const outline = rstd.rgl.font.outline;
+const svg = rstd.rgl.svg;
+const sfnt_types = rstd.rgl.font.sfnt.types;
 
 const Allocator = std.mem.Allocator;
 const GlyphIndex = sfnt_types.GlyphIndex;

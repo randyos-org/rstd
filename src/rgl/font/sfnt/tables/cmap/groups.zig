@@ -2,9 +2,10 @@
 //! 8 and 12 map a group's codes to consecutive glyphs, 13 all to one. Format
 //! 8 carries the `is32` bitmap between its header and group count.
 
-const types = @import("../../types.zig");
-const bytes = @import("../../../../../bytes.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
 
 const GlyphIndex = types.GlyphIndex;
 

@@ -1,8 +1,9 @@
 //! primitives based on Signed Distance Fields (SDFs).
 //! iquilezles.org/articles/distfunctions2d
 
-const types = @import("../types.zig");
-const math = @import("math.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.shaders.types;
+const math = rstd.rgl.shaders.lib.math;
 const Float = types.Float;
 const Vec2 = types.Vec2;
 const length = math.length;

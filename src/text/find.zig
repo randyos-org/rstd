@@ -2,8 +2,9 @@
 //! case ignored or not, a window of the text at a time.
 
 const std = @import("std");
-const Buffer = @import("Buffer.zig");
-const Range = @import("Range.zig");
+const rstd = @import("rstd");
+const Buffer = rstd.text.Buffer;
+const Range = rstd.text.Range;
 
 const Allocator = std.mem.Allocator;
 

@@ -4,7 +4,8 @@
 //! modified BSD).
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const dqds = @import("lasq_dqds.zig");
 
 const Qd = dqds.Qd;

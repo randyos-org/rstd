@@ -1,8 +1,9 @@
 //! Tests of `../rotation.zig`.
 
 const std = @import("std");
-const matrix = @import("../matrix/__root__.zig");
-const rotation = @import("../rotation.zig");
+const rstd = @import("rstd");
+const matrix = rstd.math.linalg.matrix;
+const rotation = rstd.math.linalg.rotation;
 
 const quarter = std.math.pi / 2.0;
 const tolerance = 1e-15;

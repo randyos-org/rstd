@@ -4,8 +4,9 @@
 //! else by two selections on one copy (#1163, #1240).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const sort = @import("../../../sort.zig");
+const sort = rstd.sort;
 const deviation = @import("deviation.zig");
 const select = @import("select.zig");
 

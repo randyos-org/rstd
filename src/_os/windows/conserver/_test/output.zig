@@ -1,6 +1,7 @@
 const std = @import("std");
-const Screen = @import("../../../../vt/Screen.zig");
-const host = @import("../../../../vt/host.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
+const host = rstd.vt.host;
 const output = @import("../output.zig");
 
 fn expectRow(s: *Screen, r: u16, want: []const u8) !void {

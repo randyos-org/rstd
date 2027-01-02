@@ -1,12 +1,13 @@
 const std = @import("std");
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 
 const f64i = @import("math.zig").f64i;
-const findDistanceAt = @import("Generator.zig").findDistanceAt;
+const findDistanceAt = rstd.rgl.font.msdf.Generator.findDistanceAt;
 const math = @import("math.zig");
 const Shape = @import("Shape.zig");
-const aux_types = @import("../sfnt/aux_types.zig");
+const aux_types = rstd.rgl.font.sfnt.aux_types;
 const Image = @import("../../image.zig").Image;
 
 const V2f64 = aux_types.V2f64;

@@ -3,9 +3,10 @@
 //! `skrifa/src/outline/glyf/hint/engine/mod.rs` `MockEngine`).
 
 const std = @import("std");
-const Engine = @import("../Engine.zig");
-const definitions = @import("../definitions.zig");
-const zone = @import("../zone.zig");
+const rstd = @import("rstd");
+const Engine = rstd.rgl.font.hint.truetype.Engine;
+const definitions = rstd.rgl.font.hint.truetype.definitions;
+const zone = rstd.rgl.font.hint.truetype.zone;
 
 const Rig = @This();
 

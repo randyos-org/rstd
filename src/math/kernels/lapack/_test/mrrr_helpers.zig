@@ -3,8 +3,9 @@
 //! and `larra`'s tests on chosen matrices.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const auxiliary = @import("../auxiliary.zig");
-const types = @import("../../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
 const tevd = @import("../tridiag_evd.zig");

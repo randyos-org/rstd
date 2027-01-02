@@ -4,10 +4,11 @@
 //! Learned from microsoft/terminal's `src/host/getset.cpp` and
 //! `src/server/ApiDispatchers.cpp`.
 const std = @import("std");
+const rstd = @import("rstd");
 const attributes = @import("attributes.zig");
 const bodies = @import("bodies.zig");
 const codepage = @import("codepage.zig");
-const host = @import("../../../vt/host.zig");
+const host = rstd.vt.host;
 const messages = @import("messages.zig");
 const reads = @import("reads.zig");
 const Console = @import("Console.zig");

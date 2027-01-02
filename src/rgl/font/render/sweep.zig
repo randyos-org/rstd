@@ -1,7 +1,8 @@
 //! The antialiased scanline sweep over sorted edges: exact area coverage, no supersampling.
 
 const std = @import("std");
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 const image = @import("../../image.zig");
 const assert = std.debug.assert;
 const Allocator = zigstd.Allocator;

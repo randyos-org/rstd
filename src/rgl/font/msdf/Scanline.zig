@@ -1,6 +1,7 @@
 const std = @import("std");
+const rstd = @import("rstd");
 
-const zigstd = @import("../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 const Scanline = @This();
 

@@ -4,8 +4,9 @@
 //! 0-based. Serial.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
-const strided = @import("../blas/strided.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const strided = rstd.math.kernels.blas.strided;
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const bisection = @import("laebz.zig");

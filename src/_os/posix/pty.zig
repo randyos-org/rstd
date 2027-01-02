@@ -5,8 +5,9 @@
 //! terminal its controlling terminal (`TIOCSCTTY`) and standard streams.
 //! Compile-checked for x86_64-linux-gnu and aarch64-macos; not yet run.
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const pty = @import("../../pty/__root__.zig");
+const pty = rstd.pty;
 
 const posix = std.posix;
 const system = posix.system;

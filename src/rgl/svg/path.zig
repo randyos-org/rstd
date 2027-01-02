@@ -4,10 +4,11 @@
 //! `lib/path_parse.js` (MIT, Copyright (C) 2013-2015 by Vitaly Puzrin).
 
 const std = @import("std");
-const outline = @import("../font/outline/__root__.zig");
+const rstd = @import("rstd");
+const outline = rstd.rgl.font.outline;
 const types = @import("types.zig");
 const arc = @import("arc.zig");
-const xml = @import("../../xml.zig");
+const xml = rstd.xml;
 
 const Allocator = std.mem.Allocator;
 const V2 = outline.V2;

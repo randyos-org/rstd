@@ -2,7 +2,8 @@
 //! the comparison of a result against the wide reference where they appear.
 
 const std = @import("std");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
 const check = @import("check.zig");
 const reference = @import("reference.zig");

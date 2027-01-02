@@ -5,8 +5,9 @@
 //! pre-VSX AltiVec flush `f32` lanes (`util.vectorIeee`).
 
 const std = @import("std");
-const types = @import("../../../types.zig");
-const Vtable = @import("../../../Vtable.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../../portable.zig");
 const util = @import("../../../util.zig");
 const check = @import("../../check.zig");

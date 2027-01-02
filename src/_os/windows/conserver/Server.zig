@@ -6,14 +6,15 @@
 //! Not all calls are answered yet (chasingdaylight/riptide#572 has the steps
 //! to come).
 const std = @import("std");
-const Screen = @import("../../../vt/Screen.zig");
-const conpty = @import("../conpty.zig");
-const Job = @import("../job.zig").Job;
-const Shared = @import("../../../pty/Shared.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
+const conpty = rstd.windows.conpty;
+const Job = rstd.windows.job.Job;
+const Shared = rstd.pty.Shared;
 const Driver = @import("Driver.zig");
 const Console = @import("Console.zig");
 const Wanted = @import("object.zig").Wanted;
-const Reading = @import("../../../pty/__root__.zig").Reading;
+const Reading = rstd.pty.Reading;
 const Request = @import("Request.zig");
 const Utf16 = @import("Utf16.zig");
 const answers = @import("answers.zig");

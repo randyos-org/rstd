@@ -2,10 +2,11 @@
 //! against the plain loops (`matcopy.plain`), bit for bit.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const blas = @import("../../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const threading = @import("../../threading/__root__.zig");
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../_test/check.zig");
 const bitwise = @import("../../_test/bitwise.zig");
 const pattern = @import("../../_test/pattern.zig");

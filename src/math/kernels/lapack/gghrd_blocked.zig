@@ -6,11 +6,12 @@
 //! unitary factors, which `gemm` and `trmm` apply to the rest (#761).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const gghrd_reduce = @import("gghrd.zig");
-const blas = @import("../blas/__root__.zig");
+const blas = rstd.math.kernels.blas;
 const coretypes = @import("../blas/cpu/coretypes.zig");
 
 const Allocator = std.mem.Allocator;

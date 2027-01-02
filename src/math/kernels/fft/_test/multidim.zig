@@ -3,8 +3,9 @@
 //! and the errors.
 
 const std = @import("std");
-const fft = @import("../__root__.zig");
-const array = @import("../../../linalg/array/__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
+const array = rstd.math.linalg.array;
 
 const testing = std.testing;
 const Complex = std.math.Complex;

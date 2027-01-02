@@ -1,10 +1,11 @@
 //! Tests of `../vector.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const bitwise = @import("../../kernels/blas/_test/bitwise.zig");
 const fma = @import("../../kernels/blas/fma.zig");
 const util = @import("../../kernels/blas/util.zig");
-const vroot = @import("../vector.zig");
+const vroot = rstd.math.linalg.vector;
 
 const Elem = vroot.Elem;
 const V2f32 = vroot.V2f32;
@@ -36,7 +37,7 @@ const swapHalves = vroot.swapHalves;
 const uninterleave = vroot.uninterleave;
 const zero = vroot.zero;
 
-const zigstd = @import("../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 test "dot sanity" {
     const ret = dot(V3f32{ 1, 2, 3 }, V3f32{ 4, 5, 6 });

@@ -3,9 +3,10 @@
 //! on an allocator that would hand back fresh pages each time (issue #1481).
 
 const std = @import("std");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const api = @import("api.zig");
-const ScratchCache = @import("../ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Io = std.Io;
 const Float = types.Float;

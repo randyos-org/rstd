@@ -3,8 +3,9 @@
 //! `.low` leaves alone are `exp` bit for bit.
 
 const std = @import("std");
-const types = @import("../../../blas/types.zig");
-const ew = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const ew = rstd.math.kernels.elementwise;
 const low = @import("../util.zig");
 const low_exp = @import("../exp.zig");
 const lc = @import("check.zig");

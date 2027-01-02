@@ -1,7 +1,8 @@
 const std = @import("std");
+const rstd = @import("rstd");
 
-const bytes = @import("../../../bytes.zig");
-const zigstd = @import("../../../zigstd.zig");
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
 
 const getU32BE = bytes.getU32BE;
 const setU32BE = bytes.setU32BE;

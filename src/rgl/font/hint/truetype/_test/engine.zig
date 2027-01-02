@@ -2,9 +2,10 @@
 //! with FreeType 2.14.3's answers for bad input (`ttinterp.c`).
 
 const std = @import("std");
-const fixed = @import("../../fixed.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
 const Rig = @import("rig.zig");
-const zone = @import("../zone.zig");
+const zone = rstd.rgl.font.hint.truetype.zone;
 
 const testing = std.testing;
 const expectStack = Rig.expectStack;

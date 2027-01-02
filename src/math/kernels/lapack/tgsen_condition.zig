@@ -5,7 +5,8 @@
 //! separations by `tgsyl`'s Frobenius-norm estimate or `lacn2`'s one-norm.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const norm = @import("norm.zig");
 const tgsyl_mod = @import("tgsyl.zig");

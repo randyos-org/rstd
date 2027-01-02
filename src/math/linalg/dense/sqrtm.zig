@@ -9,9 +9,10 @@
 //! Replaces `matrixfun.sqrtm` (issue #333).
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
-const matrix = @import("../matrix/__root__.zig");
-const vector = @import("../vector.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const matrix = rstd.math.linalg.matrix;
+const vector = rstd.math.linalg.vector;
 const util = @import("util.zig");
 const ops = @import("../../kernels/lapack/ops.zig");
 const products = @import("products.zig");

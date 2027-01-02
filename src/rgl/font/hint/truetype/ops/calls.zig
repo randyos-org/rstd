@@ -2,8 +2,9 @@
 //! `ttinterp.c` `Ins_FDEF`, `Ins_ENDF`, `Ins_CALL`, `Ins_LOOPCALL`,
 //! `Ins_IDEF`, `Ins_UNKNOWN`.
 
-const definitions = @import("../definitions.zig");
-const Engine = @import("../Engine.zig");
+const rstd = @import("rstd");
+const definitions = rstd.rgl.font.hint.truetype.definitions;
+const Engine = rstd.rgl.font.hint.truetype.Engine;
 
 const Error = Engine.Error;
 const Definition = definitions.Definition;

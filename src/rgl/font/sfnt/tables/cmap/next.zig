@@ -2,7 +2,8 @@
 //! walks a charmap: codes in increasing order, skipping those mapped to
 //! glyph 0.
 
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
 const CmapSubtable = @import("__root__.zig").CmapSubtable;
 
 const GlyphIndex = types.GlyphIndex;

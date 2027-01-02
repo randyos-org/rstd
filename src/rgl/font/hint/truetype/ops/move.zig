@@ -3,9 +3,10 @@
 //! with v40's backward compatibility: no x moves while it is on, no y moves
 //! once IUP has run in both directions.
 
-const fixed = @import("../../fixed.zig");
-const zone = @import("../zone.zig");
-const Engine = @import("../Engine.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const zone = rstd.rgl.font.hint.truetype.zone;
+const Engine = rstd.rgl.font.hint.truetype.Engine;
 
 const Zone = zone.Zone;
 

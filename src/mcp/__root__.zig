@@ -3,7 +3,8 @@
 //! the stdio framing.
 
 pub const Server = @import("Server.zig");
-pub const Lines = @import("Lines.zig");
+const rstd = @import("rstd");
+pub const Lines = rstd.acp.Lines;
 
 test {
     _ = Server;

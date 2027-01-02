@@ -1,7 +1,8 @@
 //! One case against the reference: the run, the comparison and its operands' shapes.
 
 const std = @import("std");
-const types = @import("../../../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../check.zig");
 const bitwise = @import("../../bitwise.zig");
 const pattern = @import("../../pattern.zig");

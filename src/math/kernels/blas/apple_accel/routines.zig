@@ -2,7 +2,8 @@
 //! (`binding.Table`) each routine over each element type calls.
 
 const std = @import("std");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const binding = @import("binding.zig");
 
 const Complex32 = types.Complex32;

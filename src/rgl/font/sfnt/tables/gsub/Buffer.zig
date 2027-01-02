@@ -4,7 +4,8 @@
 //! the caller's: a ligature shortens the slices, and a multiple
 //! substitution lengthens them where the room allows.
 
-const GlyphIndex = @import("../../types.zig").GlyphIndex;
+const rstd = @import("rstd");
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 
 const Buffer = @This();
 

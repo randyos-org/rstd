@@ -8,7 +8,8 @@
 //! it (`Nan`). `cov` and `corrcoef` take the public layer's views; the
 //! forms along a dimension come with N-d arrays.
 
-const kernels_stats = @import("../kernels/stats/__root__.zig");
+const rstd = @import("rstd");
+const kernels_stats = rstd.math.kernels.stats;
 const moments = @import("moments.zig");
 const quantiles = @import("quantile.zig");
 const histograms = @import("histogram.zig");

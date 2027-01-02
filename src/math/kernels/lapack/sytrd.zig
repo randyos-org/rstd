@@ -8,13 +8,14 @@
 //! through `sytd2`. The BLAS calls give the same bits for any worker count.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const blas_calls = @import("blas_calls.zig");
-const strided = @import("../blas/strided.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const strided = rstd.math.kernels.blas.strided;
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 const util = @import("../blas/util.zig");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const interface = @import("interface.zig");
 const upper_half = @import("sytrd_upper.zig");
 

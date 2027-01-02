@@ -7,9 +7,10 @@
 //! servers). Strings read point into the parsed message.
 
 const std = @import("std");
-const values = @import("../jsonrpc/__root__.zig").values;
-const config = @import("options.zig");
-const updates = @import("updates.zig");
+const rstd = @import("rstd");
+const values = rstd.jsonrpc.values;
+const config = rstd.acp.options;
+const updates = rstd.acp.updates;
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;

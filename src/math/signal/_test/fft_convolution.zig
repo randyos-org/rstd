@@ -3,8 +3,9 @@
 //! `log2(size) eps ‖x‖ ‖h‖`; and `realSize`.
 
 const std = @import("std");
-const dsp = @import("../../kernels/dsp/__root__.zig");
-const types = @import("../../kernels/blas/types.zig");
+const rstd = @import("rstd");
+const dsp = rstd.math.kernels.dsp;
+const types = rstd.math.kernels.blas.types;
 const fc = @import("../fft_convolution.zig");
 const conv = @import("../convolution.zig");
 

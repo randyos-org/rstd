@@ -1,11 +1,12 @@
 //! Tests of the `trsm` kernels.
 
-const blas = @import("../../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const apple_accel = @import("../../apple_accel/__root__.zig");
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const std = @import("std");
+const rstd = @import("rstd");
 const check3 = @import("../../_test/blas3/check/__root__.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const driver = @import("../driver/__root__.zig");
 const iface = @import("../interface.zig");
 const triangular = @import("../../blas2/triangular.zig");

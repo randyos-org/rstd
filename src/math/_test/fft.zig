@@ -1,7 +1,8 @@
 //! `rstd.math.fft` against a direct DFT, round trips, and its errors.
 
 const std = @import("std");
-const fft = @import("../fft.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.fft;
 
 const testing = std.testing;
 const Complex = std.math.Complex;

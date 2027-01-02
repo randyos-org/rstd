@@ -6,6 +6,7 @@
 //! section.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const hh = @import("householder.zig");
@@ -16,7 +17,7 @@ const lasq = @import("lasq.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const scratch_block = @import("scratch.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

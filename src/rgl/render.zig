@@ -3,23 +3,24 @@
 //! call at once; vulkan only records instances, and its append can fail
 //! (allocation), hence `!void`.
 
-const Surface = @import("Surface.zig");
-const blur_mod = @import("blur.zig");
-const geometry = @import("geometry.zig");
+const rstd = @import("rstd");
+const Surface = rstd.rgl.Surface;
+const blur_mod = rstd.rgl.blur;
+const geometry = rstd.rgl.geometry;
 pub const Point = geometry.Point;
 pub const PointF32 = geometry.PointF32;
 pub const PointI32 = geometry.PointI32;
 pub const Rect = geometry.Rect;
-const color = @import("color/__root__.zig");
+const color = rstd.rgl.color;
 const RGBA = color.RGBA;
 const RgbaImage = @import("image.zig").RgbaImage;
-const rect_inst = @import("rect.zig");
-const sw = @import("sw.zig");
-const three = @import("three/__root__.zig");
-const vulkan = @import("vulkan/__root__.zig");
+const rect_inst = rstd.rgl.rect;
+const sw = rstd.rgl.sw;
+const three = rstd.rgl.three;
+const vulkan = rstd.rgl.vulkan;
 pub const PipelineId = vulkan.PipelineId;
 pub const custom_pipeline_id_start = vulkan.custom_pipeline_id_start;
-const zigstd = @import("../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// The backend module for `tag`; each has the same draw functions.
 fn backend(comptime tag: Surface.Backend) type {

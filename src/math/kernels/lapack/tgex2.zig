@@ -4,8 +4,9 @@
 //! (`WANDS`) included.
 
 const std = @import("std");
-const blas = @import("../blas/__root__.zig");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const norm = @import("norm.zig");

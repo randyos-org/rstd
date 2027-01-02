@@ -6,8 +6,9 @@
 //! line, 1.1 for the implied points (a unit of error once rounded).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const types = @import("types.zig");
-const write = @import("../sfnt/write/__root__.zig");
+const write = rstd.rgl.font.sfnt.write;
 
 const Allocator = std.mem.Allocator;
 const V2 = types.V2;

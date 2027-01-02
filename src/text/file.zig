@@ -2,8 +2,9 @@
 //! file's encoding and with its byte order mark.
 
 const std = @import("std");
-const format = @import("format.zig");
-const Buffer = @import("Buffer.zig");
+const rstd = @import("rstd");
+const format = rstd.text.format;
+const Buffer = rstd.text.Buffer;
 
 const Allocator = std.mem.Allocator;
 

@@ -9,11 +9,12 @@
 //! Epic Games Tools.
 
 const std = @import("std");
-const font = @import("../font/cache/__root__.zig");
+const rstd = @import("rstd");
+const font = rstd.rgl.font.cache;
 
 const Allocator = std.mem.Allocator;
-const PointF32 = @import("../geometry.zig").PointF32;
-const RGBAf32 = @import("../color/__root__.zig").RGBAf32;
+const PointF32 = rstd.rgl.geometry.PointF32;
+const RGBAf32 = rstd.rgl.color.RGBAf32;
 
 /// `DR_FStrParams`
 pub const FStrParams = struct {

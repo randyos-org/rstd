@@ -1,7 +1,8 @@
 //! Processes by their IDs, and starting one whose output and error output
 //! are one pipe, or one that goes on alone.
 const std = @import("std");
-const pipe = @import("pipe.zig");
+const rstd = @import("rstd");
+const pipe = rstd.windows.pipe;
 const win32 = @import("win32");
 
 const Allocator = std.mem.Allocator;

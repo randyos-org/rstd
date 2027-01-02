@@ -3,7 +3,8 @@
 //! `.low` leaves alone are `asinh` bit for bit.
 
 const std = @import("std");
-const ew = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const ew = rstd.math.kernels.elementwise;
 const low = @import("../util.zig");
 const low_asinh = @import("../asinh.zig");
 const lc = @import("check.zig");

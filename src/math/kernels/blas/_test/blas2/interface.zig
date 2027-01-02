@@ -1,8 +1,9 @@
 //! `blas2/interface.zig`'s tests: `gemv`, `ger`, `symv`, `hemv` and the half-precision gemvs.
 
 const std = @import("std");
-const blas = @import("../../__root__.zig");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../util.zig");
 const sym = @import("../../blas2/symmetric.zig");
 const portable = @import("../../portable.zig");
@@ -22,7 +23,7 @@ const gerc = interface.gerc;
 const symv = interface.symv;
 const hemv = interface.hemv;
 
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const check = @import("../check.zig");
 const guard = @import("../guard.zig");
 const reference = @import("../reference.zig");

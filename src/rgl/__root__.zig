@@ -20,7 +20,8 @@ pub const svg = @import("svg/__root__.zig");
 pub const three = @import("three/__root__.zig");
 pub const vulkan = @import("vulkan/__root__.zig");
 
-const zigstd = @import("../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 test {
     // Not here: shaders (its @embedFiles exist only with -Dvulkan=true; its

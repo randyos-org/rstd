@@ -1,10 +1,11 @@
 //! `SCAL`: `x := alpha*x`. The portable kernels (`*_generic`)
 //! and tests of every core's kernels against a plain loop.
 
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const std = @import("std");
+const rstd = @import("rstd");
 const util = @import("../../util.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 
 const BlasLong = types.BlasLong;
 const XDouble = types.XDouble;
@@ -75,7 +76,7 @@ pub fn installGeneric(vt: *Vtable) void {
 // ---- tests -----------------------------------------------------------------
 
 const check = @import("../../_test/check.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// `kern` against a plain loop, as the interface calls it (flag 1), for a
 /// general and a zero alpha; `T` is the element type, real or complex.

@@ -2,9 +2,10 @@
 //! encoders make them from the modes the program set.
 
 const std = @import("std");
-const Screen = @import("../Screen.zig");
-const keys = @import("../keys.zig");
-const mouse = @import("../mouse.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
+const keys = rstd.vt.keys;
+const mouse = rstd.vt.mouse;
 
 const testing = std.testing;
 const gpa = testing.allocator;

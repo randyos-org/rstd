@@ -6,7 +6,8 @@
 //! Smith's (`util.cdiv`) where the reference takes `ZLADIV` or `DLADIV`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const driver = @import("../blas/blas3/driver/__root__.zig");
 const laln2_solve = @import("laln2.zig");

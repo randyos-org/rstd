@@ -3,9 +3,10 @@
 //! CFF's cubic curves made quadratic.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const types = @import("types.zig");
-const Builder = @import("Builder.zig");
-const Vertex = @import("../sfnt/aux_types.zig").Vertex;
+const Builder = rstd.rgl.font.outline.Builder;
+const Vertex = rstd.rgl.font.sfnt.aux_types.Vertex;
 
 const Allocator = std.mem.Allocator;
 const V2 = types.V2;

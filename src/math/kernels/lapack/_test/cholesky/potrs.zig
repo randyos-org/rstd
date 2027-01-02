@@ -1,8 +1,9 @@
 //! Tests of `potrs` on `potrf`'s factor.
 
 const std = @import("std");
-const types = @import("../../../blas/types.zig");
-const Vtable = @import("../../../blas/Vtable.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const cholesky = @import("../../cholesky.zig");
 const check = @import("../../../blas/_test/check.zig");
 const guard = @import("../../../blas/_test/guard.zig");

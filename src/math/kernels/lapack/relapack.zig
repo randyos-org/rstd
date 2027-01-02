@@ -5,7 +5,8 @@
 //! (`?REC_SPLIT`) down to `crossover`, where the unblocked kernel runs.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const driver = @import("../blas/blas3/driver/__root__.zig");
 const threaded = @import("../blas/blas3/threaded.zig");
@@ -17,7 +18,7 @@ const lu = @import("lu.zig");
 const tri = @import("triangular.zig");
 const relapack_sygst = @import("relapack_sygst.zig");
 const relapack_pbtrf = @import("relapack_pbtrf.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

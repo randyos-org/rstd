@@ -1,13 +1,14 @@
 //! The gemm blocking parameters and Zig kernels (`params/__root__.zig`, `kernel/__root__.zig`),
 //! and their tests.
 
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 pub const params = @import("params/__root__.zig");
 pub const kernel = @import("kernel/__root__.zig");
 const kernels = @import("../kernels.zig");
 const check3 = @import("../../_test/blas3/check/__root__.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 const driver = @import("../driver/__root__.zig");
 const portable = @import("../../portable.zig");

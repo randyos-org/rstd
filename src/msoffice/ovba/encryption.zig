@@ -1,7 +1,8 @@
 //! [MS-OVBA] 2.4.3 data encryption, for the `PROJECT` stream's protection fields.
 
-const zigstd = @import("../../zigstd.zig");
-const bytes = @import("../../bytes.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
+const bytes = rstd.bytes;
 const Allocator = zigstd.Allocator;
 const ByteArrayList = bytes.ByteArrayList;
 

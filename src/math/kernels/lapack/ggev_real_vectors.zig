@@ -8,7 +8,8 @@
 //! column norm (`WORK(N+J+1)`), where faer repeats `A`'s.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const qz_2x2 = @import("qz_2x2.zig");
 
 const Allocator = std.mem.Allocator;

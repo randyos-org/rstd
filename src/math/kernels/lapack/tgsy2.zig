@@ -2,8 +2,9 @@
 //! (`lapack-netlib/SRC/dtgsy2.f`, `dgetc2.f`, `dgesc2.f`, `dlatdf.f` and their forms, OpenBLAS v0.3.34-317; modified BSD).
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const norm = @import("norm.zig");

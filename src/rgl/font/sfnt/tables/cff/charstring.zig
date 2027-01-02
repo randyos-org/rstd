@@ -1,9 +1,10 @@
 const std = @import("std");
+const rstd = @import("rstd");
 const assert = std.debug.assert;
 
-const zigstd = @import("../../../../../zigstd.zig");
-const types = @import("../../types.zig");
-const aux_types = @import("../../aux_types.zig");
+const zigstd = rstd.zigstd;
+const types = rstd.rgl.font.sfnt.types;
+const aux_types = rstd.rgl.font.sfnt.aux_types;
 const CffTable = @import("CffTable.zig");
 const Dict = @import("Dict.zig");
 const Index = @import("Index.zig");

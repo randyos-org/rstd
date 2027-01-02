@@ -1,7 +1,8 @@
 //! `detect/arm64.zig`'s tests on recorded machines.
 
 const std = @import("std");
-const select = @import("../../select.zig");
+const rstd = @import("rstd");
+const select = rstd.math.kernels.blas.cpu.select;
 const sysinfo = @import("builtin");
 const osinfo = @import("../../osinfo.zig");
 const arm64 = @import("../arm64.zig");

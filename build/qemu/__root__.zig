@@ -354,6 +354,8 @@ fn addKernelRun(b: *Build, m: Machine, k: Boot.Kernel, target: rstdbuild.Resolve
         // GNU ld's images load where they are linked
         .pic = if (k.gnu_ld != null) false else null,
     });
+    // its files reach each other as `rstd.<path>` (`src/_test_qemu.zig`)
+    test_mod.addImport("rstd", test_mod);
     if (k.firmware != null) try addUefiImports(b, test_mod);
     // the kernels of the architectures that have any
     try blaskern.addBlasKernels(b, test_mod, target, m.blas_cores, if (m.quad_precision) true else null);

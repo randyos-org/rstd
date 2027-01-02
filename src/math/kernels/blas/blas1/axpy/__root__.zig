@@ -4,11 +4,12 @@
 //! interleaved floats in the kernels, as in the reference.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const util = @import("../../util.zig");
-const types = @import("../../types.zig");
-const Vtable = @import("../../Vtable.zig");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const fma = @import("../../fma.zig");
 const corespec = @import("../../cpu/corespec.zig");
 pub const kernel = @import("driver.zig");
@@ -168,7 +169,7 @@ pub fn checkComplex(comptime F: type, comptime conj: bool, kern: ComplexKernel(F
     }
 }
 
-const cpu = @import("../../cpu/__root__.zig");
+const cpu = rstd.math.kernels.blas.cpu;
 
 test "portable axpy kernels match a scalar loop (all types, contiguous and strided)" {
     try checkReal(f32, saxpy_generic);

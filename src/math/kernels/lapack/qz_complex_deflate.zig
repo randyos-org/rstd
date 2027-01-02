@@ -10,7 +10,8 @@
 //! `reorder_qz` are here `tgex2Complex` (`ztgex2.f`), the same swap.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const qz_complex = @import("qz_complex.zig");
 const qz_complex_sweep = @import("qz_complex_sweep.zig");

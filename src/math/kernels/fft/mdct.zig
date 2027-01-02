@@ -6,7 +6,8 @@
 //! An even `n` only, for whole quarters.
 
 const std = @import("std");
-const fft = @import("__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
 const trig_plan = @import("trig_plan.zig");
 
 const Allocator = std.mem.Allocator;

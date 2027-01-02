@@ -60,6 +60,8 @@ pub fn addWasmTests(b: *Build, optimize: Optimize) !void {
             .target = target,
             .optimize = optimize,
         });
+        // its files reach each other as `rstd.<path>` (`src/_test_qemu.zig`)
+        test_mod.addImport("rstd", test_mod);
         try blaskern.addBlasKernels(b, test_mod, target, .all, null);
         const test_exe = b.addTest(.{
             .name = b.fmt("rstd-wasm-{s}", .{v.name}),

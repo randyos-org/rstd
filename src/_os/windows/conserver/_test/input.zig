@@ -1,7 +1,8 @@
 //! A console's input without a console: records, their order and joining,
 //! and what reads of text take.
 const std = @import("std");
-const Screen = @import("../../../../vt/Screen.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
 const Console = @import("../Console.zig");
 const Decoder = @import("../Decoder.zig");
 const Input = @import("../Input.zig");

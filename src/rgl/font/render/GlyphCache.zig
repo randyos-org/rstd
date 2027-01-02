@@ -1,17 +1,18 @@
 const std = @import("std");
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 
-const Sfnt = @import("../sfnt/Sfnt.zig");
-const types = @import("../sfnt/types.zig");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const types = rstd.rgl.font.sfnt.types;
 const GlyphIndex = types.GlyphIndex;
-const pack = @import("../../pack.zig");
+const pack = rstd.rgl.pack;
 const Coverage = @import("../../image.zig").Image(u8);
 const RgbaImage = @import("../../image.zig").RgbaImage;
-const RGBA = @import("../../color/__root__.zig").RGBA;
-const rasterize = @import("rasterize.zig");
-const color_glyph = @import("color/__root__.zig");
-const hint = @import("../hint/__root__.zig");
+const RGBA = rstd.rgl.color.RGBA;
+const rasterize = rstd.rgl.font.render.rasterize;
+const color_glyph = rstd.rgl.font.render.color;
+const hint = rstd.rgl.font.hint;
 const test_font = @import("_test/font.zig");
 
 // A persistent, incrementally-populated glyph atlas: unlike

@@ -1,7 +1,8 @@
 //! Which half-precision `gemv` or `gemm`: the types in and out, and the
 //! family whose slots and blocking it takes.
 
-const types = @import("types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const portable = @import("portable.zig");
 
 pub const HalfPrecision = enum {

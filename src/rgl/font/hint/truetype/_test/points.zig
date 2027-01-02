@@ -2,8 +2,9 @@
 //! at x = 50 + 5 i (26.6) from 100 + 10 i font units, scale 0.5.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const Rig = @import("rig.zig");
-const zone = @import("../zone.zig");
+const zone = rstd.rgl.font.hint.truetype.zone;
 
 const testing = std.testing;
 

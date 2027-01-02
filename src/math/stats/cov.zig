@@ -1,8 +1,9 @@
 //! `cov` and `corrcoef` over the public layer's views.
 
 const std = @import("std");
-const blas_types = @import("../kernels/blas/types.zig");
-const matrix = @import("../linalg/matrix/__root__.zig");
+const rstd = @import("rstd");
+const blas_types = rstd.math.kernels.blas.types;
+const matrix = rstd.math.linalg.matrix;
 const l3 = @import("../kernels/blas/blas3/interface.zig");
 const util = @import("util.zig");
 

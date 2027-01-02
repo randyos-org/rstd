@@ -2,7 +2,8 @@
 //! screen given the same output and sizes reads afresh.
 
 const std = @import("std");
-const Screen = @import("../Screen.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
 const Cell = @import("../cell.zig").Cell;
 
 const testing = std.testing;

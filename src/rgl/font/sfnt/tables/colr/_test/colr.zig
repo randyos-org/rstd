@@ -2,7 +2,8 @@
 //! wrong.
 
 const std = @import("std");
-const Sfnt = @import("../../../Sfnt.zig");
+const rstd = @import("rstd");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 const emoji_font = @import("../../../../_test/emoji_font.zig");
 const ColrTable = @import("../ColrTable.zig");
 const paint = @import("../paint.zig");

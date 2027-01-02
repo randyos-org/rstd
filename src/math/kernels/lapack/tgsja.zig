@@ -5,7 +5,8 @@
 //! 1-based indices are kept. For `ggsvd3` (#999, #1003).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
@@ -14,7 +15,7 @@ const blas_calls = @import("blas_calls.zig");
 const bdsqr = @import("bdsqr.zig");
 const schur = @import("schur.zig");
 const rotations = @import("lags2.zig");
-const strided = @import("../blas/strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 
 const Io = std.Io;
 const Float = types.Float;

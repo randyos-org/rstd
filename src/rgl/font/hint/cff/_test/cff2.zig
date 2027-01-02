@@ -2,10 +2,11 @@
 //! hand-made variation store of one axis and two regions.
 
 const std = @import("std");
-const VarStore = @import("../VarStore.zig");
+const rstd = @import("rstd");
+const VarStore = rstd.rgl.font.hint.cff.VarStore;
 const dict = @import("../dict.zig");
-const private = @import("../private.zig");
-const charstring = @import("../charstring.zig");
+const private = rstd.rgl.font.hint.cff.private;
+const charstring = rstd.rgl.font.hint.cff.charstring;
 const Index = @import("../../../sfnt/tables/cff/Index.zig");
 
 const testing = std.testing;

@@ -7,7 +7,8 @@
 //! A large `n` costs compile time.
 
 const std = @import("std");
-const fft = @import("__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
 const complex_plan = @import("plan.zig");
 const real_plan = @import("real_plan.zig");
 const ComptimeAllocator = @import("ComptimeAllocator.zig");

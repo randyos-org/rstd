@@ -4,11 +4,12 @@
 //! same column by spaces put before them.
 
 const std = @import("std");
-const clusters = @import("clusters.zig");
-const Buffer = @import("Buffer.zig");
-const columns = @import("columns.zig");
+const rstd = @import("rstd");
+const clusters = rstd.text.clusters;
+const Buffer = rstd.text.Buffer;
+const columns = rstd.text.columns;
 const edit_mod = @import("edit.zig");
-const Selection = @import("Selection.zig");
+const Selection = rstd.text.Selection;
 
 const Allocator = std.mem.Allocator;
 const EditError = edit_mod.EditError;

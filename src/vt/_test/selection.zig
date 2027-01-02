@@ -1,6 +1,7 @@
 const std = @import("std");
-const Screen = @import("../Screen.zig");
-const Selection = @import("../Selection.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
+const Selection = rstd.vt.Selection;
 
 const testing = std.testing;
 const gpa = testing.allocator;

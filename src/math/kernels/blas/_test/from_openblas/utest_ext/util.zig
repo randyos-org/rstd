@@ -1,8 +1,9 @@
 //! What utest_ext's files share: the sources' tolerances, their `Case`, values and norms.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ob = @import("../__root__.zig");
-const blas = @import("../../../__root__.zig");
+const blas = rstd.math.kernels.blas;
 
 pub const Float = ob.Float;
 pub const C32 = std.math.Complex(f32);

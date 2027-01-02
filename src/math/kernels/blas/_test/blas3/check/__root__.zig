@@ -3,9 +3,10 @@
 //! block edge, with NaN where a routine must not read and sentinels where it must not write.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const types = @import("../../../types.zig");
-const Vtable = @import("../../../Vtable.zig");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const driver = @import("../../../blas3/driver/__root__.zig");
 const driver3m = @import("../../../blas3/driver3m.zig");
 const portable = @import("../../../portable.zig");

@@ -4,7 +4,8 @@
 
 const check3 = @import("../../_test/blas3/check/__root__.zig");
 const check = @import("../../_test/check.zig");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../portable.zig");
 
 fn cases(vt: *const Vtable) !void {

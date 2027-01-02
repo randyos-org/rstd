@@ -2,10 +2,11 @@
 //! and digests for reproducibility checks, and the all-ones poison.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const zigstd = @import("../../../../zigstd.zig");
-const math = @import("../../../__root__.zig");
-const types = @import("../types.zig");
+const zigstd = rstd.zigstd;
+const math = rstd.math;
+const types = rstd.math.kernels.blas.types;
 const check = @import("check.zig");
 const FpState = @import("../FpState.zig");
 

@@ -1,7 +1,8 @@
 //! One instruction: FreeType 2.14.3 `ttinterp.c` `TT_RunIns`'s switch.
 
-const opcode = @import("opcode.zig");
-const Engine = @import("Engine.zig");
+const rstd = @import("rstd");
+const opcode = rstd.rgl.font.hint.truetype.opcode;
+const Engine = rstd.rgl.font.hint.truetype.Engine;
 const stack = @import("ops/stack.zig");
 const arith = @import("ops/arith.zig");
 const flow = @import("ops/flow.zig");

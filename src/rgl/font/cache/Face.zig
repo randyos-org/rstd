@@ -9,9 +9,10 @@
 //! EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const types = @import("types.zig");
-const Sfnt = @import("../sfnt/Sfnt.zig");
-const hint = @import("../hint/__root__.zig");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const hint = rstd.rgl.font.hint;
 const Alternates = @import("Alternates.zig");
 
 const Allocator = std.mem.Allocator;

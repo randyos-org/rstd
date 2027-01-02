@@ -4,7 +4,8 @@
 //! but a malformed one is refused rather than skipped.
 
 const std = @import("std");
-const outline = @import("../font/outline/__root__.zig");
+const rstd = @import("rstd");
+const outline = rstd.rgl.font.outline;
 const path = @import("path.zig");
 
 const Affine = outline.Affine;

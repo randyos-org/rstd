@@ -1,8 +1,9 @@
 //! `failure.mayPass`: which failures of a window's frames on Vulkan are
 //! tried again later (N518).
 
-const failure = @import("../failure.zig");
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const failure = rstd.rgl.vulkan.failure;
+const zigstd = rstd.zigstd;
 
 test "Vulkan failures: a surface or device that cannot be had for now may pass" {
     for ([_]anyerror{ error.Unknown, error.SurfaceLostKHR, error.OutOfDateKHR, error.DeviceLost, error.InitializationFailed, error.OutOfDeviceMemory, error.NativeWindowInUseKHR }) |err|

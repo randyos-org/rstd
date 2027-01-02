@@ -1,7 +1,8 @@
 //! The dispatch report: one line per fact, the copy `call` runs named.
 
 const std = @import("std");
-const cpu = @import("../__root__.zig");
+const rstd = @import("rstd");
+const cpu = rstd.cpu;
 const kernels = @import("rstd_cpu_test_kernels");
 
 test "writeLevels names the level, the detected one, the cap and the floor" {

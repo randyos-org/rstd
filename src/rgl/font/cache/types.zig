@@ -6,8 +6,9 @@
 //! (`src/font_cache/font_cache.h`, `font_cache.c`), commit d33d0a49 of
 //! EpicGames/raddebugger; MIT, Copyright (c) Epic Games Tools.
 
-const Bounds = @import("../../rect.zig").Bounds;
-const PointF32 = @import("../../geometry.zig").PointF32;
+const rstd = @import("rstd");
+const Bounds = rstd.rgl.rect.Bounds;
+const PointF32 = rstd.rgl.geometry.PointF32;
 const RgbaImage = @import("../../image.zig").RgbaImage;
 
 /// How glyphs are rasterized (`FNT_RasterFlags`).

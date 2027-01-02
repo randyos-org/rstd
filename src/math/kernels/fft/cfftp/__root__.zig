@@ -6,7 +6,8 @@
 //! `execThrough` a transform's passes through `io` (N175, #1057).
 
 const std = @import("std");
-const mem = @import("../../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const cmplx = @import("../cmplx.zig");
 const twiddle = @import("../twiddle.zig");
 const passes = @import("passes.zig");

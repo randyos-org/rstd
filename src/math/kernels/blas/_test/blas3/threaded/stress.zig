@@ -1,11 +1,12 @@
 //! Race stress: threaded level 3 keeps one worker's bits and its guard bands, round after round.
 
 const std = @import("std");
-const zigstd = @import("../../../../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 const driver = @import("../../../blas3/driver/__root__.zig");
 const threading = @import("../../../threading/__root__.zig");
 const test_io = @import("../../io.zig");
-const types = @import("../../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../check.zig");
 const bitwise = @import("../../bitwise.zig");
 const guard = @import("../../guard.zig");

@@ -3,8 +3,9 @@
 //! `af_glyph_hints_align_strong_points`, `af_iup_shift`, `af_iup_interp`,
 //! `af_glyph_hints_align_weak_points`).
 
-const fixed = @import("../fixed.zig");
-const GlyphHints = @import("GlyphHints.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const GlyphHints = rstd.rgl.font.hint.auto.GlyphHints;
 
 const flag = GlyphHints.flag;
 const none = GlyphHints.none;

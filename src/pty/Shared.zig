@@ -4,7 +4,8 @@
 //! it with the lock held. All that is pointed to stays where it is until the
 //! `Pty` is closed.
 const std = @import("std");
-const Screen = @import("../vt/Screen.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
 
 const Shared = @This();
 

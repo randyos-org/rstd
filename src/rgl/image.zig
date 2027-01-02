@@ -1,12 +1,13 @@
 // const std = @import("std");
 const atomic = @import("std").atomic;
 
-const color = @import("color/__root__.zig");
-const Point = @import("geometry.zig").Point;
+const rstd = @import("rstd");
+const color = rstd.rgl.color;
+const Point = rstd.rgl.geometry.Point;
 const RGBA = color.RGBA;
 
-const bytes = @import("../bytes.zig");
-const zigstd = @import("../zigstd.zig");
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 const StdIo = zigstd.StdIo;
 

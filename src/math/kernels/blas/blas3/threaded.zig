@@ -3,11 +3,12 @@
 //! loops, packing and kernel calls, so the same bits at any worker count.
 
 const std = @import("std");
-const blas = @import("../__root__.zig");
-const Vtable = @import("../Vtable.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const driver = @import("driver/__root__.zig");
 const threading = @import("../threading/__root__.zig");
-const types = @import("../types.zig");
+const types = rstd.math.kernels.blas.types;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -360,7 +361,7 @@ fn Team(comptime T: type) type {
 
 // ---- tests -------------------------------------------------------------------------
 
-const zigstd = @import("../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 test "ways use what they may and keep a panel per part" {
     try zigstd.testExpectEqual([2]usize{ 16, 1 }, ways(1000, 1000, 16, 8, 4, true, 128));

@@ -2,11 +2,12 @@
 //! complex `c` form). The portable kernels and tests of every core's kernels
 //! against plain arithmetic.
 
-const blas = @import("../../__root__.zig");
-const types = @import("../../types.zig");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const std = @import("std");
+const rstd = @import("rstd");
 const util = @import("../../util.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../portable.zig");
 
 const BlasLong = types.BlasLong;

@@ -1,16 +1,17 @@
 const std = @import("std");
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 
-const Sfnt = @import("../sfnt/Sfnt.zig");
-const types = @import("../sfnt/types.zig");
-const aux_types = @import("../sfnt/aux_types.zig");
-const tessellate = @import("tessellate.zig");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const types = rstd.rgl.font.sfnt.types;
+const aux_types = rstd.rgl.font.sfnt.aux_types;
+const tessellate = rstd.rgl.font.render.tessellate;
 const sweep = @import("sweep.zig");
-const bounds = @import("bounds.zig");
-const hinted = @import("hinted.zig");
-const sample = @import("sample.zig");
-pub const coverage = @import("coverage.zig");
+const bounds = rstd.rgl.font.render.bounds;
+const hinted = rstd.rgl.font.render.hinted;
+const sample = rstd.rgl.font.render.sample;
+pub const coverage = rstd.rgl.font.render.coverage;
 
 const Vertex = aux_types.Vertex;
 const GlyphIndex = types.GlyphIndex;

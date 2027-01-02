@@ -1,8 +1,9 @@
 //! Tests: an agent's sessions listed by pages, and the times it gives.
 
 const std = @import("std");
-const Client = @import("../Client.zig");
-const sessions = @import("../sessions.zig");
+const rstd = @import("rstd");
+const Client = rstd.acp.Client;
+const sessions = rstd.acp.sessions;
 
 const testing = std.testing;
 

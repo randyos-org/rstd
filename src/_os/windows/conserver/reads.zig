@@ -4,9 +4,10 @@
 //! nothing until then. Learned from microsoft/terminal's
 //! `src/server/ApiDispatchers.cpp` and `src/host/directio.cpp`.
 const std = @import("std");
+const rstd = @import("rstd");
 const bodies = @import("bodies.zig");
 const messages = @import("messages.zig");
-const host = @import("../../../vt/host.zig");
+const host = rstd.vt.host;
 const Console = @import("Console.zig");
 const Driver = @import("Driver.zig");
 const Input = @import("Input.zig");

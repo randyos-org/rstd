@@ -1,6 +1,7 @@
 //! Tests of `../tridiag_evd.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("../ops.zig");
 const troot = @import("../tridiag_evd.zig");
 
@@ -13,7 +14,7 @@ const qrAlgorithm = troot.qrAlgorithm;
 const testing = std.testing;
 const check = @import("../../blas/_test/check.zig");
 const guard = @import("../../blas/_test/guard.zig");
-const blas = @import("../../blas/__root__.zig");
+const blas = rstd.math.kernels.blas;
 const lcheck = @import("check.zig");
 
 const Solver = enum { qr, dc4, dc8 };

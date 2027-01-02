@@ -2,7 +2,8 @@
 //! rate, the errors.
 
 const std = @import("std");
-const signal = @import("../__root__.zig");
+const rstd = @import("rstd");
+const signal = rstd.math.signal;
 const scalar = @import("../../scalar.zig");
 
 const testing = std.testing;

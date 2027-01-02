@@ -2,7 +2,8 @@
 //! the Hessenberg-triangular form it keeps, and that it moves the pencil.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("../ops.zig");
 const auxiliary = @import("../auxiliary.zig");
 const qz_complex_sweep = @import("../qz_complex_sweep.zig");

@@ -1,9 +1,10 @@
 const std = @import("std");
+const rstd = @import("rstd");
 const uefi = std.os.uefi;
 const Io = std.Io;
 
-const bytes = @import("../../../bytes.zig");
-const logging = @import("../../../log.zig");
+const bytes = rstd.bytes;
+const logging = rstd.log;
 const log = logging.Logger(@This());
 
 const state = @import("state.zig");

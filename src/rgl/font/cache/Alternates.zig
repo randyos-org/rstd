@@ -9,10 +9,11 @@
 //! shaped again.
 
 const std = @import("std");
-const utf8 = @import("../shape/utf8.zig");
-const Plan = @import("../sfnt/tables/gsub/Plan.zig");
-const Sfnt = @import("../sfnt/Sfnt.zig");
-const GlyphIndex = @import("../sfnt/types.zig").GlyphIndex;
+const rstd = @import("rstd");
+const utf8 = rstd.rgl.font.shape.utf8;
+const Plan = rstd.rgl.font.sfnt.tables.GsubTable.Plan;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 
 const Allocator = std.mem.Allocator;
 const Alternates = @This();

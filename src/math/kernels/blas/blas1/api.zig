@@ -6,8 +6,9 @@
 //! always fits memory, so the core's stride errors cannot occur.
 
 const std = @import("std");
-const types = @import("../types.zig");
-const strided = @import("../strided.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const strided = rstd.math.kernels.blas.strided;
 const core = @import("interface/__root__.zig");
 const compensated = @import("compensated.zig");
 const binned = @import("binned.zig");

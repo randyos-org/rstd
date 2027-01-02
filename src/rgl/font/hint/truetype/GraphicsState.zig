@@ -2,7 +2,8 @@
 //! starts from: FreeType 2.14.3 `ttobjs.h` `TT_GraphicsState` and its
 //! defaults, `ttinterp.c` `tt_default_graphics_state`.
 
-const round = @import("round.zig");
+const rstd = @import("rstd");
+const round = rstd.rgl.font.hint.truetype.round;
 
 /// Reference points.
 rp0: u16 = 0,

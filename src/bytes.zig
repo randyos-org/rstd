@@ -1,6 +1,7 @@
 const sysinfo = @import("builtin");
 const std = @import("std");
-const zigstd = @import("zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 
 pub const Endian = std.lang.Endian;

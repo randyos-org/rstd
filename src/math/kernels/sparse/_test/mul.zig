@@ -2,14 +2,15 @@
 //! at any worker count.
 
 const std = @import("std");
-const matrix = @import("../../../linalg/matrix/__root__.zig");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const matrix = rstd.math.linalg.matrix;
+const types = rstd.math.kernels.blas.types;
 const ops = @import("../../lapack/ops.zig");
-const blas = @import("../../blas/__root__.zig");
+const blas = rstd.math.kernels.blas;
 const threading = @import("../../blas/threading/__root__.zig");
 const check = @import("../../blas/_test/check.zig");
 const test_io = @import("../../blas/_test/io.zig");
-const sparse = @import("../__root__.zig");
+const sparse = rstd.math.kernels.sparse;
 const util = @import("util.zig");
 
 const testing = std.testing;

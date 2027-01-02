@@ -1,7 +1,8 @@
 //! Walks views of one shape in column-major order (`__root__.zig`).
 
 const std = @import("std");
-const array = @import("__root__.zig");
+const rstd = @import("rstd");
+const array = rstd.math.linalg.array;
 
 const max_rank = array.max_rank;
 const Shape = array.Shape;

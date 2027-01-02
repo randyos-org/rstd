@@ -2,10 +2,11 @@
 //! (`FT_Request_Metrics`, `metrics.x_scale` and `y_scale`), and a CFF2
 //! font's instance.
 
-const fixed = @import("../fixed.zig");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 const CffTable = @import("../../sfnt/tables/cff/CffTable.zig");
-const vary = @import("../vary/__root__.zig");
+const vary = rstd.rgl.font.hint.vary;
 
 const Instance = @This();
 

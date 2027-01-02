@@ -4,7 +4,8 @@
 //! against on one thread.
 
 const std = @import("std");
-const fft = @import("../__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
 const split = @import("../split.zig");
 const half = @import("../half.zig");
 const fft_real = @import("../real_plan.zig");

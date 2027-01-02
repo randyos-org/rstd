@@ -4,11 +4,12 @@
 //! target, by sorting the copy, which is faster there (#1252).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const sort = @import("../../sort.zig");
+const sort = rstd.sort;
 const scalar = @import("../scalar.zig");
 const util = @import("util.zig");
-const kernels_stats = @import("../kernels/stats/__root__.zig");
+const kernels_stats = rstd.math.kernels.stats;
 const mad = @import("../kernels/stats/mad.zig");
 const select = @import("../kernels/stats/select.zig");
 

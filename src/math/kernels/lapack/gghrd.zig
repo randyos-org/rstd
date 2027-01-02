@@ -6,7 +6,8 @@
 //! take faer's blocked form for large pencils (`gghrd_blocked.zig`, #761).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");

@@ -1,7 +1,8 @@
 //! Accelerate's level-3 routines (`apple_accel.zig`).
 
 const std = @import("std");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const threading = @import("../threading/__root__.zig");
 const accel = @import("__root__.zig");
 const binding = @import("binding.zig");

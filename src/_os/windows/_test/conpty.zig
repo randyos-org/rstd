@@ -1,9 +1,10 @@
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 const win32 = @import("win32");
-const pc = @import("../conpty.zig");
-const Job = @import("../job.zig").Job;
-const environment = @import("../environment.zig");
+const pc = rstd.windows.conpty;
+const Job = rstd.windows.job.Job;
+const environment = rstd.windows.environment;
 
 const kernel32 = win32.kernel32;
 const gpa = std.testing.allocator;

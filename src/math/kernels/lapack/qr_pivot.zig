@@ -6,8 +6,9 @@
 //! `xLAQPS` downdates them.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
@@ -146,7 +147,7 @@ const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
 const lcheck = @import("_test/check.zig");
 const qr = @import("qr.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const test_types = lcheck.test_types;
 

@@ -12,7 +12,8 @@ pub const hint = @import("hint/__root__.zig");
 pub const outline = @import("outline/__root__.zig");
 /// Icon fonts made from a list of glyphs of other fonts and SVG files (rstd N324).
 pub const iconfont = @import("iconfont/__root__.zig");
-const zigstd = @import("../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 test {
     zigstd.testRefAllDecls(@This());

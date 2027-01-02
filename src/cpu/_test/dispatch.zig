@@ -2,7 +2,8 @@
 //! `rstdbuild.cpu.addMultiversion` generates: copies, lowest level first.
 
 const std = @import("std");
-const cpu = @import("../__root__.zig");
+const rstd = @import("rstd");
+const cpu = rstd.cpu;
 
 fn Copy(comptime id: u8) type {
     return struct {

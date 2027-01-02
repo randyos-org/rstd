@@ -1,8 +1,9 @@
 //! Tests: fancy string lists and the runs they lay out as.
 
 const std = @import("std");
-const draw = @import("../__root__.zig");
-const rgl = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const draw = rstd.rgl.drawlist;
+const rgl = rstd.rgl;
 const font = rgl.font.cache;
 const fonts = @import("../../font/cache/_test/fonts.zig");
 

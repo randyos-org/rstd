@@ -33,8 +33,9 @@ pub const triangular = @import("triangular/__root__.zig");
 /// The threaded level-3 driver (`threading.md`).
 pub const threaded = @import("threaded.zig");
 
-const Vtable = @import("../Vtable.zig");
-const zigstd = @import("../../../../zigstd.zig");
+const rstd = @import("rstd");
+const Vtable = rstd.math.kernels.blas.Vtable;
+const zigstd = rstd.zigstd;
 
 /// Points the vtable at every level-3 routine's portable kernels, where it
 /// has them.

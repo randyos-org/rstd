@@ -1,9 +1,10 @@
 //! Managing the stack and pushing onto it: FreeType 2.14.3 `ttinterp.c`
 //! `Ins_DUP` to `Ins_ROLL` and `Ins_NPUSHB` to `Ins_PUSHW`.
 
-const opcode = @import("../opcode.zig");
-const Engine = @import("../Engine.zig");
-const Decoder = @import("../Decoder.zig");
+const rstd = @import("rstd");
+const opcode = rstd.rgl.font.hint.truetype.opcode;
+const Engine = rstd.rgl.font.hint.truetype.Engine;
+const Decoder = rstd.rgl.font.hint.truetype.Decoder;
 
 const Error = Engine.Error;
 

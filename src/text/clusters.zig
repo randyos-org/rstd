@@ -5,9 +5,10 @@
 //! (`-Dvt`) takes each code point as a character.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ghostty = @import("../vt/ghostty.zig");
-const width = @import("../vt/width.zig");
-const Buffer = @import("Buffer.zig");
+const width = rstd.vt.width;
+const Buffer = rstd.text.Buffer;
 
 /// Whether clusters of several code points are known.
 pub const available = ghostty.available;

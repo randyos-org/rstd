@@ -1,9 +1,10 @@
 //! `drawRects` on a `VkSurface` and its helpers, without a device (N258).
 
-const rglvk = @import("../__root__.zig");
-const rect = @import("../../rect.zig");
+const rstd = @import("rstd");
+const rglvk = rstd.rgl.vulkan;
+const rect = rstd.rgl.rect;
 const RgbaImage = @import("../../image.zig").RgbaImage;
-const zigstd = @import("../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 const white: [4]@import("../../color/__root__.zig").RGBAf32 = @splat(.{ .r = 1, .g = 1, .b = 1, .a = 1 });
 

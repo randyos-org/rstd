@@ -4,7 +4,8 @@
 //! `lasq_dqds.zig`. Indices are the reference's, 1-based and signed.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const bdsqr = @import("bdsqr.zig");

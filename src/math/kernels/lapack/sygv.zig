@@ -4,12 +4,13 @@
 //! or `syevd`, the eigenvectors brought back by `trsm` or `trmm`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");
 const relapack = @import("relapack.zig");
 const evd = @import("evd.zig");
-const lapack = @import("__root__.zig");
+const lapack = rstd.math.kernels.lapack;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -103,7 +104,7 @@ fn solve(allocator: Allocator, io: Io, comptime T: type, comptime divide: bool, 
 
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 /// `y = M x` for the `n x n` `m`.
 fn matVec(comptime T: type, n: usize, m: []const T, x: []const T, y: []T) void {

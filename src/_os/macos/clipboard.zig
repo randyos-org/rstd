@@ -2,7 +2,8 @@
 //! reached through the Objective-C runtime, both loaded at run time, so a
 //! program that never touches the clipboard links neither.
 const std = @import("std");
-const dll = @import("../../dll.zig");
+const rstd = @import("rstd");
+const dll = rstd.dll;
 
 pub const SetError = error{ InvalidUtf8, SetFailed, OutOfMemory, Unsupported };
 pub const GetError = error{ OutOfMemory, Unsupported };

@@ -11,8 +11,9 @@
 //! line 1043), where faer repeats `B1A`.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
 const interface = @import("interface.zig");

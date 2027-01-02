@@ -2,8 +2,9 @@
 //! generic ones bit for bit, around every block edge and pack threshold.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const gk = @import("../../blas3/gemm/kernel/__root__.zig");
 const small_kernel = @import("../../blas3/gemm/small_kernel.zig");
 const small_sve = @import("../../blas3/gemm/small_sve/__root__.zig");

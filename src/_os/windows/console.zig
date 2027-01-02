@@ -1,10 +1,11 @@
 //! Console setup for GUI-subsystem Windows programs, which start without a console and, unless redirected, without valid std handles,
 //! which Zig reads from the PEB on every print. `setup` points them at a console or NUL first, leaving redirected ones be.
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 const win32 = @import("win32");
-const bytes = @import("../../bytes.zig");
-const zigstd = @import("../../zigstd.zig");
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
 
 const L = bytes.L;
 const console = win32.system.console;

@@ -2,9 +2,10 @@
 //! before it, whether the font gives it an advance of its own or none.
 
 const std = @import("std");
-const font = @import("../__root__.zig");
+const rstd = @import("rstd");
+const font = rstd.rgl.font.cache;
 const marks = @import("../marks.zig");
-const write = @import("../../sfnt/write/__root__.zig");
+const write = rstd.rgl.font.sfnt.write;
 
 const testing = std.testing;
 

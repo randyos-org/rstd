@@ -19,7 +19,8 @@ pub const Run = types.Run;
 pub const Metrics = types.Metrics;
 pub const Place = @import("measure.zig").Place;
 pub const emPixels = types.emPixels;
-pub const decode = @import("../shape/utf8.zig").decode;
+const rstd = @import("rstd");
+pub const decode = rstd.rgl.font.shape.utf8.decode;
 
 pub const OpenError = Cache.OpenError;
 pub const Error = Cache.Error;

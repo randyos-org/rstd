@@ -2,8 +2,9 @@
 //! sets their glyphs come from, and each icon with its glyph.
 
 const std = @import("std");
-const write = @import("../sfnt/write/__root__.zig");
-const svg = @import("../../svg/__root__.zig");
+const rstd = @import("rstd");
+const write = rstd.rgl.font.sfnt.write;
+const svg = rstd.rgl.svg;
 
 pub const List = struct {
     fonts: []const Font,

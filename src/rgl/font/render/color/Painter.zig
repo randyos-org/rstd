@@ -2,15 +2,16 @@
 //! colors with premultiplied alpha.
 
 const std = @import("std");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const types = @import("../../sfnt/types.zig");
+const rstd = @import("rstd");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const types = rstd.rgl.font.sfnt.types;
 const paint = @import("../../sfnt/tables/colr/paint.zig");
 const ColrTable = @import("../../sfnt/tables/colr/ColrTable.zig");
 const CpalTable = @import("../../sfnt/tables/cpal.zig").CpalTable;
 const Affine = @import("../../outline/transform.zig").Affine;
-const color = @import("../../../color/__root__.zig");
-const composite = @import("composite.zig");
-const Gradient = @import("Gradient.zig");
+const color = rstd.rgl.color;
+const composite = rstd.rgl.font.render.color.composite;
+const Gradient = rstd.rgl.font.render.color.Gradient;
 const Mask = @import("Mask.zig");
 
 const Allocator = std.mem.Allocator;

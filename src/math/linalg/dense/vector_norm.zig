@@ -4,7 +4,8 @@
 //! early (issue #327).
 
 const std = @import("std");
-const vector = @import("../vector.zig");
+const rstd = @import("rstd");
+const vector = rstd.math.linalg.vector;
 const reductions = @import("reductions.zig");
 const util = @import("util.zig");
 

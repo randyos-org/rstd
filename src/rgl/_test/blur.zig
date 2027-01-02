@@ -1,9 +1,10 @@
 //! Tests: the software blur's kernel, area, clip and corners.
 
 const std = @import("std");
-const blur = @import("../blur.zig");
-const color = @import("../color/__root__.zig");
-const rect = @import("../rect.zig");
+const rstd = @import("rstd");
+const blur = rstd.rgl.blur;
+const color = rstd.rgl.color;
+const rect = rstd.rgl.rect;
 const RgbaImage = @import("../image.zig").RgbaImage;
 
 const testing = std.testing;

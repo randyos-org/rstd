@@ -1,8 +1,9 @@
 //! Tests of `../../blas3/driver/__root__.zig`.
 
 const std = @import("std");
-const types = @import("../../types.zig");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../portable.zig");
 const util = @import("../../util.zig");
 const droot = @import("../../blas3/driver/__root__.zig");

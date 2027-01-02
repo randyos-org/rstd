@@ -2,7 +2,8 @@
 //! skipped test when that font is missing.
 
 const std = @import("std");
-const font = @import("../__root__.zig");
+const rstd = @import("rstd");
+const font = rstd.rgl.font.cache;
 
 const testing = std.testing;
 

@@ -1,7 +1,8 @@
 //! Tests: `tgexc`, `tgsen` and `lagv2`, on `gges`'s forms of random pencils.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../blas/_test/check.zig");
 const ops = @import("../ops.zig");
 const pencil = @import("pencil.zig");

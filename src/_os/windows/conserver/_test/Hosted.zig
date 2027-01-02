@@ -2,11 +2,12 @@
 //! and what it left: the report it wrote and the screen. No window; it ends
 //! with the test.
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 const win32 = @import("win32");
-const Screen = @import("../../../../vt/Screen.zig");
+const Screen = rstd.vt.Screen;
 const attributes = @import("../attributes.zig");
-const Job = @import("../../job.zig").Job;
+const Job = rstd.windows.job.Job;
 const Server = @import("../Server.zig");
 
 const input = @import("probe/input.zig");

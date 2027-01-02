@@ -5,16 +5,17 @@
 //! (`zpotrs.f`). Departures and threading: design.md's LAPACK section.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const driver = @import("../blas/blas3/driver/__root__.zig");
 const blas_tri = @import("../blas/blas3/triangular/__root__.zig");
 const accel = @import("../blas/apple_accel/__root__.zig");
-const Vtable = @import("../blas/Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const ops = @import("ops.zig");
 const threading = @import("../blas/threading/__root__.zig");
 const interface = @import("interface.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 const tri = @import("triangular.zig");
 
 const Allocator = std.mem.Allocator;

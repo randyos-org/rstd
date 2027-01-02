@@ -2,7 +2,8 @@
 //! DEC's line drawing in G0 and G1 (mouse reporting is `encode.zig`'s).
 
 const std = @import("std");
-const Screen = @import("../Screen.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
 const util = @import("util.zig");
 
 const testing = std.testing;

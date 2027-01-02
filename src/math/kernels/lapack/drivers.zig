@@ -3,9 +3,10 @@
 //! `zhesv.f`, `dgbsv.f`, OpenBLAS v0.3.34-317; modified BSD).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const algorithms = @import("algorithms.zig");
 const util = @import("../blas/util.zig");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const cholesky = @import("cholesky.zig");
@@ -114,7 +115,7 @@ pub fn gbsvWith(cache: *ScratchCache, io: Io, comptime T: type, n: usize, kl: us
 
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 /// `‖A X - B‖` over the entries, `A` Hermitian from its full storage.
 fn residual(comptime T: type, n: usize, nrhs: usize, a: []const T, x: []const T, b: []const T) types.Float(T) {

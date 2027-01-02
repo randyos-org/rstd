@@ -1,6 +1,7 @@
 const std = @import("std");
-const Screen = @import("../Screen.zig");
-const host = @import("../host.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
+const host = rstd.vt.host;
 
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;

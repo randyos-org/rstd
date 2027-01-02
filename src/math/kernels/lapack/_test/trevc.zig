@@ -1,6 +1,7 @@
 //! Tests of `../trevc.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("../ops.zig");
 const auxiliary = @import("../auxiliary.zig");
 const trevc = @import("../trevc.zig");
@@ -10,7 +11,7 @@ const trevc3 = trevc.trevc3;
 
 const testing = std.testing;
 const check = @import("../../blas/_test/check.zig");
-const types = @import("../../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const schur = @import("../schur.zig");
 const hessenberg = @import("../hessenberg.zig");
 

@@ -4,8 +4,9 @@
 //! has a slot for the type, else the portable one built for it.
 
 const std = @import("std");
-const Vtable = @import("Vtable.zig");
-const types = @import("types.zig");
+const rstd = @import("rstd");
+const Vtable = rstd.math.kernels.blas.Vtable;
+const types = rstd.math.kernels.blas.types;
 const util = @import("util.zig");
 const slots = @import("slots.zig");
 const gemm_params = @import("blas3/gemm/params/__root__.zig");

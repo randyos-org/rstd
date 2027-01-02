@@ -2,11 +2,12 @@
 //! around it.
 
 const std = @import("std");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const GlyphIndex = @import("../../sfnt/types.zig").GlyphIndex;
+const rstd = @import("rstd");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 const Affine = @import("../../outline/transform.zig").Affine;
-const rasterize = @import("../rasterize.zig");
-const flattenCurves = @import("../tessellate.zig").flattenCurves;
+const rasterize = rstd.rgl.font.render.rasterize;
+const flattenCurves = rstd.rgl.font.render.tessellate.flattenCurves;
 
 const Allocator = std.mem.Allocator;
 

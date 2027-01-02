@@ -2,7 +2,8 @@
 //! and odd `n`, the shifts' round trip and a short `out`.
 
 const std = @import("std");
-const fft = @import("../__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
 
 const testing = std.testing;
 

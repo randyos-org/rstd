@@ -1,9 +1,10 @@
 //! Tests: outlines from a font's glyphs, transforms, boxes and TrueType contours.
 
 const std = @import("std");
-const outline = @import("../__root__.zig");
-const write = @import("../../sfnt/write/__root__.zig");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
+const rstd = @import("rstd");
+const outline = rstd.rgl.font.outline;
+const write = rstd.rgl.font.sfnt.write;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 
 const testing = std.testing;
 const gpa = testing.allocator;

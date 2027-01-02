@@ -1,7 +1,8 @@
 //! Control flow: FreeType 2.14.3 `ttinterp.c` `Ins_IF`, `Ins_ELSE`,
 //! `Ins_JMPR`, `Ins_JROT`, `Ins_JROF`.
 
-const Engine = @import("../Engine.zig");
+const rstd = @import("rstd");
+const Engine = rstd.rgl.font.hint.truetype.Engine;
 
 const Error = Engine.Error;
 

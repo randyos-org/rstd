@@ -1,6 +1,7 @@
 //! A test `gvar`: one axis, one glyph, two tuples peaking at 1.0.
 
-const bytes = @import("../../../../../bytes.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
 
 /// A gvar for one axis and one glyph with two tuples, both peaking at 1:
 /// points 0 and 2 moved by (10, 4) and (20, 8), then every point by x 1.

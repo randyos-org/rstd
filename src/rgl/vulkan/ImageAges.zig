@@ -5,7 +5,8 @@
 //! older image, or one that shows nothing yet, takes the whole canvas.
 //! Plain data, without the device.
 
-const PixelBox = @import("../rect.zig").PixelBox;
+const rstd = @import("rstd");
+const PixelBox = rstd.rgl.rect.PixelBox;
 
 const ImageAges = @This();
 

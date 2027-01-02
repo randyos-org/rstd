@@ -9,7 +9,8 @@
 //! below `blocking_threshold`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const scratch_arena = @import("scratch_arena.zig");
 const auxiliary = @import("auxiliary.zig");

@@ -2,12 +2,13 @@
 //! triangle. The portable kernels and tests of every core's kernels against
 //! plain arithmetic.
 
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 const x86_64 = @import("x86_64/kernel.zig");
 const ported = @import("driver.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const sym = @import("../symmetric.zig");
 const portable = @import("../../portable.zig");
 

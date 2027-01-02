@@ -7,7 +7,8 @@
 //! Indices are 0-based; the loops keep the reference's 1-based ones.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const refine = @import("larrb.zig");
 const child = @import("larrf.zig");
 const twisted = @import("lar1v.zig");

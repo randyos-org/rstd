@@ -2,7 +2,8 @@
 //! features asked for by default.
 
 const std = @import("std");
-const feature_settings = @import("../feature_settings.zig");
+const rstd = @import("rstd");
+const feature_settings = rstd.rgl.font.cache.feature_settings;
 
 const testing = std.testing;
 const Setting = feature_settings.Setting;

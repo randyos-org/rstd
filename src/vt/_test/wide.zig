@@ -1,6 +1,7 @@
 const std = @import("std");
-const Screen = @import("../Screen.zig");
-const Selection = @import("../Selection.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
+const Selection = rstd.vt.Selection;
 const cell = @import("../cell.zig");
 const util = @import("util.zig");
 

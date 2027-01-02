@@ -2,7 +2,8 @@
 //! bits depend on the seed and the lengths only.
 
 const std = @import("std");
-const kernels_stats = @import("../kernels/stats/__root__.zig");
+const rstd = @import("rstd");
+const kernels_stats = rstd.math.kernels.stats;
 
 const Io = std.Io;
 

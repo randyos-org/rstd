@@ -4,18 +4,19 @@
 //! (`af_glyph_hints_save`).
 
 const std = @import("std");
-const fixed = @import("../../fixed.zig");
-const GlyphHints = @import("../GlyphHints.zig");
-const Metrics = @import("Metrics.zig");
-const edges = @import("../edges.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const GlyphHints = rstd.rgl.font.hint.auto.GlyphHints;
+const Metrics = rstd.rgl.font.hint.auto.LatinMetrics;
+const edges = rstd.rgl.font.hint.auto.edges;
 const align_ = @import("../align.zig");
-const adjust = @import("../adjust.zig");
-const coverage = @import("../coverage.zig");
+const adjust = rstd.rgl.font.hint.auto.adjust;
+const coverage = rstd.rgl.font.hint.auto.coverage;
 const fit = @import("fit.zig");
 const diacritics = @import("diacritics.zig");
-const Width = @import("../widths.zig").Width;
-const scripts = @import("../data/scripts.zig").scripts;
-const styles = @import("../data/styles.zig").styles;
+const Width = rstd.rgl.font.hint.auto.widths.Width;
+const scripts = rstd.rgl.font.hint.auto.scripts.scripts;
+const styles = rstd.rgl.font.hint.auto.styles.styles;
 
 const Allocator = std.mem.Allocator;
 const blue_flag = Metrics.blue_flag;

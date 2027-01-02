@@ -5,11 +5,12 @@
 //! loading the glyph without it: `src/base/ftadvanc.c`).
 
 const std = @import("std");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const truetype = @import("../truetype/__root__.zig");
-const cff = @import("../cff/__root__.zig");
-const vary = @import("../vary/__root__.zig");
-const Glyph = @import("../Glyph.zig");
+const rstd = @import("rstd");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const truetype = rstd.rgl.font.hint.truetype;
+const cff = rstd.rgl.font.hint.cff;
+const vary = rstd.rgl.font.hint.vary;
+const Glyph = rstd.rgl.font.hint.Glyph;
 
 const Allocator = std.mem.Allocator;
 const Source = @This();

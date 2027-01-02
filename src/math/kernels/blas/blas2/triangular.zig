@@ -5,11 +5,12 @@
 //! matrix, as upstream; the products thread (`Split`), the solves are serial.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const blas = @import("../__root__.zig");
-const types = @import("../types.zig");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
-const Vtable = @import("../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../portable.zig");
 const accel = @import("../apple_accel/__root__.zig");
 const threading = @import("../threading/__root__.zig");

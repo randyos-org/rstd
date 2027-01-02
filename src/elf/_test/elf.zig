@@ -1,8 +1,9 @@
 //! An ELF image as LLD writes it, read.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const bins = @import("rstd_test_bins");
-const elf = @import("../__root__.zig");
+const elf = rstd.elf;
 
 const testing = std.testing;
 

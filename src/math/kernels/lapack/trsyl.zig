@@ -2,7 +2,8 @@
 //! OpenBLAS v0.3.34-317, MIT) over `sylvester.zig`'s `trsy2`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const driver = @import("../blas/blas3/driver/__root__.zig");
 const interface = @import("interface.zig");
@@ -139,7 +140,7 @@ const check = @import("../blas/_test/check.zig");
 const reference = @import("../blas/_test/reference.zig");
 const lcheck = @import("_test/check.zig");
 const fixtures = @import("_test/fixtures.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const schur = fixtures.schur;
 

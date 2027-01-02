@@ -2,7 +2,8 @@
 //! `b` against `a`, and `rotmg`, the modified one for `rotm`.
 
 const std = @import("std");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../util.zig");
 
 const XDouble = types.XDouble;

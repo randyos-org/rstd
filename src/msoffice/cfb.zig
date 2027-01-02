@@ -3,8 +3,9 @@
 //! format requires. Timestamps and CLSIDs are zero so output is reproducible.
 //! Entry names must be ASCII (at most 31 characters).
 const std = @import("std");
-const zigstd = @import("../zigstd.zig");
-const bytes = @import("../bytes.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
+const bytes = rstd.bytes;
 
 const Allocator = zigstd.Allocator;
 const ByteArrayList = bytes.ByteArrayList;

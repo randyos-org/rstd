@@ -3,8 +3,9 @@
 //! left out. Learned from microsoft/terminal's
 //! `src/host/readDataCooked.cpp`.
 const std = @import("std");
-const Screen = @import("../../../vt/Screen.zig");
-const host = @import("../../../vt/host.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
+const host = rstd.vt.host;
 const Aliases = @import("Aliases.zig");
 const History = @import("History.zig");
 const Input = @import("Input.zig");

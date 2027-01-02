@@ -2,11 +2,12 @@
 //! arithmetic, the model bit for bit, empty operands and the row blocks.
 
 const std = @import("std");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../util.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../portable.zig");
-const vector = @import("../../vector/__root__.zig");
+const vector = rstd.math.kernels.blas.vector;
 const fma = @import("../../fma.zig");
 const bf16_kernel = @import("../../ext/bf16/kernel.zig");
 const check = @import("../check.zig");

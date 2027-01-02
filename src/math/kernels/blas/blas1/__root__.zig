@@ -3,7 +3,8 @@
 //! One directory per routine, holding its portable kernels and tests.
 
 const std = @import("std");
-const Vtable = @import("../Vtable.zig");
+const rstd = @import("rstd");
+const Vtable = rstd.math.kernels.blas.Vtable;
 
 pub const asum = @import("asum/__root__.zig");
 pub const axpby = @import("axpby/__root__.zig");
@@ -41,7 +42,7 @@ pub fn installGeneric(vt: *Vtable) void {
     bf16.installGeneric(vt);
 }
 
-const zigstd = @import("../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 test {
     zigstd.testRefAllDecls(@This());

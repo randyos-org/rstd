@@ -6,10 +6,11 @@
 //! Reads are checked: a table whose offsets are wrong substitutes nothing
 //! where they are.
 
-const bytes = @import("../../../../../bytes.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
 const Reader = @import("../Reader.zig");
 const substitute = @import("substitute.zig");
-const GlyphIndex = @import("../../types.zig").GlyphIndex;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 
 const GsubTable = @This();
 

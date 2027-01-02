@@ -4,8 +4,9 @@
 //! a direct sum, threaded over the outputs.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
-const strided = @import("../blas/strided.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const strided = rstd.math.kernels.blas.strided;
 const map = @import("../elementwise/map.zig");
 
 const Io = std.Io;

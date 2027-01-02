@@ -3,14 +3,15 @@
 //! modified BSD), over `ggsvp3` and `tgsja` (#1001, #1005).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const preprocess = @import("ggsvp3.zig");
 const jacobi = @import("tgsja.zig");
 const schur = @import("schur.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

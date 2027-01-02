@@ -1,10 +1,11 @@
 //! `blas2/interface.zig`'s tests at any float type and on every linked core.
 
 const std = @import("std");
-const blas = @import("../../__root__.zig");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const sym = @import("../../blas2/symmetric.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const check = @import("../check.zig");
 const reference = @import("../reference.zig");
 const tri = @import("../../blas2/triangular.zig");

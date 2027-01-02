@@ -1,8 +1,9 @@
 //! Shared, backend-agnostic geometry types; used by both the sw and vulkan
 //! rgl backends, and by the public render.zig API.
 
-const zigstd = @import("../zigstd.zig");
-const vector = @import("../math/linalg/__root__.zig").vector;
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
+const vector = rstd.math.linalg.vector;
 
 const V2f32 = vector.V2f32;
 

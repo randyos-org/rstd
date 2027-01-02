@@ -4,8 +4,9 @@
 //! keys to as VT sequences. A process started in it (`spawn`) sees a
 //! console of the size given, and no window opens for it.
 const std = @import("std");
+const rstd = @import("rstd");
 const win32 = @import("win32");
-const Job = @import("job.zig").Job;
+const Job = rstd.windows.job.Job;
 
 const kernel32 = win32.kernel32;
 const threading = win32.system.threading;

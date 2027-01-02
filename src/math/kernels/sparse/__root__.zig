@@ -19,7 +19,8 @@ const minres_solver = @import("minres.zig");
 const lsmr_solver = @import("lsmr.zig");
 const jacobi = @import("jacobi.zig");
 const ilu = @import("ilu.zig");
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 pub const CompressedColumns = csc.CompressedColumns;
 pub const CompressedRows = csr.CompressedRows;

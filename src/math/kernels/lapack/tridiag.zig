@@ -5,10 +5,11 @@
 //! bits never depend on the worker count.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const hh = @import("householder.zig");
-const blas = @import("../blas/__root__.zig");
+const blas = rstd.math.kernels.blas;
 const threading = @import("../blas/threading/__root__.zig");
 
 const Allocator = std.mem.Allocator;
@@ -143,7 +144,7 @@ fn columns(comptime T: type, a: Mat(T), y: [*]T, z: [*]T, lo: usize, w: ?[*]cons
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
 const lcheck = @import("_test/check.zig");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 
 test "faer tridiag: Qᴴ A Q = T, real and complex (test_tridiag_real, test_tridiag_cplx), serial and in chunks" {
     // faer's sizes 2, 3, 4, 8, 16 with block size 3, and larger

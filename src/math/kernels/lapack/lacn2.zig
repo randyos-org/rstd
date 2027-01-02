@@ -2,8 +2,9 @@
 //! (`lapack-netlib/SRC/dlacn2.f`, `zlacn2.f`, OpenBLAS v0.3.34-317; modified BSD).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
-const strided = @import("../blas/strided.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const strided = rstd.math.kernels.blas.strided;
 const ops = @import("ops.zig");
 
 const Allocator = std.mem.Allocator;

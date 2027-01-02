@@ -3,8 +3,9 @@
 //! `Ins_DELTAC`, `Ins_GC`, `Ins_MD`, `Ins_MPPEM`, `Ins_MPS`, `Ins_GETINFO`,
 //! `Ins_GETVARIATION`, `Ins_GETDATA`.
 
-const fixed = @import("../../fixed.zig");
-const Engine = @import("../Engine.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const Engine = rstd.rgl.font.hint.truetype.Engine;
 const calls = @import("calls.zig");
 
 const Error = Engine.Error;

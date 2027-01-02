@@ -2,8 +2,9 @@
 //! 2.14.3 `ttinterp.c` `Ins_FLIPPT`, `Ins_FLIPRGON`, `Ins_FLIPRGOFF`,
 //! `Ins_UTP`.
 
-const zone = @import("../zone.zig");
-const Engine = @import("../Engine.zig");
+const rstd = @import("rstd");
+const zone = rstd.rgl.font.hint.truetype.zone;
+const Engine = rstd.rgl.font.hint.truetype.Engine;
 
 const Error = Engine.Error;
 

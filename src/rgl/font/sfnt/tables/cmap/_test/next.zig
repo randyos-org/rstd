@@ -1,7 +1,8 @@
 //! Tests: walking a charmap's mapped codes in order (`nextChar`).
 
 const std = @import("std");
-const bytes = @import("../../../../../../bytes.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
 const CmapSubtable = @import("../__root__.zig").CmapSubtable;
 
 test "cmap nextChar: codes in order, unmapped ones skipped, across groups" {

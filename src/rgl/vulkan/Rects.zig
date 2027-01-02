@@ -7,15 +7,16 @@
 //! the canvas it was made for. Analyzed only with `-Dvulkan`, as `gpu.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const vk = @import("vulkan");
-const gpu = @import("gpu.zig");
-const Canvas = @import("Canvas.zig");
-const rglvk = @import("__root__.zig");
-const Texture = @import("Texture.zig");
-const shaders = @import("../shaders/__root__.zig");
+const gpu = rstd.rgl.vulkan.gpu;
+const Canvas = rstd.rgl.vulkan.gpu.Canvas;
+const rglvk = rstd.rgl.vulkan;
+const Texture = rstd.rgl.vulkan.gpu.Texture;
+const shaders = rstd.rgl.shaders;
 const sample = @import("../three/sample.zig");
 
-const PixelBox = @import("../rect.zig").PixelBox;
+const PixelBox = rstd.rgl.rect.PixelBox;
 const RectInst = shaders.layout.RectInst;
 const Rects = @This();
 

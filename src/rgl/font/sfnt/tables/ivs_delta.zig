@@ -3,9 +3,10 @@
 //! Store"): each region's scalar times the item's delta for it, summed.
 //! Every read is bounds-checked; `ivs.zig`'s accessors are not.
 
-const bytes = @import("../../../../bytes.zig");
-const types = @import("../types.zig");
-const zigstd = @import("../../../../zigstd.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const types = rstd.rgl.font.sfnt.types;
+const zigstd = rstd.zigstd;
 const ivs = @import("ivs.zig");
 const tent = @import("tent.zig").tent;
 const units = @import("tent.zig").units;

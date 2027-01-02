@@ -6,13 +6,14 @@
 //! `gvar`, `HVAR`, `VVAR` and `MVAR` data its glyphs and metrics vary by.
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const packed_data = @import("packed.zig");
-const ItemStore = @import("ItemStore.zig");
-const Gvar = @import("Gvar.zig");
-const Hvar = @import("Hvar.zig");
-const Mvar = @import("Mvar.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const packed_data = rstd.rgl.font.hint.vary.packed_data;
+const ItemStore = rstd.rgl.font.hint.vary.ItemStore;
+const Gvar = rstd.rgl.font.hint.vary.Gvar;
+const Hvar = rstd.rgl.font.hint.vary.Hvar;
+const Mvar = rstd.rgl.font.hint.vary.Mvar;
 const vmtx = @import("../truetype/load/vmtx.zig");
 
 const Allocator = std.mem.Allocator;

@@ -3,10 +3,11 @@
 //! character takes, a title. Windows' console functions ask for these
 //! (`rstd.windows.conserver`), which know no sequences.
 const std = @import("std");
+const rstd = @import("rstd");
 const cell = @import("cell.zig");
 const ghostty = @import("ghostty.zig");
 const read = @import("read.zig");
-const Screen = @import("Screen.zig");
+const Screen = rstd.vt.Screen;
 
 const c = ghostty.c;
 

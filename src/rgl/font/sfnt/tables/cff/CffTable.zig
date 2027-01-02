@@ -1,12 +1,13 @@
-const bytes = @import("../../../../../bytes.zig");
-const types = @import("../../types.zig");
+const bytes = rstd.bytes;
+const types = rstd.rgl.font.sfnt.types;
 
 const GlyphIndex = types.GlyphIndex;
 
 const Index = @import("Index.zig");
 const Dict = @import("Dict.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const std = @import("std");
+const rstd = @import("rstd");
 
 // Index/Dict lookups are O(n) walks, so init() resolves CharStrings/Subrs
 // indexes once up front instead of per glyph; same idea as LocaTable

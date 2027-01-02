@@ -1,11 +1,12 @@
 //! Tests of `potrf`'s parallel algorithm: its factor, its failing minor and one worker's bits at any worker count.
 
 const std = @import("std");
-const blas = @import("../../../blas/__root__.zig");
-const types = @import("../../../blas/types.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const driver = @import("../../../blas/blas3/driver/__root__.zig");
 const accel = @import("../../../blas/apple_accel/__root__.zig");
-const Vtable = @import("../../../blas/Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const interface = @import("../../interface.zig");
 const cholesky = @import("../../cholesky.zig");
 const check = @import("../../../blas/_test/check.zig");

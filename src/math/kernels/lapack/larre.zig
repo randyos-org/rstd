@@ -6,7 +6,8 @@
 //! 0-based. Serial.
 
 const std = @import("std");
-const strided = @import("../blas/strided.zig");
+const rstd = @import("rstd");
+const strided = rstd.math.kernels.blas.strided;
 const interface = @import("interface.zig");
 const splits = @import("larra.zig");
 const counts = @import("larrc.zig");

@@ -4,7 +4,8 @@
 //! the required feature; of any script where the table lists none.
 
 const std = @import("std");
-const bytes = @import("../../../../../bytes.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
 const Reader = @import("../Reader.zig");
 
 /// HarfBuzz's scripts for Latin, in the order it looks for them.

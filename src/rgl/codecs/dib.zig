@@ -3,7 +3,8 @@
 //! or 32 bits a pixel, uncompressed or with color masks.
 
 const std = @import("std");
-const color = @import("../color/__root__.zig");
+const rstd = @import("rstd");
+const color = rstd.rgl.color;
 const RgbaImage = @import("../image.zig").RgbaImage;
 
 const Allocator = std.mem.Allocator;

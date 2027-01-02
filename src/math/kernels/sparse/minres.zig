@@ -4,7 +4,8 @@
 //! `minres`, commit 19b7878, itself Paige and Saunders' MATLAB `minres.m`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("../lapack/ops.zig");
 const auxiliary = @import("../lapack/auxiliary.zig");
 const it = @import("iterative.zig");

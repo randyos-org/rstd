@@ -3,7 +3,8 @@
 //! Commands"), its title, the tokens it used, and notices.
 
 const std = @import("std");
-const values = @import("../jsonrpc/__root__.zig").values;
+const rstd = @import("rstd");
+const values = rstd.jsonrpc.values;
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;

@@ -8,13 +8,14 @@
 //! the columns' norms. Indices are 0-based.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const blas = @import("blas_calls.zig");
 const norm = @import("norm.zig");
 const auxiliary = @import("auxiliary.zig");
-const strided = @import("../blas/strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 
 const Io = std.Io;
 const Float = types.Float;

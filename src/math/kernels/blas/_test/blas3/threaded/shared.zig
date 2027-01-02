@@ -3,8 +3,9 @@
 //! would not share, against the serial loops bit for bit.
 
 const std = @import("std");
-const Vtable = @import("../../../Vtable.zig");
-const types = @import("../../../types.zig");
+const rstd = @import("rstd");
+const Vtable = rstd.math.kernels.blas.Vtable;
+const types = rstd.math.kernels.blas.types;
 const driver = @import("../../../blas3/driver/__root__.zig");
 const triangular = @import("../../../blas3/triangular/__root__.zig");
 const test_io = @import("../../io.zig");

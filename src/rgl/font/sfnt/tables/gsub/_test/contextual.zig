@@ -3,12 +3,13 @@
 //! --script=latn --features=-liga`); plans of no lookups; tables cut short.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const test_fonts = @import("rstd_test_fonts");
-const Plan = @import("../Plan.zig");
-const Sfnt = @import("../../../Sfnt.zig");
+const Plan = rstd.rgl.font.sfnt.tables.GsubTable.Plan;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 const calt_font = @import("../../../../_test/calt_font.zig");
 const emoji_font = @import("../../../../_test/emoji_font.zig");
-const GlyphIndex = @import("../../../types.zig").GlyphIndex;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 
 const testing = std.testing;
 const G = calt_font.G;

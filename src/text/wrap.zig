@@ -6,8 +6,9 @@
 //! row counts its columns, and its tabs' stops, from its own start.
 
 const std = @import("std");
-const clusters = @import("clusters.zig");
-const columns_mod = @import("columns.zig");
+const rstd = @import("rstd");
+const clusters = rstd.text.clusters;
+const columns_mod = rstd.text.columns;
 
 const Allocator = std.mem.Allocator;
 

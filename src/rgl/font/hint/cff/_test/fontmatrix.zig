@@ -3,8 +3,9 @@
 //! on `tools/cfffonts.zig`'s fonts.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const FontMatrix = @import("../FontMatrix.zig");
-const Sfnt = @import("../../../sfnt/Sfnt.zig");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 const test_fonts = @import("rstd_test_fonts");
 
 const testing = std.testing;

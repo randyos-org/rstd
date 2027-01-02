@@ -3,8 +3,9 @@
 //! shape of zero size draws nothing, as SVG says.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const types = @import("types.zig");
-const xml = @import("../../xml.zig");
+const xml = rstd.xml;
 const path = @import("path.zig");
 const style = @import("style.zig");
 

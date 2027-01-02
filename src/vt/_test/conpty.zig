@@ -10,9 +10,10 @@
 //! lands in the screen at libghostty-vt's (chasingdaylight/riptide#522).
 //! rstd's server, whose buffer the screen is, agrees on every sample.
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const Screen = @import("../Screen.zig");
-const pty = @import("../../pty/__root__.zig");
+const Screen = rstd.vt.Screen;
+const pty = rstd.pty;
 const samples = @import("conpty_samples.zig");
 
 const testing = std.testing;

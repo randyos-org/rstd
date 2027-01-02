@@ -1,9 +1,10 @@
 //! Tests of `../../blas2/gemv/__root__.zig`.
 
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const portable = @import("../../portable.zig");
 const std = @import("std");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const sysinfo = @import("builtin");
 const groot = @import("../../blas2/gemv/__root__.zig");
 
@@ -19,7 +20,7 @@ const check = @import("../check.zig");
 const bitwise = @import("../bitwise.zig");
 const guard = @import("../guard.zig");
 const sym = @import("../../blas2/symmetric.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const fma = @import("../../fma.zig");
 
 const C = std.math.Complex;

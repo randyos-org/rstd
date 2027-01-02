@@ -7,11 +7,12 @@
 //! as `Device`. Analyzed only with `-Dvulkan`, as `gpu.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const vk = @import("vulkan");
-const Canvas = @import("Canvas.zig");
-const Device = @import("Device.zig");
-const Renderer = @import("Renderer.zig");
-const rglvk = @import("__root__.zig");
+const Canvas = rstd.rgl.vulkan.gpu.Canvas;
+const Device = rstd.rgl.vulkan.gpu.Device;
+const Renderer = rstd.rgl.vulkan.gpu.Renderer;
+const rglvk = rstd.rgl.vulkan;
 const RgbaImage = @import("../image.zig").RgbaImage;
 
 const Allocator = std.mem.Allocator;

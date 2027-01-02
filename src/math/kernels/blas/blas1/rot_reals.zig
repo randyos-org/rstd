@@ -5,8 +5,9 @@
 //! on long vectors.
 
 const sysinfo = @import("builtin");
-const blas = @import("../__root__.zig");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
 const portable = @import("../portable.zig");
 

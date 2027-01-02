@@ -1,8 +1,9 @@
 //! Accelerate's LAPACK routines (`apple_accel.zig`).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const types = @import("../types.zig");
+const types = rstd.math.kernels.blas.types;
 const accel = @import("__root__.zig");
 const binding = @import("binding.zig");
 const routines = @import("routines.zig");

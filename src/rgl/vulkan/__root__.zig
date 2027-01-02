@@ -9,19 +9,20 @@
 //! uploads and records the batches, then calls `clearBatches`.
 
 const std = @import("std");
-const geometry = @import("../geometry.zig");
+const rstd = @import("rstd");
+const geometry = rstd.rgl.geometry;
 const Point = geometry.Point;
 const PointF32 = geometry.PointF32;
 const Rect = geometry.Rect;
-const color = @import("../color/__root__.zig");
+const color = rstd.rgl.color;
 const RGBA = color.RGBA;
 const RgbaImage = @import("../image.zig").RgbaImage;
-const vga_font = @import("../font/vga/__root__.zig");
-const layout = @import("../shaders/layout.zig");
-const rect_inst = @import("../rect.zig");
-const three = @import("../three/__root__.zig");
-const srgb8 = @import("../color/srgb8.zig");
-const zigstd = @import("../../zigstd.zig");
+const vga_font = rstd.rgl.font.vga;
+const layout = rstd.rgl.shaders.layout;
+const rect_inst = rstd.rgl.rect;
+const three = rstd.rgl.three;
+const srgb8 = rstd.rgl.color.srgb8;
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 
 /// Real vk-zig-backed pipeline/command-buffer code, kept in its own file so

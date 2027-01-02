@@ -3,7 +3,8 @@
 //! rest; every balancing job's vectors by `A v = λ v`.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../blas/_test/check.zig");
 const ops = @import("../ops.zig");
 const evd = @import("../evd.zig");

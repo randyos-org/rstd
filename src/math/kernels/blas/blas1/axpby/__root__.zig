@@ -1,9 +1,9 @@
 //! `AXPBY`: `y := alpha*x + beta*y`. The portable kernels (`*_generic`)
 //! and tests of every core's kernels against a plain loop.
 
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../util.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 
 const BlasLong = types.BlasLong;
 
@@ -75,6 +75,7 @@ pub fn installGeneric(vt: *Vtable) void {
 // ---- tests -----------------------------------------------------------------
 
 const std = @import("std");
+const rstd = @import("rstd");
 const check = @import("../../_test/check.zig");
 
 /// `kern` against a plain loop for each of alpha and beta zero or not; `T` is

@@ -2,7 +2,8 @@
 //! `upfirdn` (#1198), FIR decimation its case without upsampling.
 
 const std = @import("std");
-const strided = @import("../blas/strided.zig");
+const rstd = @import("rstd");
+const strided = rstd.math.kernels.blas.strided;
 const map = @import("../elementwise/map.zig");
 
 const Io = std.Io;

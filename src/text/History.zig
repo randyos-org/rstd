@@ -11,8 +11,9 @@
 //! same swap.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const tree = @import("tree.zig");
-const Selection = @import("Selection.zig");
+const Selection = rstd.text.Selection;
 
 const Allocator = std.mem.Allocator;
 const Node = tree.Node;

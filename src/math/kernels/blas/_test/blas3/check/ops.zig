@@ -1,7 +1,8 @@
 //! The reference: each routine's operators as dense matrices in the wider type.
 
 const std = @import("std");
-const types = @import("../../../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const reference = @import("../../reference.zig");
 const c3 = @import("__root__.zig");
 const c3one = @import("one.zig");

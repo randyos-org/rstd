@@ -2,7 +2,8 @@
 //! where a font has them, the autohinter where it has none, in FreeType's
 //! fixed-point arithmetic so every target gets the same outlines.
 
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 pub const fixed = @import("fixed.zig");
 pub const truetype = @import("truetype/__root__.zig");

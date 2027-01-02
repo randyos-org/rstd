@@ -1,7 +1,8 @@
 //! Tests: `ScratchCache` grows, reuses and frees as its doc says.
 
 const std = @import("std");
-const ScratchCache = @import("../ScratchCache.zig");
+const rstd = @import("rstd");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 const test_io = @import("io.zig");
 
 const testing = std.testing;

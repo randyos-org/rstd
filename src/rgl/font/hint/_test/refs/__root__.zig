@@ -11,8 +11,9 @@
 //! index, then for each size and mode an outline.
 
 const std = @import("std");
-const Sfnt = @import("../../../sfnt/Sfnt.zig");
-const vary = @import("../../vary/__root__.zig");
+const rstd = @import("rstd");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const vary = rstd.rgl.font.hint.vary;
 const Allocator = std.mem.Allocator;
 
 /// A file, with its font's field in `rstd_test_fonts`.

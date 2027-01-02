@@ -3,8 +3,9 @@
 //! `trsyl` and `tgsyl` solve on.
 
 const std = @import("std");
-const mem = @import("../../../../mem.zig");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../blas/_test/check.zig");
 const reference = @import("../../blas/_test/reference.zig");
 const ops = @import("../ops.zig");

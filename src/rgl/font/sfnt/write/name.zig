@@ -2,7 +2,8 @@
 //! US English), as UTF-16BE, records sorted by name ID.
 
 const std = @import("std");
-const bytes = @import("../../../../bytes.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
 const types = @import("types.zig");
 
 const Allocator = std.mem.Allocator;

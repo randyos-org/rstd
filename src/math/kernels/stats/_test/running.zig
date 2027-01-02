@@ -2,8 +2,9 @@
 //! two-pass variance, and empty sides.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const check = @import("../../blas/_test/check.zig");
-const stats = @import("../__root__.zig");
+const stats = rstd.math.kernels.stats;
 
 const testing = std.testing;
 const RunningMoments = stats.RunningMoments;

@@ -3,7 +3,8 @@
 //! others skipped and said so.
 
 const std = @import("std");
-const cpu = @import("../__root__.zig");
+const rstd = @import("rstd");
+const cpu = rstd.cpu;
 const kernels = @import("rstd_cpu_test_kernels");
 
 fn numbers() [1001]u32 {

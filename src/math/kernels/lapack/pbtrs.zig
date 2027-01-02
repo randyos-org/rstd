@@ -3,7 +3,8 @@
 //! modified BSD).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
@@ -50,7 +51,7 @@ pub fn pbtrsWith(cache: *ScratchCache, io: Io, comptime T: type, uplo: Uplo, n: 
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
 const relapack_pbtrf = @import("relapack_pbtrf.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 test "pbtrs: A X = B from pbtrf's band factor, both triangles, every type" {
     const al = testing.allocator;

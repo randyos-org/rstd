@@ -1,6 +1,7 @@
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const http = @import("../http.zig");
+const http = rstd.windows.http;
 
 const testing = std.testing;
 const io = testing.io;

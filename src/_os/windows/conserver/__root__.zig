@@ -19,7 +19,8 @@ pub const calls = @import("calls.zig");
 pub const ctrl = @import("ctrl.zig");
 pub const messages = @import("messages.zig");
 
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 test {
     zigstd.testRefAllDecls(@This());

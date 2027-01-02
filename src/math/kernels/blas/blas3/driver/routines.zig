@@ -1,8 +1,9 @@
 //! The level-3 routines on the drivers: `gemm`, `gemmt`, `symm` and `syrk` (and their Hermitian forms), checked by the interface.
 
 const std = @import("std");
-const types = @import("../../types.zig");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../portable.zig");
 const gemm_kernels = @import("../gemm/kernel/__root__.zig");
 const small = @import("../gemm/small.zig");

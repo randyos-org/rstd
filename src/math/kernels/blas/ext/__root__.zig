@@ -19,7 +19,8 @@ pub const interface = @import("interface.zig");
 /// The public routines, on slices, over `interface`.
 pub const api = @import("api.zig");
 
-const Vtable = @import("../Vtable.zig");
+const rstd = @import("rstd");
+const Vtable = rstd.math.kernels.blas.Vtable;
 
 /// Points the vtable at the extensions' portable kernels; the bfloat16 ones
 /// go in with level 1, and `neg_tcopy` and `laswp_ncopy` with the gemm
@@ -29,7 +30,7 @@ pub fn installGeneric(vt: *Vtable) void {
     matcopy.installGeneric(vt);
 }
 
-const zigstd = @import("../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 test {
     zigstd.testRefAllDecls(@This());

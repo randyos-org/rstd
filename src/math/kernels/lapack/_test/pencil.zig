@@ -1,6 +1,7 @@
 //! Shared checks for the pencil routines' tests (`gghrd`, the QZ).
 
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("../ops.zig");
 
 const Float = types.Float;

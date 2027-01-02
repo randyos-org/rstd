@@ -1,9 +1,10 @@
 //! The runners: each routine through its driver or its public interface.
 
 const std = @import("std");
-const types = @import("../../../types.zig");
-const Vtable = @import("../../../Vtable.zig");
-const blas = @import("../../../__root__.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
+const blas = rstd.math.kernels.blas;
 const l3 = @import("../../../blas3/core.zig");
 const driver = @import("../../../blas3/driver/__root__.zig");
 const driver3m = @import("../../../blas3/driver3m.zig");

@@ -1,13 +1,14 @@
 //! Tests of `../lu.zig`'s `getrs`, `gesv` and `getri`, and of `getrf`'s lookahead.
 
 const std = @import("std");
-const mem = @import("../../../../mem.zig");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
 const driver = @import("../../blas/blas3/driver/__root__.zig");
-const Vtable = @import("../../blas/Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const ops = @import("../ops.zig");
 const interface = @import("../interface.zig");
-const blas = @import("../../blas/__root__.zig");
+const blas = rstd.math.kernels.blas;
 const check = @import("../../blas/_test/check.zig");
 const guard = @import("../../blas/_test/guard.zig");
 const reference = @import("../../blas/_test/reference.zig");

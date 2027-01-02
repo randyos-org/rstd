@@ -1,10 +1,11 @@
 //! Test support shared by the LAPACK tests.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const portable = @import("../../blas/portable.zig");
 const test_io = @import("../../blas/_test/io.zig");
-const Vtable = @import("../../blas/Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const check = @import("../../blas/_test/check.zig");
 const guard = @import("../../blas/_test/guard.zig");
 const reference = @import("../../blas/_test/reference.zig");

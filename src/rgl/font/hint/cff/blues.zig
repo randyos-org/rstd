@@ -5,9 +5,10 @@
 //! (`HintState`, commit 4f115482, MIT).
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
-const private = @import("private.zig");
-const Hint = @import("hintmap.zig").Hint;
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const private = rstd.rgl.font.hint.cff.private;
+const Hint = rstd.rgl.font.hint.cff.hintmap.Hint;
 
 /// The em box FreeType assumes for ideographic fonts (`CF2_ICF_Top`).
 pub const icf_top: i32 = 880 << 16;

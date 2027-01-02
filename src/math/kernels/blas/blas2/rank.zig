@@ -4,8 +4,9 @@
 //! threaded above OpenBLAS's thresholds as `syr_thread.c` divides them.
 
 const std = @import("std");
-const blas = @import("../__root__.zig");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
 const accel = @import("../apple_accel/__root__.zig");
 const threading = @import("../threading/__root__.zig");

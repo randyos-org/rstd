@@ -3,8 +3,9 @@
 //! `.zig-cache/tmp/drawlist-text.png` to look at.
 
 const std = @import("std");
-const draw = @import("../__root__.zig");
-const rgl = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const draw = rstd.rgl.drawlist;
+const rgl = rstd.rgl;
 const font = rgl.font.cache;
 const fonts = @import("../../font/cache/_test/fonts.zig");
 const emoji_font = @import("../../font/_test/emoji_font.zig");

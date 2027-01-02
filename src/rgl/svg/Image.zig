@@ -1,7 +1,8 @@
 //! An SVG file's filled shapes and view box, and their outline in any units.
 
 const std = @import("std");
-const outline = @import("../font/outline/__root__.zig");
+const rstd = @import("rstd");
+const outline = rstd.rgl.font.outline;
 const types = @import("types.zig");
 const read_ = @import("read.zig");
 

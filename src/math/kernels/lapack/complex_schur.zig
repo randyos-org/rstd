@@ -6,6 +6,7 @@
 //! its driver `schur_multishift.zig` (#930).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const hh = @import("householder.zig");
@@ -150,7 +151,7 @@ pub fn lahqr(comptime T: type, want_t: bool, a: Mat(T), z: ?Mat(T), w: []T, ilo:
 
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 
 test "faer complex schur: lahqr, Z T Zᴴ = H with T upper triangular" {
     const al = testing.allocator;

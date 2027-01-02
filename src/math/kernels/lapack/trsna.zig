@@ -5,7 +5,8 @@
 //! `geevx` (#988).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
@@ -14,7 +15,7 @@ const trexc_move = @import("trexc.zig");
 const lacn2_estimate = @import("lacn2.zig");
 const quasi = @import("laqtr.zig");
 const latrs_solve = @import("latrs.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

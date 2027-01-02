@@ -1,11 +1,12 @@
 //! `blas3/gemm/params/__root__.zig`'s tests.
 
 const std = @import("std");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const data = params.tables;
 const coretypes = @import("../../cpu/coretypes.zig");
 const corespec = @import("../../cpu/corespec.zig");
-const select = @import("../../cpu/select.zig");
+const select = rstd.math.kernels.blas.cpu.select;
 const driver = @import("../../blas3/driver/__root__.zig");
 const slots = @import("../../slots.zig");
 const params = @import("../../blas3/gemm/params/__root__.zig");

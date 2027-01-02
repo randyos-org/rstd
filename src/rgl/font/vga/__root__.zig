@@ -4,7 +4,8 @@
 //! IBM_VGA_8x16.bin is derived from IBM MCGA/VGA (PS/2) video BIOS,
 //! 1 byte/row MSB-first (bit 7 = leftmost pixel).
 
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 pub const width: u8 = 8;
 pub const height: u8 = 16;

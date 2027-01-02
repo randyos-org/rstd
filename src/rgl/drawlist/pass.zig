@@ -9,9 +9,10 @@
 //! Tools.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const batch = @import("batch.zig");
 const geo3d = @import("geo3d.zig");
-const rect = @import("../rect.zig");
+const rect = rstd.rgl.rect;
 
 const Allocator = std.mem.Allocator;
 

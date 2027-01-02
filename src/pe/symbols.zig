@@ -2,8 +2,9 @@
 //! made for MinGW (Microsoft's PE format, "COFF Symbol Table").
 
 const std = @import("std");
-const bytes = @import("../bytes.zig");
-const BinInfo = @import("BinInfo.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const BinInfo = rstd.pe.BinInfo;
 
 /// A record's size; the ones that say more of a symbol have the same.
 const record_size = 18;

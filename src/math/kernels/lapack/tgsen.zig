@@ -4,14 +4,15 @@
 //! condition estimates in `tgsen_condition.zig`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
 const schur = @import("schur.zig");
 const tgexc_mod = @import("tgexc.zig");
 const qz_2x2 = @import("qz_2x2.zig");
 const condition = @import("tgsen_condition.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

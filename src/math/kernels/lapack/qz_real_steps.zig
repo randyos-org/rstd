@@ -3,7 +3,8 @@
 //! (`faer/src/linalg/gevd/qz_real/mod.rs`, MIT), as `qz_real.zig` says.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const householder = @import("householder.zig");
 const gghrd_reduce = @import("gghrd.zig");
 const qz_real = @import("qz_real.zig");

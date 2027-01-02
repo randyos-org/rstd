@@ -1,11 +1,12 @@
 //! The generator's options and what it returns.
 
 const std = @import("std");
-const zigstd = @import("../../../zigstd.zig");
-const pack = @import("../../pack.zig");
-const error_correction = @import("error_correction.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
+const pack = rstd.rgl.pack;
+const error_correction = rstd.rgl.font.msdf.error_correction;
 const Scanline = @import("Scanline.zig");
-const coords = @import("../sfnt/coords.zig");
+const coords = rstd.rgl.font.sfnt.coords;
 const Allocator = zigstd.Allocator;
 
 pub const FontMetrics = struct {

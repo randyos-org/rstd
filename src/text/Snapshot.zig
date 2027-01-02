@@ -6,8 +6,9 @@
 //! to where it is in a later snapshot of the same buffer.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const tree = @import("tree.zig");
-const Buffer = @import("Buffer.zig");
+const Buffer = rstd.text.Buffer;
 
 const Allocator = std.mem.Allocator;
 const Source = tree.Source;

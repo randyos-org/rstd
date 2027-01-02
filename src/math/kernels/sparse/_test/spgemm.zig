@@ -1,10 +1,11 @@
 //! `spgemm`, its symbolic and numeric passes, against dense loops.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("../../lapack/ops.zig");
 const check = @import("../../blas/_test/check.zig");
-const sparse = @import("../__root__.zig");
+const sparse = rstd.math.kernels.sparse;
 const util = @import("util.zig");
 
 const testing = std.testing;

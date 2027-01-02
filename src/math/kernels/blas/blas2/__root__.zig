@@ -16,7 +16,8 @@ pub const rank = @import("rank.zig");
 pub const symv = @import("symv/__root__.zig");
 pub const triangular = @import("triangular.zig");
 
-const Vtable = @import("../Vtable.zig");
+const rstd = @import("rstd");
+const Vtable = rstd.math.kernels.blas.Vtable;
 
 /// Points the vtable at every level-2 routine's portable kernels, where it has
 /// them.
@@ -26,7 +27,7 @@ pub fn installGeneric(vt: *Vtable) void {
     }
 }
 
-const zigstd = @import("../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 test {
     zigstd.testRefAllDecls(@This());

@@ -5,7 +5,8 @@
 //! applies them to `B` as it goes; the solution and rank are the same.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
@@ -13,7 +14,7 @@ const blas_calls = @import("blas_calls.zig");
 const auxiliary = @import("auxiliary.zig");
 const svd = @import("svd.zig");
 const lsq_scale = @import("lsq_scale.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

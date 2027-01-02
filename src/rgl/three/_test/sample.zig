@@ -1,7 +1,8 @@
 //! `nearestIndex`: the texel a coordinate falls in, at its edges too (T505).
 
 const sample = @import("../sample.zig");
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 test "nearestIndex: the texel t falls in, its first edge included, wrapped or clamped" {
     try zigstd.testExpectEqual(@as(u32, 0), sample.nearestIndex(0, 16, .repeat));

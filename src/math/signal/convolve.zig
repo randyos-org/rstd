@@ -6,7 +6,8 @@
 //! block. f32 and f64 at pffft's sizes (`2 block = 32 2^a 3^b 5^c`).
 
 const std = @import("std");
-const fft = @import("../kernels/fft/__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
 
 const Allocator = std.mem.Allocator;
 

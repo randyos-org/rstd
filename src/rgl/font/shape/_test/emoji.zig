@@ -1,7 +1,8 @@
 //! Tests: which characters make one emoji.
 
 const std = @import("std");
-const emoji = @import("../emoji.zig");
+const rstd = @import("rstd");
+const emoji = rstd.rgl.font.shape.emoji;
 
 const testing = std.testing;
 

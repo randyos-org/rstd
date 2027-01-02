@@ -4,7 +4,8 @@
 //! far at 1. NDC's y points up; the viewport flips it onto the surface.
 
 const std = @import("std");
-const vector = @import("../../math/linalg/__root__.zig").vector;
+const rstd = @import("rstd");
+const vector = rstd.math.linalg.vector;
 
 const V3f32 = vector.V3f32;
 const V4f32 = vector.V4f32;

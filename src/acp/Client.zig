@@ -9,10 +9,11 @@
 //! or whose parameters it cannot read, is answered here, as a reply.
 
 const std = @import("std");
-const jsonrpc = @import("../jsonrpc/__root__.zig");
-const types = @import("types.zig");
-const options = @import("options.zig");
-const sessions = @import("sessions.zig");
+const rstd = @import("rstd");
+const jsonrpc = rstd.jsonrpc;
+const types = rstd.acp.types;
+const options = rstd.acp.options;
+const sessions = rstd.acp.sessions;
 
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;

@@ -5,16 +5,17 @@
 //! (the complex branches say where `zlatrs.f` departs).
 
 const std = @import("std");
-const blas = @import("../blas/__root__.zig");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
-const strided = @import("../blas/strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const lacn2_estimate = @import("lacn2.zig");
 const latrs_solve = @import("latrs.zig");
 const gecon_estimate = @import("gecon.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

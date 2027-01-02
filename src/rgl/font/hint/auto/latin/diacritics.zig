@@ -5,9 +5,10 @@
 //! `af_glyph_hints_apply_vertical_separation_adjustments`), its quirks kept.
 
 const std = @import("std");
-const GlyphHints = @import("../GlyphHints.zig");
-const Metrics = @import("Metrics.zig");
-const adjust = @import("../adjust.zig");
+const rstd = @import("rstd");
+const GlyphHints = rstd.rgl.font.hint.auto.GlyphHints;
+const Metrics = rstd.rgl.font.hint.auto.LatinMetrics;
+const adjust = rstd.rgl.font.hint.auto.adjust;
 
 const flag = GlyphHints.flag;
 const blue_flag = Metrics.blue_flag;

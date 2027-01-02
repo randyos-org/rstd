@@ -5,7 +5,8 @@
 //! through `gejsv.zig`'s `View`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const driver = @import("gejsv.zig");
 

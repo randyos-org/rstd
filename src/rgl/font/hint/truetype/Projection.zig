@@ -2,8 +2,9 @@
 //! `ttinterp.c` `Compute_Funcs`, `Project`, `Dual_Project` and `Project_x`
 //! and `_y`, as values instead of function pointers.
 
-const fixed = @import("../fixed.zig");
-const GraphicsState = @import("GraphicsState.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const GraphicsState = rstd.rgl.font.hint.truetype.GraphicsState;
 
 const Projection = @This();
 

@@ -8,15 +8,16 @@
 //! instance's blend (`../../vary/`).
 
 const std = @import("std");
-const fixed = @import("../../fixed.zig");
-const trig = @import("../../trig.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const trig = rstd.rgl.font.hint.trig;
 const glyf = @import("glyf.zig");
 const vmtx = @import("vmtx.zig");
-const zone = @import("../zone.zig");
-const Instance = @import("../Instance.zig");
-const Engine = @import("../Engine.zig");
-const vary = @import("../../vary/__root__.zig");
-const GlyphIndex = @import("../../../sfnt/types.zig").GlyphIndex;
+const zone = rstd.rgl.font.hint.truetype.zone;
+const Instance = rstd.rgl.font.hint.truetype.Instance;
+const Engine = rstd.rgl.font.hint.truetype.Engine;
+const vary = rstd.rgl.font.hint.vary;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 
 const Allocator = std.mem.Allocator;
 const Point = zone.Point;
@@ -24,7 +25,7 @@ const Loader = @This();
 
 pub const Error = error{ InvalidGlyphIndex, InvalidComposite, InvalidOutline, TooManyHints } || vary.Gvar.Error || Engine.Error || Allocator.Error;
 
-pub const Glyph = @import("../../Glyph.zig");
+pub const Glyph = rstd.rgl.font.hint.Glyph;
 
 allocator: Allocator,
 inst: *Instance,

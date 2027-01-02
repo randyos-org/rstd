@@ -1,11 +1,12 @@
 //! Edge coloring by the distances between splines, as a graph coloring.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const coloring = @import("coloring.zig");
 const EdgeSegment = @import("EdgeSegment.zig");
 const math = @import("math.zig");
 const Shape = @import("Shape.zig");
-const zigstd = @import("../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const f64i = math.f64i;
 const Allocator = zigstd.Allocator;
 const EdgeColor = coloring.EdgeColor;

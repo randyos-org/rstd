@@ -4,7 +4,8 @@
 //! correlation (#1191), IIR filtering (#1196) and rational resampling
 //! (#1198) over `kernels.dsp`.
 
-const dsp = @import("../kernels/dsp/__root__.zig");
+const rstd = @import("rstd");
+const dsp = rstd.math.kernels.dsp;
 const stft = @import("stft.zig");
 const streaming = @import("convolve.zig");
 const convolution = @import("convolution.zig");

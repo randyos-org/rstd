@@ -2,8 +2,9 @@
 //! and the levels a run detects name the same features.
 
 const std = @import("std");
-const levels = @import("../levels.zig");
-const x86 = @import("../x86.zig");
+const rstd = @import("rstd");
+const levels = rstd.cpu.levels;
+const x86 = rstd.cpu.x86;
 
 const Feature = std.Target.x86.Feature;
 const all = std.Target.Cpu.Arch.x86_64.allFeaturesList();

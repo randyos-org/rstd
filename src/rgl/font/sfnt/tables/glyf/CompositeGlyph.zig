@@ -1,7 +1,8 @@
 const std = @import("std");
-const bytes = @import("../../../../../bytes.zig");
-const zigstd = @import("../../../../../zigstd.zig");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
+const types = rstd.rgl.font.sfnt.types;
 const GlyfTable = @import("GlyfTable.zig");
 
 const Allocator = zigstd.Allocator;

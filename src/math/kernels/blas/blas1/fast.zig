@@ -6,8 +6,9 @@
 //! `f64`, so the bits depend on neither the worker count nor the order (T198).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const types = @import("../types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
 const threading = @import("../threading/__root__.zig");
 const shared = @import("../vector/util.zig");
@@ -175,10 +176,10 @@ const Op = enum { sum, asum, dot, dotc };
 
 const testing = std.testing;
 const api = @import("api.zig");
-const strided = @import("../strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 const check = @import("../_test/check.zig");
 const test_io = @import("../_test/io.zig");
-const blas = @import("../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const sum_kernels = @import("sum/__root__.zig");
 
 const ConstStrided = strided.ConstStrided;

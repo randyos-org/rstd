@@ -2,8 +2,9 @@
 //! linear interpolation, vDSP's `vrsum` and `vpoly` and NumPy's `interp`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
-const strided = @import("../blas/strided.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const strided = rstd.math.kernels.blas.strided;
 const map = @import("../elementwise/map.zig");
 
 const Io = std.Io;

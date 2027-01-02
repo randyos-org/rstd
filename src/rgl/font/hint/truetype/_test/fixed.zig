@@ -4,8 +4,9 @@
 //! `round.rs`, commit 4f115482, MIT).
 
 const std = @import("std");
-const fixed = @import("../../fixed.zig");
-const round = @import("../round.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const round = rstd.rgl.font.hint.truetype.round;
 
 const testing = std.testing;
 

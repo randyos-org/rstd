@@ -1,11 +1,12 @@
-const bytes = @import("../../../../../bytes.zig");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const types = rstd.rgl.font.sfnt.types;
 const Coverage = @import("Coverage.zig");
 const ClassDef = @import("ClassDef.zig");
 
 const GlyphIndex = types.GlyphIndex;
 const Offset16 = types.Offset16;
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// A ValueRecord's shape is entirely determined by which of these bits are
 /// set: one present field occupies exactly 2 bytes (an i16, or an Offset16

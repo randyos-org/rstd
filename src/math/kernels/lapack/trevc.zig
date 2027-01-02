@@ -6,13 +6,14 @@
 //! overflow comes out scaled down instead.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const norm = @import("norm.zig");
 const sylvester = @import("sylvester.zig");
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

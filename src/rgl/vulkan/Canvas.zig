@@ -5,11 +5,12 @@
 //! Analyzed only with `-Dvulkan`, as `gpu.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const vk = @import("vulkan");
-const gpu = @import("gpu.zig");
-const Texture = @import("Texture.zig");
+const gpu = rstd.rgl.vulkan.gpu;
+const Texture = rstd.rgl.vulkan.gpu.Texture;
 const RgbaImage = @import("../image.zig").RgbaImage;
-const PixelBox = @import("../rect.zig").PixelBox;
+const PixelBox = rstd.rgl.rect.PixelBox;
 
 const Canvas = @This();
 

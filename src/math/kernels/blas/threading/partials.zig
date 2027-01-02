@@ -1,7 +1,8 @@
 //! Per-chunk partial vectors (`threading.zig`), for level 2's folded products.
 
 const std = @import("std");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
 const threading = @import("__root__.zig");
 

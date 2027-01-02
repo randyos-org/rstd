@@ -4,8 +4,9 @@
 //! of its records.
 
 const std = @import("std");
-const ItemStore = @import("ItemStore.zig");
-const Cursor = @import("packed.zig").Cursor;
+const rstd = @import("rstd");
+const ItemStore = rstd.rgl.font.hint.vary.ItemStore;
+const Cursor = rstd.rgl.font.hint.vary.packed_data.Cursor;
 
 const Allocator = std.mem.Allocator;
 const Mvar = @This();

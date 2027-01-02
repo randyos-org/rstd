@@ -5,11 +5,12 @@
 //! `pdb_strtbl_*`) at d33d0a49 (MIT; Epic Games Tools).
 
 const std = @import("std");
-const bytes = @import("../../bytes.zig");
-const format = @import("format.zig");
-const hash = @import("hash.zig");
-const msf = @import("msf.zig");
-const Guid = @import("../../pe/format.zig").Guid;
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const format = rstd.debug.pdb.format;
+const hash = rstd.debug.pdb.hash;
+const msf = rstd.debug.pdb.msf;
+const Guid = rstd.pe.format.Guid;
 
 const Allocator = std.mem.Allocator;
 

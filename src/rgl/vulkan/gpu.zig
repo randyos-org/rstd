@@ -11,13 +11,14 @@
 
 const vk = @import("vulkan");
 
-const rglvk = @import("__root__.zig");
+const rstd = @import("rstd");
+const rglvk = rstd.rgl.vulkan;
 const RectInstance = rglvk.RectInstance;
 const GlyphInstance = rglvk.GlyphInstance;
 const ImageInstance = rglvk.ImageInstance;
 const Batch = rglvk.Batch;
 
-const shaders = @import("../shaders/__root__.zig");
+const shaders = rstd.rgl.shaders;
 
 /// A sampled texture and its upload, sampler and descriptor set.
 pub const Texture = @import("Texture.zig");

@@ -6,7 +6,8 @@
 //! Saunders' LSMR (SIAM J. Sci. Comput. 33(5), 2011).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("../lapack/ops.zig");
 const it = @import("iterative.zig");
 

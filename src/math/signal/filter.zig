@@ -2,7 +2,8 @@
 //! `sosfilt` over `kernels.dsp.biquad`.
 
 const std = @import("std");
-const dsp = @import("../kernels/dsp/__root__.zig");
+const rstd = @import("rstd");
+const dsp = rstd.math.kernels.dsp;
 
 const Allocator = std.mem.Allocator;
 

@@ -2,10 +2,11 @@
 //! copies: `lib_c` of `build/testbins.zig` and its PDB.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const reload = @import("../__root__.zig");
-const dll = @import("../../../dll.zig");
-const zigstd = @import("../../../zigstd.zig");
+const reload = rstd.debug.reload;
+const dll = rstd.dll;
+const zigstd = rstd.zigstd;
 const bins = @import("rstd_test_bins");
 
 const gpa = std.testing.allocator;

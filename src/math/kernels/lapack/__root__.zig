@@ -6,7 +6,7 @@
 
 const options = @import("lapack_options");
 const algorithms = @import("algorithms.zig");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const cholesky = @import("cholesky.zig");
@@ -464,7 +464,7 @@ pub const lapy2 = auxiliary.lapy2;
 // ---- scratch from a caller-owned `ScratchCache` (issue #1482) ----------------------
 
 /// The cache the `*With` forms take (`blas.ScratchCache`).
-pub const ScratchCache = @import("../blas/ScratchCache.zig");
+pub const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 pub const potrfWith = if (algorithms.potrf == .relapack) relapack.potrfWith else cholesky.potrfWith;
 pub const posvWith = drivers.posvWith;
 pub const potrsWith = cholesky.potrsWith;
@@ -690,6 +690,7 @@ test {
 }
 
 const std = @import("std");
+const rstd = @import("rstd");
 const testing = std.testing;
 const check = @import("../blas/_test/check.zig");
 const relapack_tests = @import("_test/relapack/__root__.zig");

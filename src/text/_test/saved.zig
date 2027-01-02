@@ -3,7 +3,8 @@
 //! was saved; data that stands for no buffer is refused.
 
 const std = @import("std");
-const text = @import("../__root__.zig");
+const rstd = @import("rstd");
+const text = rstd.text;
 
 const testing = std.testing;
 const gpa = testing.allocator;

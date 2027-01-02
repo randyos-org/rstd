@@ -3,7 +3,8 @@
 //! and the QR algorithm through it.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../blas/_test/check.zig");
 const svd = @import("../svd.zig");
 const bd = @import("../bdsvdx.zig");

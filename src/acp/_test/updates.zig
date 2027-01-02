@@ -3,9 +3,10 @@
 //! "Slash Commands"; schema 1.39.1) and as a session keeps them.
 
 const std = @import("std");
-const Client = @import("../Client.zig");
-const Session = @import("../Session.zig");
-const updates = @import("../updates.zig");
+const rstd = @import("rstd");
+const Client = rstd.acp.Client;
+const Session = rstd.acp.Session;
+const updates = rstd.acp.updates;
 
 const testing = std.testing;
 

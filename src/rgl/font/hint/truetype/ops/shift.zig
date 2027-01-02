@@ -1,9 +1,10 @@
 //! Shifting points by a reference point's move or a distance: FreeType
 //! 2.14.3 `ttinterp.c` `Ins_SHP`, `Ins_SHC`, `Ins_SHZ`, `Ins_SHPIX`.
 
-const fixed = @import("../../fixed.zig");
-const zone = @import("../zone.zig");
-const Engine = @import("../Engine.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const zone = rstd.rgl.font.hint.truetype.zone;
+const Engine = rstd.rgl.font.hint.truetype.Engine;
 const mv = @import("move.zig");
 
 const Error = Engine.Error;

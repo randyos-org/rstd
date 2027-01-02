@@ -3,7 +3,8 @@
 //! held. Learned from microsoft/terminal's `src/host/inputBuffer.cpp` and
 //! `src/host/stream.cpp`.
 const std = @import("std");
-const Screen = @import("../../../vt/Screen.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
 const codepage = @import("codepage.zig");
 const record = @import("record.zig");
 const sequences = @import("sequences.zig");

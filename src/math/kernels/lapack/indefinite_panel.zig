@@ -1,7 +1,8 @@
 //! The blocked panel of the symmetric indefinite factorizations (`xLASYF` and its forms); see `indefinite.zig`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const blas_calls = @import("blas_calls.zig");
 const indefinite = @import("indefinite.zig");

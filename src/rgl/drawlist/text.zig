@@ -9,14 +9,15 @@
 //! Tools.
 
 const std = @import("std");
-const font = @import("../font/cache/__root__.zig");
+const rstd = @import("rstd");
+const font = rstd.rgl.font.cache;
 const fancy = @import("fancy.zig");
-const Bucket = @import("Bucket.zig");
+const Bucket = rstd.rgl.drawlist.Bucket;
 
 const Allocator = std.mem.Allocator;
-const Bounds = @import("../rect.zig").Bounds;
-const PointF32 = @import("../geometry.zig").PointF32;
-const RGBAf32 = @import("../color/__root__.zig").RGBAf32;
+const Bounds = rstd.rgl.rect.Bounds;
+const PointF32 = rstd.rgl.geometry.PointF32;
+const RGBAf32 = rstd.rgl.color.RGBAf32;
 
 /// `run`'s pieces from `p`, a point on the baseline (`dr_text_run`).
 pub fn textRun(self: *Bucket, arena: Allocator, p: PointF32, color: RGBAf32, run: font.Run) Allocator.Error!void {

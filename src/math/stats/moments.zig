@@ -4,9 +4,10 @@
 //! `absDeviationSum`, `centralMoments`).
 
 const std = @import("std");
-const blas = @import("../kernels/blas/__root__.zig");
-const blas_types = @import("../kernels/blas/types.zig");
-const kernels_stats = @import("../kernels/stats/__root__.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const blas_types = rstd.math.kernels.blas.types;
+const kernels_stats = rstd.math.kernels.stats;
 const util = @import("util.zig");
 
 const Io = std.Io;

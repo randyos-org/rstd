@@ -2,10 +2,11 @@
 //! and (under `-Dtest-fonts`) Cascadia Code's normalized coordinates.
 
 const std = @import("std");
-const packed_data = @import("../packed.zig");
-const iup = @import("../iup.zig");
-const Blend = @import("../Blend.zig");
-const Sfnt = @import("../../../sfnt/Sfnt.zig");
+const rstd = @import("rstd");
+const packed_data = rstd.rgl.font.hint.vary.packed_data;
+const iup = rstd.rgl.font.hint.vary.iup;
+const Blend = rstd.rgl.font.hint.vary.Blend;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 const test_fonts = @import("rstd_test_fonts");
 
 const testing = std.testing;

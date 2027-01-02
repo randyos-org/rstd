@@ -1,6 +1,7 @@
-const bytes = @import("../../../../../bytes.zig");
+const bytes = rstd.bytes;
 const std = @import("std");
-const zigstd = @import("../../../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 /// A DICT: operand(s)-then-operator tokens (Top/Font/Private DICTs all use
 /// this encoding). table_data is exactly this DICT's own byte range.

@@ -1,8 +1,9 @@
 //! `blas2/banded.zig`'s tests, the rank updates' too (`rank.zig`).
 
 const std = @import("std");
-const blas = @import("../../__root__.zig");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../util.zig");
 const accel = @import("../../apple_accel/__root__.zig");
 const ops = @import("../../blas2/ops.zig");
@@ -31,7 +32,7 @@ const syr2 = rank.syr2;
 const hpr2 = rank.hpr2;
 const her2 = rank.her2;
 
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const check = @import("../check.zig");
 const Complex32 = types.Complex32;
 const Complex64 = types.Complex64;

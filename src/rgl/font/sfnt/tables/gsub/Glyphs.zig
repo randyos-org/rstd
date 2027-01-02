@@ -3,9 +3,10 @@
 //! against before it reads a subtable.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const Coverage = @import("../gpos/Coverage.zig");
 const Reader = @import("../Reader.zig");
-const GlyphIndex = @import("../../types.zig").GlyphIndex;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 
 const Allocator = std.mem.Allocator;
 const Glyphs = @This();

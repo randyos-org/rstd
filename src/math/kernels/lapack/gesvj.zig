@@ -5,18 +5,19 @@
 //! Indices are 0-based; the loops keep the reference's 1-based ones.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");
 const blas = @import("blas_calls.zig");
 const norm = @import("norm.zig");
 const auxiliary = @import("auxiliary.zig");
-const strided = @import("../blas/strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 const jacobi = @import("jacobi_pair.zig");
 const sweeps0 = @import("gsvj0.zig");
 const sweeps1 = @import("gsvj1.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

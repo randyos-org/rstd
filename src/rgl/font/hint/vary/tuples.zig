@@ -4,8 +4,9 @@
 //! `tt_face_vary_cvt`): each one's scalar, its points and its deltas.
 
 const std = @import("std");
-const packed_data = @import("packed.zig");
-const Blend = @import("Blend.zig");
+const rstd = @import("rstd");
+const packed_data = rstd.rgl.font.hint.vary.packed_data;
+const Blend = rstd.rgl.font.hint.vary.Blend;
 
 const Allocator = std.mem.Allocator;
 const Cursor = packed_data.Cursor;

@@ -1,7 +1,8 @@
 //! ReLAPACK's recursive `sygst` and `hegst` (see `relapack.zig` for the source).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const driver = @import("../blas/blas3/driver/__root__.zig");
 const ops = @import("ops.zig");

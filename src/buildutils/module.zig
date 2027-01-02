@@ -23,12 +23,16 @@ pub fn cloneModuleWithTarget(b: *Build, existing: *Module, target: ?ResolvedTarg
     // and one on `existing` (or another clone of it) can land in the same
     // slot and silently overwrite each other once either grows in place.
     clone.import_table = try existing.import_table.clone(b.allocator);
+    // an import of the module itself (`rstd`) names the clone
+    for (clone.import_table.values()) |*m| {
+        if (m.* == existing) m.* = clone;
+    }
     return clone;
 }
 
 /// Rebuilds `existing`'s root as a fresh `Module` bound to `target`, carrying
 /// over only its "build_options", "rstd_options", "rstd_matrix" and "blas_options" imports
-/// rather than the whole import table.
+/// rather than the whole import table, and importing itself as `rstd`.
 ///
 /// Unlike `cloneModuleWithTarget`, this is for a `target` that can't support
 /// `existing`'s other target-specific imports; e.g. rstd's own `rstd_mod`
@@ -44,5 +48,6 @@ pub fn cloneRootForTarget(b: *Build, existing: *Module, target: ?ResolvedTarget)
     for ([_][]const u8{ "build_options", "rstd_options", "rstd_matrix", "blas_options" }) |name| {
         if (existing.import_table.get(name)) |options_mod| clone.addImport(name, options_mod);
     }
+    clone.addImport("rstd", clone);
     return clone;
 }

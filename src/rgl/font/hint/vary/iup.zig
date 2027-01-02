@@ -3,7 +3,8 @@
 //! `tt_interpolate_deltas`, `tt_delta_interpolate`, `tt_delta_shift`), in
 //! 16.16 font units.
 
-const fixed = @import("../fixed.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
 
 pub const Point = [2]i32;
 

@@ -8,14 +8,15 @@
 //! Analyzed only with `-Dvulkan`, as `gpu.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const vk = @import("vulkan");
-const gpu = @import("gpu.zig");
-const rglvk = @import("__root__.zig");
-const Texture = @import("Texture.zig");
-const three = @import("../three/__root__.zig");
-const shaders = @import("../shaders/__root__.zig");
+const gpu = rstd.rgl.vulkan.gpu;
+const rglvk = rstd.rgl.vulkan;
+const Texture = rstd.rgl.vulkan.gpu.Texture;
+const three = rstd.rgl.three;
+const shaders = rstd.rgl.shaders;
 const RgbaImage = @import("../image.zig").RgbaImage;
-const zigstd = @import("../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 const Allocator = zigstd.Allocator;
 const TriangleVertex = rglvk.TriangleVertex;

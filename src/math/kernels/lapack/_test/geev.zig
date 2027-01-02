@@ -1,8 +1,9 @@
 //! Tests of `geev` (`../evd.zig`).
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
-const blas = @import("../../blas/__root__.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const blas = rstd.math.kernels.blas;
 const apple_accel = @import("../../blas/apple_accel/__root__.zig");
 const test_io = @import("../../blas/_test/io.zig");
 const check = @import("../../blas/_test/check.zig");

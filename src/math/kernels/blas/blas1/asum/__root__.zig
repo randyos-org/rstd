@@ -1,9 +1,9 @@
 //! `ASUM`: the sum of `|x|`. The portable kernels (`*_generic`)
 //! and tests of every core's kernels against a plain loop.
 
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../util.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 
 const BlasLong = types.BlasLong;
 const XDouble = types.XDouble;
@@ -62,8 +62,9 @@ pub fn installGeneric(vt: *Vtable) void {
 
 // ---- tests -----------------------------------------------------------------
 
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 const x86_64 = @import("x86_64/kernel.zig");
 const power = @import("power/kernel.zig");

@@ -4,8 +4,9 @@
 //! modes (`mouse/encoder.h`): xterm's encodings, SGR's (1006), URXVT's
 //! and UTF-8's.
 const std = @import("std");
+const rstd = @import("rstd");
 const ghostty = @import("ghostty.zig");
-const keys = @import("keys.zig");
+const keys = rstd.vt.keys;
 
 const c = ghostty.c;
 

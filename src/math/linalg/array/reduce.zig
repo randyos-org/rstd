@@ -2,11 +2,12 @@
 //! dimension kept as 1, as MATLAB's `sum(A, dim)`, so results broadcast back.
 
 const std = @import("std");
-const types = @import("../../kernels/blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("../../kernels/lapack/ops.zig");
 const api = @import("../../kernels/blas/blas1/api.zig");
-const strided = @import("../../kernels/blas/strided.zig");
-const array = @import("__root__.zig");
+const strided = rstd.math.kernels.blas.strided;
+const array = rstd.math.linalg.array;
 const iterator = @import("iterator.zig");
 
 const Allocator = std.mem.Allocator;

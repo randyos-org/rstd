@@ -5,8 +5,9 @@
 //! #398), inside too: `laswp` hands its view to the row-swap kernel as it is.
 
 const std = @import("std");
-const types = @import("../types.zig");
-const strided = @import("../strided.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const strided = rstd.math.kernels.blas.strided;
 const util = @import("../util.zig");
 const core = @import("interface.zig");
 const laswp_kernel = @import("laswp/kernel.zig");

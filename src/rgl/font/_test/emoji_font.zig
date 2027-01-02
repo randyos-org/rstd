@@ -3,8 +3,9 @@
 //! 1000, each glyph's square from the baseline up, a full em wide.
 
 const std = @import("std");
-const bytes = @import("../../../bytes.zig");
-const write = @import("../sfnt/write/__root__.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const write = rstd.rgl.font.sfnt.write;
 
 const Allocator = std.mem.Allocator;
 const List = bytes.ByteArrayList;

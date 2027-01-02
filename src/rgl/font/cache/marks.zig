@@ -7,7 +7,8 @@
 //! fonts draw those either side of the pen.
 
 const ghostty = @import("../../../vt/ghostty.zig");
-const width = @import("../../../vt/width.zig");
+const rstd = @import("rstd");
+const width = rstd.vt.width;
 
 /// Whether `cp` is a combining mark drawn over the character before it;
 /// none in a build without libghostty-vt (`-Dvt`).

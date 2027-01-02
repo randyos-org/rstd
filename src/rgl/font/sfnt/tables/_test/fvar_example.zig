@@ -1,8 +1,9 @@
 //! The OpenType spec's worked `fvar` example: two axes (wght, wdth), four
 //! named instances, 112 bytes. Shared by the fvar and coordinate tests.
 
-const bytes = @import("../../../../../bytes.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const zigstd = rstd.zigstd;
 
 pub fn build(alloc: zigstd.Allocator) ![]u8 {
     const header_size = 16;

@@ -1,8 +1,9 @@
 //! `threading.crew`'s and `teamCrew`'s tests.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const threading = @import("../__root__.zig");
 
 const crew = threading.crew;

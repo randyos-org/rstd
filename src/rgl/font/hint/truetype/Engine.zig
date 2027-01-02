@@ -11,16 +11,17 @@
 //! 32 bits, which no real font's program does.
 
 const std = @import("std");
-const opcode = @import("opcode.zig");
-const definitions = @import("definitions.zig");
+const rstd = @import("rstd");
+const opcode = rstd.rgl.font.hint.truetype.opcode;
+const definitions = rstd.rgl.font.hint.truetype.definitions;
 const program_mod = @import("program.zig");
-const zone = @import("zone.zig");
-const round = @import("round.zig");
+const zone = rstd.rgl.font.hint.truetype.zone;
+const round = rstd.rgl.font.hint.truetype.round;
 const errors = @import("errors.zig");
 const dispatch = @import("dispatch.zig");
-const GraphicsState = @import("GraphicsState.zig");
-const Projection = @import("Projection.zig");
-const CowSlice = @import("CowSlice.zig");
+const GraphicsState = rstd.rgl.font.hint.truetype.GraphicsState;
+const Projection = rstd.rgl.font.hint.truetype.Projection;
+const CowSlice = rstd.rgl.font.hint.truetype.CowSlice;
 
 const Engine = @This();
 

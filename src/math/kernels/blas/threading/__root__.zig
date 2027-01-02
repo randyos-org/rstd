@@ -9,9 +9,10 @@
 //! `tasks.zig`, `pool.zig`), `partials.zig`, level 3's `team.zig` and `grain.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const blas = @import("../__root__.zig");
-const Config = @import("../Config.zig");
+const blas = rstd.math.kernels.blas;
+const Config = rstd.math.kernels.blas.Config;
 const coretypes = @import("../cpu/coretypes.zig");
 const osinfo = @import("../cpu/osinfo.zig");
 const l3 = @import("../cpu/detect/l3.zig");

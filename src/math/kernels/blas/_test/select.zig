@@ -2,14 +2,15 @@
 //! environment, a test's own table, and the `q`/`x` slots no core fills.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const zigstd = @import("../../../../zigstd.zig");
-const blas = @import("../__root__.zig");
+const zigstd = rstd.zigstd;
+const blas = rstd.math.kernels.blas;
 const select = @import("../select.zig");
 const portable = @import("../portable.zig");
 const registry = @import("../registry.zig");
-const cpu = @import("../cpu/__root__.zig");
-const Vtable = @import("../Vtable.zig");
+const cpu = rstd.math.kernels.blas.cpu;
+const Vtable = rstd.math.kernels.blas.Vtable;
 
 const init = select.init;
 const shutdown = select.shutdown;

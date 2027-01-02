@@ -4,7 +4,8 @@
 //! Copyright (C) 2013-2015 by Vitaly Puzrin).
 
 const std = @import("std");
-const bytes = @import("../../../../bytes.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
 const types = @import("types.zig");
 const cmap = @import("cmap.zig");
 

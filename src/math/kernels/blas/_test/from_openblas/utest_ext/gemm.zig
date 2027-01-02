@@ -1,8 +1,9 @@
 //! `test_[cz]gemm.c` and `test_?gemmt.c`: complex `gemm` with `R`, and `gemmt`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ob = @import("../__root__.zig");
-const blas = @import("../../../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const ext = @import("../../../ext/interface.zig");
 const l3 = @import("../../../blas3/core.zig");
 const check = @import("../../check.zig");

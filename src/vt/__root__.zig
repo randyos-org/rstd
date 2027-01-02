@@ -25,7 +25,8 @@ pub const Style = cell.Style;
 pub const paletteRgb = cell.paletteRgb;
 pub const max_marks = cell.max_marks;
 
-const zigstd = @import("../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 test {
     // without libghostty-vt (no `-Dvt`, or a target it does not build for,

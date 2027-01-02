@@ -3,11 +3,12 @@
 //! FreeType's outlines, under `-Dtest-fonts`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const refs = @import("refs/__root__.zig");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const Font = @import("../Font.zig");
-const Glyph = @import("../Glyph.zig");
-const hinted = @import("../../render/hinted.zig");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const Font = rstd.rgl.font.hint.Font;
+const Glyph = rstd.rgl.font.hint.Glyph;
+const hinted = rstd.rgl.font.render.hinted;
 const test_fonts = @import("rstd_test_fonts");
 
 const testing = std.testing;

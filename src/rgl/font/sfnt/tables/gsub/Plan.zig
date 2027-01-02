@@ -9,8 +9,9 @@
 //! it applies.
 
 const std = @import("std");
+const rstd = @import("rstd");
 pub const Buffer = @import("Buffer.zig");
-const GsubTable = @import("GsubTable.zig");
+const GsubTable = rstd.rgl.font.sfnt.tables.GsubTable;
 const Glyphs = @import("Glyphs.zig");
 const Reader = @import("../Reader.zig");
 const read = @import("read.zig");

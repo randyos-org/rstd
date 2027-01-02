@@ -3,7 +3,8 @@
 //! broadcast.
 
 const std = @import("std");
-const array = @import("../array/__root__.zig");
+const rstd = @import("rstd");
+const array = rstd.math.linalg.array;
 const check = @import("../../kernels/blas/_test/check.zig");
 
 const testing = std.testing;

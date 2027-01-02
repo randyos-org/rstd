@@ -5,8 +5,9 @@
 //! products triangular, real and complex.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const auxiliary = @import("../auxiliary.zig");
-const types = @import("../../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../blas/_test/check.zig");
 const ops = @import("../ops.zig");
 const svd = @import("../svd.zig");

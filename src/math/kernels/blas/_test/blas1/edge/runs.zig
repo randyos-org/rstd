@@ -1,7 +1,8 @@
 //! One case of each level-1 routine against the `f128` reference.
 
 const std = @import("std");
-const types = @import("../../../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../../util.zig");
 const check = @import("../../check.zig");
 const bitwise = @import("../../bitwise.zig");

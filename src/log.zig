@@ -11,8 +11,9 @@
 const build_options = @import("build_options");
 
 const std = @import("std");
+const rstd = @import("rstd");
 const root = @import("root");
-const equal = @import("zigstd.zig").equal;
+const equal = rstd.zigstd.equal;
 
 fn moduleName(comptime module: [:0]const u8) []const u8 {
     if (@hasDecl(root, "log_module_name") and equal(u8, module, "root"))

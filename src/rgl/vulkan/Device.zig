@@ -5,10 +5,11 @@
 //! point into it. Analyzed only with `-Dvulkan`, as `gpu.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 const vk = @import("vulkan");
-const dll = @import("../../dll.zig");
-const Texture = @import("Texture.zig");
+const dll = rstd.dll;
+const Texture = rstd.rgl.vulkan.gpu.Texture;
 
 const Allocator = std.mem.Allocator;
 const Device = @This();

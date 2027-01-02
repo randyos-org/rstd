@@ -3,9 +3,10 @@
 //! zero and special parts of `alpha` and `x`, both flags.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const check = @import("../../../../_test/check.zig");
 const bitwise = @import("../../../../_test/bitwise.zig");
-const types = @import("../../../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const zarch = @import("../zarch.zig");
 
 const BlasLong = types.BlasLong;

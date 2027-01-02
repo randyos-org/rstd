@@ -1,8 +1,9 @@
 //! Tests: a session made from its updates.
 
 const std = @import("std");
-const Session = @import("../Session.zig");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const Session = rstd.acp.Session;
+const types = rstd.acp.types;
 
 const testing = std.testing;
 

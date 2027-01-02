@@ -1,7 +1,8 @@
 //! Tests of the `trmm` kernels.
 
 const check3 = @import("../../_test/blas3/check/__root__.zig");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const check = @import("../../_test/check.zig");
 const portable = @import("../../portable.zig");
 

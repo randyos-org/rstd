@@ -1,8 +1,9 @@
 //! Tests: fonts written and read back by `Sfnt`.
 
 const std = @import("std");
-const write = @import("../__root__.zig");
-const Sfnt = @import("../../Sfnt.zig");
+const rstd = @import("rstd");
+const write = rstd.rgl.font.sfnt.write;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 
 const testing = std.testing;
 const Point = write.Point;

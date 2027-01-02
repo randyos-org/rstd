@@ -4,9 +4,10 @@
 //! bits are the core's, at any worker count.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const api = @import("../blas/blas1/api.zig");
-const strided = @import("../blas/strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 const ops = @import("../lapack/ops.zig");
 
 const Io = std.Io;

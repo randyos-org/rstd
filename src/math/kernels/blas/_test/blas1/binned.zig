@@ -3,11 +3,12 @@
 //! infinities, NaNs and huge values.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const binned = @import("../../blas1/binned.zig");
 const api = @import("../../blas1/api.zig");
-const strided = @import("../../strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 const threading = @import("../../threading/__root__.zig");
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../check.zig");
 const test_io = @import("../io.zig");
 

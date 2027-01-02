@@ -6,10 +6,11 @@
 //! ones.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("ops.zig");
 const jacobi = @import("jacobi_pair.zig");
 const sweeps0 = @import("gsvj0.zig");
-const types = @import("../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 
 const Io = std.Io;
 const Float = types.Float;

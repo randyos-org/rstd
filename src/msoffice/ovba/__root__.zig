@@ -6,9 +6,10 @@
 //! valid compiled p-code, so Office compiles the modules from source on load.
 //! Module names and source must be ASCII (a subset of every MBCS code page).
 const std = @import("std");
-const zigstd = @import("../../zigstd.zig");
-const bytes = @import("../../bytes.zig");
-const cfb = @import("../cfb.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
+const bytes = rstd.bytes;
+const cfb = rstd.msoffice.cfb;
 const compression = @import("compression.zig");
 const encryption = @import("encryption.zig");
 

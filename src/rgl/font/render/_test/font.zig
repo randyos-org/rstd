@@ -2,9 +2,10 @@
 //! (.notdef) empty, glyph 1 a 200x300-funit box (advance 250) mapped from
 //! 'A' to 'Z' and 'É', glyph 2 an outline-less 150-funit space mapped from ' '.
 
-const bytes = @import("../../../../bytes.zig");
-const general = @import("../../sfnt/tables/general.zig");
-const zigstd = @import("../../../../zigstd.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const general = rstd.rgl.font.sfnt.tables.general;
+const zigstd = rstd.zigstd;
 
 const Allocator = zigstd.Allocator;
 const TableTag = general.TableTag;

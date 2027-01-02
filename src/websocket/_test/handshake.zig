@@ -1,5 +1,6 @@
 const std = @import("std");
-const handshake = @import("../handshake.zig");
+const rstd = @import("rstd");
+const handshake = rstd.websocket.handshake;
 
 const testing = std.testing;
 const gpa = testing.allocator;

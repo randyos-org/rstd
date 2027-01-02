@@ -4,7 +4,8 @@
 //! and `maxstack` (FreeType 2.14.3 `src/cff/cffload.c` `cff_font_load`).
 
 const std = @import("std");
-const bytes = @import("../../../../../bytes.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
 const CffTable = @import("CffTable.zig");
 const Index = @import("Index.zig");
 const Dict = @import("Dict.zig");

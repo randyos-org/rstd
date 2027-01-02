@@ -2,8 +2,9 @@
 //! `ztrexc.f`'s rotations, OpenBLAS v0.3.34-317; modified BSD). Faer's `schur_move` translates the same `dtrexc.f`.
 
 const std = @import("std");
-const blas = @import("../blas/__root__.zig");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const interface = @import("interface.zig");
 const ops = @import("ops.zig");

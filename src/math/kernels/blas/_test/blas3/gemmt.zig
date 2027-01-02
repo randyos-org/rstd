@@ -4,7 +4,8 @@
 const check3 = @import("check/__root__.zig");
 const check = @import("../check.zig");
 const portable = @import("../../portable.zig");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const Vtable = rstd.math.kernels.blas.Vtable;
 
 fn cases(vt: *const Vtable) !void {
     try check3.routineAll(vt, .gemmt);

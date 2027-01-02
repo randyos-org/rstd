@@ -2,10 +2,11 @@
 //! and a CFF font, read back; their license lists; what is refused.
 
 const std = @import("std");
-const iconfont = @import("../__root__.zig");
-const write = @import("../../sfnt/write/__root__.zig");
-const Sfnt = @import("../../sfnt/Sfnt.zig");
-const outline = @import("../../outline/__root__.zig");
+const rstd = @import("rstd");
+const iconfont = rstd.rgl.font.iconfont;
+const write = rstd.rgl.font.sfnt.write;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const outline = rstd.rgl.font.outline;
 const test_fonts = @import("rstd_test_fonts");
 
 const testing = std.testing;

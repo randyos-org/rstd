@@ -3,7 +3,8 @@
 //! skin tone, a keycap or tags, and such elements joined by zero-width
 //! joiners. An emoji font has one glyph for each such sequence it knows.
 
-const utf8 = @import("utf8.zig");
+const rstd = @import("rstd");
+const utf8 = rstd.rgl.font.shape.utf8;
 
 /// How a character is asked to be drawn.
 pub const Presentation = enum { text, emoji };

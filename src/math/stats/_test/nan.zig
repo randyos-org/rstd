@@ -2,7 +2,8 @@
 //! statistics of the rest, NaN if there is none (#160).
 
 const std = @import("std");
-const stats = @import("../__root__.zig");
+const rstd = @import("rstd");
+const stats = rstd.math.stats;
 
 const testing = std.testing;
 const Complex = std.math.Complex;

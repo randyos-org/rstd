@@ -1,9 +1,10 @@
 //! The matrix arithmetic: construction, access, transposes, products, sums, the trace and the outer product.
 
 const rstd_matrix = @import("rstd_matrix");
-const vector = @import("../vector.zig");
+const rstd = @import("rstd");
+const vector = rstd.math.linalg.vector;
 const ops = @import("../../kernels/lapack/ops.zig");
-const mroot = @import("__root__.zig");
+const mroot = rstd.math.linalg.matrix;
 const mplumb = @import("plumbing.zig");
 
 const Vec = vector.Vec;

@@ -4,9 +4,10 @@
 //! points it leaves out inferred (`iup.zig`), summed per point.
 
 const std = @import("std");
-const bytes = @import("../../../../bytes.zig");
-const types = @import("../types.zig");
-const zigstd = @import("../../../../zigstd.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const types = rstd.rgl.font.sfnt.types;
+const zigstd = rstd.zigstd;
 const GvarTable = @import("gvar.zig").GvarTable;
 const tv = @import("tuple_variation.zig");
 const iup = @import("iup.zig");

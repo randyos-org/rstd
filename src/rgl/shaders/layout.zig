@@ -2,7 +2,8 @@
 //! globals, `ShapeKind` and the per-instance vertex data. Field order, types
 //! and alignment are the wire format the pipelines read.
 
-const zigstd = @import("../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 /// Per-draw globals, bound as a push constant by every pipeline here. `V2` is
 /// `Vec2` in the shaders (shaders/lib/__root__.zig) and `[2]f32` on the host

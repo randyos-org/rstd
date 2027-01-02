@@ -3,9 +3,10 @@
 //! `kernels.elementwise`' drivers.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
-const types = @import("../blas/types.zig");
-const strided = @import("../blas/strided.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
+const strided = rstd.math.kernels.blas.strided;
 const map = @import("../elementwise/map.zig");
 const shared = @import("../blas/vector/util.zig");
 

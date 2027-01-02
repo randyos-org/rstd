@@ -2,8 +2,9 @@
 //! transforms, the lengths vDSP takes, and the switch.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const fft = @import("../__root__.zig");
+const fft = rstd.math.kernels.fft;
 const vdsp = @import("../vdsp.zig");
 const pffft = @import("../pffft/__root__.zig");
 

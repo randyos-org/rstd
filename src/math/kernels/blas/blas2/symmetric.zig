@@ -4,12 +4,13 @@
 //! order and blocking.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const blas = @import("../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const portable = @import("../portable.zig");
-const types = @import("../types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
-const Vtable = @import("../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const coretypes = @import("../cpu/coretypes.zig");
 const gemv_kernels = @import("gemv/__root__.zig");
 const check = @import("../_test/check.zig");

@@ -3,8 +3,9 @@
 //! any chunk and worker count.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const bitwise = @import("../../blas/_test/bitwise.zig");
-const fft = @import("../__root__.zig");
+const fft = rstd.math.kernels.fft;
 const pffft = @import("../pffft/__root__.zig");
 const plan_file = @import("../plan.zig");
 const real_plan_file = @import("../real_plan.zig");

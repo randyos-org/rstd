@@ -3,11 +3,12 @@
 //! tests of every core's against plain arithmetic. The half-precision gemvs'
 //! kernels are `ext/bf16/kernel.zig`'s `Gemv`, the same on every core.
 
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const portable = @import("../../portable.zig");
 const std = @import("std");
+const rstd = @import("rstd");
 const util = @import("../../util.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const bf16_kernel = @import("../../ext/bf16/kernel.zig");
 const extended = @import("extended.zig");
 

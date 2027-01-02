@@ -10,16 +10,17 @@
 //! `Device`. Analyzed only with `-Dvulkan`, as `gpu.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const vk = @import("vulkan");
-const gpu = @import("gpu.zig");
-const Canvas = @import("Canvas.zig");
-const Device = @import("Device.zig");
-const ImageAges = @import("ImageAges.zig");
-const Renderer = @import("Renderer.zig");
-const Texture = @import("Texture.zig");
-const rglvk = @import("__root__.zig");
+const gpu = rstd.rgl.vulkan.gpu;
+const Canvas = rstd.rgl.vulkan.gpu.Canvas;
+const Device = rstd.rgl.vulkan.gpu.Device;
+const ImageAges = rstd.rgl.vulkan.ImageAges;
+const Renderer = rstd.rgl.vulkan.gpu.Renderer;
+const Texture = rstd.rgl.vulkan.gpu.Texture;
+const rglvk = rstd.rgl.vulkan;
 const RgbaImage = @import("../image.zig").RgbaImage;
-const PixelBox = @import("../rect.zig").PixelBox;
+const PixelBox = rstd.rgl.rect.PixelBox;
 
 const Allocator = std.mem.Allocator;
 const Presenter = @This();

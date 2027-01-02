@@ -1,8 +1,9 @@
 //! One contract on every core: the extremes' NaN and index, and `nrm2`'s class, as the portable kernels give them.
 
 const std = @import("std");
-const types = @import("../../../types.zig");
-const Vtable = @import("../../../Vtable.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../../portable.zig");
 const check = @import("../../check.zig");
 const ed = @import("__root__.zig");

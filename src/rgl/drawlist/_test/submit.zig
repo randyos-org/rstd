@@ -1,8 +1,9 @@
 //! Tests: buckets submitted to rgl's software surface, checked by pixel.
 
 const std = @import("std");
-const draw = @import("../__root__.zig");
-const rgl = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const draw = rstd.rgl.drawlist;
+const rgl = rstd.rgl;
 
 const testing = std.testing;
 const Bounds = rgl.rect.Bounds;

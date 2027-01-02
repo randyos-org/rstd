@@ -1,14 +1,15 @@
 //! Binding: the tables each macOS binds, agreement with rstd, and reproducibility on one thread.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const dll = @import("../../../../../dll.zig");
-const types = @import("../../types.zig");
-const blas = @import("../../__root__.zig");
+const dll = rstd.dll;
+const types = rstd.math.kernels.blas.types;
+const blas = rstd.math.kernels.blas;
 const l3 = @import("../../blas3/core.zig");
 const l1 = @import("../../blas1/interface/__root__.zig");
 const accel = @import("../../apple_accel/__root__.zig");
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const check = @import("../check.zig");
 const util = @import("util.zig");
 

@@ -2,7 +2,8 @@
 //! user units, its view box, and what refused it.
 
 const std = @import("std");
-const outline = @import("../font/outline/__root__.zig");
+const rstd = @import("rstd");
+const outline = rstd.rgl.font.outline;
 
 const V2 = outline.V2;
 

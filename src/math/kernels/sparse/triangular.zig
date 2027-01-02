@@ -4,7 +4,8 @@
 //! `x_j` gathers its column's dot. Serial: each step needs the last. The
 //! diagonal is found by row, so entries off the triangle are skipped.
 
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("../lapack/ops.zig");
 const util = @import("util.zig");
 const csc = @import("csc.zig");

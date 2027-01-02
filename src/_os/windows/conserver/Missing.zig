@@ -5,9 +5,10 @@
 //! and nothing here is ever called.
 
 const std = @import("std");
-const conpty = @import("../conpty.zig");
-const Job = @import("../job.zig").Job;
-const Reading = @import("../../../pty/__root__.zig").Reading;
+const rstd = @import("rstd");
+const conpty = rstd.windows.conpty;
+const Job = rstd.windows.job.Job;
+const Reading = rstd.pty.Reading;
 
 const Allocator = std.mem.Allocator;
 const Missing = @This();

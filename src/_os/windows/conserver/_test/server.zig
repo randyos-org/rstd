@@ -1,11 +1,12 @@
 //! A program of the tests' own (`child.zig`), with no window and in a job
 //! that ends with the test, in consoles this process serves.
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 const win32 = @import("win32");
-const Screen = @import("../../../../vt/Screen.zig");
-const conpty = @import("../../conpty.zig");
-const Job = @import("../../job.zig").Job;
+const Screen = rstd.vt.Screen;
+const conpty = rstd.windows.conpty;
+const Job = rstd.windows.job.Job;
 const Server = @import("../Server.zig");
 
 const expect = std.testing.expect;

@@ -3,7 +3,8 @@
 //! `bidiag_svd.zig`'s `qrAlgorithm` (T126).
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 

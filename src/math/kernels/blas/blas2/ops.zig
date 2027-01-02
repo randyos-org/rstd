@@ -1,10 +1,11 @@
 //! Level 2's element arithmetic and its kernel calls through a vtable: one set
 //! for the triangular, banded, rank, gemv and symv drivers.
 
-const blas = @import("../__root__.zig");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
-const Vtable = @import("../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../portable.zig");
 const gemv_chunk = @import("gemv/chunk.zig");
 

@@ -3,10 +3,11 @@
 //! same for any order of the input, and the sort path's bits (#1252).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const check = @import("../../kernels/blas/_test/check.zig");
-const sort = @import("../../../sort.zig");
+const sort = rstd.sort;
 const mad = @import("../../kernels/stats/mad.zig");
-const stats = @import("../__root__.zig");
+const stats = rstd.math.stats;
 const quantile = @import("../quantile.zig");
 
 const testing = std.testing;

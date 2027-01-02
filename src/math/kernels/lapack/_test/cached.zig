@@ -2,9 +2,10 @@
 //! twice each, the second on blocks the first left in the cache.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
-const lapack = @import("../__root__.zig");
-const ScratchCache = @import("../../blas/ScratchCache.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const lapack = rstd.math.kernels.lapack;
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 const check = @import("../../blas/_test/check.zig");
 const bitwise = @import("../../blas/_test/bitwise.zig");
 const test_io = @import("../../blas/_test/io.zig");

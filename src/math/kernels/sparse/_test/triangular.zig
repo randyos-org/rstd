@@ -1,11 +1,12 @@
 //! `solveTriangular` against dense products: `op(A) x` solved back to `x`.
 
 const std = @import("std");
-const matrix = @import("../../../linalg/matrix/__root__.zig");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const matrix = rstd.math.linalg.matrix;
+const types = rstd.math.kernels.blas.types;
 const ops = @import("../../lapack/ops.zig");
 const check = @import("../../blas/_test/check.zig");
-const sparse = @import("../__root__.zig");
+const sparse = rstd.math.kernels.sparse;
 const util = @import("util.zig");
 
 const testing = std.testing;

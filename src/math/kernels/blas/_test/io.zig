@@ -1,9 +1,10 @@
 //! The threaded tests' `Io` setups and worker counts.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const zigstd = @import("../../../../zigstd.zig");
-const blas = @import("../__root__.zig");
+const zigstd = rstd.zigstd;
+const blas = rstd.math.kernels.blas;
 const threading = @import("../threading/__root__.zig");
 const root = @import("root");
 

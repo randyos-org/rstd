@@ -1,9 +1,10 @@
 //! Accelerate's CBLAS table and its loading (`apple_accel.zig`).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const dll = @import("../../../../dll.zig");
-const types = @import("../types.zig");
+const dll = rstd.dll;
+const types = rstd.math.kernels.blas.types;
 
 /// Where `load` can find Accelerate.
 pub const available = sysinfo.target.os.tag == .macos;

@@ -1,7 +1,8 @@
 //! Tests: fuzzy matching of a needle's parts in a string.
 
 const std = @import("std");
-const draw = @import("../__root__.zig");
+const rstd = @import("rstd");
+const draw = rstd.rgl.drawlist;
 
 const testing = std.testing;
 const fuzzy = draw.fuzzy;

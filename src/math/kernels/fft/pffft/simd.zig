@@ -8,9 +8,10 @@
 //! `pf_sse2_double.h`, `pf_neon_double.h`), 4 lanes everywhere (#151).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const vector = @import("../../../linalg/vector.zig");
-const matrix = @import("../../../linalg/matrix/__root__.zig");
+const vector = rstd.math.linalg.vector;
+const matrix = rstd.math.linalg.matrix;
 
 const cpu = sysinfo.cpu;
 const file = @This();

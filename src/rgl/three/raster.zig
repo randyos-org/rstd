@@ -5,8 +5,9 @@
 //! rule, so triangles sharing an edge draw each of its pixels once.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const camera = @import("camera.zig");
-const vector = @import("../../math/linalg/__root__.zig").vector;
+const vector = rstd.math.linalg.vector;
 
 const V2f32 = vector.V2f32;
 const V3f32 = vector.V3f32;

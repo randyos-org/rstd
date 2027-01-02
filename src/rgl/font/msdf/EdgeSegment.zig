@@ -1,4 +1,5 @@
 const std = @import("std");
+const rstd = @import("rstd");
 
 const Bounds = @import("Shape.zig").Bounds;
 const EdgeColor = @import("coloring.zig").EdgeColor;
@@ -9,11 +10,11 @@ const cross = math.cross;
 const normal = math.normal;
 const splat = math.splat;
 
-const aux_types = @import("../sfnt/aux_types.zig");
+const aux_types = rstd.rgl.font.sfnt.aux_types;
 const V2f64 = aux_types.V2f64;
 const edge_distance = @import("edge_distance.zig");
 const edge_scanline = @import("edge_scanline.zig");
-const zigstd = @import("../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 const EdgeSegment = @This();
 

@@ -3,8 +3,9 @@
 //! vtable's packed kernels, for every routine of two packed operands (`gemm/notes.md`).
 
 const std = @import("std");
-const types = @import("../../types.zig");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../portable.zig");
 const util = @import("../../util.zig");
 const gemm_kernels = @import("../gemm/kernel/__root__.zig");

@@ -6,10 +6,11 @@
 //! keeps having none.
 
 const std = @import("std");
-const Buffer = @import("Buffer.zig");
+const rstd = @import("rstd");
+const Buffer = rstd.text.Buffer;
 const edit_mod = @import("edit.zig");
-const Range = @import("Range.zig");
-const Selection = @import("Selection.zig");
+const Range = rstd.text.Range;
+const Selection = rstd.text.Selection;
 
 const Allocator = std.mem.Allocator;
 const EditError = edit_mod.EditError;

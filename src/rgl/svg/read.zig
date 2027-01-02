@@ -7,9 +7,10 @@
 //! gradients, style sheets) is refused, not dropped.
 
 const std = @import("std");
-const outline = @import("../font/outline/__root__.zig");
+const rstd = @import("rstd");
+const outline = rstd.rgl.font.outline;
 const types = @import("types.zig");
-const xml = @import("../../xml.zig");
+const xml = rstd.xml;
 const path = @import("path.zig");
 const shapes = @import("shapes.zig");
 const style_ = @import("style.zig");

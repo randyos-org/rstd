@@ -1,9 +1,9 @@
 //! `COPY`: `y := x`. The portable kernels (`*_generic`)
 //! and tests of every core's kernels against a plain loop.
 
-const types = @import("../../types.zig");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../../util.zig");
-const Vtable = @import("../../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 
 const BlasLong = types.BlasLong;
 const XDouble = types.XDouble;
@@ -53,6 +53,7 @@ pub fn installGeneric(vt: *Vtable) void {
 // ---- tests -----------------------------------------------------------------
 
 const std = @import("std");
+const rstd = @import("rstd");
 const check = @import("../../_test/check.zig");
 
 /// `kern` against a plain loop; `T` is the element type, real or complex.

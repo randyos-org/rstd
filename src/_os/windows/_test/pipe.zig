@@ -1,6 +1,7 @@
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const pipe = @import("../pipe.zig");
+const pipe = rstd.windows.pipe;
 
 const testing = std.testing;
 const gpa = testing.allocator;

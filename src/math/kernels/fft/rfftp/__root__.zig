@@ -5,7 +5,8 @@
 //! `execLanes` runs a transform per lane of a vector, as `general_r2c`.
 
 const std = @import("std");
-const mem = @import("../../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const twiddle = @import("../twiddle.zig");
 const forward = @import("forward.zig");
 const backward = @import("backward.zig");

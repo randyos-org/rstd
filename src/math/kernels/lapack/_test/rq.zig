@@ -1,10 +1,11 @@
 //! Tests: `gerqf`, `orgrq` and `ormrq`.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../blas/_test/check.zig");
 const test_io = @import("../../blas/_test/io.zig");
-const blas = @import("../../blas/__root__.zig");
+const blas = rstd.math.kernels.blas;
 const lcheck = @import("check.zig");
 const ops = @import("../ops.zig");
 const rq = @import("../rq.zig");

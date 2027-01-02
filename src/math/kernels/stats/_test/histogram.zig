@@ -1,8 +1,9 @@
 //! `histogramInto` over strided views, and its errors.
 
 const std = @import("std");
-const strided = @import("../../blas/strided.zig");
-const stats = @import("../__root__.zig");
+const rstd = @import("rstd");
+const strided = rstd.math.kernels.blas.strided;
+const stats = rstd.math.kernels.stats;
 
 const testing = std.testing;
 const ConstStrided = strided.ConstStrided;

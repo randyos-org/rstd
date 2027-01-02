@@ -23,7 +23,8 @@ pub const stdio = @import("stdio.zig");
 
 const sysinfo = @import("builtin");
 const ghostty = @import("../../vt/ghostty.zig");
-const zigstd = @import("../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 
 test {
     zigstd.testRefAllDecls(@This());

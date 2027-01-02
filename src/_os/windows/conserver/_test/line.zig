@@ -1,7 +1,8 @@
 //! A line edited on a screen, without a console: what is read, and what the
 //! screen shows.
 const std = @import("std");
-const Screen = @import("../../../../vt/Screen.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
 const Decoder = @import("../Decoder.zig");
 const Input = @import("../Input.zig");
 const Line = @import("../Line.zig");

@@ -2,7 +2,8 @@
 //! `kernels.stats`' bins.
 
 const std = @import("std");
-const kernels_stats = @import("../kernels/stats/__root__.zig");
+const rstd = @import("rstd");
+const kernels_stats = rstd.math.kernels.stats;
 const util = @import("util.zig");
 
 const Allocator = std.mem.Allocator;

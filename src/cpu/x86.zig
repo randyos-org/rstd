@@ -4,8 +4,9 @@
 //! recorded values.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const levels = @import("levels.zig");
+const levels = rstd.cpu.levels;
 // the BLAS's instructions, one copy of the assembly (design.md, "Runtime CPU dispatch")
 const blas_x86 = @import("../math/kernels/blas/cpu/detect/x86.zig");
 

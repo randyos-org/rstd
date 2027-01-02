@@ -1,8 +1,9 @@
 //! The level-1 interface's bfloat16 routines (`interface/__root__.zig`).
 
 const std = @import("std");
-const blas = @import("../__root__.zig");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
 const bf = @import("../ext/bf16/__root__.zig");
 const interface = @import("interface/__root__.zig");

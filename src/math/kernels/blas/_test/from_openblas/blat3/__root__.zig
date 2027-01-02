@@ -3,8 +3,9 @@
 //! keeps the largest ratio over all columns and gauges 3M at three times the bound.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ob = @import("../__root__.zig");
-const blas = @import("../../../__root__.zig");
+const blas = rstd.math.kernels.blas;
 const l3 = @import("../../../blas3/core.zig");
 const check = @import("../../check.zig");
 const mk = @import("make.zig");

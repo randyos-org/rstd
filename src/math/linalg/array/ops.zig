@@ -1,7 +1,8 @@
 //! The N-d arrays' copies and element-wise operations (`__root__.zig`).
 
 const std = @import("std");
-const array = @import("__root__.zig");
+const rstd = @import("rstd");
+const array = rstd.math.linalg.array;
 const iterator = @import("iterator.zig");
 
 const Allocator = std.mem.Allocator;

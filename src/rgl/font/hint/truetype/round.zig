@@ -1,7 +1,8 @@
 //! The interpreter's rounding modes (FreeType 2.14.3 `ttinterp.c`, the
 //! `Round_*` functions, their compensation always 0).
 
-const fixed = @import("../fixed.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
 
 pub const Mode = enum { half_grid, grid, double_grid, down_to_grid, up_to_grid, off, super, super45 };
 

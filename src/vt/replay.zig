@@ -7,9 +7,10 @@
 //! of what follows (4, the lowest first), and that.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ghostty = @import("ghostty.zig");
-const host = @import("host.zig");
-const Screen = @import("Screen.zig");
+const host = rstd.vt.host;
+const Screen = rstd.vt.Screen;
 
 const Allocator = std.mem.Allocator;
 

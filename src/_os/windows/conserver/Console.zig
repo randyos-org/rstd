@@ -3,9 +3,10 @@
 //! cursor, the pen, wrapping and the title's text as sequences set them.
 //! Used with the screen's lock held.
 const std = @import("std");
+const rstd = @import("rstd");
 const win32 = @import("win32");
-const Screen = @import("../../../vt/Screen.zig");
-const host = @import("../../../vt/host.zig");
+const Screen = rstd.vt.Screen;
+const host = rstd.vt.host;
 const attributes = @import("attributes.zig");
 const codepage = @import("codepage.zig");
 const ctrl = @import("ctrl.zig");

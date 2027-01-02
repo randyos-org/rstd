@@ -1,7 +1,8 @@
 //! Histogram counts over sorted edges, NumPy's half-open bins.
 
 const std = @import("std");
-const strided = @import("../blas/strided.zig");
+const rstd = @import("rstd");
+const strided = rstd.math.kernels.blas.strided;
 
 const Allocator = std.mem.Allocator;
 const ConstStrided = strided.ConstStrided;

@@ -4,7 +4,8 @@
 //! kept private while public filter design is undecided.
 
 const std = @import("std");
-const dsp = @import("../kernels/dsp/__root__.zig");
+const rstd = @import("rstd");
+const dsp = rstd.math.kernels.dsp;
 const scalar = @import("../scalar.zig");
 
 const Allocator = std.mem.Allocator;

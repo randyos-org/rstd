@@ -1,8 +1,9 @@
 const std = @import("std");
-const zigstd = @import("../../../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 
-const Vertex = @import("../sfnt/aux_types.zig").Vertex;
+const Vertex = rstd.rgl.font.sfnt.aux_types.Vertex;
 
 pub const Point = struct { x: f32, y: f32 };
 

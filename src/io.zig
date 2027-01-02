@@ -1,7 +1,8 @@
 const sysinfo = @import("builtin");
 const std = @import("std");
-const buildutils_io = @import("buildutils/io.zig");
-const windows_stdio = @import("_os/windows/stdio.zig");
+const rstd = @import("rstd");
+const buildutils_io = rstd.buildutils.io;
+const windows_stdio = rstd.windows.stdio;
 
 const impl = switch (sysinfo.target.os.tag) {
     .uefi => @import("_os/uefi/io/__root__.zig"),

@@ -3,8 +3,9 @@
 //! d33d0a49 (MIT; Epic Games Tools).
 
 const std = @import("std");
-const bytes = @import("../bytes.zig");
-const coff = @import("coff.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const coff = rstd.pe.coff;
 
 const Allocator = std.mem.Allocator;
 const Range = bytes.Range;

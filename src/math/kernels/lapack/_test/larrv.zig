@@ -4,8 +4,9 @@
 //! pairs take child representations).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const types = @import("../../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
 const fixtures = @import("stebz.zig");

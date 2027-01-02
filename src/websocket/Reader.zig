@@ -6,7 +6,8 @@
 //! extension is agreed, so the reserved bits are refused.
 
 const std = @import("std");
-const frame = @import("frame.zig");
+const rstd = @import("rstd");
+const frame = rstd.websocket.frame;
 
 const Allocator = std.mem.Allocator;
 const Opcode = frame.Opcode;

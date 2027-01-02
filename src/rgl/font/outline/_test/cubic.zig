@@ -1,7 +1,8 @@
 //! Tests: cubic curves made quadratic within their error bound.
 
 const std = @import("std");
-const outline = @import("../__root__.zig");
+const rstd = @import("rstd");
+const outline = rstd.rgl.font.outline;
 
 const testing = std.testing;
 const V2 = outline.V2;

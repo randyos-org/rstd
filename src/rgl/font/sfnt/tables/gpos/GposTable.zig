@@ -1,12 +1,13 @@
-const bytes = @import("../../../../../bytes.zig");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const types = rstd.rgl.font.sfnt.types;
 const pair_pos = @import("PairPos.zig");
 
 const Offset16 = types.Offset16;
 const PairPosFormat1 = pair_pos.PairPosFormat1;
 const PairPosFormat2 = pair_pos.PairPosFormat2;
 const GlyphIndex = types.GlyphIndex;
-const zigstd = @import("../../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// The GPOS header. This is the version 1.0 layout; version 1.1 appends a
 /// trailing featureVariationsOffset (Offset32) we don't need yet, so it's

@@ -3,7 +3,8 @@
 //! forms are read as their static ones, at the default instance.
 
 const std = @import("std");
-const types = @import("../../types.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
 const Reader = @import("../Reader.zig");
 const Affine = @import("../../../outline/transform.zig").Affine;
 

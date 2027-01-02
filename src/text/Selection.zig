@@ -2,7 +2,8 @@
 //! and the ordering of several of them.
 
 const std = @import("std");
-const Range = @import("Range.zig");
+const rstd = @import("rstd");
+const Range = rstd.text.Range;
 
 const Selection = @This();
 

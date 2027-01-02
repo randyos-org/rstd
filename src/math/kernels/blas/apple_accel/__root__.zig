@@ -11,9 +11,10 @@
 //! the routines by level (`level1.zig` to `level3.zig`, `lapack.zig`).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const types = @import("../types.zig");
-const blas = @import("../__root__.zig");
+const types = rstd.math.kernels.blas.types;
+const blas = rstd.math.kernels.blas;
 const binding = @import("binding.zig");
 const routines = @import("routines.zig");
 const parts = @import("split.zig");

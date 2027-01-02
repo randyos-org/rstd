@@ -6,8 +6,9 @@
 //! the core.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const threading = @import("../blas/threading/__root__.zig");
-const strided = @import("../blas/strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 
 const Io = std.Io;
 const Xoshiro256 = std.Random.Xoshiro256;

@@ -1,9 +1,10 @@
 //! Tests: an image drawn on a memory device context and read back.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const present = @import("../present.zig");
-const rgl = @import("../../../rgl/__root__.zig");
+const present = rstd.windows.present;
+const rgl = rstd.rgl;
 const win32 = @import("win32").everything;
 
 const testing = std.testing;

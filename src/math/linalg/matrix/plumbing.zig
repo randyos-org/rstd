@@ -1,9 +1,10 @@
 //! What the matrix files share: type checks, column types, the inline limit's check, and where `@Matrix` and SPIR-V's matrices apply.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const rstd_matrix = @import("rstd_matrix");
-const vector = @import("../vector.zig");
-const mroot = @import("__root__.zig");
+const vector = rstd.math.linalg.vector;
+const mroot = rstd.math.linalg.matrix;
 
 const Vec = vector.Vec;
 const count = vector.count;

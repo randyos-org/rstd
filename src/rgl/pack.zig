@@ -1,7 +1,8 @@
 const std = @import("std");
-const zigstd = @import("../zigstd.zig");
+const rstd = @import("rstd");
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
-const geometry = @import("geometry.zig");
+const geometry = rstd.rgl.geometry;
 
 // A guillotine-style rectangle bin packer: starts from one free space (the
 // whole canvas) and, for each rect placed, splits the space it landed in

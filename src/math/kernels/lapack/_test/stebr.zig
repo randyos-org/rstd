@@ -3,10 +3,11 @@
 //! against a wider type's QR iteration and the 1-2-1 matrix's closed form.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const check = @import("../../blas/_test/check.zig");
 const test_io = @import("../../blas/_test/io.zig");
 const threading = @import("../../blas/threading/__root__.zig");
-const blas = @import("../../blas/__root__.zig");
+const blas = rstd.math.kernels.blas;
 const auxiliary = @import("../auxiliary.zig");
 const tevd = @import("../tridiag_evd.zig");
 const stebr_dc = @import("../stebr.zig");

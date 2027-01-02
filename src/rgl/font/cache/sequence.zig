@@ -4,14 +4,15 @@
 //! else the fewest glyphs either gives. Kept per style, as single glyphs are.
 
 const std = @import("std");
-const emoji = @import("../shape/emoji.zig");
-const utf8 = @import("../shape/utf8.zig");
-const GlyphCache = @import("../render/GlyphCache.zig");
-const Sfnt = @import("../sfnt/Sfnt.zig");
-const GlyphIndex = @import("../sfnt/types.zig").GlyphIndex;
-const GsubTable = @import("../sfnt/tables/gsub/GsubTable.zig");
-const Cache = @import("Cache.zig");
-const Face = @import("Face.zig");
+const rstd = @import("rstd");
+const emoji = rstd.rgl.font.shape.emoji;
+const utf8 = rstd.rgl.font.shape.utf8;
+const GlyphCache = rstd.rgl.font.render.GlyphCache;
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
+const GsubTable = rstd.rgl.font.sfnt.tables.GsubTable;
+const Cache = rstd.rgl.font.cache.Cache;
+const Face = rstd.rgl.font.cache.Face;
 const Style = @import("Style.zig");
 
 /// The features an emoji's ligatures are under.

@@ -2,9 +2,10 @@
 //! per-corner colors, texture, shear, transform, clip and transparency.
 
 const std = @import("std");
-const rect = @import("../rect.zig");
+const rstd = @import("rstd");
+const rect = rstd.rgl.rect;
 const RgbaImage = @import("../image.zig").RgbaImage;
-const color = @import("../color/__root__.zig");
+const color = rstd.rgl.color;
 
 const testing = std.testing;
 const RGBA = color.RGBA;

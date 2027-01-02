@@ -5,7 +5,8 @@
 //! frame; the plan, the window and the scratch are made up front.
 
 const std = @import("std");
-const fft = @import("../kernels/fft/__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -125,7 +126,7 @@ pub fn Stft(comptime T: type) type {
 // ---- tests ----
 
 const testing = std.testing;
-const dsp = @import("../kernels/dsp/__root__.zig");
+const dsp = rstd.math.kernels.dsp;
 
 test "Stft: each frame's spectrum is the windowed frame's, and the inverse gives the signal back" {
     const al = testing.allocator;

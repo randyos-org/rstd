@@ -3,7 +3,8 @@
 //! Tools).
 
 const std = @import("std");
-const msf = @import("msf.zig");
+const rstd = @import("rstd");
+const msf = rstd.debug.pdb.msf;
 
 /// `PDB_FixedStream`.
 pub const FixedStream = struct {

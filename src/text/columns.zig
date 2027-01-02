@@ -2,9 +2,10 @@
 //! column, a character of several code points one for each, and a tab goes to
 //! the next stop of `tab_width` columns from where the count starts.
 
-const clusters = @import("clusters.zig");
-const Buffer = @import("Buffer.zig");
-const Range = @import("Range.zig");
+const rstd = @import("rstd");
+const clusters = rstd.text.clusters;
+const Buffer = rstd.text.Buffer;
+const Range = rstd.text.Range;
 
 /// The column after the character that begins with `byte`, at `col`.
 pub fn next(byte: u8, col: u64, tab_width: u64) u64 {

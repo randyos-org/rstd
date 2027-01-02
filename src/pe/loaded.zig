@@ -2,10 +2,11 @@
 //! reads of a process whose memory was not kept, as in a small minidump.
 
 const std = @import("std");
-const bytes = @import("../bytes.zig");
-const format = @import("format.zig");
-const BinInfo = @import("BinInfo.zig");
-const tls = @import("tls.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const format = rstd.pe.format;
+const BinInfo = rstd.pe.BinInfo;
+const tls = rstd.pe.tls;
 
 const Range = bytes.Range;
 

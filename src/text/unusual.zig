@@ -5,9 +5,10 @@
 //! characters outside ASCII; and of these, which look like ASCII ones.
 
 const std = @import("std");
-const clusters = @import("clusters.zig");
+const rstd = @import("rstd");
+const clusters = rstd.text.clusters;
 const lookalikes = @import("lookalikes.zig");
-const width = @import("../vt/width.zig");
+const width = rstd.vt.width;
 
 const Allocator = std.mem.Allocator;
 

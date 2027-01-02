@@ -4,7 +4,8 @@
 //! modified BSD). For `tgsja` (#999, #1003).
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("ops.zig");
 const gghrd_reduce = @import("gghrd.zig");
 const auxiliary = @import("auxiliary.zig");

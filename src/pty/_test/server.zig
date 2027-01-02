@@ -1,10 +1,11 @@
 //! Tests: rstd's own console server as the host of a `Pty`, whose programs
 //! are the tests' own.
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
 const ghostty = @import("../../vt/ghostty.zig");
-const pty = @import("../__root__.zig");
-const Screen = @import("../../vt/Screen.zig");
+const pty = rstd.pty;
+const Screen = rstd.vt.Screen;
 
 const testing = std.testing;
 const gpa = testing.allocator;

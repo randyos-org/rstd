@@ -4,7 +4,8 @@
 //! `tridiag_evd.zig`.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const blas_calls = @import("blas_calls.zig");
 const lasd4 = @import("lasd4.zig");
 

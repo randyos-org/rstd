@@ -4,13 +4,14 @@
 //! depend on the worker count.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const blas = @import("../blas/__root__.zig");
-const types = @import("../blas/types.zig");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
-const strided = @import("../blas/strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 const threading = @import("../blas/threading/__root__.zig");
-const Vtable = @import("../blas/Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 
 const Float = types.Float;
 const isComplex = types.isComplex;

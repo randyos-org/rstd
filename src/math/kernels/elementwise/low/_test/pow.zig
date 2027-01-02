@@ -3,7 +3,8 @@
 //! falls; `.high` and the types `.low` leaves alone are `pow` bit for bit.
 
 const std = @import("std");
-const ew = @import("../../__root__.zig");
+const rstd = @import("rstd");
+const ew = rstd.math.kernels.elementwise;
 const check = @import("../../../blas/_test/check.zig");
 const low = @import("../util.zig");
 const low_pow = @import("../pow.zig");

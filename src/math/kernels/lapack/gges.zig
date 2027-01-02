@@ -4,7 +4,8 @@
 //! by a selection over `tgsen`, as `dgges.f` and `zgges.f`.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 const ops = @import("ops.zig");
 const ggev_complex = @import("ggev_complex.zig");
@@ -162,7 +163,7 @@ fn recount(comptime T: type, pick: PairSelector(T), n: usize, alpha: Eigenvalues
 const testing = std.testing;
 const blas_check = @import("../blas/_test/check.zig");
 const pencil = @import("_test/pencil.zig");
-const ScratchCache = @import("../blas/ScratchCache.zig");
+const ScratchCache = rstd.math.kernels.blas.ScratchCache;
 
 fn ggesCase(comptime T: type, n: usize, seed: u64) !void {
     const al = testing.allocator;

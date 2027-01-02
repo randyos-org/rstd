@@ -3,8 +3,9 @@
 //! normalization, the MDCT, and the errors.
 
 const std = @import("std");
-const fft = @import("../fft.zig");
-const kernels_fft = @import("../kernels/fft/__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.fft;
+const kernels_fft = rstd.math.kernels.fft;
 const scalar = @import("../scalar.zig");
 
 const testing = std.testing;

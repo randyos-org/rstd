@@ -5,8 +5,9 @@
 //! on the worker count.
 
 const std = @import("std");
-const fft = @import("../kernels/fft/__root__.zig");
-const types = @import("../kernels/blas/types.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
+const types = rstd.math.kernels.blas.types;
 
 const Allocator = std.mem.Allocator;
 const Float = types.Float;

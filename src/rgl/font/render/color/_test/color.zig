@@ -2,11 +2,12 @@
 //! the test emoji font.
 
 const std = @import("std");
-const Sfnt = @import("../../../sfnt/Sfnt.zig");
+const rstd = @import("rstd");
+const Sfnt = rstd.rgl.font.sfnt.Sfnt;
 const emoji_font = @import("../../../_test/emoji_font.zig");
-const color = @import("../__root__.zig");
-const GlyphCache = @import("../../GlyphCache.zig");
-const RGBA = @import("../../../../color/__root__.zig").RGBA;
+const color = rstd.rgl.font.render.color;
+const GlyphCache = rstd.rgl.font.render.GlyphCache;
+const RGBA = rstd.rgl.color.RGBA;
 
 const testing = std.testing;
 const G = emoji_font.G;

@@ -3,8 +3,9 @@
 //! parameters.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const pass = @import("pass.zig");
-const rect = @import("../rect.zig");
+const rect = rstd.rgl.rect;
 const RgbaImage = @import("../image.zig").RgbaImage;
 
 const Allocator = std.mem.Allocator;

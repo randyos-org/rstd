@@ -4,8 +4,9 @@
 //! `rcond`, the pivot growth, and the zero columns of its types 5 to 7.
 
 const std = @import("std");
-const mem = @import("../../../../mem.zig");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
 const check = @import("../../blas/_test/check.zig");
 const lcheck = @import("check.zig");
 const refine_tests = @import("gerfs.zig");

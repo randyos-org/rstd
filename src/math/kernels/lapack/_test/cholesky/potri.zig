@@ -1,11 +1,12 @@
 //! Tests of `potri` on `potrf`'s factor.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const blas = @import("../../../blas/__root__.zig");
-const types = @import("../../../blas/types.zig");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const accel = @import("../../../blas/apple_accel/__root__.zig");
-const Vtable = @import("../../../blas/Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const ops = @import("../../ops.zig");
 const cholesky = @import("../../cholesky.zig");
 const check = @import("../../../blas/_test/check.zig");

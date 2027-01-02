@@ -4,7 +4,8 @@
 //! (MIT; Epic Games Tools).
 
 const std = @import("std");
-const bytes = @import("../../bytes.zig");
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
 
 const Allocator = std.mem.Allocator;
 const Range = bytes.Range;

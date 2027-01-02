@@ -1,5 +1,6 @@
 const std = @import("std");
-const clipboard = @import("../clipboard.zig");
+const rstd = @import("rstd");
+const clipboard = rstd.windows.clipboard;
 
 const L = std.unicode.utf8ToUtf16LeStringLiteral;
 const gpa = std.testing.allocator;

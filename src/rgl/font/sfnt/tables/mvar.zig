@@ -1,9 +1,10 @@
 const std = @import("std");
+const rstd = @import("rstd");
 
-const types = @import("../types.zig");
-const bytes = @import("../../../../bytes.zig");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
 const ivs = @import("ivs.zig");
-const zigstd = @import("../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// The MVAR header. valueRecords[] follows, strided by valueRecordSize (not
 /// @sizeOf(ValueRecord)); see getValueRecord().

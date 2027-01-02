@@ -6,7 +6,8 @@
 //! `skrifa/src/outline/autohint/topo/segments.rs` (commit 4f115482, MIT).
 
 const std = @import("std");
-const GlyphHints = @import("GlyphHints.zig");
+const rstd = @import("rstd");
+const GlyphHints = rstd.rgl.font.hint.auto.GlyphHints;
 
 const Allocator = std.mem.Allocator;
 const Segment = GlyphHints.Segment;

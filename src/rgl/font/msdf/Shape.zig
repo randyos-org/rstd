@@ -1,10 +1,11 @@
 const std = @import("std");
+const rstd = @import("rstd");
 
 const EdgeSegment = @import("EdgeSegment.zig");
 const math = @import("math.zig");
 const Scanline = @import("Scanline.zig");
 
-const aux_types = @import("../sfnt/aux_types.zig");
+const aux_types = rstd.rgl.font.sfnt.aux_types;
 const V2f64 = aux_types.V2f64;
 
 const deconverge_overshoot = 1.11111111111111111;
@@ -291,7 +292,7 @@ fn convergentCurveOrdering(a: *const EdgeSegment, b: *const EdgeSegment) bool {
     return false;
 }
 
-const zigstd = @import("../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// A shape of closed polygons, for tests.
 fn testPolygons(allocator: std.mem.Allocator, polygons: []const []const V2f64) !Shape {

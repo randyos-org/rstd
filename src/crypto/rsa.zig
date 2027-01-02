@@ -2,7 +2,8 @@
 //! verification only.
 
 const std = @import("std");
-const der = @import("der.zig");
+const rstd = @import("rstd");
+const der = rstd.crypto.der;
 const Allocator = std.mem.Allocator;
 
 pub const PrivateKey = struct {

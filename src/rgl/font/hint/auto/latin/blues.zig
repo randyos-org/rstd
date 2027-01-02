@@ -5,13 +5,14 @@
 //! (no y offsets), its quirks kept.
 
 const std = @import("std");
-const Metrics = @import("Metrics.zig");
-const Source = @import("../Source.zig");
-const Glyph = @import("../../Glyph.zig");
-const shaper = @import("../shaper.zig");
-const sortPos = @import("../widths.zig").sortPos;
-const blue_strings = @import("../data/blues.zig").blue_strings;
-const styles = @import("../data/styles.zig").styles;
+const rstd = @import("rstd");
+const Metrics = rstd.rgl.font.hint.auto.LatinMetrics;
+const Source = rstd.rgl.font.hint.auto.Source;
+const Glyph = rstd.rgl.font.hint.Glyph;
+const shaper = rstd.rgl.font.hint.auto.shaper;
+const sortPos = rstd.rgl.font.hint.auto.widths.sortPos;
+const blue_strings = rstd.rgl.font.hint.auto.blues.blue_strings;
+const styles = rstd.rgl.font.hint.auto.styles.styles;
 
 const Allocator = std.mem.Allocator;
 const blue_flag = Metrics.blue_flag;

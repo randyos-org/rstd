@@ -5,9 +5,10 @@
 //! program asked for those (win32-input-mode). Learned from
 //! microsoft/terminal's `src/terminal/input/terminalInput.cpp`.
 const std = @import("std");
+const rstd = @import("rstd");
 const win32 = @import("win32");
-const Screen = @import("../../../vt/Screen.zig");
-const keys = @import("../../../vt/keys.zig");
+const Screen = rstd.vt.Screen;
+const keys = rstd.vt.keys;
 const record = @import("record.zig");
 
 const KeyEvent = win32.system.console.KEY_EVENT_RECORD;

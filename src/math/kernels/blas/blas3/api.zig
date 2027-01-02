@@ -6,8 +6,9 @@
 //! the ported tests call.
 
 const std = @import("std");
-const types = @import("../types.zig");
-const strided = @import("../strided.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const strided = rstd.math.kernels.blas.strided;
 const util = @import("../util.zig");
 const iface = @import("interface.zig");
 const half = @import("half.zig");

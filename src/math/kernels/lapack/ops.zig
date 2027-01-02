@@ -4,8 +4,9 @@
 //! `blas_calls.zig`'s, the LAPACK auxiliaries `auxiliary.zig`'s.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../blas/util.zig");
 
 const Allocator = std.mem.Allocator;

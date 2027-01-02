@@ -4,18 +4,19 @@
 //! moment its draw call returns.
 
 const RgbaImage = @import("image.zig").RgbaImage;
-const color = @import("color/__root__.zig");
-const draw = @import("draw.zig");
+const rstd = @import("rstd");
+const color = rstd.rgl.color;
+const draw = rstd.rgl.draw;
 const RGBA = color.RGBA;
-const geometry = @import("geometry.zig");
+const geometry = rstd.rgl.geometry;
 const Point = geometry.Point;
 const PointF32 = geometry.PointF32;
 const Rect = geometry.Rect;
-const vga_font = @import("font/vga/__root__.zig");
-const zigstd = @import("../zigstd.zig");
+const vga_font = rstd.rgl.font.vga;
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
-const rect_inst = @import("rect.zig");
-const three = @import("three/__root__.zig");
+const rect_inst = rstd.rgl.rect;
+const three = rstd.rgl.three;
 
 pub const InitOptions = struct {
     fill: ?RGBA = null,

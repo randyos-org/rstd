@@ -1,7 +1,8 @@
 //! Tests of `rstd.math.stats` on slices: the moments, `RunningMoments`, the median and quantiles, and histograms.
 
 const std = @import("std");
-const stats = @import("../__root__.zig");
+const rstd = @import("rstd");
+const stats = rstd.math.stats;
 const mean = stats.mean;
 const meanWith = stats.meanWith;
 const variance = stats.variance;

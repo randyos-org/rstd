@@ -2,8 +2,9 @@
 //! Windows fonts folder.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const font = @import("../__root__.zig");
+const font = rstd.rgl.font.cache;
 const fonts = @import("fonts.zig");
 
 const testing = std.testing;

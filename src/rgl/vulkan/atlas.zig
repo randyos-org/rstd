@@ -2,8 +2,9 @@
 //! row of 256 glyphs, one coverage byte per texel. No Vulkan here, so any
 //! consumer can build or test it.
 
-const vga = @import("../font/vga/__root__.zig");
-const zigstd = @import("../../zigstd.zig");
+const rstd = @import("rstd");
+const vga = rstd.rgl.font.vga;
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 
 pub const width: u32 = vga.glyph_count * vga.width;

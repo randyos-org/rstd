@@ -3,9 +3,10 @@
 //! products a slice where `gemm` takes four, normwise stable only (`gemm/notes.md`).
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const types = @import("../types.zig");
-const Vtable = @import("../Vtable.zig");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../portable.zig");
 const util = @import("../util.zig");
 const threading = @import("../threading/__root__.zig");

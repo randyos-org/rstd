@@ -8,12 +8,13 @@
 //! that is not shown.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ghostty = @import("ghostty.zig");
-const host = @import("host.zig");
-const replay = @import("replay.zig");
-const sgr = @import("sgr.zig");
+const host = rstd.vt.host;
+const replay = rstd.vt.replay;
+const sgr = rstd.vt.sgr;
 const Cell = @import("cell.zig").Cell;
-const Screen = @import("Screen.zig");
+const Screen = rstd.vt.Screen;
 
 const c = ghostty.c;
 const Allocator = std.mem.Allocator;

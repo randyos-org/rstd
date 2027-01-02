@@ -3,17 +3,18 @@
 //! `ext/bf16/kernel.zig`'s kernels; how they round in `gemm/notes.md`.
 
 const std = @import("std");
-const blas = @import("../__root__.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
 const driver = @import("driver/__root__.zig");
 const loops = @import("loops.zig");
 const interface = @import("interface.zig");
 const threaded = @import("threaded.zig");
 const threading = @import("../threading/__root__.zig");
-const types = @import("../types.zig");
+const types = rstd.math.kernels.blas.types;
 const half_precision = @import("../half_precision.zig");
 const portable = @import("../portable.zig");
 const util = @import("../util.zig");
-const Vtable = @import("../Vtable.zig");
+const Vtable = rstd.math.kernels.blas.Vtable;
 const bf = @import("../ext/bf16/__root__.zig");
 const bf16_kernel = @import("../ext/bf16/kernel.zig");
 const small_gemm = @import("gemm/small.zig");

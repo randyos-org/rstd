@@ -10,18 +10,19 @@
 //! Epic Games Tools. The text calls are in `text.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const batch = @import("batch.zig");
 const geo3d = @import("geo3d.zig");
 const pass = @import("pass.zig");
 const stack = @import("stack.zig");
 const text_mod = @import("text.zig");
-const rect_mod = @import("../rect.zig");
+const rect_mod = rstd.rgl.rect;
 
 const Allocator = std.mem.Allocator;
 const Bounds = rect_mod.Bounds;
-const Filter = @import("../three/__root__.zig").Filter;
+const Filter = rstd.rgl.three.Filter;
 const Instance = rect_mod.Instance;
-const RGBAf32 = @import("../color/__root__.zig").RGBAf32;
+const RGBAf32 = rstd.rgl.color.RGBAf32;
 const RgbaImage = @import("../image.zig").RgbaImage;
 const Transform = rect_mod.Transform;
 

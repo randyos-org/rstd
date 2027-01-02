@@ -5,11 +5,12 @@
 //! it was.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const tree = @import("tree.zig");
-const Buffer = @import("Buffer.zig");
-const History = @import("History.zig");
-const Range = @import("Range.zig");
-const Selection = @import("Selection.zig");
+const Buffer = rstd.text.Buffer;
+const History = rstd.text.History;
+const Range = rstd.text.Range;
+const Selection = rstd.text.Selection;
 
 const Allocator = std.mem.Allocator;
 const Node = tree.Node;

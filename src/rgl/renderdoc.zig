@@ -2,8 +2,9 @@
 //! non-desktop targets) every call is a no-op.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const dll = @import("../dll.zig");
+const dll = rstd.dll;
 
 const impl = if (@import("rstd_options").has_renderdoc) Api else NoApi;
 pub const initRenderDoc = impl.init;

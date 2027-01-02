@@ -5,7 +5,8 @@
 //! the vectorized branch never runs. Indices are 0-based.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 
 /// `IJOB`: count the eigenvalues in each interval (1), bisect each into
 /// intervals holding one eigenvalue cluster (2), or close in on the points

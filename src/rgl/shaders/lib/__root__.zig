@@ -3,8 +3,9 @@ pub const coords = @import("coords.zig");
 pub const math = @import("math.zig");
 pub const sdf = @import("sdf.zig");
 
-pub const types = @import("../types.zig");
-const layout = @import("../layout.zig");
+const rstd = @import("rstd");
+pub const types = rstd.rgl.shaders.types;
+const layout = rstd.rgl.shaders.layout;
 const V2f32 = types.V2f32;
 
 pub const Globals = layout.Globals(V2f32);

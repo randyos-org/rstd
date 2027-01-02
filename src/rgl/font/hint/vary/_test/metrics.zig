@@ -1,7 +1,8 @@
 //! Tests: `MVAR` values and `vmtx` vertical metrics on hand-built tables.
 
 const std = @import("std");
-const Mvar = @import("../Mvar.zig");
+const rstd = @import("rstd");
+const Mvar = rstd.rgl.font.hint.vary.Mvar;
 const vmtx = @import("../../truetype/load/vmtx.zig");
 
 const testing = std.testing;

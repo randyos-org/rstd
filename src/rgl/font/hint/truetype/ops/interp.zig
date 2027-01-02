@@ -2,9 +2,10 @@
 //! `Ins_IP`, `Ins_IUP` with `iup_worker_shift_` and
 //! `iup_worker_interpolate_`, `Ins_DELTAP`.
 
-const fixed = @import("../../fixed.zig");
-const zone = @import("../zone.zig");
-const Engine = @import("../Engine.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const zone = rstd.rgl.font.hint.truetype.zone;
+const Engine = rstd.rgl.font.hint.truetype.Engine;
 const mv = @import("move.zig");
 
 const Error = Engine.Error;

@@ -1,8 +1,9 @@
 //! `levelOf` on recorded and made-up registers.
 
 const std = @import("std");
-const x86 = @import("../x86.zig");
-const levels = @import("../levels.zig");
+const rstd = @import("rstd");
+const x86 = rstd.cpu.x86;
+const levels = rstd.cpu.levels;
 
 const Registers = x86.Registers;
 

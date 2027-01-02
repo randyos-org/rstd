@@ -8,9 +8,10 @@
 //! partition is a plain Lomuto one in place of Rust's branchless one.
 
 const std = @import("std");
-const mem = @import("../../../mem.zig");
+const rstd = @import("rstd");
+const mem = rstd.mem;
 const sysinfo = @import("builtin");
-const sort = @import("../../../sort.zig");
+const sort = rstd.sort;
 
 pub const SelectError = error{IndexOutOfRange};
 

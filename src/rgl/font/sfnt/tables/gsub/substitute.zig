@@ -5,11 +5,12 @@
 //! formats), alone or as extensions (type 7). Lookup flags are passed over, as
 //! `GsubTable.ligate` does; a lookup of another type does nothing.
 
-const Buffer = @import("Buffer.zig");
+const rstd = @import("rstd");
+const Buffer = rstd.rgl.font.sfnt.tables.GsubTable.Plan.Buffer;
 const ClassDef = @import("../gpos/ClassDef.zig");
 const Coverage = @import("../gpos/Coverage.zig");
 const Reader = @import("../Reader.zig");
-const GlyphIndex = @import("../../types.zig").GlyphIndex;
+const GlyphIndex = rstd.rgl.font.sfnt.types.GlyphIndex;
 
 pub const Error = Reader.Error;
 

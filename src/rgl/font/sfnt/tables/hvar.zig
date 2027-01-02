@@ -1,7 +1,8 @@
-const types = @import("../types.zig");
-const bytes = @import("../../../../bytes.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.font.sfnt.types;
+const bytes = rstd.bytes;
 const ivs = @import("ivs.zig");
-const zigstd = @import("../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 
 /// The HVAR header.
 const StreamLayout = extern struct {

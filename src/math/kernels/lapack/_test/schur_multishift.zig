@@ -3,7 +3,8 @@
 //! through it.
 
 const std = @import("std");
-const types = @import("../../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const ops = @import("../ops.zig");
 const auxiliary = @import("../auxiliary.zig");
 const schur_multishift = @import("../schur_multishift.zig");

@@ -2,7 +2,8 @@
 //! N175) gives `exec`'s bits at any chunk and worker count.
 
 const std = @import("std");
-const fft = @import("../__root__.zig");
+const rstd = @import("rstd");
+const fft = rstd.math.kernels.fft;
 const cfftp = @import("../cfftp/__root__.zig");
 const cmplx = @import("../cmplx.zig");
 const plan_file = @import("../plan.zig");

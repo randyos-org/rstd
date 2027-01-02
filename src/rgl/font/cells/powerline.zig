@@ -2,7 +2,8 @@
 //! from one side of the cell to the other, and their outlines.
 
 const Coverage = @import("../../image.zig").Image(u8);
-const cells = @import("__root__.zig");
+const rstd = @import("rstd");
+const cells = rstd.rgl.font.cells;
 const shape = @import("shape.zig");
 
 pub fn draw(cell: Coverage, codepoint: u21) void {

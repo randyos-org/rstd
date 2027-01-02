@@ -1,9 +1,10 @@
 //! `CPAL`, the palettes that `COLR` paints with (OpenType 1.9.1): colors
 //! sRGB-encoded with straight alpha.
 
-const bytes = @import("../../../../bytes.zig");
-const types = @import("../types.zig");
-const RGBA = @import("../../../color/__root__.zig").RGBA;
+const rstd = @import("rstd");
+const bytes = rstd.bytes;
+const types = rstd.rgl.font.sfnt.types;
+const RGBA = rstd.rgl.color.RGBA;
 
 const Layout = extern struct {
     version: u16,

@@ -2,7 +2,8 @@
 // `@import("shader_opts")` directly to avoid circular dependency issues.
 const shader_opts = @import("root").shader_opts;
 
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.rgl.shaders.types;
 const ShaderStage = types.ShaderStage;
 
 pub inline fn getCurrentShaderStage() ShaderStage {

@@ -4,12 +4,13 @@
 //! against its default (`fvar`), remap through `avar`, round to F2Dot14.
 
 const std = @import("std");
-const tables = @import("tables/__root__.zig");
-const types = @import("types.zig");
+const rstd = @import("rstd");
+const tables = rstd.rgl.font.sfnt.tables;
+const types = rstd.rgl.font.sfnt.types;
 const VariationAxisRecord = @import("tables/fvar.zig").VariationAxisRecord;
 const SegmentMap = @import("tables/avar.zig").SegmentMap;
-const zigstd = @import("../../../zigstd.zig");
-const bytes = @import("../../../bytes.zig");
+const zigstd = rstd.zigstd;
+const bytes = rstd.bytes;
 const fvar_example = @import("tables/_test/fvar_example.zig");
 
 const F2Dot14 = types.F2Dot14;

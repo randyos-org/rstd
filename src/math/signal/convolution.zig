@@ -4,7 +4,8 @@
 //! `Convolver` is the streaming form.
 
 const std = @import("std");
-const dsp = @import("../kernels/dsp/__root__.zig");
+const rstd = @import("rstd");
+const dsp = rstd.math.kernels.dsp;
 const fft_convolution = @import("fft_convolution.zig");
 
 const Allocator = std.mem.Allocator;

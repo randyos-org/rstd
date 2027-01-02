@@ -1,8 +1,9 @@
 //! Tests: `balance`.
 
 const std = @import("std");
-const matrix = @import("../../matrix/__root__.zig");
-const vector = @import("../../vector.zig");
+const rstd = @import("rstd");
+const matrix = rstd.math.linalg.matrix;
+const vector = rstd.math.linalg.vector;
 const ops = @import("../../../kernels/lapack/ops.zig");
 const balancing = @import("../balancing.zig");
 

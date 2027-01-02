@@ -2,10 +2,11 @@
 //! set, then the system's.
 
 const std = @import("std");
-const font = @import("../__root__.zig");
+const rstd = @import("rstd");
+const font = rstd.rgl.font.cache;
 const fonts = @import("fonts.zig");
 const emoji_font = @import("../../_test/emoji_font.zig");
-const write = @import("../../sfnt/write/__root__.zig");
+const write = rstd.rgl.font.sfnt.write;
 
 const testing = std.testing;
 

@@ -1,8 +1,9 @@
 //! The level-1 interface's extremes (`interface/__root__.zig`): `index` and `extreme`.
 
 const std = @import("std");
-const blas = @import("../__root__.zig");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const blas = rstd.math.kernels.blas;
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
 const portable = @import("../portable.zig");
 const interface = @import("interface/__root__.zig");

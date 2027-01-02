@@ -7,7 +7,8 @@
 //! The remainder past whole vectors runs scalar, where faer masks it.
 
 const std = @import("std");
-const types = @import("../blas/types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const fma = @import("../blas/fma.zig");
 const vector = @import("../blas/vector/util.zig");
 const ops = @import("ops.zig");

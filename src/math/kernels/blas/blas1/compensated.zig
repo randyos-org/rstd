@@ -4,7 +4,8 @@
 //! bits depend on neither the worker count nor the order.
 
 const std = @import("std");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
 const reduced = @import("reduced.zig");
 
@@ -62,7 +63,7 @@ pub fn dot(io: Io, comptime T: type, comptime conj: bool, n: usize, x: [*]const 
 
 const testing = std.testing;
 const api = @import("api.zig");
-const strided = @import("../strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 const check = @import("../_test/check.zig");
 const test_io = @import("../_test/io.zig");
 const threading = @import("../threading/__root__.zig");

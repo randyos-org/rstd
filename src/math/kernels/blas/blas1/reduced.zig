@@ -4,7 +4,8 @@
 //! the worker count nor the order.
 
 const std = @import("std");
-const types = @import("../types.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
 const util = @import("../util.zig");
 const threading = @import("../threading/__root__.zig");
 const core = @import("interface/__root__.zig");

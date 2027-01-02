@@ -6,9 +6,10 @@
 //! GPU until a consumer that owns the actual device/swapchain (none exists
 //! in rstd yet; see rgl/vulkan/gpu.zig) uploads and records it.
 
-const sw = @import("sw.zig");
-const vulkan = @import("vulkan/__root__.zig");
-const zigstd = @import("../zigstd.zig");
+const rstd = @import("rstd");
+const sw = rstd.rgl.sw;
+const vulkan = rstd.rgl.vulkan;
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 
 const Self = @This();

@@ -2,16 +2,17 @@
 
 const sysinfo = @import("builtin");
 const std = @import("std");
+const rstd = @import("rstd");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
-const blas = @import("../../../kernels/blas/__root__.zig");
+const blas = rstd.math.kernels.blas;
 const ext = @import("../../../kernels/blas/ext/interface.zig");
 const l3 = @import("../../../kernels/blas/blas3/core.zig");
 const l2 = @import("../../../kernels/blas/blas2/core.zig");
 const l1 = @import("../../../kernels/blas/blas1/interface/__root__.zig");
-const lapack = @import("../../../kernels/lapack/__root__.zig");
-const vector = @import("../../vector.zig");
-const matrix = @import("../../matrix/__root__.zig");
+const lapack = rstd.math.kernels.lapack;
+const vector = rstd.math.linalg.vector;
+const matrix = rstd.math.linalg.matrix;
 const ops = @import("../../../kernels/lapack/ops.zig");
 
 const View = matrix.View;
@@ -22,7 +23,7 @@ const Real = vector.Real;
 const eMul = matrix.eMul;
 const eMulAdd = matrix.eMulAdd;
 
-const zigstd = @import("../../../../zigstd.zig");
+const zigstd = rstd.zigstd;
 const bitwise = @import("../../../kernels/blas/_test/bitwise.zig");
 const testing = std.testing;
 const sameBitsOrX87 = bitwise.sameBitsOrX87;

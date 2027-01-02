@@ -4,10 +4,11 @@
 //! 16.16 and summed, the points a tuple leaves out inferred (`iup.zig`).
 
 const std = @import("std");
-const fixed = @import("../fixed.zig");
-const packed_data = @import("packed.zig");
-const tuples = @import("tuples.zig");
-const iup = @import("iup.zig");
+const rstd = @import("rstd");
+const fixed = rstd.rgl.font.hint.fixed;
+const packed_data = rstd.rgl.font.hint.vary.packed_data;
+const tuples = rstd.rgl.font.hint.vary.tuples;
+const iup = rstd.rgl.font.hint.vary.iup;
 
 const Allocator = std.mem.Allocator;
 const Cursor = packed_data.Cursor;

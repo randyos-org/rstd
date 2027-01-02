@@ -3,9 +3,10 @@
 
 const sysinfo = @import("builtin");
 const std = @import("std");
+const rstd = @import("rstd");
 const win32 = @import("win32").everything;
 const RgbaImage = @import("../../rgl/image.zig").RgbaImage;
-const PixelBox = @import("../../rgl/rect.zig").PixelBox;
+const PixelBox = rstd.rgl.rect.PixelBox;
 
 pub const Error = error{ PresentFailed, BufferTooSmall, PartOutside };
 

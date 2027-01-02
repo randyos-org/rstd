@@ -2,9 +2,10 @@
 //! logical select, a region keyword, or clusters (`reorder_select.zig`).
 
 const std = @import("std");
-const lapack = @import("../../kernels/lapack/__root__.zig");
-const matrix = @import("../matrix/__root__.zig");
-const vector = @import("../vector.zig");
+const rstd = @import("rstd");
+const lapack = rstd.math.kernels.lapack;
+const matrix = rstd.math.linalg.matrix;
+const vector = rstd.math.linalg.vector;
 const ops = @import("../../kernels/lapack/ops.zig");
 const util = @import("util.zig");
 const schur_form = @import("schur_form.zig");

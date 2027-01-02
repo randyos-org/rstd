@@ -2,10 +2,11 @@
 //! image in memory. From Phosphor's `render/png.zig`.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const flate = std.compress.flate;
 
-const png = @import("__root__.zig");
-const zigstd = @import("../../../zigstd.zig");
+const png = rstd.rgl.codecs.png;
+const zigstd = rstd.zigstd;
 const Allocator = zigstd.Allocator;
 const StdIo = zigstd.StdIo;
 const Crc32 = std.hash.Crc32;

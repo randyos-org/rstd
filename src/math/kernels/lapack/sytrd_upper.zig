@@ -5,10 +5,11 @@
 //! takes the lower.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const ops = @import("ops.zig");
 const auxiliary = @import("auxiliary.zig");
 const blas_calls = @import("blas_calls.zig");
-const strided = @import("../blas/strided.zig");
+const strided = rstd.math.kernels.blas.strided;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

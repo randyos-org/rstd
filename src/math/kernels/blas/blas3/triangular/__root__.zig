@@ -3,8 +3,9 @@
 //! kernel calls; more than one worker splits `B` into serial parts.
 
 const std = @import("std");
-const types = @import("../../types.zig");
-const Vtable = @import("../../Vtable.zig");
+const rstd = @import("rstd");
+const types = rstd.math.kernels.blas.types;
+const Vtable = rstd.math.kernels.blas.Vtable;
 const portable = @import("../../portable.zig");
 const util = @import("../../util.zig");
 const threading = @import("../../threading/__root__.zig");

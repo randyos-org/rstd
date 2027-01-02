@@ -2,8 +2,9 @@
 //! eigenvalues against faer's reduction, around the block and crossover.
 
 const std = @import("std");
+const rstd = @import("rstd");
 const check = @import("../../blas/_test/check.zig");
-const types = @import("../../blas/types.zig");
+const types = rstd.math.kernels.blas.types;
 const lcheck = @import("check.zig");
 const ops = @import("../ops.zig");
 const sytrd = @import("../sytrd.zig");

@@ -1,9 +1,10 @@
 //! A console's screen buffer: its screen, and what that has not itself.
 //! Used with the screen's lock held.
 const std = @import("std");
-const Screen = @import("../../../vt/Screen.zig");
-const host = @import("../../../vt/host.zig");
-const sgr = @import("../../../vt/sgr.zig");
+const rstd = @import("rstd");
+const Screen = rstd.vt.Screen;
+const host = rstd.vt.host;
+const sgr = rstd.vt.sgr;
 const attributes = @import("attributes.zig");
 const output = @import("output.zig");
 const Painter = @import("Painter.zig");
