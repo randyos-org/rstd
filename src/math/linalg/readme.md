@@ -43,7 +43,10 @@ defer r.deinit(allocator);
 | Factorizations | `lu`, `chol`, `qr`, `svd`, `eig`, `hess`, `schur`, `schurComplex` |
 | From the SVD | `pinv`, `rank`, `cond`, `orth`, `nullSpace`, `matrixNorm` (1, inf, Frobenius, 2) |
 | Matrix functions | `expm`, `logm`, `sqrtm`, `powm`, `funm`, `sinm`, `cosm`, `atanm` |
-| Rotations | `rotation.aboutX`, `rotation.aboutY`, `rotation.aboutZ` (3 by 3, fixed size) |
+| 3-vectors (`vector`) | `vector.hat`, `vector.mag`, `vector.vecmaghat`, `vector.vecmaghatdot`, `vector.crossdot`, `vector.vecProjWrt`, `vector.perpToProjVec`, `vector.angleBtwn`, `vector.transitAngle` |
+| 3 by 3 matrices (`matrix`) | `matrix.colsToMat`, `matrix.rowsToMat`, `matrix.mxv`, `matrix.crossmat`, `matrix.matGet`, `matrix.matRow`, `matrix.matCol`, `matrix.matDiag` |
+| Quaternions | `quaternion.qxq`, `quaternion.qconj`, `quaternion.quatDiff`, `quaternion.quatToDcm`, `quaternion.dcmToQuat`, `quaternion.quatToAxisAngle`, `quaternion.axisAngleToQuat` (scalar last) |
+| Direction cosine matrices | `dcm.rotMat`, `dcm.eulerToMat`, `dcm.dcmDot`, `dcm.dcmBtwnVecs`, `dcm.dcmBtwnStates`, `dcm.axisAngleToDcm`, `dcm.dcmDiffAxisAngle`, `dcm.axisAndInplaneToMat` |
 | Polynomials | `poly.roots`, `poly.poly`, `poly.charPoly`, `poly.polyval`, `poly.polyfit` |
 | Test matrices | `gallery.magic`, `gallery.hilbert`, `gallery.invHilbert`, `gallery.uniform`, `gallery.normal` |
 

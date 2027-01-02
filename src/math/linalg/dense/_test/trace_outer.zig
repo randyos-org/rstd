@@ -62,7 +62,7 @@ test "cross, outer: hand values, linalg.vector and linalg.matrix bits, errors" {
     const x = [_]f64{ 1, 2, 3 };
     const y = [_]f64{ 4, 5, 6 };
     try testing.expectEqual([3]f64{ -3, 6, -3 }, try dense.cross(&x, &y));
-    const vector = @import("../../vector.zig");
+    const vector = @import("../../vector/__root__.zig");
     const v = vector.cross(@Vector(3, f64){ 0.1, 0.2, 0.3 }, @Vector(3, f64){ 0.7, -0.5, 0.9 });
     const w = try dense.cross(&[_]f64{ 0.1, 0.2, 0.3 }, &[_]f64{ 0.7, -0.5, 0.9 });
     inline for (0..3) |i| try testing.expectEqual(v[i], w[i]);

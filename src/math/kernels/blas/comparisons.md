@@ -5,14 +5,14 @@ Date: 2026-10-22. Research only; nothing in rstd or OpenBLAS was changed.
 **Implemented** (2026-10-23, `wip/semantics`): 2 (`nrm2`: `f64` sums for
 `s`/`c`, Blue's for `d`/`z`), 3 (first NaN wins in the extremes, NaN from
 the value routines, the `nan_lanes` quirk gone), X1 (`sdot` in `f64`, one
-`nrm2` and the extremes' rule on every core, and no zero-`alpha` return in
-any `axpy` kernel) and pitfall 1 of 8 (x86_64's alignment-peeling
+`nrm2` and the rule for the extremes on every core, and no zero-`alpha` return in
+any `axpy` kernel) and pitfall 1 of 8 (the x86_64 alignment-peeling
 reductions routed to `@Vector` kernels). `readme.md`, "One contract on every
 core", has the details. Also, 10.2 and 10.3 (2026-10-23, `wip/denormals`):
 no `f32` vector lanes where they flush (`util.vectorIeee`). And 10.1
 (2026-10-26, `wip/l3`): `trsm` divides by the diagonal, as `trsv` does;
-and 7's `beta` pass, folded into the first depth slice. And 5 (2026-10-29,
-`wip/rankskip`): the reference's zero skip kept, `ger`'s strided `x` copied
+and the `beta` pass of 7, folded into the first depth slice. And 5 (2026-10-29,
+`wip/rankskip`): the reference zero skip kept, the strided `x` of `ger` copied
 once however many runs.
 
 ## Sources and versions
@@ -29,7 +29,7 @@ once however many runs.
 | Intel oneMKL CNR | <https://www.intel.com/content/www/us/en/docs/onemkl/developer-guide-linux/2025-2/reproducibility-conditions.html>; `MKL_CBWR`: <https://www.intel.com/content/www/us/en/docs/onemkl/developer-guide-linux/2025-2/set-env-var-for-cond-numerical-reproducibility.html> | 2025.2 docs |
 
 BLIS and OpenBLAS paths below are relative to their source trees, rstd paths to
-`src/math/kernels/blas/` in today's layout; rstd line numbers are those of the versions named.
+`src/math/kernels/blas/` in the present layout; rstd line numbers are those of the versions named.
 "Reference master" means unreleased commits on Reference-LAPACK `master`; they are not in 3.12.1.
 
 Level-3 statements below were made against `wip/blas-docs`, whose every level-3 routine, real
@@ -43,7 +43,7 @@ and complex, has since landed on `review` (`0f0bcde`, `ada0a2e`, `078049e`).
 | 3 | `i?amax` NaN rule (NaN only if first) | **Change**: first NaN wins (reference master, BLIS, proposal) | High |
 | X1 | Per-core differences in numerical contract (`sdot` precision, `nrm2`, SVE `axpy` zero skip) | **Change**: one contract per routine, enforced above the kernels | High |
 | 10 | trsm pre-inverted diagonal; ARMv7 NEON / AltiVec flush to zero in `@Vector` tiles | **Changed**: `trsm` divides; ARMv7 and AltiVec `f32` tiles scalar | Done |
-| 5 | Rank updates skip zero columns (`ger`, `syr`, `her`, ...) | **Keep** the reference's skip (decided 2026-10-29); `ger`'s copies fixed | Done |
+| 5 | Rank updates skip zero columns (`ger`, `syr`, `her`, ...) | **Keep** the reference skip (decided 2026-10-29); the `ger` copies fixed | Done |
 | 8 | Reproducibility rule | **Keep**, but close the pitfalls listed | Medium |
 | 7 | Level 3: Goto/OpenBLAS driver, `level3_thread.c` protocol | **Keep driver**; BLIS-style threading and fused `beta` done; investigate a small-matrix path | Medium |
 | 9 | `@Vector` kernels, unroll, accumulators, prefetch | **Keep**; C-tile prefetch and a larger Apple `KC` tried, no gain ([#126](https://github.com/randyos-org/rstd/issues/126)) | Low-medium |
@@ -67,7 +67,7 @@ the f64 sum, then rounds.
 
 - `kernel/arm/dot.c` (the generic C): `double dot`, but the product `y[iy] * x[ix]` is computed in
   `FLOAT` (f32) before it is added, unless `DSDOT`.
-- `kernel/x86_64/sdot.c:87`: `FLOAT mydot` takes the block's sum (f32 accumulation, with f32 vector
+- `kernel/x86_64/sdot.c:87`: `FLOAT mydot` takes the sum of the block (f32 accumulation, with f32 vector
   microkernels); only the tail and the strided loop sum in `double`.
 - `kernel/arm64/dot_kernel_asimd.c:34-46`: `RETURN_TYPE` is `double` only for `DSDOT`; `sdot`
   accumulates in f32 NEON lanes.
@@ -80,7 +80,7 @@ the f64 sum, then rounds.
 (`sdsdot` seeds the sum with `SB`, then rounds once).
 
 **Assessment.** Accumulating `sdot` in f64 is more accurate than every reference: products are
-exact and the f64 sum's error, `n * 2^-53 * sum|x*y|`, is far below one f32 ulp of the result
+exact and the error of the f64 sum, `n * 2^-53 * sum|x*y|`, is far below one f32 ulp of the result
 unless there is heavy cancellation, so the result is close to correctly rounded. It also makes
 results nearly independent of summation order, which helps the reproducibility rule. No
 reference requires f32 accumulation; no caller can be hurt by extra accuracy. The cost is real
@@ -89,7 +89,7 @@ in cache: widening halves lanes and adds `fcvtl`/`cvtps2pd` work. The M6 table i
 so the f64 `sdot` is unmeasured. Out of cache it should be close to bandwidth either way
 (uncertain; not measured).
 
-The real problem is consistency (see X1): x86_64, arm (VFP), POWER and others keep OpenBLAS's
+The real problem is consistency (see X1): x86_64, arm (VFP), POWER and others keep the OpenBLAS
 f32 `sdot`, so the accuracy of `sdot` depends on the core, by far more than "the last bits".
 
 **Recommendation: keep** f64 accumulation, and measure it on M6 and Zen. If the in-cache cost
@@ -108,29 +108,29 @@ before the f64 sum differs from `sdsdot.f` only in f64 rounding; harmless.
   into lane `i % AW` of sum `i / AW % 2` (`AW` is `W`, or half of it for `f32` where two accumulators of `W` doubles would fill more than half the vector registers: T21); then the two sums lane by lane, the lanes in order,
   and the floats left in order (`Real.plainSum`). Strided: element `i` into lane `i % 4`, or by
   parts into sum `i % 2` for complex. A test checks those bits against that order written out
-  (`blas1/sum/`). Its error bound, `(n / 2AW + 2AW) * 2^-53 * sum|x|`, is below the portable
-  loop's `n * 2^-53 * sum|x|`. It serves x86_64's `csum`/`zsum` (routed for alignment
-  peeling, which had left them on the scalar loop) and arm64's C-upstream sum slots.
-  Since T192 (#545) also x86_64's `ssum`/`dsum` on every core (`blas1/sum/x86_64/kernel.zig`:
-  upstream's `kernel/arm/sum.c` there is `kernel/simd/intrin.h` vectors, not the plain loop rstd ran),
-  `vortex`'s and `vortexm4`'s converted `csum`, and the same slots on Apple's systems, where the rule
+  (`blas1/sum/`). Its error bound, `(n / 2AW + 2AW) * 2^-53 * sum|x|`, is below that of the portable
+  loop, `n * 2^-53 * sum|x|`. It serves the x86_64 `csum`/`zsum` (routed for alignment
+  peeling, which had left them on the scalar loop) and the arm64 C-upstream sum slots.
+  Since T192 (#545) also the x86_64 `ssum`/`dsum` on every core (`blas1/sum/x86_64/kernel.zig`:
+  the upstream `kernel/arm/sum.c` there is `kernel/simd/intrin.h` vectors, not the plain loop rstd ran),
+  the converted `csum` of `vortex` and `vortexm4`, and the same slots on Apple systems, where the rule
   that leaves unrouted slots to Accelerate had left `sum`, which Accelerate lacks, on the portable loop
   (`registry.unaccelerated`). Timings, and the price of the `f64` sums against `f32` lanes:
   [`results-sum.md`](../../../../tools/blasbench/results/results-sum.md).
 - **Scalar fallbacks.** arm, mips, sparc and the pre-VSX POWER cores now take the `@Vector`
-  kernels in the routed slots (the extremes, `nrm2`, `sdot`, `dsdot`), but `s` and `c` on ARMv7's NEON
+  kernels in the routed slots (the extremes, `nrm2`, `sdot`, `dsdot`), but `s` and `c` on the ARMv7 NEON
   cores, whose lanes flush (`registry.flushing`). Where a type has no vector unit, LLVM splits
   the vectors into scalar operations. Decided from the generated code (`-OReleaseFast`), since
   this PC was never idle enough to time (below): on SPARC v9 the portable `sdot` adds every
   product into one `faddd` chain, 7 instructions an element, the split `@Vector` one into eight
   independent chains, 3.25 an element; at a 3 to 4-cycle add latency the first is latency-bound.
-  The extremes' `@max` was a call to libm's `fmax` per key on ARMv7 VFP, SPARC, pre-VSX POWER,
+  The `@max` of the extremes was a call to the libm `fmax` per key on ARMv7 VFP, SPARC, pre-VSX POWER,
   MIPS before release 6 (MSA included) and the x87, 15 a block of 16 keys; there they now
-  compare and select (`vector/util.zig`'s `hasMinMax`), with the same results (NaN blocks fall back to the
+  compare and select (`hasMinMax` in `vector/util.zig`), with the same results (NaN blocks fall back to the
   portable scan). MSA also needed its own `abs` ([#197](https://github.com/randyos-org/rstd/issues/197)).
-- **`f64` `sdot` cost.** The flyoff measured it against OpenBLAS's `f32` lanes, one thread: on
+- **`f64` `sdot` cost.** The flyoff measured it against the OpenBLAS `f32` lanes, one thread: on
   Zen 3 (Windows) 64 against 218 GB/s at `n = 1024`, 75 against 131 at 8192, 27 against 32 out
-  of cache; on the M6 (rstd's own kernels) 96 against 158 at 1024 and 98 against 123 out of cache
+  of cache; on the M6 (the rstd kernels) 96 against 158 at 1024 and 98 against 123 out of cache
   ([`results-flyoff-windows-x86_64.md`](../../../../tools/blasbench/results/results-flyoff-windows-x86_64.md),
   [`results-flyoff-macos-aarch64.md`](../../../../tools/blasbench/results/results-flyoff-macos-aarch64.md)).
   On Zen 3 the widening (`vcvtps2pd`, one a cycle) bounds it near 2 elements a cycle in cache.
@@ -140,7 +140,7 @@ before the f64 sum differs from `sdsdot.f` only in f64 rounding; harmless.
   build standing in for a scalar FPU, waited six hours for a window with no other build
   running on this PC and got none. To do.
 
-**`Summation` modes (T198, [#573](https://github.com/randyos-org/rstd/issues/573)).** `sumWith`, `asumWith`, `dotWith` and `dotcWith` take one; the high-level vector and matrix API always sums `.plain`. Every mode gives the same bits at any worker count on a core: the chunks follow the size alone, and their sums fold in chunk order. Timings ([#596](https://github.com/randyos-org/rstd/issues/596)), one thread, `blas_bench compensated` at `dev` after [#584](https://github.com/randyos-org/rstd/issues/584): `.plain` / `.fast`, each as its time over OpenBLAS's in the same run. Zen 3: Ryzen 7 7730U (core `zen`, Windows, OpenBLAS 0.3.34 x64), whose clock wanders between and within runs, so only ratios hold. i5-8500B: core `haswell`, macOS 15, nixpkgs' OpenBLAS 0.3.33. M6: core `vortexm4`, SciPy's OpenBLAS 0.3.34.481.3 wheel.
+**`Summation` modes (T198, [#573](https://github.com/randyos-org/rstd/issues/573)).** `sumWith`, `asumWith`, `dotWith` and `dotcWith` take one; the high-level vector and matrix API always sums `.plain`. Every mode gives the same bits at any worker count on a core: the chunks follow the size alone, and their sums fold in chunk order. Timings ([#596](https://github.com/randyos-org/rstd/issues/596)), one thread, `blas_bench compensated` at `dev` after [#584](https://github.com/randyos-org/rstd/issues/584): `.plain` / `.fast`, each as its time over that of OpenBLAS in the same run. Zen 3: Ryzen 7 7730U (core `zen`, Windows, OpenBLAS 0.3.34 x64), whose clock wanders between and within runs, so only ratios hold. i5-8500B: core `haswell`, macOS 15, the nixpkgs OpenBLAS 0.3.33. M6: core `vortexm4`, the SciPy OpenBLAS 0.3.34.481.3 wheel.
 
 | type | n | op | Zen 3 | i5-8500B | M6 |
 | --- | -: | --- | -: | -: | -: |
@@ -157,9 +157,9 @@ before the f64 sum differs from `sdsdot.f` only in f64 rounding; harmless.
 | c32 | 10^6 | `sum` | 0.99 / 0.74 | 1.24 / 0.85 | 0.84 / 0.48 |
 | c32 | 10^6 | `dot` | 1.34 / 0.99 | 1.59 / 1.02 | 1.93 / 0.83 |
 
-- **`.plain`**, the default: the kernels' sums, `f32` in `f64` rounded once, as above, on every core: `asum`, `sum` and complex `dot` in rstd's `*_wide_k` slots since [#584](https://github.com/randyos-org/rstd/issues/584). Error near one `f32` rounding of the result unless the sum cancels heavily. Its price, from the table: 1.4 to 3.3 times OpenBLAS's time in cache (n = 1000), 2 to 4 times `.fast`'s; 0.8 to 2.3 times OpenBLAS's in memory.
+- **`.plain`**, the default: the sums of the kernels, `f32` in `f64` rounded once, as above, on every core: `asum`, `sum` and complex `dot` in the rstd `*_wide_k` slots since [#584](https://github.com/randyos-org/rstd/issues/584). Error near one `f32` rounding of the result unless the sum cancels heavily. Its price, from the table: 1.4 to 3.3 times the OpenBLAS time in cache (n = 1000), 2 to 4 times that of `.fast`; 0.8 to 2.3 times the OpenBLAS time in memory.
 - **`.compensated`**: Neumaier's sum in `f64` for `f32` (`blas1/compensated.zig`), portable and scalar; error about one rounding of the result even under cancellation. 1.4 to 1.9 ns real, 2.4 to 5.3 complex on the i5-8500B before #584: 5 to 35 times `.plain` then, 5 to 18 times it now.
-- **`.fast`**: speed over accuracy for single precision, `f32` and `Complex(f32)` added in `f32` lanes. Since [#584](https://github.com/randyos-org/rstd/issues/584), `asum`, `sum` and complex `dot` run the core's own kernel: OpenBLAS's where one is converted (Haswell and Skylake-X `sasum`, x86_64's complex `dot`, arm64's `asum` and `sum`), else the `@Vector` kernels in `f32` lanes, so their bits may differ between cores; real `dot` stays on `blas1/fast.zig`. `fast.zig`, real `dot`'s: two sums of four native vectors, products fused where an instruction does it, halved to one at the end. Portable `@Vector` code built for the target, so the same on every core of one build, not per core as the kernels are; a baseline x86_64 build (SSE2) gets four lanes and no fusing (not timed). `f64` and wider, and `f32` where its lanes flush denormals (ARMv7 NEON, AltiVec) or are the x87's, sum as `.plain`. Error up to about `(n / 2W + 2W) * 2^-24 * sum|x|`, `W` four native vectors (`n / 4` strided): for n = 10^6 on AVX2 up to `1e-3` of `sum|x|`, where `.plain`'s is near `2^-24` of the result. Against OpenBLAS (the table): 0.38 to 1.17 of its time at n = 1000, 0.48 to 1.03 in memory, at n = 100 up to 1.49 on x86_64 and 0.39 on the M6. The rows above 1 are the per-call cost of reaching a kernel through its slot ([#594](https://github.com/randyos-org/rstd/issues/594)): the i5-8500B's `asum` at n = 1000 (1.17) runs the same converted kernel as OpenBLAS, and `sum` at n <= 1000 is about 20% further from OpenBLAS than `fast.zig` was, fading by n = 10^4.
+- **`.fast`**: speed over accuracy for single precision, `f32` and `Complex(f32)` added in `f32` lanes. Since [#584](https://github.com/randyos-org/rstd/issues/584), `asum`, `sum` and complex `dot` run the kernel of the core itself: the OpenBLAS one where one is converted (Haswell and Skylake-X `sasum`, the x86_64 complex `dot`, the arm64 `asum` and `sum`), else the `@Vector` kernels in `f32` lanes, so their bits may differ between cores; real `dot` stays on `blas1/fast.zig`. `fast.zig`, for real `dot`: two sums of four native vectors, products fused where an instruction does it, halved to one at the end. Portable `@Vector` code built for the target, so the same on every core of one build, not per core as the kernels are; a baseline x86_64 build (SSE2) gets four lanes and no fusing (not timed). `f64` and wider, and `f32` where its lanes flush denormals (ARMv7 NEON, AltiVec) or are those of the x87, sum as `.plain`. Error up to about `(n / 2W + 2W) * 2^-24 * sum|x|`, `W` four native vectors (`n / 4` strided): for n = 10^6 on AVX2 up to `1e-3` of `sum|x|`, where that of `.plain` is near `2^-24` of the result. Against OpenBLAS (the table): 0.38 to 1.17 of its time at n = 1000, 0.48 to 1.03 in memory, at n = 100 up to 1.49 on x86_64 and 0.39 on the M6. The rows above 1 are the per-call cost of reaching a kernel through its slot ([#594](https://github.com/randyos-org/rstd/issues/594)): the i5-8500B `asum` at n = 1000 (1.17) runs the same converted kernel as OpenBLAS, and `sum` at n <= 1000 is about 20% further from OpenBLAS than `fast.zig` was, fading by n = 10^4.
 
 ## 2. `nrm2`
 
@@ -169,14 +169,14 @@ before the f64 sum differs from `sdsdot.f` only in f64 rounding; harmless.
   (`scale`, `ssq`, two divisions per nonzero element), in `types.Acc(F)`, which is `F` for f32
   and f64. If the result is NaN it rescans for a NaN and otherwise returns `+Inf`. So the
   *semantics* match LAPACK 3.10 (Inf for any Inf, NaN for NaN), but the *algorithm* is the
-  pre-3.10 one (old `dnrm2.f`, LAPACK's old `dlassq`), not Blue's.
+  pre-3.10 one (old `dnrm2.f`, the old LAPACK `dlassq`), not Blue's.
 - arm64 `@Vector` (`wip/arm64-vector:vector/__root__.zig`, `squares`, `root`, `scaledNrm2`): plain sum of
   squares in `F`, accepted when `floatMin/eps * n <= s <= floatMax`, else the scaled loop. The
   acceptance test is sound: squares lost to underflow total at most about `n * floatMin`, which
   the lower bound keeps below `eps * s`.
 - Interface: `incx == 0` gives `sqrt(n) * |x[0]|` (`blas1/interface/__root__.zig`, `nrm2`), as
   `interface/nrm2.c` does.
-- Converted kernels: x86_64 keeps OpenBLAS's `nrm2_sse.S` (f32 widened to f64, unscaled) and
+- Converted kernels: x86_64 keeps the OpenBLAS `nrm2_sse.S` (f32 widened to f64, unscaled) and
   `nrm2.S` (x87 f80, unscaled). POWER, Loongson, loongarch64 and SPARC fall back to the portable
   loop because their kernels mishandle Inf, NaN and denormals ([#226](https://github.com/randyos-org/rstd/issues/226)).
 
@@ -198,10 +198,10 @@ broken on special values ([#226](https://github.com/randyos-org/rstd/issues/226)
 1049-1173), a scalar one-pass scaled loop "mimicking LAPACK's `?lassq()`", with explicit NaN and
 Inf handling (NaN sticks; Inf sets `sumsq = Inf, scale = 1`). A faster variant (unscaled `dotv`,
 then fall back if `FE_OVERFLOW`/`FE_INVALID` were raised) exists but is disabled under `#if 0`
-(lines 312-400, GitHub issue #332). No optimized `normfv` kernel exists in `kernels/`. BLIS's
+(lines 312-400, GitHub issue #332). No optimized `normfv` kernel exists in `kernels/`. The BLIS
 `nrm2` is therefore accurate on special values but slow.
 
-**Assessment.** rstd's special-value semantics are right. Its portable algorithm is the weakest
+**Assessment.** The rstd special-value semantics are right. Its portable algorithm is the weakest
 of the available choices:
 
 - Speed: two divisions per element and a data-dependent branch; unvectorizable as written. Blue's
@@ -211,7 +211,7 @@ of the available choices:
   than a plain or Blue's sum (qualitative; not measured here).
 - For `s` and `c` there is a strictly better option that OpenBLAS already uses on x86_64: sum the
   squares in f64, unscaled. An f32 square is exact in f64; the largest (`2^256`) and the smallest
-  denormal (`2^-298`) squared are inside f64's normal range, so no scaling is needed for any `n`
+  denormal (`2^-298`) squared are inside the f64 normal range, so no scaling is needed for any `n`
   below about `2^767`. One rounding at the end; the result is nearly correctly rounded.
 
 **Recommendation: change.**
@@ -237,7 +237,7 @@ element is ignored. Several converted x86_64, POWER, loongarch64 and arm64 kerne
 `nan_lanes` quirks (`_test/blas1/edge/__root__.zig`), so the rule is not uniform across cores. Complex keys
 `|re| + |im|` can overflow to Inf for finite elements; nothing handles that.
 
-**Reference 3.12.1 (released).** `idamax.f` replaced on `DABS(DX(I)).GT.DMAX`: rstd's rule.
+**Reference 3.12.1 (released).** `idamax.f` replaced on `DABS(DX(I)).GT.DMAX`: the rstd rule.
 
 **Reference master (unreleased).**
 
@@ -246,8 +246,8 @@ element is ignored. Several converted x86_64, POWER, loongarch64 and arm64 kerne
   whose `|re| + |im|` overflows switch the comparison to `0.25*|re| + 0.25*|im|`.
 - `idamax.f`/`isamax.f` (`b358788`, 2026-09-14, merged 2026-10-18 by
   <https://github.com/Reference-LAPACK/lapack/pull/1416>): "make i?amax return the first NaN"; the
-  test is now `.NOT.(DABS(DX(I)).LE.DMAX)` plus `DMAX.NE.DMAX`. It also states the contract in all
-  four's Purpose: "If the vector contains a NaN, the index of the first NaN is returned.
+  test is now `.NOT.(DABS(DX(I)).LE.DMAX)` plus `DMAX.NE.DMAX`. It also states the contract in the
+  Purpose of all four: "If the vector contains a NaN, the index of the first NaN is returned.
   Otherwise, if it contains an Inf or -Inf, the index of the first of those is returned."
 
 **BLIS.** `ref_kernels/1/bli_amaxv_ref.c`: replace if `abs_chi1_max < abs_chi1 ||
@@ -260,17 +260,17 @@ form `normiv` (`frame/util/bli_util_unb_var1.c:449-486`) propagates NaN "to mimi
 **Proposal (arXiv 2207.09281).** Real: first NaN, else first Inf, else first largest. Complex:
 the overflow-safe version in its Appendix A.
 
-**Assessment.** rstd's rule matches only the old reference and OpenBLAS's generic C. The
+**Assessment.** The rstd rule matches only the old reference and the OpenBLAS generic C. The
 direction of every maintained source (reference master for all four precisions, BLIS, the
 proposal) is "first NaN". It is also cheaper to make order-independent, which matters for
-threading: "first NaN, else first max" combines exactly over chunks, as does rstd's rule, but it
+threading: "first NaN, else first max" combines exactly over chunks, as does the rstd rule, but it
 removes the position dependence that `b358788` gives as its reason ("the index they returned
 depended on where the NaN sat").
 
 **Recommendation: change** to: first NaN; else (complex) first Inf part; else first largest key,
-with `izamax.f90`'s quarter scaling when a finite key overflows. Make `?amax`/`?amin` values
+with the `izamax.f90` quarter scaling when a finite key overflows. Make `?amax`/`?amin` values
 return NaN if any element is NaN (BLIS `normiv`, LAPACK `lange`). For `i?amin`, the mirror rule
-(first NaN) is what reference master's new docs imply for the max; `i?amin` is an OpenBLAS
+(first NaN) is what the new docs of reference master imply for the max; `i?amin` is an OpenBLAS
 extension with no reference, so choose and document. The `nan_lanes` quirk kernels would then
 need replacing (the arm64 `@Vector` `i?amax` matched or beat the converted kernel on M6;
 x86_64 unmeasured) or a NaN pre-check.
@@ -285,7 +285,7 @@ x86_64 unmeasured) or a NaN pre-check.
   sources").
 - `scal`, `asum`, `i?amax`: nothing (or 0) for `incx <= 0`, as the reference.
 - `nrm2`: `sqrt(n) * |x[0]|`.
-- Level 2 and rank updates: `incx == 0` is `InvalidIncx`, as the reference's `xerbla`.
+- Level 2 and rank updates: `incx == 0` is `InvalidIncx`, as the reference `xerbla`.
 
 **Reference.** Level-1 loops simply step by `incx`, so a zero input stride broadcasts `x(1)`
 and a zero output stride applies `n` sequential updates to one element. `dscal`, `dasum`,
@@ -298,19 +298,19 @@ scales `x(1)` `n` times: a deviation from the reference.
 
 **MKL** documents a zero increment on an input vector as all elements equal to `x[0]` (<https://www.intel.com/content/www/us/en/docs/onemkl/developer-reference-c/2025-2/vector-arguments-in-blas.html>).
 
-**BLAS Technical Forum standard (2001).** Its own interface makes a zero increment illegal, on input and output vectors alike: "INCX = 0 is an illegal value" (chapter 2, section 2.5.3, p. 30, <https://www.netlib.org/blas/blast-forum/chapter2.pdf>), and each routine's binding sets an error flag for `incx` or `incy` equal to zero (DOT, section 2.8.2, p. 38, for one). For the Legacy BLAS it defers to the reference: the C interface "must supply error checking corresponding to that provided by the reference Fortran 77 BLAS implementation" (Annex B, section B.2.9, p. 186, <https://www.netlib.org/blas/blast-forum/cinterface.pdf>), and its sections on arguments (B.2.2 to B.2.10) say nothing of increments. So for the Legacy BLAS rstd implements, the reference's sequential semantics is the only definition of a zero stride on an *output* vector.
+**BLAS Technical Forum standard (2001).** Its own interface makes a zero increment illegal, on input and output vectors alike: "INCX = 0 is an illegal value" (chapter 2, section 2.5.3, p. 30, <https://www.netlib.org/blas/blast-forum/chapter2.pdf>), and the binding of each routine sets an error flag for `incx` or `incy` equal to zero (DOT, section 2.8.2, p. 38, for one). For the Legacy BLAS it defers to the reference: the C interface "must supply error checking corresponding to that provided by the reference Fortran 77 BLAS implementation" (Annex B, section B.2.9, p. 186, <https://www.netlib.org/blas/blast-forum/cinterface.pdf>), and its sections on arguments (B.2.2 to B.2.10) say nothing of increments. So for the Legacy BLAS rstd implements, the reference sequential semantics is the only definition of a zero stride on an *output* vector.
 
-**Assessment.** rstd follows the reference's sequential meaning everywhere but `axpy` with both
-strides zero, where it follows OpenBLAS's closed form. That closed form rounds once instead of `n`
+**Assessment.** rstd follows the reference sequential meaning everywhere but `axpy` with both
+strides zero, where it follows the OpenBLAS closed form. That closed form rounds once instead of `n`
 times and can overflow (`n*alpha*x`) where the sequential sum would too, so it is a defensible,
 documented deviation.
 
 **Recommendation: keep.** Document the `axpy` closed form as an intentional OpenBLAS deviation.
-Do not copy BLIS's `scal` behavior.
+Do not copy the BLIS `scal` behavior.
 
 ## 5. Rank updates skipping zero columns
 
-**Decided** (2026-10-29, `wip/rankskip`): keep the reference's skip on every routine and core;
+**Decided** (2026-10-29, `wip/rankskip`): keep the reference skip on every routine and core;
 the `ger` cost below is gone. Below, the evidence as of that date.
 
 **rstd.** `ger` splits `y` into runs of nonzeroes and calls the kernel once per run
@@ -318,12 +318,12 @@ the `ger` cost below is gone. Below, the evidence as of that date.
 rank-2 ones `x(j) == y(j) == 0` (`blas2/banded.zig`, `rankColumns`, `rank2Columns`), as reference
 BLAS does. The skip is decided above the kernels, and no core has its own `ger` kernel (every
 core runs the portable one over its `axpy`), so it is one behavior on every core; a factor that
-underflows to zero still multiplies, as the reference's `TEMP` does, since no `axpy` kernel
+underflows to zero still multiplies, as the reference `TEMP` does, since no `axpy` kernel
 returns for a zero `alpha` (X1).
 
 **Reference.** 3.12.1 and master (checked 2026-10-29) test `Y(JY).NE.ZERO` in `dger.f`/`zgeru.f`/
 `zgerc.f`, `X(J).NE.ZERO` in `dsyr.f`, `dspr.f`, `zher.f`, `zhpr.f`, and `X(J).NE.ZERO .OR.
-Y(J).NE.ZERO` in `dsyr2.f`, `dspr2.f`, `zher2.f`, `zhpr2.f`; `dger.f`'s last change is cosmetic
+Y(J).NE.ZERO` in `dsyr2.f`, `dspr2.f`, `zher2.f`, `zhpr2.f`; the last change to `dger.f` is cosmetic
 (`97b0bed`, "implicit none in BLAS", 2025-08). Master dropped the analogous test from the
 triangular routines only: <https://github.com/Reference-LAPACK/lapack/pull/1323> (merged
 2026-07-13; `6e7b86c`, `38ccf80`) covers `trmv`,
@@ -335,7 +335,7 @@ updates. `dgemm.f` never skips zero elements of `B`.
 
 | Routine | Serial | Threaded (`*_thread.c`) |
 | --- | --- | --- |
-| `ger`, `zger` | no test (`interface/ger.c`, `kernel/generic/ger.c`); skips only where the core's `axpy` returns for a zero `alpha` (`kernel/arm/axpy.c`, `riscv64/axpy*.c`, `mips/?axpy_msa.c`, `wasm/axpy.c`, `arm64/axpy_sve.c`) | as serial |
+| `ger`, `zger` | no test (`interface/ger.c`, `kernel/generic/ger.c`); skips only where the `axpy` of the core returns for a zero `alpha` (`kernel/arm/axpy.c`, `riscv64/axpy*.c`, `mips/?axpy_msa.c`, `wasm/axpy.c`, `arm64/axpy_sve.c`) | as serial |
 | `syr`, `spr`, `zsyr`, `zspr` | skips `x(i) == 0` (`driver/level2/syr_k.c` and kin, and the small paths in `interface/syr.c`, `spr.c`, `zsyr.c`) | skips |
 | `zher`, `zhpr` | no test (`zher_k.c`, `zhpr_k.c`) | skips (`syr_thread.c`, `spr_thread.c`) |
 | rank 2, all | no test (`syr2_k.c` and kin, small paths in `interface/syr2.c`, `spr2.c`) | skips each product on its own factor (`syr2_thread.c`, `spr2_thread.c`) |
@@ -344,8 +344,8 @@ None of it is commented; the drivers date from the GotoBLAS2 import (`342bbc3`).
 
 **BLIS** (2.1). The typed API returns for a zero `alpha` (`frame/2/bli_l2_tapi.c`), then:
 `ger`, `syr` and `her` call `axpyv` per column with `alpha*y(j)` or `alpha*x(j)`, and the
-reference `axpyv` (`ref_kernels/1/bli_axpyv_ref.c:57`), Zen's (`kernels/zen/1/bli_axpyv_zen_int*.c`)
-and SiFive's return for a zero scalar, Penryn's does not; `her`/`syr` add the diagonal term
+reference `axpyv` (`ref_kernels/1/bli_axpyv_ref.c:57`), the Zen one (`kernels/zen/1/bli_axpyv_zen_int*.c`)
+and the SiFive one return for a zero scalar, the Penryn one does not; `her`/`syr` add the diagonal term
 `alpha*chi1*conj(chi1)` as a scalar, unconditionally. `syr2` and `her2` call `axpy2v`
 (`her2_unf_var1`, `var4`), whose reference and SiFive kernels multiply always. So BLIS skips the
 rank-1 updates by composition, kernel-dependently, and never skips rank 2.
@@ -356,12 +356,12 @@ differ: with `x(j) = 0` and `x(i)` infinite, `i > j`, the lower triangle stores 
 column `j`, which is skipped, the upper in column `i`, which is not and gets NaN.
 
 **Assessment.** OpenBLAS and BLIS do not agree: on `ger` OpenBLAS multiplies and BLIS skips, on
-`her` OpenBLAS's serial path multiplies, on rank 2 BLIS multiplies, and where either skips it is
-by inheritance (Goto's copy of the reference) or by a kernel's `alpha == 0` return, not for a
+`her` the OpenBLAS serial path multiplies, on rank 2 BLIS multiplies, and where either skips it is
+by inheritance (the copy of the reference by Goto) or by the `alpha == 0` return of a kernel, not for a
 stated reason. So the "Filling upstream gaps" rule (`design.md`) gives no direction, and rstd
-keeps the reference's semantics (`readme.md`, "Results follow the reference BLAS"), which T13
+keeps the reference semantics (`readme.md`, "Results follow the reference BLAS"), which T13
 ties to the reference: drop the skip when it does. The arguments for dropping it (gemm
-consistency, the triangle dependence, the proposal, #1323's reasoning) stand, but the reference
+consistency, the triangle dependence, the proposal, the reasoning of #1323) stand, but the reference
 has not applied them to the rank updates.
 
 **The `ger` cost.** Each run was one kernel call, and the portable kernel (`kernel/generic/ger.c`)
@@ -394,7 +394,7 @@ returned in C"; "If only beta is zero, alpha*op(A)*op(B) is returned". `dscal.f`
 `DA == 0`.
 
 **OpenBLAS.** The flag argument (`interface/scal.c:98` passes 1; `kernel/arm/scal.c:46` tests
-`dummy2 == 0`) implements exactly rstd's split.
+`dummy2 == 0`) implements exactly the rstd split.
 
 **BLIS.** `scalv` with `alpha == 0` calls `setv` (`ref_kernels/1/bli_scalv_ref.c:57-66`), so BLIS
 `dscal(0, x)` stores zeros over NaN: a deviation from the reference. `gemm` microkernel
@@ -404,7 +404,7 @@ overwrites `C` for `beta == 0` (`ref_kernels/3/bli_gemm_ref.c:124-126`). `axpyv`
 **Proposal.** Agrees with "alpha = 0 does not propagate from A/B" and "beta = 0 does not
 propagate from C"; it notes `SCAL` does not test `alpha` and proposes no change.
 
-**Recommendation: keep.** rstd matches the reference's documented contract in every case and is
+**Recommendation: keep.** rstd matches the documented contract of the reference in every case and is
 more faithful than BLIS on `scal`.
 
 ## 7. Level 3
@@ -418,7 +418,7 @@ follow `trsm_L.c`, `trsm_R.c`, `trmm_L.c`, `trmm_R.c` with Zig ports of the gene
 `trsm_kernel_*.c` (gemm update, then `solve` per tile, pre-inverted diagonal). `beta` is a
 separate pass over `C` before the loops (`driver.zig:380`). Complex: native `@Vector` kernel, two
 accumulators per element (the `zgemm_kernel_4x2_haswell.S` scheme). Threading (since landed):
-BLIS's `jc x ic` ways over a shared packed `B` on `Io.Group.concurrent` (`threading.md`).
+the BLIS `jc x ic` ways over a shared packed `B` on `Io.Group.concurrent` (`threading.md`).
 
 **BLIS.**
 
@@ -450,52 +450,52 @@ BLIS's `jc x ic` ways over a shared packed `B` on `Io.Group.concurrent` (`thread
 
 **Assessment, item by item.**
 
-- *Driver structure.* rstd's driver and BLIS's five loops are the same algorithm; rstd's single
-  driver for every packed routine mirrors BLIS's "everything through gemm/gemmt". **Keep.**
-- *Separate `beta` pass.* BLIS fuses `beta` into the first slice's kernel call; OpenBLAS (and
+- *Driver structure.* The rstd driver and the five BLIS loops are the same algorithm; the single rstd
+  driver for every packed routine mirrors the BLIS "everything through gemm/gemmt". **Keep.**
+- *Separate `beta` pass.* BLIS fuses `beta` into the kernel call of the first slice; OpenBLAS (and
   rstd) read and write all of `C` once more. `gemm/notes.md` attributes 7-25% of the full-gemm
   loss to packing, the `C` update and edges; for LAPACK-style updates with small `k` the extra
   pass is a larger share. **Change (performance)**: pass `beta` to the kernel for the first `Q`
   slice and 1 afterward; keep the separate pass only for `alpha == 0`/`k == 0`. This also keeps
   `beta == 0` from reading `C`.
-  **Done**, in the driver rather than the kernel (whose slot keeps OpenBLAS's signature): each
-  block of `C` is scaled just before the first slice's kernel call on it, while it is in cache,
-  and `trmm`'s and `trsm`'s `alpha` where each part of `B` is first read. The multiplies are the
-  separate pass's, so the bits are too (a test compares the two for every routine); `beta == 0`
+  **Done**, in the driver rather than the kernel (whose slot keeps the OpenBLAS signature): each
+  block of `C` is scaled just before the kernel call of the first slice on it, while it is in cache,
+  and the `alpha` of `trmm` and `trsm` where each part of `B` is first read. The multiplies are those of the
+  separate pass, so the bits are too (a test compares the two for every routine); `beta == 0`
   still writes zeros without reading `C`. On this machine (best of three interleaved runs,
   portable kernels), `C` of 2000 x 2000: `dgemm` 0.61x the time at `k = 8`, 0.85x at 32, 0.94x
   at 128; `dsyrk` 0.76x, 0.85x, 0.95x; `zgemm` 0.83x at 8; `C` of 500 x 500, which stays in cache,
   and large `k` within the noise.
-- *Threading protocol.* OpenBLAS's flag-based producer/consumer (`level3_thread.c`) has a
+- *Threading protocol.* The OpenBLAS flag-based producer/consumer (`level3_thread.c`) has a
   history of races: `Changelog.txt:1703-1715` (0.3.9: "Fixed a race condition in the level3 blas
   code" on POWER, ARMV7, ARMV8), `:250-254` (0.3.31: reverted a 0.3.30 partitioning change "that
   could lead to race conditions and subsequent invalid results in GEMM"), `:7` (0.3.34),
-  `:1955-1961` (`USE_SIMPLE_THREADED_LEVEL3` as the known-safe fallback). BLIS's cooperative
+  `:1955-1961` (`USE_SIMPLE_THREADED_LEVEL3` as the known-safe fallback). The BLIS cooperative
   packing plus barriers needs the same "all workers concurrent" guarantee but has a much smaller
   state space, and its `JR`/`IR` ways let threads that share an L2 (Apple clusters, SMT pairs)
-  share the packed `A` block too. Neither splits `k`, so both meet rstd's reproducibility rule.
+  share the packed `A` block too. Neither splits `k`, so both meet the rstd reproducibility rule.
   **Investigate**: prototype BLIS-style `JC x IC` ways with cooperative packing and a futex
-  barrier before committing to the flag protocol; rstd's start-barrier design already covers the
+  barrier before committing to the flag protocol; the rstd start-barrier design already covers the
   "all or nothing" part.
-  **Done**: both prototyped (`threading.md`, Level 3 measurements); BLIS's ways ship in
+  **Done**: both prototyped (`threading.md`, Level 3 measurements); the BLIS ways ship in
   `blas3/threaded.zig`.
-- *Complex.* rstd's native `@Vector` complex kernel is generated for every core, so the main
+- *Complex.* The native rstd `@Vector` complex kernel is generated for every core, so the main
   benefit of 1m (no handwritten complex kernels) is already had. 1m could help only where the
   complex tile is weak, and on the `split` (scalar) targets the real kernel is scalar too.
-  **Keep native; no 1m.** For `gemm3m`/`symm3m`/`hemm3m` (landed, `design.md`): 3m's imaginary part is only
+  **Keep native; no 1m.** For `gemm3m`/`symm3m`/`hemm3m` (landed, `design.md`): the imaginary part of 3m is only
   normwise stable (Higham, "Stability of a Method for Multiplying Complex Matrices with Three Real
   Matrix Multiplications", SIAM J. Matrix Anal. Appl. 13(3), 681-687, 1992,
   <https://doi.org/10.1137/0613043>), so keep it opt-in, as
   OpenBLAS does (separate entry points), never the default.
-- *trsm.* rstd's per-tile "gemm update then solve" is the same as BLIS's fused `gemmtrsm`.
+- *trsm.* The rstd per-tile "gemm update then solve" is the same as the fused BLIS `gemmtrsm`.
   **Keep**, except the pre-inversion (see 10).
-- *herk/syrk.* Scratch tile for diagonal tiles equals BLIS `gemmt`'s approach. **Keep.**
+- *herk/syrk.* Scratch tile for diagonal tiles equals the approach of BLIS `gemmt`. **Keep.**
 - *trmm.* See X2: rstd is better than both.
-- *Small/skinny.* OpenBLAS's `SMALL_MATRIX_OPT` path is ported (`blas3/gemm/small.zig`,
-  `design.md`), its generic kernels on `@Vector`s under upstream's per-core permits; its
-  per-core kernels are not. BLIS's sup path is its biggest practical win for small `m, n` or
+- *Small/skinny.* The OpenBLAS `SMALL_MATRIX_OPT` path is ported (`blas3/gemm/small.zig`,
+  `design.md`), its generic kernels on `@Vector`s under the upstream per-core permits; its
+  per-core kernels are not. The BLIS sup path is its biggest practical win for small `m, n` or
   small `k`. **Investigate**; level-3 threading has landed.
-  **Measured** (T169, [#370](https://github.com/randyos-org/rstd/issues/370)), one thread against OpenBLAS: on Haswell BLIS 2.0's `haswell` sup path (thresholds 201) ties OpenBLAS's packed path, which rstd runs, at small squares and falls to 0.48 to 0.86 of it on `nn` with `k` = 32 to 64 from n = 512; rstd is at or above BLIS on almost every row. On the M6 BLIS 2.1's `firestorm` kernels (NEON, sup and packed alike) reach about a tenth of the SME2 real `gemm` OpenBLAS and rstd run, and in complex tie rstd's NEON tiles or lead them by up to about 15%, where both trail OpenBLAS's SME2 complex kernels 2 to 10 times ([#587](https://github.com/randyos-org/rstd/issues/587)). **Not ported** for x86_64 Haswell or arm64; Zen 3 (the `zen3` thresholds above) is unmeasured.
+  **Measured** (T169, [#370](https://github.com/randyos-org/rstd/issues/370)), one thread against OpenBLAS: on Haswell the BLIS 2.0 `haswell` sup path (thresholds 201) ties the OpenBLAS packed path, which rstd runs, at small squares and falls to 0.48 to 0.86 of it on `nn` with `k` = 32 to 64 from n = 512; rstd is at or above BLIS on almost every row. On the M6 the BLIS 2.1 `firestorm` kernels (NEON, sup and packed alike) reach about a tenth of the SME2 real `gemm` OpenBLAS and rstd run, and in complex tie the rstd NEON tiles or lead them by up to about 15%, where both trail the OpenBLAS SME2 complex kernels 2 to 10 times ([#587](https://github.com/randyos-org/rstd/issues/587)). **Not ported** for x86_64 Haswell or arm64; Zen 3 (the `zen3` thresholds above) is unmeasured.
 
 ## 8. Threading and reproducibility
 
@@ -520,7 +520,7 @@ problem size (at most 64), claimed dynamically, partials combined in chunk order
   (`docs/` never mentions reproducibility).
 - **OpenBLAS**: level-1 reductions split by thread count (`kernel/arm64/dot.c:161-199`,
   `kernel/x86_64/ddot.c:173-200`), so bits change with `OPENBLAS_NUM_THREADS`.
-- **Literature**: two families. Fixed reduction trees (MKL CNR; oneTBB's
+- **Literature**: two families. Fixed reduction trees (MKL CNR; the oneTBB
   `parallel_deterministic_reduce`, deterministic with `simple_partitioner` or `static_partitioner`
   and a fixed grain size,
   <https://github.com/uxlfoundation/oneAPI-spec/blob/70993d33d4f180bb7be400b95f15cbc32bc588dc/source/elements/oneTBB/source/algorithms/functions/parallel_deterministic_reduce_func.rst#L48>)
@@ -530,13 +530,13 @@ problem size (at most 64), claimed dynamically, partials combined in chunk order
   TOMS 46(3), 2020, <https://doi.org/10.1145/3389360>) is reproducible across trees and machines
   at a higher cost.
 
-**Assessment.** rstd's rule is stronger than MKL's default CNR and equal to strict CNR's
+**Assessment.** The rstd rule is stronger than the MKL default CNR and equal to the strict CNR
 guarantee, without a performance mode switch, which is plausible precisely because the chunks
 depend only on `n`. The approach (fixed tree) is the standard one; ReproBLAS is unnecessary for
 the stated goal. Pitfalls found:
 
 1. **Alignment-dependent converted kernels.** `kernel/x86_64/asum_sse2.S:75`, `dot_sse2.S:82,93`,
-   `nrm2_sse.S:68`, `zdot_sse2.S:97-100` test an operand's alignment (`testq $SIZE`): the first
+   `nrm2_sse.S:68`, `zdot_sse2.S:97-100` test the alignment of an operand (`testq $SIZE`): the first
    three peel one element when it is one element off, `zdot_sse2.S` takes another loop. That
    changes lane assignment and summation order. Same data in a differently aligned buffer
    gives different bits on cores that use them. This does not break thread-count invariance
@@ -546,8 +546,8 @@ the stated goal. Pitfalls found:
 2. **Single-threaded builds.** "Threading compiles out under `single_threaded`" must still chunk
    above the threshold, or single-threaded and threaded builds differ. Say so explicitly.
 3. **Inputs to chunk sizes.** Chunk sizes and thresholds must not read the CPU count,
-   `OPENBLAS_NUM_THREADS` or `Io` limits. Per-core tables (`threading/__root__.zig`'s `rule`) are fine.
-4. **`Q` must not depend on threads.** `blas3/gemm/params/__root__.zig` picks LA464's set by
+   `OPENBLAS_NUM_THREADS` or `Io` limits. Per-core tables (`rule` in `threading/__root__.zig`) are fine.
+4. **`Q` must not depend on threads.** `blas3/gemm/params/__root__.zig` picks the LA464 set by
    `env.threads == 1` (`la464_sets`, lines 212-224); today only `P` and `R` differ between the
    single- and multi-thread sets, and `Q` differs only by L3 size, so the rule holds. Add a test
    that `Q` is identical for every thread count, since a future set could break it silently.
@@ -558,7 +558,7 @@ the stated goal. Pitfalls found:
    catch it where the shapes sweep remainders.
 6. **FMA per core.** One core selection serves the whole process, so all threads run the same
    kernels; heterogeneous cores are not a problem unless dispatch ever becomes per thread.
-   But `fma.zig`'s policy for the *portable* kernels follows the build target, so the same core
+   But the `fma.zig` policy for the *portable* kernels follows the build target, so the same core
    selection can give different bits from builds with different `-mcpu` wherever a portable
    kernel serves. Phrase the guarantee as "for a given build and core selection" (or pin the
    portable policy).
@@ -588,21 +588,21 @@ Tile shapes agree with BLIS where comparable:
 | AVX-512 `s` / `d` | 32 x 14 / 16 x 14 | SKX 32 x 12 / 16 x 14 |
 | NEON `s` / `d` | 16 x 6 / 8 x 6 | Firestorm 12 x 8 / 8 x 6 |
 
-**Assessment.** rstd's approach is BLIS's reference-kernel idea done with explicit vector types
+**Assessment.** The rstd approach is the BLIS reference-kernel idea done with explicit vector types
 and a register model, and the measurements (`gemm/notes.md`: about 100% of measured peak on
-Zen 3; `results-m6.md`: level 1 at or above OpenBLAS's arm64 assembly) support it. Accumulator
-counts are adequate: 8 chains cover Zen's 2 FMA pipes x 4-cycle latency (AMD, "Software
+Zen 3; `results-m6.md`: level 1 at or above the OpenBLAS arm64 assembly) support it. Accumulator
+counts are adequate: 8 chains cover the 2 FMA pipes of Zen x 4-cycle latency (AMD, "Software
 Optimization Guide for AMD EPYC 7003 Processors", pub. 56665 rev. 3.00, section 2.11), and on
 Apple cores dot
-is load-bound before it is FMA-bound. BLIS's lack of level-1 prefetch agrees with rstd's finding
-that OpenBLAS's prefetch-heavy arm64 kernels are slower on M6.
+is load-bound before it is FMA-bound. The lack of level-1 prefetch in BLIS agrees with the rstd finding
+that the prefetch-heavy OpenBLAS arm64 kernels are slower on M6.
 
-**Recommendation: keep.** The two experiments this section suggested, both run on the M6 on `vortex`'s kernels ([#126](https://github.com/randyos-org/rstd/issues/126), `kern3` racing the kernel alone and the whole `gemm` in turn), gained nothing:
+**Recommendation: keep.** The two experiments this section suggested, both run on the M6 on the `vortex` kernels ([#126](https://github.com/randyos-org/rstd/issues/126), `kern3` racing the kernel alone and the whole `gemm` in turn), gained nothing:
 
 1. `@prefetch` of the `C` tile (one line per column) at tile entry, as BLIS does: the whole `gemm` kept the same 0.96 to 0.98 (`s`, `d`) of the kernel alone with and without it, and the rates moved only with the clock.
-2. Blocking on Apple cores (BLIS Firestorm uses `KC` 4096 for `s` and 3072 for `d`, `MC` 480/256, `config/firestorm/bli_cntx_init_firestorm.c:96-100`, against OpenBLAS's VORTEX `Q` 1024/512, `P` 512/256, `param.h`'s VORTEX block): `Q` at 1.25 and 1.5 times tied or trailed OpenBLAS's, and the kernel alone slowed with depth (`s`: 87, 80 and 74 GFLOP/s at `Q` 1024, 1280, 1536). An M1 to M3, with smaller caches, could differ.
+2. Blocking on Apple cores (BLIS Firestorm uses `KC` 4096 for `s` and 3072 for `d`, `MC` 480/256, `config/firestorm/bli_cntx_init_firestorm.c:96-100`, against the OpenBLAS VORTEX `Q` 1024/512, `P` 512/256, the VORTEX block of `param.h`): `Q` at 1.25 and 1.5 times tied or trailed OpenBLAS, and the kernel alone slowed with depth (`s`: 87, 80 and 74 GFLOP/s at `Q` 1024, 1280, 1536). An M1 to M3, with smaller caches, could differ.
 
-OpenBLAS's `param.h` block shared by VORTEX chooses `P`/`Q` by `NUM_CORES > 8` at build time,
+The OpenBLAS `param.h` block shared by VORTEX chooses `P`/`Q` by `NUM_CORES > 8` at build time,
 but VORTEX and VORTEXM4 always take the large set (`param.h:3625`), as `params_data/arm64.zig` has it.
 
 ## 10. Special values and denormals
@@ -610,13 +610,13 @@ but VORTEX and VORTEXM4 always take the large set (`param.h:3625`), as `params_d
 **rstd.** The library never changes MXCSR/FPCR; tests require that denormals do not flush
 (`_test/blas1/edge/__root__.zig`; `pattern.Pattern.denormal` in level 3). Level-2 `trsv` divides by the diagonal for
 real types and multiplies by a reciprocal for complex (`blas2/triangular_driver.zig`, `trsv`); level-3
-`trsm` packs the reciprocal of the diagonal (`blas3/trsm/kernel.zig:46-72`, OpenBLAS's
+`trsm` packs the reciprocal of the diagonal (`blas3/trsm/kernel.zig:46-72`, the OpenBLAS
 `compinv` for complex).
 
 **References.**
 
 - Neither OpenBLAS nor BLIS sets FTZ/DAZ. Whether MKL does is unsourced: its documentation says nothing on it that we found ([#121](https://github.com/randyos-org/rstd/issues/121)), while
-  Intel's compilers set FTZ and DAZ from `main` at every `-O` level but `-O0`: oneAPI DPC++/C++
+  Intel compilers set FTZ and DAZ from `main` at every `-O` level but `-O0`: oneAPI DPC++/C++
   Compiler 2025.2, "ftz, Qftz", <https://www.intel.com/content/www/us/en/docs/dpcpp-cpp-compiler/developer-guide-reference/2025-2/ftz-qftz.html>.
 - BLIS `configure:375-387`: pre-inversion is the default, and disabling it improves "numerical
   robustness ... for certain cases involving denormal numbers that would otherwise result in
@@ -632,7 +632,7 @@ real types and multiplies by a reciprocal for complex (`blas2/triangular_driver.
    multiply-by-reciprocal also adds a rounding.
    **Recommendation: change, or at least guard**: divide in `solve` (the cost is one division per
    row of each diagonal block, `O(n^2)` against `O(n^3)` work), or keep the reciprocal only when
-   it is finite and normal and fall back to division for that row. Measure first; BLIS's own note
+   it is finite and normal and fall back to division for that row. Measure first; the BLIS note itself
    calls the penalty a performance cost, not a prohibitive one.
    **Done**: `solve` divides, real and complex; complex in both `trsm` and `trsv` by Smith's
    algorithm (`util.cdiv`), so they give the same quotients (`trsv` multiplied by a reciprocal
@@ -651,8 +651,8 @@ real types and multiplies by a reciprocal for complex (`blas2/triangular_driver.
    there under the tolerance in `_test/blas1/check.zig:317` (now `_test/pattern.zig`); I did not run the arm rig, and whether QEMU
    applies FZ to AArch32 NEON is unverified. **Investigate**: run the level-3 denormal case on the
    `arm` rig and on hardware; if confirmed, either use scalar VFP for ARMv7 `f32` tiles (as
-   OpenBLAS's ARMv7 `sgemm` VFP kernels do) or document flushing as an ARMv7 property.
-   **Done**: confirmed on the `arm` and `linux-arm` rigs (the portable `saxpy`'s vectors too, not
+   the OpenBLAS ARMv7 `sgemm` VFP kernels do) or document flushing as an ARMv7 property.
+   **Done**: confirmed on the `arm` and `linux-arm` rigs (the vectors of the portable `saxpy` too, not
    `arm-softfp`, whose vectors are soft-float calls); `f32` tiles and kernels are scalar VFP there.
 3. **AltiVec.** Pre-VSX PowerPC (`ppcg4`, `ppc970`) vector float uses AltiVec, which flushes
    denormals in non-Java mode (`VSCR[NJ] = 1`); Linux starts processes with `NJ = 1`
@@ -660,8 +660,8 @@ real types and multiplies by a reciprocal for complex (`blas2/triangular_driver.
    v6.12). VSX (POWER7+) is IEEE. **Investigate**
    alongside item 2 on the `powerpc` rig.
    **Done**: confirmed on the `powerpc` and `powerpc-pseries` rigs; scalar FPU there, as item 2.
-   Neither unit has `f64` lanes (LLVM splits them into scalar IEEE operations). LLVM's auto-vectorizer keeps off NEON's `f32` but not AltiVec's, so the AltiVec cores' objects are built without it (`cpu/corespec.zig`) and target loops pass `f32` results through `util.scalar` (`util.vectorIeee`).
-   Clearing `NJ` (Java mode, IEEE denormals) was not taken: it changes the caller's environment,
+   Neither unit has `f64` lanes (LLVM splits them into scalar IEEE operations). The LLVM auto-vectorizer keeps off NEON `f32` but not AltiVec `f32`, so the objects of the AltiVec cores are built without it (`cpu/corespec.zig`) and target loops pass `f32` results through `util.scalar` (`util.vectorIeee`).
+   Clearing `NJ` (Java mode, IEEE denormals) was not taken: it changes the environment of the caller,
    per thread, and the 970FX traps most such denormals to software (VPU assist interrupt at
    0x1700; IBM, "PowerPC 970FX RISC Microprocessor User's Manual", v1.7, section 12.5.1; mirror:
    <https://marcan.st/transf/970FX_user_manual.v1.7.2008MAR14_pub.pdf>).
@@ -672,17 +672,17 @@ assume IEEE default modes; denormals are honored except where the hardware's vec
 
 ## 11. Error handling
 
-**rstd.** Named errors in the reference's `xerbla` argument order; no `xerbla`; out-of-memory as
+**rstd.** Named errors in the reference `xerbla` argument order; no `xerbla`; out-of-memory as
 an error; nothing panics.
 
 **References.** Reference BLAS calls `XERBLA` (prints, stops). OpenBLAS calls `xerbla` and 0.3.34
-added an extension to override it (`Changelog.txt:11`). BLIS's native API checks arguments when
+added an extension to override it (`Changelog.txt:11`). The native BLIS API checks arguments when
 the thread-local error-checking level is `BLIS_FULL_ERROR_CHECKING` (default) and then aborts
 (`frame/base/bli_error.c:134-163`); its BLAS compatible `xerbla` prints and returns
 (`frame/compat/f2c/bla_xerbla.c:83`, abort commented out).
 
 **Assessment.** Returning an error union is the idiomatic Zig equivalent and safer than all three
-(no process abort, no silent return). The checks are O(1), so BLIS's "turn checking off" level
+(no process abort, no silent return). The checks are O(1), so the BLIS "turn checking off" level
 has no counterpart worth adding. **Keep.**
 
 ---
@@ -690,8 +690,8 @@ has no counterpart worth adding. **Keep.**
 ## X1. Cross-core consistency of the numerical contract
 
 Found while comparing; not one of the listed decisions. rstd selects one core per process and
-promises reproducibility per core, but some routines' *semantics* (not just rounding) depend on
-which core's kernel is installed:
+promises reproducibility per core, but the *semantics* (not just rounding) of some routines depend on
+the core whose kernel is installed:
 
 | Routine | Cores | Behavior |
 | --- | --- | --- |
@@ -706,7 +706,7 @@ which core's kernel is installed:
 | `i?amax` with NaN | `nan_lanes` quirk cores | depends on lane |
 
 The `axpy` row matters because the level-2 triangular and banded drivers call `axpy_k` with
-`-x(j)` (OpenBLAS's `driver/level2` design), so `trsv`/`tbsv` NaN propagation from a zero
+`-x(j)` (the OpenBLAS `driver/level2` design), so `trsv`/`tbsv` NaN propagation from a zero
 solution component differs between SVE and other arm64 cores.
 
 **Recommendation: change.** Pick one contract per routine and enforce it above the kernels:
@@ -718,10 +718,10 @@ these routines today.
 
 ## X2. trmm without packed zeros (rstd ahead)
 
-rstd's `trmm` kernels sum a diagonal block over its triangle only, so an Inf in `B` never meets a
+The rstd `trmm` kernels sum a diagonal block over its triangle only, so an Inf in `B` never meets a
 structural zero (`design.md`, Level 3). BLIS writes zeros into the unstored part of a packed
-triangular block (`frame/1m/packm/bli_packm_struc_cxk.c:180-190`) and OpenBLAS's tiles multiply
-packed zeros (`kernel/generic/trmm_lncopy_4.c:137`), so both produce NaN there; reference master's `dtrmm.f` changes (July 2026) remove
+triangular block (`frame/1m/packm/bli_packm_struc_cxk.c:180-190`) and the OpenBLAS tiles multiply
+packed zeros (`kernel/generic/trmm_lncopy_4.c:137`), so both produce NaN there; the reference master `dtrmm.f` changes (July 2026) remove
 zero *skipping*, but the reference never multiplies by the unstored triangle. **Keep.**
 
 ---
@@ -730,7 +730,7 @@ zero *skipping*, but the reference never multiplies by the unstored triangle. **
 
 Worth porting or emulating:
 
-1. **`beta` fused into the gemm microkernel's first `KC` slice** (`ref_kernels/3/bli_gemm_ref.c`):
+1. **`beta` fused into the first `KC` slice of the gemm microkernel** (`ref_kernels/3/bli_gemm_ref.c`):
    removes a full pass over `C`; matters most for small `k`.
 2. **Cooperative packing with barriers and per-loop "ways"** (`docs/Multithreading.md`, IPDPS'14):
    simpler and historically safer than `level3_thread.c`; `JR`/`IR` ways share packed `A` among
@@ -740,19 +740,19 @@ Worth porting or emulating:
 4. **`normiv` / max-norm NaN propagation** (`frame/util/bli_util_unb_var1.c:449-486`).
 5. **trsm pre-inversion as an option** (`configure:375-387`) with division for robustness.
 6. **The sup path for small and skinny gemm** (`frame/3/bli_l3_sup*.c`, thresholds in
-   `config/zen3/bli_cntx_init_zen3.c:244-253`); no gain over OpenBLAS's packed path on Haswell or the M6 ([#370](https://github.com/randyos-org/rstd/issues/370)).
+   `config/zen3/bli_cntx_init_zen3.c:244-253`); no gain over the OpenBLAS packed path on Haswell or the M6 ([#370](https://github.com/randyos-org/rstd/issues/370)).
 7. **C-tile and A-panel prefetch in gemm microkernels**
    (`kernels/haswell/3/bli_gemm_haswell_asm_d6x8.c:127-175`).
 8. **Larger `KC` on Apple cores** (`config/firestorm/bli_cntx_init_firestorm.c:99`).
 
 Where BLIS is not better and rstd should not follow it:
 
-- `nrm2`: BLIS's `sumsqv` is a scalarly scaled loop with divisions; LAPACK 3.10's Blue's algorithm
+- `nrm2`: the BLIS `sumsqv` is a scalarly scaled loop with divisions; Blue's algorithm in LAPACK 3.10
   (and wide accumulation for `s`/`c`) is better.
 - `dscal`: BLIS zeroes NaN for `alpha == 0` and scales for `incx <= 0`, both unlike the
   reference.
 - `trmm`: BLIS multiplies packed zeros.
-- `dsdot`/`sdsdot`: BLIS's are unoptimized scalar loops.
+- `dsdot`/`sdsdot`: the BLIS ones are unoptimized scalar loops.
 - 1m: not needed with a native `@Vector` complex kernel on every core.
 
 ## Uncertain points

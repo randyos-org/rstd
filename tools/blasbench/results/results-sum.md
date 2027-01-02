@@ -1,25 +1,25 @@
 # `sum`'s kernels on Zen 3 and the M6
 
-Why the public `sum` ran 5 to 30 times slower per element than `asum` (T192, [#545](https://github.com/randyos-org/rstd/issues/545)), what replaced the kernels, and what is left for later tuning. Measured 2026-11-19 with `blas_bench`'s `l1` and `lib1` sections (`--routines=sum,asum`) and its `compensated` section, one thread.
+Why the public `sum` ran 5 to 30 times slower per element than `asum` (T192, [#545](https://github.com/randyos-org/rstd/issues/545)), what replaced the kernels, and what is left for later tuning. Measured 2026-11-19 with the `l1` and `lib1` sections of `blas_bench` (`--routines=sum,asum`) and its `compensated` section, one thread.
 
 ## What ran before
 
-- **x86_64, every core.** `ssum` and `dsum` are `kernel/arm/sum.c` upstream (`kernel/x86_64/KERNEL`), which the coverage page listed as plain C, so rstd ran its portable loop: one `f64` accumulator, 0.65 to 0.95 ns an element on Zen 3, bound by the add's latency. But `sum.c` is not plain C: at unit stride it runs `kernel/simd/intrin.h`'s vectors, four sums of one vector each in the element's type (`dsum` from AVX2 up). The survey's text search does not see those intrinsics, as the file names no intrinsics header itself. `csum` and `zsum` (`zsum_sse.S`, `zsum_sse2.S`, which peel) already ran `vector.zig`'s `sum`.
-- **arm64 on Apple's systems.** `registry.zig` left every slot that is not routed to Accelerate there. Accelerate has no `sum` (it is OpenBLAS's extension), so `ssum`, `dsum` and `zsum`, C upstream on `vortex` and `vortexm4` (`?sum_thunderx2t99.c`), ran the portable loop, 0.3 to 0.5 ns an element on the M6, and `csum` the converted `csum.S`. Off Apple the same cores already ran `vector.zig`'s `sum` in those three slots.
-- **`asum`** runs `vector.zig`'s kernel on Zen (its `.S` peels) and Accelerate or the converted kernels on the M6: hence the gap.
-- **Elsewhere** (not measured, from [`coverage.md`](../../../src/math/kernels/blas/blas1/sum/coverage.md)): 32-bit x86 runs the converted x87 `sum.S`; arm64's other cores the converted `sum.S`, `csum.S` and `zsum.S`, or `vector.zig`'s where upstream is C; ARMv6 and ARMv7 `sum_vfp.S`; POWER, SPARC, LoongArch's LSX and LASX cores and Loongson their converted assembly; RISC-V's vector cores `vector.zig`'s. The portable loop is left where upstream is `sum.c` too: ARMv5, MIPS, the scalar RISC-V and LoongArch cores, z/Architecture's generic core and WebAssembly (there `sum.c` is `wasm_simd128` vectors upstream, the same gap as x86_64's was), and Z13 and Z14, whose kernels are not ported (the page's six gaps).
+- **x86_64, every core.** `ssum` and `dsum` are `kernel/arm/sum.c` upstream (`kernel/x86_64/KERNEL`), which the coverage page listed as plain C, so rstd ran its portable loop: one `f64` accumulator, 0.65 to 0.95 ns an element on Zen 3, bound by the add latency. But `sum.c` is not plain C: at unit stride it runs the vectors of `kernel/simd/intrin.h`, four sums of one vector each in the element type (`dsum` from AVX2 up). The text search of the survey does not see those intrinsics, as the file names no intrinsics header itself. `csum` and `zsum` (`zsum_sse.S`, `zsum_sse2.S`, which peel) already ran the `vector.zig` `sum`.
+- **arm64 on the Apple systems.** `registry.zig` left every slot that is not routed to Accelerate there. Accelerate has no `sum` (it is an OpenBLAS extension), so `ssum`, `dsum` and `zsum`, C upstream on `vortex` and `vortexm4` (`?sum_thunderx2t99.c`), ran the portable loop, 0.3 to 0.5 ns an element on the M6, and `csum` the converted `csum.S`. Off Apple the same cores already ran the `vector.zig` `sum` in those three slots.
+- **`asum`** runs the `vector.zig` kernel on Zen (its `.S` peels) and Accelerate or the converted kernels on the M6: hence the gap.
+- **Elsewhere** (not measured, from [`coverage.md`](../../../src/math/kernels/blas/blas1/sum/coverage.md)): 32-bit x86 runs the converted x87 `sum.S`; the other arm64 cores the converted `sum.S`, `csum.S` and `zsum.S`, or the `vector.zig` kernel where upstream is C; ARMv6 and ARMv7 `sum_vfp.S`; POWER, SPARC, the LoongArch LSX and LASX cores and Loongson their converted assembly; the RISC-V vector cores the `vector.zig` kernel. The portable loop is left where upstream is `sum.c` too: ARMv5, MIPS, the scalar RISC-V and LoongArch cores, the z/Architecture generic core and WebAssembly (there `sum.c` is `wasm_simd128` vectors upstream, the same gap as on x86_64), and Z13 and Z14, whose kernels are not ported (the six gaps of that page).
 
 ## What runs now
 
-`vector.zig`'s `sum`, four native vectors a step (`Real(F, 4).sum`, `Complex(F, 4).sum`), in every `s`, `d`, `c` and `z` sum slot of x86_64's cores (`blas1/sum/x86_64/kernel.zig`) and of `vortex` and `vortexm4` on every system (`registry.unaccelerated`; `csum` left `registry.displacing`'s `keep`). The kernel itself did not change, so the cores that already ran it keep their bits. Its order is fixed by `n` and the stride alone (no peeling, unaligned loads), `f32` sums in `f64` lanes and rounds once, and the public routine folds its chunks in order as before: one core's bits at any worker count.
+The `vector.zig` `sum`, four native vectors a step (`Real(F, 4).sum`, `Complex(F, 4).sum`), in every `s`, `d`, `c` and `z` sum slot of the x86_64 cores (`blas1/sum/x86_64/kernel.zig`) and of `vortex` and `vortexm4` on every system (`registry.unaccelerated`; `csum` left the `keep` of `registry.displacing`). The kernel itself did not change, so the cores that already ran it keep their bits. Its order is fixed by `n` and the stride alone (no peeling, unaligned loads), `f32` sums in `f64` lanes and rounds once, and the public routine folds its chunks in order as before: the same bits on one core at any worker count.
 
 ## Timings
 
-GB/s of `x` read, best of 15 batches of at least 10 ms; a cell with two numbers is two runs. `n` is 4 KiB and 32 KiB of `x` (L1), 1 MiB (L2), 64 MiB (memory), and a strided case over 32 KiB. Neither machine was idle: other builds ran on both all day. On Zen 3 the bench's clock read 4.49 GHz, its idle rate, only in the first run's kernel section, and 2.6 to 4.1 GHz in the rest, so those rates are low by up to a third; the ratios, which agree between the runs, are what to read.
+GB/s of `x` read, best of 15 batches of at least 10 ms; a cell with two numbers is two runs. `n` is 4 KiB and 32 KiB of `x` (L1), 1 MiB (L2), 64 MiB (memory), and a strided case over 32 KiB. Neither machine was idle: other builds ran on both all day. On Zen 3 the bench clock read 4.49 GHz, its idle rate, only in the kernel section of the first run, and 2.6 to 4.1 GHz in the rest, so those rates are low by up to a third; the ratios, which agree between the runs, are what to read.
 
 ### Zen 3, the kernels
 
-Ryzen 7 7730U (Zen 3, core `zen`), Windows 11, Zig 0.18.0-dev.1029, ReleaseFast. `OpenBLAS` is its own kernel for ZEN compiled from the pin (`-Dopenblas`, v0.3.34-794-gdbf2c24c9: `../arm/sum.c` with AVX2, `zsum_sse.S`, `zsum_sse2.S`; `asum_sse.S`, `asum_sse2.S`, `zasum_sse.S`, `zasum_sse2.S`), `new` the selected core's slot, `old` the portable loop that `ssum` and `dsum` ran (`csum` and `zsum` already ran `new`).
+Ryzen 7 7730U (Zen 3, core `zen`), Windows 11, Zig 0.18.0-dev.1029, ReleaseFast. `OpenBLAS` is its own kernel for ZEN compiled from the pin (`-Dopenblas`, v0.3.34-794-gdbf2c24c9: `../arm/sum.c` with AVX2, `zsum_sse.S`, `zsum_sse2.S`; `asum_sse.S`, `asum_sse2.S`, `zasum_sse.S`, `zasum_sse2.S`), `new` the slot of the selected core, `old` the portable loop that `ssum` and `dsum` ran (`csum` and `zsum` already ran `new`).
 
 | routine | p | n | inc | OpenBLAS | new | old | new/OpenBLAS | new/old |
 | ------- | - | -: | --: | -------: | --: | --: | -----------: | ------: |
@@ -66,7 +66,7 @@ Ryzen 7 7730U (Zen 3, core `zen`), Windows 11, Zig 0.18.0-dev.1029, ReleaseFast.
 
 ### Zen 3, the public routine
 
-`blas.sum` and `blas.asum` on `Io.Threaded` with one thread against the official OpenBLAS 0.3.34 DLL's `cblas_?sum` and `cblas_?asum`.
+`blas.sum` and `blas.asum` on `Io.Threaded` with one thread against the `cblas_?sum` and `cblas_?asum` of the official OpenBLAS 0.3.34 DLL.
 
 | routine | p | n | inc | OpenBLAS | rstd | rstd/OpenBLAS |
 | ------- | - | -: | --: | -------: | ---: | ------------: |
@@ -130,7 +130,7 @@ The public `sum` before and after, ns an element (`compensated` section, the `su
 
 ### M6, the kernels
 
-Apple M6 Mac mini (`vortexm4`), macOS, Zig 0.18.0-dev.859, ReleaseFast, rstd's own kernels (`--rstd-accelerate=0`); one run, of the tree before the change, the clock at 4.78 GHz. `converted` is armv8's converted `sum.S`, `csum.S` and `zsum.S` (`csum.S` is also what `vortex` ran for `csum`), `old` the portable loop that `ssum`, `dsum` and `zsum` ran, `new` `vector.zig`'s kernel four vectors a step, the bench's own instance of what the slots now hold (`vec x4`).
+Apple M6 Mac mini (`vortexm4`), macOS, Zig 0.18.0-dev.859, ReleaseFast, the kernels of rstd itself (`--rstd-accelerate=0`); one run, of the tree before the change, the clock at 4.78 GHz. `converted` is the converted armv8 `sum.S`, `csum.S` and `zsum.S` (`csum.S` is also what `vortex` ran for `csum`), `old` the portable loop that `ssum`, `dsum` and `zsum` ran, `new` the `vector.zig` kernel four vectors a step, the instance in the bench itself of what the slots now hold (`vec x4`).
 
 | routine | p | n | inc | converted | old | new | new/converted | new/old |
 | ------- | - | -: | --: | --------: | --: | --: | ------------: | ------: |
@@ -175,11 +175,11 @@ Apple M6 Mac mini (`vortexm4`), macOS, Zig 0.18.0-dev.859, ReleaseFast, rstd's o
 | sum | z | 4194304 | 1 | 52.4 | 15.2 | 99.2 | 1.89 | 6.5 |
 | sum | z | 1024 | 2 | 39.3 | 19.0 | 70.8 | 1.80 | 3.7 |
 
-Not timed on the M6: the public routine after the change, and OpenBLAS's VORTEX kernels (`?sum_thunderx2t99.c`, C with inline assembly, through its library's `cblas_?sum`). The Mac was held by other work; `blas_bench --rstd-accelerate=0 --routines=sum,asum l1 lib1` gives both.
+Not timed on the M6: the public routine after the change, and the OpenBLAS VORTEX kernels (`?sum_thunderx2t99.c`, C with inline assembly, through the `cblas_?sum` of its library). The Mac was held by other work; `blas_bench --rstd-accelerate=0 --routines=sum,asum l1 lib1` gives both.
 
 ## The price of `f64` sums for `f32`
 
-`ssum` and `csum` widen each `f32` to `f64` before adding, so the result rounds once. Both machines convert about four floats a cycle (`vcvtps2pd` on Zen 3, `fcvtl` on the M6's four vector pipes), which bounds those two near 0.055 ns an element in cache on the M6 and 0.06 to 0.07 on Zen 3, whatever the accumulators' shape; `f32` lanes run two to three times faster there. Shapes raced alone (scratch code, not in the tree), ns an element; `f64 2x16` is two accumulators of 16 `f64` lanes, the shape of `vector.zig`'s `ssum` on both machines, `f32 4x8` upstream `sum.c`'s with AVX2, `abs f32 2x32` `vector.zig`'s `sasum`:
+`ssum` and `csum` widen each `f32` to `f64` before adding, so the result rounds once. Both machines convert about four floats a cycle (`vcvtps2pd` on Zen 3, `fcvtl` on the four vector pipes of the M6), which bounds those two near 0.055 ns an element in cache on the M6 and 0.06 to 0.07 on Zen 3, whatever the shape of the accumulators; `f32` lanes run two to three times faster there. Shapes raced alone (scratch code, not in the tree), ns an element; `f64 2x16` is two accumulators of 16 `f64` lanes, the shape of the `vector.zig` `ssum` on both machines, `f32 4x8` that of the upstream `sum.c` with AVX2, `abs f32 2x32` that of the `vector.zig` `sasum`:
 
 M6:
 
@@ -217,7 +217,7 @@ Zen 3, the machine shared (about half its idle rates; the ratios between shapes 
 | 1000000 | 1.2650 | 0.1548 | 0.1643 | 0.1678 | 0.1497 | 0.1834 | 0.2351 | 0.1604 |
 | 10000000 | 1.2037 | 0.5206 | 0.4761 | 0.4663 | 0.4834 | 0.5201 | 0.4689 | 0.4580 |
 
-What `f32` lanes would cost in accuracy: the error of each shape in ulps of the exact `f32` sum, on uniform data (Zen 3; the shapes' arithmetic is the same on any machine):
+What `f32` lanes would cost in accuracy: the error of each shape in ulps of the exact `f32` sum, on uniform data (Zen 3; the arithmetic of the shapes is the same on any machine):
 
 `f32`, uniform in [-1,1):
 
@@ -259,13 +259,13 @@ What `f32` lanes would cost in accuracy: the error of each shape in ulps of the 
 | 1000000 | 198.77 | 4.23 | 1.23 | 5.23 | 6.23 | 1.23 | 0.77 |
 | 10000000 | 426.11 | 16.89 | 60.11 | 15.89 | 15.89 | 60.11 | 54.89 |
 
-Kept in `f64`, the contract rstd documents ([`comparisons.md`](../../../src/math/kernels/blas/comparisons.md)): `sum` is at or above `asum`'s rate in `d` and `z`; in `s` and `c` it is within the factor above in cache and equal in memory, and behind OpenBLAS's `f32` lanes on Zen 3 by the same factor (0.35 to 0.6 of `ssum` in cache, 0.76 to 0.85 of `csum`). Whether `ssum` and `csum` move to `f32` lanes is the user's call (#545). Switching `ssum` and `csum` to `f32` lanes is small (the accumulators' type in `Real.plainSum` and the strided loops, and the two tests that state the order and the single rounding); it would match OpenBLAS's `ssum` on Zen 3, at the error shown.
+Kept in `f64`, the contract rstd documents ([`comparisons.md`](../../../src/math/kernels/blas/comparisons.md)): `sum` is at or above the `asum` rate in `d` and `z`; in `s` and `c` it is within the factor above in cache and equal in memory, and behind the OpenBLAS `f32` lanes on Zen 3 by the same factor (0.35 to 0.6 of `ssum` in cache, 0.76 to 0.85 of `csum`). Whether `ssum` and `csum` move to `f32` lanes is for the user to decide (#545). Switching `ssum` and `csum` to `f32` lanes is small (the type of the accumulators in `Real.plainSum` and the strided loops, and the two tests that state the order and the single rounding); it would match the OpenBLAS `ssum` on Zen 3, at the error shown.
 
 ## For later tuning
 
-- **`ssum` and `csum` in cache** are bound by the widening, not by the kernel's shape: see above. `sdot` has the same bound ([`comparisons.md`](../../../src/math/kernels/blas/comparisons.md), "`f64` `sdot` cost").
-- **Short vectors.** `Real.plainSum` adds what is left of a `2 * AW` block in one scalar chain: up to 31 floats in `d` with AVX2. A one-vector loop before the scalar tail took 20% off an `f64` sum at `n = 1000` on the M6 in the scratch race (`f64 4x4` against `f64 2x16`, AVX2's shape); it changes the stated order, and so the bits, on every core that runs the kernel.
-- **Complex strided `sum` and `asum` on Zen 3** run at 0.55 to 0.8 of `zsum_sse*.S`'s and `zasum_sse*.S`'s rate: two 2-lane sums an element pair. Not touched here.
-- **`csum` on the M6 at 4 KiB** is the one case the kernel `vortex` ran before won (`csum.S`, `f32` lanes: 1.4 times `new`); `new` is ahead from 32 KiB on and strided, and sums in `f64`. armv8's `sum.S`, which `vortex` never ran, is likewise 1.3 times `new` in `s` at 4 KiB and behind it from 32 KiB on.
-- **Not measured:** the x86_64 cores but Zen 3 (the same kernel, on each core's own vector width; upstream's `sum.c` is one file for all of them), AVX-512 cores in particular, and the architectures listed above where `sum.c` leaves the portable loop.
-- **The survey** cannot see `kernel/simd/intrin.h`'s vectors, so it lists `sum.c` (and `kernel/generic/dot.c`) as plain C where upstream vectorizes them.
+- **`ssum` and `csum` in cache** are bound by the widening, not by the kernel shape: see above. `sdot` has the same bound ([`comparisons.md`](../../../src/math/kernels/blas/comparisons.md), "`f64` `sdot` cost").
+- **Short vectors.** `Real.plainSum` adds what is left of a `2 * AW` block in one scalar chain: up to 31 floats in `d` with AVX2. A one-vector loop before the scalar tail took 20% off an `f64` sum at `n = 1000` on the M6 in the scratch race (`f64 4x4` against `f64 2x16`, the AVX2 shape); it changes the stated order, and so the bits, on every core that runs the kernel.
+- **Complex strided `sum` and `asum` on Zen 3** run at 0.55 to 0.8 of the rate of `zsum_sse*.S` and `zasum_sse*.S`: two 2-lane sums an element pair. Not touched here.
+- **`csum` on the M6 at 4 KiB** is the one case the kernel `vortex` ran before won (`csum.S`, `f32` lanes: 1.4 times `new`); `new` is ahead from 32 KiB on and strided, and sums in `f64`. The armv8 `sum.S`, which `vortex` never ran, is likewise 1.3 times `new` in `s` at 4 KiB and behind it from 32 KiB on.
+- **Not measured:** the x86_64 cores but Zen 3 (the same kernel, on the vector width of each core; the upstream `sum.c` is one file for all of them), AVX-512 cores in particular, and the architectures listed above where `sum.c` leaves the portable loop.
+- **The survey** cannot see the vectors of `kernel/simd/intrin.h`, so it lists `sum.c` (and `kernel/generic/dot.c`) as plain C where upstream vectorizes them.

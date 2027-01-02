@@ -220,6 +220,18 @@ pub fn trace(m: anytype) @TypeOf(m).Element {
     return acc;
 }
 
+fn Diagonal(comptime M: type) type {
+    if (!isMat(M)) @compileError("expects a StaticMat, found " ++ @typeName(M));
+    return Column(@min(M.rows, M.cols), M.Element);
+}
+
+/// `m[i][i]` for each `i` (MATLAB's `diag(m)`); `min(rows, cols)` long.
+pub fn diagonal(m: anytype) Diagonal(@TypeOf(m)) {
+    var d: Diagonal(@TypeOf(m)) = undefined;
+    inline for (0..@min(@TypeOf(m).rows, @TypeOf(m).cols)) |i| d[i] = m.data[i][i];
+    return d;
+}
+
 fn Outer(comptime A: type, comptime B: type) type {
     if (Elem(A) != Elem(B)) @compileError("outer of " ++ @typeName(A) ++ " and " ++ @typeName(B));
     return StaticMat(count(A), count(B), Elem(A));

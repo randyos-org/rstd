@@ -28,6 +28,9 @@
   "allowCompoundWords": true,
   "ignoreWords": [],
   "ignoreRegExpList": [
+    // commit hashes, bare (`28171adc`) and in `git describe` output (`-gdbf2c24c9`)
+    "CommitHash",
+    "/\\bg(?=[0-9a-f]*\\d)[0-9a-f]{7,40}\\b/g",
     "/-W.*/",
     "/-D.*/",
     "/-X.*/",

@@ -6,7 +6,7 @@
 | --- | --- |
 | `rstd.debug.reload` | finds that the library file was rebuilt and is done being written (`Watch`), copies it with its PDB into a numbered folder of its own (`copy`), and deletes the older folders (`prune`) |
 | `rstd.dll` | opens a copy and looks up its functions (`rstd.dll.Dll`: `open`, `lookup`) |
-| `rstd.debug.layout` | a hash of a type's layout, with every type it reaches, so both sides can check that they still agree on the memory they share |
+| `rstd.debug.layout` | a hash of the layout of a type, with every type it reaches, so both sides can check that they still agree on the memory they share |
 
 It is written for Windows, where a loaded DLL and a PDB a debugger holds cannot be written over, so a build could never finish while its output runs. The copying works on any OS; `copy` checks PE images and their PDBs and takes other formats as they are.
 
@@ -58,7 +58,7 @@ fn load(gpa: Allocator, io: std.Io) !*const Table {
 
 - `Watch.look` gives a new file only once two looks a few hundred milliseconds apart see the same size and time, so a file still being written is passed over. It gives the same file again until `take`.
 - `copy` returns `error.NotWhole` while the image is cut off or its PDB belongs to another build; try again at the next look.
-- Call `look` only where no function of the component is running, such as the host's own message loop, and not inside a modal loop or while the mouse is held.
+- Call `look` only where no function of the component is running, such as the message loop of the host, and not inside a modal loop or while the mouse is held.
 
 ## The component's side
 
@@ -84,13 +84,13 @@ Compute the same `shared` hash in the host from the same types, and compare:
 ## The rules
 
 - **Never unload an old DLL.** Pointers to its functions and strings may still be held somewhere; leaving it loaded costs its size per reload and keeps them valid. `prune` skips folders whose library is still loaded.
-- **Only `callconv(.c)` functions cross**, and both sides must be built by the same back end (LLVM for both, on Zig 0.17.1). Zig's own calling convention differs between its back ends.
-- **Errors do not cross.** Each compilation numbers errors its own way, so a function in the table returns a plain value or an enum, and the caller makes an error of it on its own side. The same goes for state kept across frames: store an enum or the error's name, not an error. `rstd.debug.layout` hashes an error set with its numbers, so a type holding one counts as changed between two compilations.
+- **Only `callconv(.c)` functions cross**, and both sides must be built by the same back end (LLVM for both, on Zig 0.17.1). The Zig calling convention differs between its back ends.
+- **Errors do not cross.** Each compilation numbers errors its own way, so a function in the table returns a plain value or an enum, and the caller makes an error of it on its own side. The same goes for state kept across frames: store an enum or the name of the error, not an error. `rstd.debug.layout` hashes an error set with its numbers, so a type holding one counts as changed between two compilations.
 - **Do not share an `std.Io`** across the line: its functions return errors. Let the component make its own.
-- **Allocators** may cross when their functions return no errors, as a general-purpose allocator's do. Do not keep an arena's `allocator()`; make it where it is used.
+- **Allocators** may cross when their functions return no errors, as those of a general-purpose allocator do. Do not keep the `allocator()` of an arena; make it where it is used.
 - **Pointers into the component kept across frames** (function tables, interfaces, callbacks) must be set again after each reload, from one place in the code.
 - **Globals in the component start again** at each reload; keep only constants and caches there.
-- **Threads that outlive a frame** run the host's code: start them in the host, and give the component the object, not the thread.
+- **Threads that outlive a frame** run the host code: start them in the host, and give the component the object, not the thread.
 - **Debug information**: each copy sits in a folder of its own with its PDB, since an image names its PDB by file name alone. A debugger can then show lines of both the host and the reloaded code.
 
 ## Building

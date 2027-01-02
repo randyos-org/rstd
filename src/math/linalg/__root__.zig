@@ -1,4 +1,4 @@
-pub const vector = @import("vector.zig");
+pub const vector = @import("vector/__root__.zig");
 pub const matrix = @import("matrix/__root__.zig");
 pub const array = @import("array/__root__.zig");
 /// Sparse matrices: `kernels.sparse`'s types and solvers, which users take as they are.
@@ -6,7 +6,8 @@ const rstd = @import("rstd");
 pub const sparse = rstd.math.kernels.sparse;
 pub const gallery = @import("gallery.zig");
 pub const poly = @import("poly.zig");
-pub const rotation = @import("rotation.zig");
+pub const dcm = @import("dcm.zig");
+pub const quaternion = @import("quaternion.zig");
 const rref_ = @import("rref.zig");
 pub const Rref = rref_.Rref;
 pub const rref = rref_.rref;

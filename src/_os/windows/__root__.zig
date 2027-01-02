@@ -7,12 +7,14 @@ pub const console = @import("console.zig");
 /// which keeps its screens.
 pub const conserver = if (sysinfo.target.os.tag == .windows and ghostty.available) @import("conserver/__root__.zig") else void;
 pub const conpty = @import("conpty.zig");
+pub const connect = @import("connect.zig");
 pub const environment = @import("environment.zig");
 pub const FontFallback = @import("FontFallback.zig");
 pub const fonts = @import("fonts.zig");
 pub const http = @import("http.zig");
 pub const constants = @import("constants.zig");
 pub const job = @import("job.zig");
+pub const local_time = @import("local_time.zig");
 pub const menu = @import("menu.zig");
 pub const pipe = @import("pipe.zig");
 pub const messages = @import("messages.zig");

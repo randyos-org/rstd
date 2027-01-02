@@ -11,14 +11,21 @@ const zigstd = rstd.zigstd;
 const mops = @import("ops.zig");
 const msol = @import("solve.zig");
 const mplumb = @import("plumbing.zig");
+const vector = rstd.math.linalg.vector;
+const V3 = vector.V3;
 
 pub const add = mops.add;
 pub const col = mops.col;
 pub const ctranspose = mops.ctranspose;
+pub const diagonal = mops.diagonal;
+pub const diag = diagonal;
 pub const fromCols = mops.fromCols;
 pub const fromRows = mops.fromRows;
 pub const identity = mops.identity;
+pub const eye = identity;
 pub const mul = mops.mul;
+pub const mxv = mul;
+pub const mxm = mul;
 const mulAnySize = mops.mulAnySize;
 pub const outer = mops.outer;
 pub const row = mops.row;
@@ -184,6 +191,11 @@ pub fn Mat(comptime T: type) type {
     };
 }
 
+/// `StaticMat(3, 3, T)`.
+pub fn M3(comptime T: type) type {
+    return StaticMat(3, 3, T);
+}
+
 pub const M2f32 = StaticMat(2, 2, f32);
 pub const M3f32 = StaticMat(3, 3, f32);
 pub const M4f32 = StaticMat(4, 4, f32);
@@ -236,7 +248,26 @@ pub fn solveInto(out: anytype, a: anytype, b: anytype) error{Singular}!void {
     out.* = try solve(a, b);
 }
 
+// 3 by 3 matrices with 3-vectors special cases
+
+/// The matrix of `v x`: `mxv(crossmat(v), w) = cross(v, w)`.
+pub fn crossmat(comptime T: type, v: V3(T)) M3(T) {
+    const m00 = 0;
+    const m10 = v[2];
+    const m20 = -v[1];
+
+    const m01 = -v[2];
+    const m11 = 0;
+    const m21 = v[0];
+
+    const m02 = v[1];
+    const m12 = -v[0];
+    const m22 = 0;
+    return .{ .data = .{ .{ m00, m10, m20 }, .{ m01, m11, m21 }, .{ m02, m12, m22 } } };
+}
+
 test {
     zigstd.testRefAllDecls(@This());
     _ = @import("../_test/matrix.zig");
+    _ = @import("../_test/mat3.zig");
 }

@@ -1,8 +1,11 @@
 //! Scalar math: exact `floor`, `ceil` and `round`, and right `sin`, `cos` and
-//! `tan`, where the builtins are not.
+//! `tan`, where the builtins are not; division that gives zero for a zero
+//! denominator, floored division with its remainder, angle wrapping, and signs.
 
 const std = @import("std");
 const sysinfo = @import("builtin");
+const rstd = @import("rstd");
+const lanes = rstd.math.lanes;
 const FpState = @import("kernels/blas/FpState.zig");
 
 /// `f64` math on x87: compiler-rt's `f64` `@floor`, `@ceil` and `@round`
@@ -114,6 +117,52 @@ pub fn rationalApprox(x: anytype, tol: ?@TypeOf(x)) Fraction(@TypeOf(x)) {
         y = 1 / y;
     }
     return if (d < 0) .{ .numerator = -n, .denominator = -d } else .{ .numerator = n, .denominator = d };
+}
+
+/// The scale and denominator `safeDivide` uses: `{1, denom}`, or `{0, 1}`
+/// when `denom` is zero.
+pub fn safeDivideArgs(denom: anytype) struct { @TypeOf(denom), @TypeOf(denom) } {
+    if (denom == 0) return .{ 0.0, 1.0 };
+    return .{ 1.0, denom };
+}
+
+/// `num / denom`, or zero when `denom` is zero.
+pub fn safeDivide(num: anytype, denom: @TypeOf(num)) @TypeOf(num) {
+    const scalar, const d = safeDivideArgs(denom);
+    return scalar * num / d;
+}
+
+/// The ceiling of `num / denom`, or zero when `denom` is zero.
+pub fn ceilDivide(num: anytype, denom: @TypeOf(num)) @TypeOf(num) {
+    const scalar, const d = safeDivideArgs(denom);
+    return -scalar * floor(-num / d);
+}
+
+/// The floor of `num / denom`, or zero when `denom` is zero.
+pub fn floorDivide(num: anytype, denom: @TypeOf(num)) @TypeOf(num) {
+    const scalar, const d = safeDivideArgs(denom);
+    return floor(scalar * num / d);
+}
+
+/// The floored quotient of `a` and `b`, and the remainder, with the sign of
+/// `b` (as Python `divmod`), lane by lane for vectors.
+pub fn divmod(a: anytype, b: @TypeOf(a)) struct { @TypeOf(a), @TypeOf(a) } {
+    const q = if (comptime lanes.isFloat(@TypeOf(a))) floor(a / b) else @divFloor(a, b);
+    return .{ q, @mod(a, b) };
+}
+
+/// `theta` wrapped to [0, 2 pi) when `modrev`, else to [-pi, pi).
+pub fn wrapAngle(theta: anytype, modrev: bool) @TypeOf(theta) {
+    if (modrev) return @mod(theta, 2 * std.math.pi);
+    return @mod(theta + std.math.pi, 2 * std.math.pi) - std.math.pi;
+}
+
+/// 1 for positive `x`, -1 for negative, and for zero 0, or 1 when
+/// `zero_is_pos`.
+pub fn sign(x: anytype, zero_is_pos: bool) @TypeOf(x) {
+    const T = @TypeOf(x);
+    const zerocheck: T = if (zero_is_pos) 0 else @floatFromInt(@intFromBool(x == 0));
+    return 1 - zerocheck - 2 * @as(T, @floatFromInt(@intFromBool(x < 0)));
 }
 
 test "rationalApprox: MATLAB's convergents and special values" {

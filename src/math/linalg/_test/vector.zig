@@ -1,4 +1,4 @@
-//! Tests of `../vector.zig`.
+//! Tests of `../vector/__root__.zig`.
 
 const std = @import("std");
 const rstd = @import("rstd");

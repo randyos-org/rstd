@@ -6,9 +6,12 @@
 const std = @import("std");
 const rstd = @import("rstd");
 const sysinfo = @import("builtin");
-const fma = @import("../kernels/blas/fma.zig");
+const fma = @import("../../kernels/blas/fma.zig");
 const types = rstd.math.kernels.blas.types;
-const util = @import("../kernels/blas/util.zig");
+const util = @import("../../kernels/blas/util.zig");
+const scalar_ = @import("../../scalar.zig");
+const trig = rstd.math.trig;
+const zigstd = rstd.zigstd;
 
 /// SPIR-V (rgl's shaders) has no f64, which `length`'s `hypot` fallback
 /// needs; shader inputs never near its extremes, so `length` skips it there.
@@ -100,6 +103,11 @@ inline fn spvMix(a: anytype, b: @TypeOf(a), t: @TypeOf(a)) @TypeOf(a) {
 /// `@Vector(N, T)`, real `T` only; a complex fixed-size vector is `[N]Complex(T)`.
 pub fn Vec(comptime N: comptime_int, comptime T: type) type {
     return @Vector(N, T);
+}
+
+/// `Vec(3, T)`.
+pub fn V3(comptime T: type) type {
+    return Vec(3, T);
 }
 
 pub const V2f32 = Vec(2, f32);
@@ -248,11 +256,11 @@ inline fn isZero(v: anytype) bool {
 /// A plain `fn`, as `length`.
 pub fn distance(a: anytype, b: @TypeOf(a)) Real(Elem(@TypeOf(a))) {
     if (on_spirv and comptime spirvVec(@TypeOf(a))) return spvDistance(a, b);
-    return length(diff(b, a));
+    return length(delta(b, a));
 }
 
 /// `a - b`, for arrays too.
-inline fn diff(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+inline fn delta(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
     if (@typeInfo(@TypeOf(a)) == .vector) return a - b;
     var r: @TypeOf(a) = undefined;
     inline for (0..count(@TypeOf(a))) |i| {
@@ -454,9 +462,128 @@ inline fn extreme(comptime largest: bool, v: anytype) Elem(@TypeOf(v)) {
     return best;
 }
 
-const zigstd = rstd.zigstd;
+// 3-vectors (`Vec(3, T)`, real `T`): unit vectors that take the zero vector
+// to zero, their rates, projection and the perpendicular part (after SPICE
+// `VPROJ` and `VPERP`, NAIF N0067), and the angle between two vectors.
+
+pub fn ex(comptime T: type) V3(T) {
+    return .{ 1, 0, 0 };
+}
+
+pub fn ey(comptime T: type) V3(T) {
+    return .{ 0, 1, 0 };
+}
+
+pub fn ez(comptime T: type) V3(T) {
+    return .{ 0, 0, 1 };
+}
+
+/// The rate of `cross(v1, v2)`.
+pub fn crossdot(comptime T: type, v1: V3(T), v1dot: V3(T), v2: V3(T), v2dot: V3(T)) V3(T) {
+    return cross(v1dot, v2) + cross(v1, v2dot);
+}
+
+/// `v / mag`, or zero when `mag` is zero.
+pub fn hat(comptime T: type, mag_: T, v: V3(T)) V3(T) {
+    return .{ scalar_.safeDivide(v[0], mag_), scalar_.safeDivide(v[1], mag_), scalar_.safeDivide(v[2], mag_) };
+}
+
+/// `length`.
+pub const mag = length;
+
+/// The projection of `basevec` onto `projvec` (SPICE `VPROJ`); zero when
+/// `projvec` is.
+pub fn vecProjWrt(comptime T: type, basevec: V3(T), projvec: V3(T)) V3(T) {
+    const mymax = @reduce(.Max, @abs(basevec));
+    const vmax = @reduce(.Max, @abs(projvec));
+    const r = scale(T, scalar_.safeDivide(@as(T, 1), vmax), projvec);
+    const t = scale(T, scalar_.safeDivide(@as(T, 1), mymax), basevec);
+    const tr = dot(t, r);
+    const rr = dot(r, r);
+    return scale(T, scalar_.safeDivide(tr * mymax, rr), r);
+}
+
+/// The part of `basevec` perpendicular to `projvec`, aka its vector rejection:
+/// `basevec` minus its projection onto `projvec` (SPICE `VPERP`); all of
+/// `basevec` when `projvec` is zero.
+pub fn perpToProjVec(comptime T: type, basevec: V3(T), projvec: V3(T)) V3(T) {
+    const mymax = @reduce(.Max, @abs(basevec));
+    const vmax = @reduce(.Max, @abs(projvec));
+    const r = scale(T, scalar_.safeDivide(@as(T, 1), vmax), projvec);
+    const t = scale(T, scalar_.safeDivide(@as(T, 1), mymax), basevec);
+    return scale(T, mymax, t - vecProjWrt(T, t, r));
+}
+
+/// `vec, mag2, mag, hat`.
+pub fn vecmaghat(comptime T: type, vec: V3(T)) struct { V3(T), T, T, V3(T) } {
+    const mag2 = dot(vec, vec);
+    const mag_ = @sqrt(mag2);
+    const hat_ = hat(T, mag_, vec);
+    return .{ vec, mag2, mag_, hat_ };
+}
+
+/// `vec, mag2, mag, hat, vecdot, dotmag2, dotmag, hatdot, vecdothat`:
+/// `hatdot` is the rate of `hat`, `vecdothat` the unit vector of `vecdot`.
+pub fn vecmaghatdot(comptime T: type, vec: V3(T), vecdot: V3(T)) struct { V3(T), T, T, V3(T), V3(T), T, T, V3(T), V3(T) } {
+    const mag2 = dot(vec, vec);
+    const mag_ = @sqrt(mag2);
+    const hat_ = hat(T, mag_, vec);
+    const dotmag2 = dot(vecdot, vecdot);
+    const dotmag = @sqrt(dotmag2);
+    const hatdot = scale(T, scalar_.safeDivide(@as(T, 1), mag_), perpToProjVec(T, vecdot, hat_));
+    const vecdothat = hat(T, dotmag, vecdot);
+    return .{ vec, mag2, mag_, hat_, vecdot, dotmag2, dotmag, hatdot, vecdothat };
+}
+
+pub fn scale(comptime T: type, scalar: T, vec: V3(T)) V3(T) {
+    // return .{ scalar * vec[0], scalar * vec[1], scalar * vec[2] };
+    return vec * @as(V3(T), @splat(scalar));
+}
+
+/// The angle from 0 to pi between `r0` and `r1`, accurate near both ends
+/// (SPICE `VSEP`); zero when either is zero.
+pub fn angleBtwn(comptime T: type, r0: V3(T), r1: V3(T)) trig.TrigError!T {
+    _, _, const r0mag, const r0hat = vecmaghat(T, r0);
+    _, _, const r1mag, const r1hat = vecmaghat(T, r1);
+
+    const d = dot(r0hat, r1hat);
+
+    const diff = r0hat - r1hat;
+    const diffdot = dot(diff, diff);
+    const diffmag = @sqrt(diffdot);
+
+    const add = r0hat + r1hat;
+    const adddot = dot(add, add);
+    const addmag = @sqrt(adddot);
+
+    var theta: T = undefined;
+    if (d > 0) {
+        theta = 2 * try trig.arcsin(diffmag / 2);
+    } else if (d < 0) {
+        theta = std.math.pi - 2 * try trig.arcsin(addmag / 2);
+    } else {
+        theta = std.math.pi / 2.0;
+    }
+
+    if (r0mag == 0) theta *= 0;
+    if (r1mag == 0) theta *= 0;
+
+    return theta;
+}
+
+/// The angle from `r0` to `rtgt`, positive about `normal` when `rtgt` leads
+/// `r0` (`r0` approaching it), wrapped by `scalar.wrapAngle`.
+pub fn transitAngle(comptime T: type, r0: V3(T), rtgt: V3(T), normal: V3(T), mod_rev: bool) trig.TrigError!T {
+    const theta = try angleBtwn(T, rtgt, r0);
+    const c = cross(rtgt, r0);
+    const d = dot(c, normal);
+    const sgn = 1 - 2 * @as(T, @floatFromInt(@intFromBool(d > 0)));
+    const transit = sgn * theta;
+    return scalar_.wrapAngle(transit, mod_rev);
+}
 
 test {
     zigstd.testRefAllDecls(@This());
-    _ = @import("_test/vector.zig");
+    _ = @import("../_test/vector.zig");
+    _ = @import("../_test/vec3.zig");
 }

@@ -61,7 +61,7 @@ pub fn spirvMat(comptime R: comptime_int, comptime C: comptime_int, comptime T: 
 }
 
 // GLSL.std.450 and core matrix instructions by inline asm, on `@Matrix`
-// operands; literal templates, as `vector.zig`'s.
+// operands; literal templates, as `linalg.vector`'s.
 
 pub inline fn spvDeterminant(m: anytype) @TypeOf(m).Element {
     const T = @TypeOf(m).Element;
